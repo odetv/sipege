@@ -2,7 +2,6 @@
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { Head, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
-import AsetDigitalKopDokumenTab from "./Partials/AsetDigitalKopDokumenTab.vue";
 import {
     Layers,
     Image as ImageIcon,
@@ -53,14 +52,6 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
-    kopConfig: {
-        type: Object,
-        default: null,
-    },
-    kops: {
-        type: Array,
-        default: () => [],
-    },
     stats: {
         type: Object,
         default: () => ({
@@ -69,7 +60,6 @@ const props = defineProps({
             total_struktur: 0,
             total_plang: 0,
             total_poster: 0,
-            total_kop: 0,
             total_all: 0,
         }),
     },
@@ -120,14 +110,6 @@ const typeTabs = computed(() => [
         icon: FileImage,
         description: "Poster SOP, higienitas & K3",
         color: "purple",
-    },
-    {
-        id: "kop-dokumen",
-        label: "Kop Dokumen",
-        count: props.stats?.total_kop || props.kops.length,
-        icon: FileText,
-        description: "Template kop surat & formulir",
-        color: "rose",
     },
 ]);
 
@@ -239,8 +221,6 @@ const pageTitle = computed(() => {
             return "Plang Ruangan - SIPEGE";
         case "poster":
             return "Poster - SIPEGE";
-        case "kop-dokumen":
-            return "Kop Dokumen - SIPEGE";
         default:
             return "Aset Digital - SIPEGE";
     }
@@ -250,7 +230,7 @@ const pageTitle = computed(() => {
 <template>
     <AppLayout
         title="Aset Digital SPPG"
-        subtitle="Katalog dan repositori aset digital resmi: Logo, Denah, Struktur, Plang Ruangan, Poster, serta Kop Dokumen"
+        subtitle="Katalog dan repositori aset digital resmi: Logo, Denah, Struktur, Plang Ruangan, serta Poster"
         :user="$page.props.auth?.user"
         :unit-sppg="unitSppg"
     >
@@ -277,12 +257,12 @@ const pageTitle = computed(() => {
                         </span>
                     </div>
                     <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                        Pusat repositori aset grafis dan visual standar operasional: Logo resmi, Denah alur dapur, Struktur organisasi, Signage plang ruangan, Poster edukasi & SOP, serta Template Kop Dokumen.
+                        Pusat repositori aset grafis dan visual standar operasional: Logo resmi, Denah alur dapur, Struktur organisasi, Signage plang ruangan, serta Poster edukasi & SOP.
                     </p>
                 </div>
 
-                <!-- View Toggle Buttons (Only when browsing assets) -->
-                <div v-if="currentTab !== 'kop-dokumen'" class="flex items-center gap-3 shrink-0">
+                <!-- View Toggle Buttons -->
+                <div class="flex items-center gap-3 shrink-0">
                     <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80">
                         <button
                             type="button"
@@ -346,8 +326,8 @@ const pageTitle = computed(() => {
                 </button>
             </div>
 
-            <!-- ─── 3. METRIC CARDS (Hidden on Kop Dokumen) ───────────────────────── -->
-            <div v-if="currentTab !== 'kop-dokumen'" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 sm:gap-4">
+            <!-- ─── 3. METRIC CARDS ───────────────────────────────────────────────── -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
                 <div
                     @click="switchTab('logo')"
                     :class="[
@@ -462,34 +442,10 @@ const pageTitle = computed(() => {
                         <p class="text-[11px] text-slate-500 mt-0.5">Poster & SOP</p>
                     </div>
                 </div>
-
-                <div
-                    @click="switchTab('kop-dokumen')"
-                    :class="[
-                        'p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between',
-                        currentTab === 'kop-dokumen'
-                            ? 'bg-rose-50/60 border-rose-200 shadow-xs'
-                            : 'bg-white border-slate-100 hover:border-slate-200 shadow-sm',
-                    ]"
-                >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Kop Dokumen</span>
-                        <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100">
-                            <FileText class="w-4 h-4" />
-                        </div>
-                    </div>
-                    <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">
-                            {{ stats.total_kop || 0 }}
-                        </div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Template dinas</p>
-                    </div>
-                </div>
             </div>
 
-            <!-- ─── 4. SEARCH & FILTER TOOLBAR (Hidden on Kop Dokumen) ─────────────── -->
+            <!-- ─── 4. SEARCH & FILTER TOOLBAR ─────────────────────────────────────── -->
             <div
-                v-if="currentTab !== 'kop-dokumen'"
                 class="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-100 shadow-sm"
             >
                 <div class="flex items-center gap-2 w-full sm:w-auto">
@@ -519,8 +475,8 @@ const pageTitle = computed(() => {
                 </div>
             </div>
 
-            <!-- ─── 5. ASSET ITEMS GALLERY (When currentTab is NOT kop-dokumen) ────── -->
-            <div v-if="currentTab !== 'kop-dokumen'">
+            <!-- ─── 5. ASSET ITEMS GALLERY ─────────────────────────────────────────── -->
+            <div>
                 <!-- GRID VIEW -->
                 <div
                     v-if="viewMode === 'grid' && currentItems.length > 0"
@@ -724,13 +680,7 @@ const pageTitle = computed(() => {
                 </div>
             </div>
 
-            <!-- ─── 6. KOP DOKUMEN TAB COMPONENT ─────────────────────────────────── -->
-            <div v-if="currentTab === 'kop-dokumen'">
-                <AsetDigitalKopDokumenTab
-                    :kop-config="props.kopConfig"
-                    :unit-sppg="unitSppg"
-                />
-            </div>
+
         </div>
 
         <!-- ─── LIGHTBOX PREVIEW MODAL ───────────────────────────────────────── -->

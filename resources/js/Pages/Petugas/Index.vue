@@ -27,6 +27,7 @@ import {
     Calendar,
     CreditCard,
     Copy,
+    Lock,
 } from "lucide-vue-next";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -181,7 +182,7 @@ const listOpsiBank = [
 ];
 
 // State pilihan bank & bank kustom jika memilih 'Lainnya'
-const selectedBankOption = ref("BNI");
+const selectedBankOption = ref("");
 const customBankName = ref("");
 
 function onSelectBankOptionChange() {
@@ -195,7 +196,11 @@ function onSelectBankOptionChange() {
     } else {
         form.jenis_bank = selectedBankOption.value;
         customBankName.value = "";
-        delete clientErrors.value.jenis_bank;
+        if (!form.jenis_bank) {
+            clientErrors.value.jenis_bank = "Jenis bank payroll wajib dipilih.";
+        } else {
+            delete clientErrors.value.jenis_bank;
+        }
     }
 }
 
@@ -329,11 +334,17 @@ function resetFilter() {
 const isFormModalOpen = ref(false);
 const isEditing = ref(false);
 const currentPetugasId = ref(null);
+const isOriginalKepalaSppg = ref(false);
+
+function isKepalaSppgPetugas(p) {
+    if (!p || !p.jabatan) return false;
+    return p.jabatan.toLowerCase().includes("kepala sppg");
+}
 
 // Input rupiah display (dengan titik pemisah ribuan)
-const displayGajiBgn = ref("0");
-const displayBonusMitra = ref("0");
-const displayBpjsTk = ref("16.800");
+const displayGajiBgn = ref("");
+const displayBonusMitra = ref("");
+const displayBpjsTk = ref("");
 
 // State validasi lokal real-time
 const clientErrors = ref({});
@@ -342,39 +353,38 @@ const selectedJabatans = ref([]);
 const form = useForm({
     nama: "",
     nik: "",
-    jenis_kelamin: "L",
+    jenis_kelamin: "",
     tempat_lahir: "",
     tanggal_lahir: "",
     alamat: "",
     no_telp: "",
     email: "",
     jabatan: "",
-    jenis_bank: "BNI",
+    jenis_bank: "",
     nomor_rekening: "",
     jam_kerja: "",
-    gaji_harian_bgn: 0,
-    bonus_harian_mitra: 0,
-    iuran_bpjs_tk: 16800,
-    status: "Aktif", // hanya Aktif atau Nonaktif
-    keterangan: "-",
+    gaji_harian_bgn: null,
+    bonus_harian_mitra: null,
+    iuran_bpjs_tk: null,
+    status: "", // hanya Aktif atau Nonaktif
+    keterangan: "",
 });
 
 // ─── State Jam Kerja (Hanya 2 Pilihan: Normal & Kustom) ──────────────────────
 const tipeJamKerja = ref("normal"); // 'normal' | 'kustom'
 
 // Normal (1 Rentang Jadwal berformat waktu)
-const jamMulai = ref("07:00");
-const jamSelesai = ref("16:00");
+const jamMulai = ref("");
+const jamSelesai = ref("");
 
 // Kustom (Multi-Shift Dinamis berformat waktu)
 const customShifts = ref([
-    { mulai: "06:00", selesai: "15:00" },
-    { mulai: "17:00", selesai: "19:00" },
+    { mulai: "", selesai: "" },
 ]);
 
 // Helper jam berformat titik (05.00) sesuai data excel / database
 function toDotTime(str) {
-    if (!str) return "00.00";
+    if (!str) return "";
     return str.replace(":", ".");
 }
 
@@ -390,7 +400,11 @@ function syncJamKerja() {
             form.jam_kerja = "";
         }
     } else {
-        form.jam_kerja = `${toDotTime(jamMulai.value)} - ${toDotTime(jamSelesai.value)}`;
+        if (jamMulai.value && jamSelesai.value) {
+            form.jam_kerja = `${toDotTime(jamMulai.value)} - ${toDotTime(jamSelesai.value)}`;
+        } else {
+            form.jam_kerja = "";
+        }
     }
 
     if (form.jam_kerja && clientErrors.value.jam_kerja) {
@@ -520,6 +534,10 @@ function syncSelectedJabatans() {
 function toggleJabatan(jab) {
     if (!jab) return;
     if (selectedJabatans.value.includes(jab)) {
+        if (isEditing.value && isOriginalKepalaSppg.value && jab.toLowerCase().includes("kepala sppg")) {
+            alert("Jabatan Kepala SPPG tidak bisa dihapus karena merupakan pemilik utama.");
+            return;
+        }
         selectedJabatans.value = selectedJabatans.value.filter((j) => j !== jab);
     } else {
         selectedJabatans.value.push(jab);
@@ -536,6 +554,10 @@ function addJabatan(jab) {
 }
 
 function removeJabatan(jab) {
+    if (isEditing.value && isOriginalKepalaSppg.value && jab.toLowerCase().includes("kepala sppg")) {
+        alert("Jabatan Kepala SPPG tidak bisa dihapus karena merupakan pemilik utama.");
+        return;
+    }
     selectedJabatans.value = selectedJabatans.value.filter((j) => j !== jab);
     syncSelectedJabatans();
 }
@@ -557,7 +579,7 @@ function handleNoTelpInput(e) {
     if (!val) {
         clientErrors.value.no_telp = "Nomor WhatsApp / HP wajib diisi.";
     } else if (!val.startsWith("8")) {
-        clientErrors.value.no_telp = "Nomor HP Indonesia diawali angka 8 setelah +62 (contoh: 81234567890).";
+        clientErrors.value.no_telp = "Nomor HP Indonesia diawali angka 8 setelah +62.";
     } else if (val.length < 8 || val.length > 13) {
         clientErrors.value.no_telp = "Panjang nomor HP tidak valid (antara 8-13 digit angka setelah +62).";
     } else {
@@ -590,13 +612,20 @@ function handleNomorRekeningInput(e) {
 // Handler Input Nominal Rupiah (Otomatis titik ribuan)
 function handleRupiahInput(field, rawString) {
     const cleanDigits = String(rawString).replace(/\D/g, "");
-    const intVal = cleanDigits === "" ? 0 : parseInt(cleanDigits, 10);
-    form[field] = intVal;
+    if (cleanDigits === "") {
+        form[field] = null;
+        if (field === "gaji_harian_bgn") displayGajiBgn.value = "";
+        if (field === "bonus_harian_mitra") displayBonusMitra.value = "";
+        if (field === "iuran_bpjs_tk") displayBpjsTk.value = "";
+    } else {
+        const intVal = parseInt(cleanDigits, 10);
+        form[field] = intVal;
 
-    const formatted = formatRibuan(intVal);
-    if (field === "gaji_harian_bgn") displayGajiBgn.value = formatted;
-    if (field === "bonus_harian_mitra") displayBonusMitra.value = formatted;
-    if (field === "iuran_bpjs_tk") displayBpjsTk.value = formatted;
+        const formatted = formatRibuan(intVal);
+        if (field === "gaji_harian_bgn") displayGajiBgn.value = formatted;
+        if (field === "bonus_harian_mitra") displayBonusMitra.value = formatted;
+        if (field === "iuran_bpjs_tk") displayBpjsTk.value = formatted;
+    }
 
     delete clientErrors.value[field];
 }
@@ -630,16 +659,21 @@ function validateForm() {
     }
 
     if (!form.no_telp || !form.no_telp.startsWith("62") || form.no_telp.length < 10) {
-        errors.no_telp = "Nomor WhatsApp / HP wajib diisi lengkap diawali angka 8 (contoh: 81234567890).";
+        errors.no_telp = "Nomor WhatsApp / HP wajib diisi lengkap diawali angka 8.";
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!form.email || !emailRegex.test(form.email)) {
-        errors.email = "Email aktif wajib diisi dengan format valid (contoh: nama@domain.com).";
+        errors.email = "Email aktif wajib diisi dengan format valid.";
     }
 
     if (!form.jabatan || selectedJabatans.value.length === 0) {
         errors.jabatan = "Jabatan / Divisi wajib dipilih (minimal 1 jabatan).";
+    } else if (isEditing.value && isOriginalKepalaSppg.value) {
+        const hasKepala = selectedJabatans.value.some((j) => j.toLowerCase().includes("kepala sppg"));
+        if (!hasKepala) {
+            errors.jabatan = "Jabatan Kepala SPPG tidak boleh dihapus karena merupakan pemilik utama.";
+        }
     }
 
     if (selectedBankOption.value === "Lainnya") {
@@ -647,7 +681,7 @@ function validateForm() {
             errors.jenis_bank = "Nama bank lainnya wajib diketik.";
         }
     } else if (!form.jenis_bank || form.jenis_bank.trim().length === 0) {
-        errors.jenis_bank = "Jenis bank payroll wajib dipilih atau diisi.";
+        errors.jenis_bank = "Jenis bank payroll wajib dipilih.";
     }
 
     if (!form.nomor_rekening || form.nomor_rekening.trim().length === 0) {
@@ -656,7 +690,7 @@ function validateForm() {
 
     if (tipeJamKerja.value === "normal") {
         if (!jamMulai.value || !jamSelesai.value) {
-            errors.jam_kerja = "Jam mulai dan jam selesai wajib ditentukan.";
+            errors.jam_kerja = "Jam mulai dan jam selesai kerja wajib diisi.";
         }
     } else if (tipeJamKerja.value === "kustom") {
         if (!customShifts.value || customShifts.value.length === 0) {
@@ -669,15 +703,15 @@ function validateForm() {
         }
     }
 
-    if (form.gaji_harian_bgn === null || form.gaji_harian_bgn === undefined || isNaN(form.gaji_harian_bgn)) {
+    if (form.gaji_harian_bgn === null || form.gaji_harian_bgn === undefined || form.gaji_harian_bgn === "" || isNaN(form.gaji_harian_bgn)) {
         errors.gaji_harian_bgn = "Gaji harian BGN wajib diisi (hanya angka, bisa 0).";
     }
 
-    if (form.bonus_harian_mitra === null || form.bonus_harian_mitra === undefined || isNaN(form.bonus_harian_mitra)) {
+    if (form.bonus_harian_mitra === null || form.bonus_harian_mitra === undefined || form.bonus_harian_mitra === "" || isNaN(form.bonus_harian_mitra)) {
         errors.bonus_harian_mitra = "Bonus harian wajib diisi (hanya angka, bisa 0).";
     }
 
-    if (form.iuran_bpjs_tk === null || form.iuran_bpjs_tk === undefined || isNaN(form.iuran_bpjs_tk)) {
+    if (form.iuran_bpjs_tk === null || form.iuran_bpjs_tk === undefined || form.iuran_bpjs_tk === "" || isNaN(form.iuran_bpjs_tk)) {
         errors.iuran_bpjs_tk = "Iuran BPJS TK wajib diisi (hanya angka, bisa 0).";
     }
 
@@ -696,6 +730,7 @@ function validateForm() {
 function openCreateModal() {
     isEditing.value = false;
     currentPetugasId.value = null;
+    isOriginalKepalaSppg.value = false;
     clientErrors.value = {};
     form.reset();
     form.clearErrors();
@@ -703,30 +738,36 @@ function openCreateModal() {
     inputNoTelp.value = "";
     form.no_telp = "";
 
-    form.jenis_kelamin = "L";
-    form.status = "Aktif";
-    form.keterangan = "-";
+    form.nama = "";
+    form.nik = "";
+    form.jenis_kelamin = "";
+    form.tempat_lahir = "";
+    form.tanggal_lahir = "";
+    form.alamat = "";
+    form.email = "";
+    form.jabatan = "";
+    form.status = "";
+    form.keterangan = "";
 
     tipeJamKerja.value = "normal";
-    jamMulai.value = "07:00";
-    jamSelesai.value = "16:00";
+    jamMulai.value = "";
+    jamSelesai.value = "";
     customShifts.value = [
-        { mulai: "06:00", selesai: "15:00" },
-        { mulai: "17:00", selesai: "19:00" },
+        { mulai: "", selesai: "" },
     ];
-    syncJamKerja();
+    form.jam_kerja = "";
 
-    form.gaji_harian_bgn = 0;
-    form.bonus_harian_mitra = 0;
-    form.iuran_bpjs_tk = 16800;
+    form.gaji_harian_bgn = null;
+    form.bonus_harian_mitra = null;
+    form.iuran_bpjs_tk = null;
 
-    form.jenis_bank = "BNI";
-    selectedBankOption.value = "BNI";
+    form.jenis_bank = "";
+    selectedBankOption.value = "";
     customBankName.value = "";
     form.nomor_rekening = "";
-    displayGajiBgn.value = "0";
-    displayBonusMitra.value = "0";
-    displayBpjsTk.value = "16.800";
+    displayGajiBgn.value = "";
+    displayBonusMitra.value = "";
+    displayBpjsTk.value = "";
 
     isFormModalOpen.value = true;
 }
@@ -734,6 +775,7 @@ function openCreateModal() {
 function openEditModal(p) {
     isEditing.value = true;
     currentPetugasId.value = p.id;
+    isOriginalKepalaSppg.value = isKepalaSppgPetugas(p);
     clientErrors.value = {};
     form.clearErrors();
 
@@ -744,7 +786,7 @@ function openEditModal(p) {
 
     form.nama = p.nama || "";
     form.nik = p.nik || "";
-    form.jenis_kelamin = p.jenis_kelamin || "L";
+    form.jenis_kelamin = p.jenis_kelamin || "";
     form.tempat_lahir = p.tempat_lahir || "";
     form.tanggal_lahir = tgl || "";
     form.alamat = p.alamat || "";
@@ -783,20 +825,20 @@ function openEditModal(p) {
     }
     form.nomor_rekening = p.nomor_rekening || "";
     form.jam_kerja = p.jam_kerja || "";
-    form.gaji_harian_bgn = p.gaji_harian_bgn ?? 0;
-    form.bonus_harian_mitra = p.bonus_harian_mitra ?? 0;
-    form.iuran_bpjs_tk = p.iuran_bpjs_tk ?? 16800;
-    form.status = p.status === "Nonaktif" ? "Nonaktif" : "Aktif";
-    form.keterangan = p.keterangan || "-";
+    form.gaji_harian_bgn = p.gaji_harian_bgn ?? null;
+    form.bonus_harian_mitra = p.bonus_harian_mitra ?? null;
+    form.iuran_bpjs_tk = p.iuran_bpjs_tk ?? null;
+    form.status = p.status === "Nonaktif" ? "Nonaktif" : (p.status === "Aktif" ? "Aktif" : "");
+    form.keterangan = p.keterangan || "";
 
     // parsing jam kerja
     parseJamKerjaToInputs(p.jam_kerja);
     syncJamKerja();
 
     // formatting display rupiah
-    displayGajiBgn.value = formatRibuan(form.gaji_harian_bgn);
-    displayBonusMitra.value = formatRibuan(form.bonus_harian_mitra);
-    displayBpjsTk.value = formatRibuan(form.iuran_bpjs_tk);
+    displayGajiBgn.value = form.gaji_harian_bgn !== null ? formatRibuan(form.gaji_harian_bgn) : "";
+    displayBonusMitra.value = form.bonus_harian_mitra !== null ? formatRibuan(form.bonus_harian_mitra) : "";
+    displayBpjsTk.value = form.iuran_bpjs_tk !== null ? formatRibuan(form.iuran_bpjs_tk) : "";
 
     isFormModalOpen.value = true;
 }
@@ -864,6 +906,10 @@ const deletePetugas = ref(null);
 const isDeleting = ref(false);
 
 function confirmDelete(p) {
+    if (isKepalaSppgPetugas(p)) {
+        alert("Petugas dengan jabatan Kepala SPPG tidak dapat dihapus karena merupakan pemilik utama.");
+        return;
+    }
     deletePetugas.value = p;
     isDeleteModalOpen.value = true;
 }
@@ -1345,6 +1391,7 @@ watch(
                                             <Pencil class="h-3.5 w-3.5" />
                                         </button>
                                         <button
+                                            v-if="!isKepalaSppgPetugas(p)"
                                             type="button"
                                             @click="confirmDelete(p)"
                                             title="Hapus Petugas"
@@ -1352,6 +1399,13 @@ watch(
                                         >
                                             <Trash2 class="h-3.5 w-3.5" />
                                         </button>
+                                        <span
+                                            v-else
+                                            title="Petugas Kepala SPPG adalah pemilik utama dan tidak dapat dihapus"
+                                            class="p-1.5 rounded-md text-slate-300 cursor-not-allowed inline-flex items-center justify-center"
+                                        >
+                                            <Lock class="h-3.5 w-3.5 text-slate-400" />
+                                        </span>
                                     </div>
                                 </td>
                             </tr>
@@ -1439,7 +1493,7 @@ watch(
                                         v-model="form.nama"
                                         type="text"
                                         required
-                                        placeholder="Contoh: I Gede Gelgel Abdiutama"
+                                        placeholder=""
                                         :class="[
                                             'w-full px-3 py-2 rounded-lg border text-xs focus:ring-1 focus:ring-primary focus:border-primary',
                                             clientErrors.nama || form.errors.nama ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
@@ -1462,7 +1516,7 @@ watch(
                                         type="text"
                                         required
                                         maxlength="16"
-                                        placeholder="Contoh: 5108052607020004"
+                                        placeholder=""
                                         :class="[
                                             'w-full px-3 py-2 rounded-lg border text-xs font-mono focus:ring-1 focus:ring-primary focus:border-primary',
                                             clientErrors.nik || form.errors.nik ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
@@ -1487,6 +1541,7 @@ watch(
                                             clientErrors.jenis_kelamin || form.errors.jenis_kelamin ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
                                         ]"
                                     >
+                                        <option value="" disabled>-- Pilih Jenis Kelamin --</option>
                                         <option value="L">Laki-Laki (L)</option>
                                         <option value="P">Perempuan (P)</option>
                                     </select>
@@ -1505,7 +1560,7 @@ watch(
                                         v-model="form.tempat_lahir"
                                         type="text"
                                         required
-                                        placeholder="Contoh: Mataram / Singaraja"
+                                        placeholder=""
                                         :class="[
                                             'w-full px-3 py-2 rounded-lg border text-xs focus:ring-1 focus:ring-primary focus:border-primary',
                                             clientErrors.tempat_lahir || form.errors.tempat_lahir ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
@@ -1546,7 +1601,7 @@ watch(
                                         v-model="form.alamat"
                                         rows="2"
                                         required
-                                        placeholder="Alamat lengkap RT/RW, Banjar Dinas / Lingkungan, Desa/Kelurahan, Kecamatan"
+                                        placeholder=""
                                         :class="[
                                             'w-full px-3 py-2 rounded-lg border text-xs focus:ring-1 focus:ring-primary focus:border-primary',
                                             clientErrors.alamat || form.errors.alamat ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
@@ -1581,7 +1636,7 @@ watch(
                                             @input="handleNoTelpInput"
                                             type="tel"
                                             required
-                                            placeholder="81234567890"
+                                            placeholder=""
                                             :class="[
                                                 'block w-full min-w-0 flex-1 rounded-none rounded-r-lg border text-xs font-mono focus:ring-1 focus:ring-primary focus:border-primary px-3 py-2',
                                                 clientErrors.no_telp || form.errors.no_telp ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
@@ -1593,7 +1648,7 @@ watch(
                                         <span>{{ clientErrors.no_telp || form.errors.no_telp }}</span>
                                     </p>
                                     <p v-else class="text-[10.5px] text-slate-500 mt-1 font-mono">
-                                        Tersimpan di database: <strong class="text-emerald-700 font-semibold">{{ form.no_telp || '62...' }}</strong>
+                                        Tersimpan di database: <strong class="text-emerald-700 font-semibold">{{ form.no_telp || '-' }}</strong>
                                     </p>
                                 </div>
 
@@ -1606,7 +1661,7 @@ watch(
                                         v-model="form.email"
                                         type="email"
                                         required
-                                        placeholder="Contoh: nama@domain.com"
+                                        placeholder=""
                                         :class="[
                                             'w-full px-3 py-2 rounded-lg border text-xs focus:ring-1 focus:ring-primary focus:border-primary',
                                             clientErrors.email || form.errors.email ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
@@ -1669,6 +1724,7 @@ watch(
                                         >
                                             <span>{{ j }}</span>
                                             <button
+                                                v-if="!(isEditing && isOriginalKepalaSppg && j.toLowerCase().includes('kepala sppg'))"
                                                 type="button"
                                                 @click="removeJabatan(j)"
                                                 class="h-3.5 w-3.5 rounded-full hover:bg-emerald-200 text-emerald-700 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
@@ -1676,6 +1732,14 @@ watch(
                                             >
                                                 <X class="h-3 w-3" />
                                             </button>
+                                            <span
+                                                v-else
+                                                class="text-[10px] text-amber-700 font-bold ml-0.5 inline-flex items-center gap-0.5"
+                                                title="Jabatan utama pemilik (tidak bisa dihapus)"
+                                            >
+                                                <Lock class="h-3 w-3 inline" />
+                                                <span>Utama</span>
+                                            </span>
                                         </span>
                                     </div>
 
@@ -1688,14 +1752,19 @@ watch(
                                                 :key="opt"
                                                 type="button"
                                                 @click="toggleJabatan(opt)"
+                                                :disabled="isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt)"
+                                                :title="isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt) ? 'Jabatan utama pemilik (tidak bisa dibatalkan)' : ''"
                                                 :class="[
-                                                    'px-2 py-0.5 rounded text-[10.5px] transition-all cursor-pointer border flex items-center gap-1',
-                                                    selectedJabatans.includes(opt)
-                                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold'
-                                                        : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-emerald-700 font-medium'
+                                                    'px-2 py-0.5 rounded text-[10.5px] transition-all border flex items-center gap-1',
+                                                    isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt)
+                                                        ? 'bg-emerald-700 text-white border-emerald-700 font-bold cursor-not-allowed opacity-90'
+                                                        : selectedJabatans.includes(opt)
+                                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold cursor-pointer'
+                                                            : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-emerald-700 font-medium cursor-pointer'
                                                 ]"
                                             >
-                                                <span v-if="selectedJabatans.includes(opt)">✓</span>
+                                                <Lock v-if="isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt)" class="h-2.5 w-2.5 inline" />
+                                                <span v-else-if="selectedJabatans.includes(opt)">✓</span>
                                                 <span>{{ opt }}</span>
                                             </button>
                                         </div>
@@ -1720,6 +1789,7 @@ watch(
                                             clientErrors.status || form.errors.status ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
                                         ]"
                                     >
+                                        <option value="" disabled>-- Pilih Status Petugas --</option>
                                         <option value="Aktif">Aktif</option>
                                         <option value="Nonaktif">Nonaktif</option>
                                     </select>
@@ -1901,6 +1971,7 @@ watch(
                                                 clientErrors.jenis_bank || form.errors.jenis_bank ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
                                             ]"
                                         >
+                                            <option value="" disabled>-- Pilih Bank Payroll --</option>
                                             <option v-for="bank in listOpsiBank" :key="bank" :value="bank">
                                                 {{ bank }}
                                             </option>
@@ -1911,11 +1982,11 @@ watch(
                                                 v-model="customBankName"
                                                 @input="onCustomBankInput"
                                                 type="text"
-                                                placeholder="Ketik nama bank lainnya (contoh: Nagari, BJB, dll)..."
+                                                placeholder="Ketik nama bank lainnya..."
                                                 class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:ring-1 focus:ring-primary focus:border-primary bg-white shadow-2xs"
                                             />
                                             <p class="text-[10px] text-slate-500 mt-1 italic">
-                                                *Ketik nama bank langsung tanpa kata "Bank" (misal: Nagari, BJB, Muamalat).
+                                                *Ketik nama bank langsung tanpa kata "Bank" (misal: Nagari, Muamalat).
                                             </p>
                                         </div>
                                     </div>
@@ -1936,7 +2007,7 @@ watch(
                                         type="text"
                                         required
                                         maxlength="30"
-                                        placeholder="Contoh: 1972750642"
+                                        placeholder=""
                                         :class="[
                                             'w-full px-3 py-2 rounded-lg border text-xs font-mono font-medium focus:ring-1 focus:ring-primary focus:border-primary',
                                             clientErrors.nomor_rekening || form.errors.nomor_rekening ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
@@ -2019,7 +2090,7 @@ watch(
                                             @input="e => handleRupiahInput('iuran_bpjs_tk', e.target.value)"
                                             type="text"
                                             required
-                                            placeholder="16.800"
+                                            placeholder="0"
                                             :class="[
                                                 'w-full pl-9 pr-3 py-2 rounded-lg border text-xs font-mono font-semibold focus:ring-1 focus:ring-primary focus:border-primary',
                                                 clientErrors.iuran_bpjs_tk || form.errors.iuran_bpjs_tk ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'
@@ -2058,7 +2129,7 @@ watch(
                                 v-model="form.keterangan"
                                 type="text"
                                 required
-                                placeholder="Ketik '-' jika tidak ada keterangan khusus"
+                                placeholder=""
                                 :class="[
                                     'w-full px-3 py-2 rounded-lg border text-xs focus:ring-1 focus:ring-primary focus:border-primary',
                                     clientErrors.keterangan || form.errors.keterangan ? 'border-rose-400 bg-rose-50/20' : 'border-slate-300'

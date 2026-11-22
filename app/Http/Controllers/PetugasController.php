@@ -786,8 +786,8 @@ class PetugasController extends Controller
             'email' => ['required', 'email', 'max:255'],
             'jabatan' => ['required', 'string', 'max:150'],
             'urutan' => ['nullable', 'integer', 'min:1'],
-            'jenis_bank' => ['nullable', 'string', 'max:50'],
-            'nomor_rekening' => ['nullable', 'string', 'max:50'],
+            'jenis_bank' => ['required', 'string', 'max:50'],
+            'nomor_rekening' => ['required', 'string', 'max:50'],
             'jam_kerja' => ['required', 'string', 'max:255'],
             'gaji_harian_bgn' => ['required', 'integer', 'min:0'],
             'bonus_harian_mitra' => ['required', 'integer', 'min:0'],
@@ -810,6 +810,8 @@ class PetugasController extends Controller
             'email.required' => 'Email aktif wajib diisi.',
             'email.email' => 'Format email tidak valid (contoh: petugas@domain.com).',
             'jabatan.required' => 'Jabatan / Divisi petugas wajib dipilih.',
+            'jenis_bank.required' => 'Jenis bank payroll wajib dipilih atau diisi.',
+            'nomor_rekening.required' => 'Nomor rekening bank wajib diisi.',
             'jam_kerja.required' => 'Jam kerja petugas wajib diisi (rentang jam mulai s.d jam selesai).',
             'gaji_harian_bgn.required' => 'Gaji harian BGN wajib diisi (hanya angka, bisa 0).',
             'bonus_harian_mitra.required' => 'Bonus harian wajib diisi (hanya angka, bisa 0).',
@@ -820,7 +822,6 @@ class PetugasController extends Controller
         ]);
 
         $validated['unit_sppg_id'] = $unitSppg->id;
-        $validated['jenis_bank'] = $validated['jenis_bank'] ?? 'BNI';
         if (empty($validated['urutan'])) {
             $validated['urutan'] = (Petugas::where('unit_sppg_id', $unitSppg->id)->max('urutan') ?? 0) + 1;
         }
@@ -867,8 +868,8 @@ class PetugasController extends Controller
             'email' => ['required', 'email', 'max:255'],
             'jabatan' => ['required', 'string', 'max:150'],
             'urutan' => ['nullable', 'integer', 'min:1'],
-            'jenis_bank' => ['nullable', 'string', 'max:50'],
-            'nomor_rekening' => ['nullable', 'string', 'max:50'],
+            'jenis_bank' => ['required', 'string', 'max:50'],
+            'nomor_rekening' => ['required', 'string', 'max:50'],
             'jam_kerja' => ['required', 'string', 'max:255'],
             'gaji_harian_bgn' => ['required', 'integer', 'min:0'],
             'bonus_harian_mitra' => ['required', 'integer', 'min:0'],
@@ -891,6 +892,8 @@ class PetugasController extends Controller
             'email.required' => 'Email aktif wajib diisi.',
             'email.email' => 'Format email tidak valid (contoh: petugas@domain.com).',
             'jabatan.required' => 'Jabatan / Divisi petugas wajib dipilih.',
+            'jenis_bank.required' => 'Jenis bank payroll wajib dipilih atau diisi.',
+            'nomor_rekening.required' => 'Nomor rekening bank wajib diisi.',
             'jam_kerja.required' => 'Jam kerja petugas wajib diisi (rentang jam mulai s.d jam selesai).',
             'gaji_harian_bgn.required' => 'Gaji harian BGN wajib diisi (hanya angka, bisa 0).',
             'bonus_harian_mitra.required' => 'Bonus harian wajib diisi (hanya angka, bisa 0).',
@@ -899,6 +902,10 @@ class PetugasController extends Controller
             'status.in' => 'Status petugas hanya boleh Aktif atau Nonaktif.',
             'keterangan.required' => 'Keterangan wajib diisi (isikan "-" jika tidak ada).',
         ]);
+
+        if (stripos($petugas->jabatan ?? '', 'Kepala SPPG') !== false && stripos($validated['jabatan'] ?? '', 'Kepala SPPG') === false) {
+            return back()->with('error', 'Jabatan Kepala SPPG tidak dapat dihapus karena merupakan pemilik utama.');
+        }
 
         $petugas->update($validated);
         $this->reorderPetugasByStatus($unitSppg->id);
@@ -919,6 +926,11 @@ class PetugasController extends Controller
         }
 
         $petugas = Petugas::where('unit_sppg_id', $unitSppg->id)->findOrFail($id);
+
+        if (stripos($petugas->jabatan ?? '', 'Kepala SPPG') !== false) {
+            return back()->with('error', 'Petugas dengan jabatan Kepala SPPG tidak dapat dihapus karena merupakan pemilik utama.');
+        }
+
         $nama = $petugas->nama;
         $petugas->delete();
         $this->reorderPetugasByStatus($unitSppg->id);

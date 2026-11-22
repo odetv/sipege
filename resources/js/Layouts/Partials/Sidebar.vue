@@ -2003,22 +2003,6 @@ function logout() {
                             <FileImage class="h-3.5 w-3.5 shrink-0" />
                             <span class="truncate">Poster</span>
                         </Link>
-
-                        <!-- Sub-menu 5: Kop Dokumen -->
-                        <Link
-                            :href="route('aset-digital.kop-dokumen')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('aset-digital.kop-dokumen') ||
-                                (route().current('aset-digital.index') &&
-                                    page.props.activeTab === 'kop-dokumen')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <FileText class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Kop Dokumen</span>
-                        </Link>
                     </div>
                 </div>
 

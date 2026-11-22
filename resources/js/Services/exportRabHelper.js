@@ -204,6 +204,24 @@ export async function downloadRabBulananExcel({
     const items = rabData?.rincian_porsi || [];
     const hariEfektif = rabData?.hari_efektif || 20;
 
+    const hasJadwal = Array.isArray(rabData?.jadwal_pm_harian) && rabData.jadwal_pm_harian.some(d => d.is_aktif);
+    const totPmRow = hasJadwal ? 10 + rabData.jadwal_pm_harian.length : null;
+    let totPk = 0;
+    let totPb = 0;
+    let grandTotPm = 0;
+    if (hasJadwal) {
+        rabData.jadwal_pm_harian.forEach(d => {
+            if (d.is_aktif) {
+                totPk += Number(d.porsi_kecil) || 0;
+                totPb += Number(d.porsi_besar) || 0;
+            }
+        });
+        grandTotPm = totPk + totPb;
+    }
+
+    const calculatedMonthTotals = [];
+    const calculatedDayTotals = [];
+
     let startRow = 11;
     items.forEach((item, idx) => {
         const rowNum = startRow + idx;
@@ -211,26 +229,80 @@ export async function downloadRabBulananExcel({
 
         const jml = Number(item.jumlah_paket) || 0;
         const hrg = Number(item.harga_satuan) || 0;
-        const perHari = jml * hrg;
-        const per2Minggu = perHari * 12;
-        const perBulan = perHari * hariEfektif;
+        let perHari = jml * hrg;
+        let per2Minggu = perHari * 12;
+        let perBulan = perHari * hariEfektif;
+        let formulaPerBulan = `G${rowNum}*E${rowNum}`;
+        let cellJmlFormula = null;
+        let cellJmlResult = jml;
+        let ketText = item.keterangan || '';
+
+        // Jika ada rekapitulasi harian aktif, sinkronkan rumus & nominal eksak akumulasi PM
+        if (hasJadwal && hariEfektif > 0) {
+            if (idx === 0) {
+                // Baris 1: Porsi Kecil
+                perBulan = totPk * hrg;
+                perHari = Math.round(perBulan / hariEfektif);
+                per2Minggu = perHari * 12;
+                cellJmlResult = totPk / hariEfektif;
+                cellJmlFormula = `'Jadwal PM Harian'!E${totPmRow}/G${rowNum}`;
+                formulaPerBulan = `'Jadwal PM Harian'!E${totPmRow}*D${rowNum}`;
+                ketText = `Total sasaran riil: ${totPk.toLocaleString('id-ID')} paket (${Math.round(totPk / hariEfektif).toLocaleString('id-ID')} PM/hari × ${hariEfektif} hari). Maksimal 8.000`;
+            } else if (idx === 1) {
+                // Baris 2: Organoleptik Kecil (1 paket per hari)
+                perHari = 1 * hrg;
+                per2Minggu = perHari * 12;
+                perBulan = perHari * hariEfektif;
+                formulaPerBulan = `G${rowNum}*E${rowNum}`;
+            } else if (idx === 2) {
+                // Baris 3: Porsi Besar
+                perBulan = totPb * hrg;
+                perHari = Math.round(perBulan / hariEfektif);
+                per2Minggu = perHari * 12;
+                cellJmlResult = totPb / hariEfektif;
+                cellJmlFormula = `'Jadwal PM Harian'!F${totPmRow}/G${rowNum}`;
+                formulaPerBulan = `'Jadwal PM Harian'!F${totPmRow}*D${rowNum}`;
+                ketText = `Total sasaran riil: ${totPb.toLocaleString('id-ID')} paket (${Math.round(totPb / hariEfektif).toLocaleString('id-ID')} PM/hari × ${hariEfektif} hari). Maksimal 10.000`;
+            } else if (idx === 3) {
+                // Baris 4: Organoleptik Besar (1 paket per hari)
+                perHari = 1 * hrg;
+                per2Minggu = perHari * 12;
+                perBulan = perHari * hariEfektif;
+                formulaPerBulan = `G${rowNum}*E${rowNum}`;
+            } else if (idx === 4) {
+                // Baris 5: Pagu Operasional
+                perBulan = grandTotPm * hrg;
+                perHari = Math.round(perBulan / hariEfektif);
+                per2Minggu = perHari * 12;
+                cellJmlResult = grandTotPm / hariEfektif;
+                cellJmlFormula = `'Jadwal PM Harian'!G${totPmRow}/G${rowNum}`;
+                formulaPerBulan = `'Jadwal PM Harian'!G${totPmRow}*D${rowNum}`;
+                ketText = `Total sasaran riil: ${grandTotPm.toLocaleString('id-ID')} paket (${Math.round(grandTotPm / hariEfektif).toLocaleString('id-ID')} PM/hari × ${hariEfektif} hari). Pagu maksimal 3.000`;
+            }
+        }
+
+        calculatedMonthTotals.push(perBulan);
+        calculatedDayTotals.push(perHari);
 
         row.values = [
             idx + 1,
             item.nama || '',
-            jml,
+            cellJmlResult,
             hrg,
             perHari,
             per2Minggu,
             hariEfektif,
             perBulan,
-            item.keterangan || ''
+            ketText
         ];
 
-        // Rumus Perhitungan Excel: (5)=(3)*(4), (6)=(5)*12, (8)=(7)*(5)
+        // Rumus Perhitungan Excel: (5)=(3)*(4), (6)=(5)*12, (8)=Akurat dari Sheet Harian / (7)*(5)
+        if (cellJmlFormula) {
+            row.getCell(3).value = { formula: cellJmlFormula, result: cellJmlResult };
+        }
         row.getCell(5).value = { formula: `C${rowNum}*D${rowNum}`, result: perHari };
         row.getCell(6).value = { formula: `E${rowNum}*12`, result: per2Minggu };
-        row.getCell(8).value = { formula: `G${rowNum}*E${rowNum}`, result: perBulan };
+        row.getCell(8).value = { formula: formulaPerBulan, result: perBulan };
 
         row.font = { name: 'Arial', size: 9 };
         row.alignment = { vertical: 'middle', wrapText: true };
@@ -274,9 +346,9 @@ export async function downloadRabBulananExcel({
     const firstDataRow = startRow;
     const lastDataRow = totalRowNum - 1;
 
-    const totPerHari = items.reduce((s, it) => s + ((Number(it.jumlah_paket) || 0) * (Number(it.harga_satuan) || 0)), 0);
+    const totPerHari = calculatedDayTotals.reduce((a, b) => a + b, 0);
     const totPer2Minggu = totPerHari * 12;
-    const totPerBulan = totPerHari * hariEfektif;
+    const totPerBulan = calculatedMonthTotals.reduce((a, b) => a + b, 0);
 
     totalRow.getCell(2).value = 'Total';
     totalRow.getCell(5).value = { formula: `SUM(E${firstDataRow}:E${lastDataRow})`, result: totPerHari };

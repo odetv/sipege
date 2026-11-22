@@ -12,6 +12,7 @@ use PhpOffice\PhpWord\Shared\Converter;
 use App\Models\UnitSppg;
 use App\Models\SettingKopDokumen;
 use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\File;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -83,11 +84,11 @@ class AsetDigitalController extends Controller
     }
 
     /**
-     * Sub-menu 6: Kop Dokumen.
+     * Sub-menu 6: Kop Dokumen (dialihkan ke index karena menu telah dihapus).
      */
-    public function kopDokumen(Request $request): Response
+    public function kopDokumen(Request $request): RedirectResponse
     {
-        return $this->renderAsetView('kop-dokumen', $request);
+        return redirect()->route('aset-digital.index');
     }
 
     /**

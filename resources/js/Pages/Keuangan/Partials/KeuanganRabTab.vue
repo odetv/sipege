@@ -125,6 +125,17 @@ const props = defineProps({
 
 const page = usePage();
 
+function formatRupiah(val) {
+    if (typeof props.formatRupiah === "function") {
+        return props.formatRupiah(val);
+    }
+    return new Intl.NumberFormat("id-ID", {
+        style: "currency",
+        currency: "IDR",
+        maximumFractionDigits: 0,
+    }).format(val || 0);
+}
+
 // Mode tampilan: 'bulanan' | 'tahunan'
 const activeMode = ref("bulanan");
 const selectedYear = ref(props.selectedYear || new Date().getFullYear());
@@ -586,15 +597,62 @@ function applyAllAutoBantu() {
 // Perhitungan Realtime Baris Tabel Utama RAB
 const calculatedItems = computed(() => {
     const hEff = Number(form.value.hari_efektif) || 20;
-    return form.value.rincian_porsi.map((it) => {
+    const hasJadwal = Array.isArray(form.value.jadwal_pm_harian) && form.value.jadwal_pm_harian.some((it) => it.is_aktif);
+    const s = jadwalPmSummary.value;
+
+    return form.value.rincian_porsi.map((it, idx) => {
         const jml = Number(it.jumlah_paket) || 0;
         const hrg = Number(it.harga_satuan) || 0;
-        const perHari = jml * hrg;
-        const per2Minggu = perHari * 12;
-        const perBulan = perHari * hEff;
+
+        let totalPaketBulan = jml * hEff;
+        let perBulan = jml * hrg * hEff;
+        let perHari = jml * hrg;
+        let per2Minggu = perHari * 12;
+        let isAkuratHarian = false;
+
+        // Jika terdapat jadwal penetapan PM harian per tanggal:
+        // Hitung nominal eksak akumulatif dari rincian per hari (BUKAN sekadar perkalian rata-rata pembulatan)
+        if (hasJadwal && s.hariEfektif > 0) {
+            if (idx === 0) {
+                // Baris 1: Porsi Kecil (Rp 8.000)
+                isAkuratHarian = true;
+                totalPaketBulan = s.totalPorsiKecil;
+                perBulan = s.totalPorsiKecil * hrg;
+                perHari = hEff > 0 ? Math.round(perBulan / hEff) : 0;
+                per2Minggu = perHari * 12;
+            } else if (idx === 1) {
+                // Baris 2: Organoleptik Kecil (Rp 8.000) -> 1 paket per hari aktif
+                totalPaketBulan = 1 * hEff;
+                perHari = 1 * hrg;
+                per2Minggu = perHari * 12;
+                perBulan = perHari * hEff;
+            } else if (idx === 2) {
+                // Baris 3: Porsi Besar (Rp 10.000)
+                isAkuratHarian = true;
+                totalPaketBulan = s.totalPorsiBesar;
+                perBulan = s.totalPorsiBesar * hrg;
+                perHari = hEff > 0 ? Math.round(perBulan / hEff) : 0;
+                per2Minggu = perHari * 12;
+            } else if (idx === 3) {
+                // Baris 4: Organoleptik Besar (Rp 10.000) -> 1 paket per hari aktif
+                totalPaketBulan = 1 * hEff;
+                perHari = 1 * hrg;
+                per2Minggu = perHari * 12;
+                perBulan = perHari * hEff;
+            } else if (idx === 4) {
+                // Baris 5: Operasional (Rp 3.000)
+                isAkuratHarian = true;
+                totalPaketBulan = s.grandTotalPm;
+                perBulan = s.grandTotalPm * hrg;
+                perHari = hEff > 0 ? Math.round(perBulan / hEff) : 0;
+                per2Minggu = perHari * 12;
+            }
+        }
 
         return {
             ...it,
+            total_paket_sebulan: totalPaketBulan,
+            is_akurasi_harian: isAkuratHarian,
             biaya_per_hari: perHari,
             biaya_2mingguan: per2Minggu,
             hari_efektif: hEff,
@@ -694,7 +752,7 @@ const persenSerapanBantu = computed(() => {
     return Math.min(999, Math.round((tabelBantuSummary.value.totBulanan / paguOperasionalBulan.value) * 100));
 });
 
-// Sinkronkan hasil Tabel Bantu ke Tabel 17 Pos Bab V
+// Sinkronkan hasil Tabel Rincian ke Tabel Ringkas Pengeluaran Operasional secara otomatis
 function syncTabelBantuTo17Pos() {
     const posSums = {};
     for (let p = 1; p <= 17; p++) {
@@ -704,28 +762,36 @@ function syncTabelBantuTo17Pos() {
     tabelBantuCalculated.value.forEach((it) => {
         const ref = Number(it.pos_ref) || 16;
         if (posSums[ref]) {
-            posSums[ref].total += it.estimasiBulanan;
+            posSums[ref].total += (it.estimasiBulanan || 0);
             if (it.estimasiBulanan > 0) {
                 posSums[ref].items.push(it.nama);
             }
         }
     });
 
-    form.value.rincian_operasional.forEach((op) => {
-        const data = posSums[op.no];
-        if (data && data.total > 0) {
-            op.biaya = Math.round(data.total);
-            if (data.items.length > 0) {
-                op.keterangan = `Sinkron Tabel Bantu (${data.items.length} item: ${data.items.slice(0, 3).join(", ")}${data.items.length > 3 ? "..." : ""})`;
+    if (Array.isArray(form.value.rincian_operasional)) {
+        form.value.rincian_operasional.forEach((op) => {
+            const data = posSums[op.no];
+            if (data) {
+                op.biaya = Math.round(data.total);
+                if (data.items.length > 0) {
+                    op.keterangan = `Rincian (${data.items.length} item): ${data.items.join(", ")}`;
+                } else {
+                    op.keterangan = "-";
+                }
             }
-        }
-    });
-
-    syncNotification.value = "Data rincian Tabel Bantu berhasil disinkronkan ke 17 Pos Bab V!";
-    setTimeout(() => {
-        syncNotification.value = "";
-    }, 4500);
+        });
+    }
 }
+
+// Otomatis sinkronkan setiap ada perubahan di Tabel Rincian Pengeluaran
+watch(
+    tabelBantuCalculated,
+    () => {
+        syncTabelBantuTo17Pos();
+    },
+    { immediate: true, deep: true }
+);
 
 function tambahBarisBantu() {
     const list = form.value.rincian_operasional_bantu || [];
@@ -741,16 +807,100 @@ function tambahBarisBantu() {
     });
 }
 
-function hapusBarisBantu(idx) {
-    if (confirm("Hapus baris penggunaan barang ini dari Tabel Bantu?")) {
-        form.value.rincian_operasional_bantu.splice(idx, 1);
-    }
+// State & Method Reusable Confirmation Modal
+const confirmModal = ref({
+    isOpen: false,
+    title: "",
+    message: "",
+    confirmText: "Ya, Lanjutkan",
+    cancelText: "Batal",
+    type: "danger", // 'danger' | 'warning'
+    onConfirm: null,
+});
+
+function openConfirmModal(config) {
+    confirmModal.value = {
+        isOpen: true,
+        title: config.title || "Konfirmasi Tindakan",
+        message: config.message || "Apakah Anda yakin ingin melanjutkan tindakan ini?",
+        confirmText: config.confirmText || "Ya, Lanjutkan",
+        cancelText: config.cancelText || "Batal",
+        type: config.type || "danger",
+        onConfirm: config.onConfirm || null,
+    };
 }
 
-function resetTabelBantu() {
-    if (confirm("Kembalikan Tabel Bantu ke template 45 item default? Perubahan yang belum disimpan akan direset.")) {
-        form.value.rincian_operasional_bantu = getDefaultTabelBantuOperasional(props.autoOperasional);
+function handleConfirmModalAction() {
+    if (typeof confirmModal.value.onConfirm === "function") {
+        confirmModal.value.onConfirm();
     }
+    confirmModal.value.isOpen = false;
+}
+
+function closeConfirmModal() {
+    confirmModal.value.isOpen = false;
+}
+
+// Cek apakah item pos kunci telah dimodifikasi dari nilai default/otomatis sistem
+function isBantuItemCustomized(item) {
+    if (!item || !item.is_auto_supported) return false;
+    const autoVal = getAutoValueForBantuItem(item.no, props.autoOperasional);
+    if (autoVal === null || autoVal === undefined) return false;
+    return Number(item.harga_pokok) !== Number(autoVal);
+}
+
+function requestHapusBarisBantu(idx) {
+    const item = form.value.rincian_operasional_bantu[idx];
+    const nama = item?.nama || `Baris ke-${idx + 1}`;
+    openConfirmModal({
+        title: "Hapus Rincian Pengeluaran",
+        message: `Apakah Anda yakin ingin menghapus "${nama}" dari Tabel Rincian Pengeluaran Operasional? Tindakan ini tidak dapat dibatalkan.`,
+        confirmText: "Ya, Hapus Baris",
+        type: "danger",
+        onConfirm: () => {
+            form.value.rincian_operasional_bantu.splice(idx, 1);
+        },
+    });
+}
+
+function requestApplyAutoSingleBantu(idx) {
+    const item = form.value.rincian_operasional_bantu[idx];
+    const nama = item?.nama || `Baris ke-${idx + 1}`;
+    const autoVal = getAutoValueForBantuItem(item.no, props.autoOperasional);
+    const formattedVal = autoVal !== null && autoVal !== undefined ? formatRupiah(autoVal) : "nominal sistem";
+    openConfirmModal({
+        title: "Terapkan Hitungan Otomatis",
+        message: `Kembalikan nominal "${nama}" ke hitungan otomatis sistem (${formattedVal})?`,
+        confirmText: "Ya, Terapkan Auto",
+        type: "warning",
+        onConfirm: () => {
+            applyAutoForSingleBantu(idx);
+        },
+    });
+}
+
+function requestApplyAllAutoBantu() {
+    openConfirmModal({
+        title: "Terapkan Seluruh Hitungan Otomatis",
+        message: "Apakah Anda ingin menerapkan ulang seluruh hitungan otomatis pos kunci (Relawan, PJ Sekolah, 3B, BPJS TK, dan Gaji Pengawas) sesuai data master terbaru?",
+        confirmText: "Terapkan Semua",
+        type: "warning",
+        onConfirm: () => {
+            applyAllAutoBantu();
+        },
+    });
+}
+
+function requestResetTabelBantu() {
+    openConfirmModal({
+        title: "Reset Template Rincian",
+        message: "Kembalikan seluruh daftar Tabel Rincian Pengeluaran Operasional ke template standar 45 item? Seluruh penyesuaian yang belum disimpan akan direset.",
+        confirmText: "Reset Template",
+        type: "danger",
+        onConfirm: () => {
+            form.value.rincian_operasional_bantu = getDefaultTabelBantuOperasional(props.autoOperasional);
+        },
+    });
 }
 
 function onBantuHargaInput(item, event) {
@@ -771,8 +921,9 @@ function onBantuHargaBlur(item, event) {
 }
 
 function onBantuQtyInput(item, field, event) {
-    const val = parseFloat(event.target.value);
-    item[field] = isNaN(val) ? 0 : val;
+    const raw = String(event.target.value || "").replace(",", ".");
+    const val = parseFloat(raw);
+    item[field] = isNaN(val) ? 0 : Math.round(val * 100) / 100;
 }
 
 // State & Fungsi Pengelolaan Jadwal PM Harian per Tanggal
@@ -1144,22 +1295,28 @@ function sinkronkanJadwalPmKeRab() {
         form.value.hari_efektif = s.hariEfektif;
         if (form.value.rincian_porsi && form.value.rincian_porsi[0]) {
             form.value.rincian_porsi[0].jumlah_paket = s.rerataPorsiKecil;
+            form.value.rincian_porsi[0].total_paket_sebulan = s.totalPorsiKecil;
         }
         if (form.value.rincian_porsi && form.value.rincian_porsi[2]) {
             form.value.rincian_porsi[2].jumlah_paket = s.rerataPorsiBesar;
+            form.value.rincian_porsi[2].total_paket_sebulan = s.totalPorsiBesar;
         }
         if (form.value.rincian_porsi && form.value.rincian_porsi[4]) {
             form.value.rincian_porsi[4].jumlah_paket = s.rerataTotalPm;
+            form.value.rincian_porsi[4].total_paket_sebulan = s.grandTotalPm;
         }
-        form.value.catatan = `Jumlah hari pelayanan efektif = ${s.hariEfektif} hari (${s.hariEfektif} hari aktif melayani dari total ${s.totalHari} hari kalender). Berdasarkan rincian penetapan PM harian per tanggal.`;
-        syncNotification.value = `Berhasil menyinkronkan data PM harian! Hari Efektif: ${s.hariEfektif} hari, Kuota Porsi Kecil: ${s.rerataPorsiKecil.toLocaleString('id-ID')} paket, Porsi Besar: ${s.rerataPorsiBesar.toLocaleString('id-ID')} paket, Operasional: ${s.rerataTotalPm.toLocaleString('id-ID')} paket.`;
-        setTimeout(() => {
-            syncNotification.value = "";
-        }, 5000);
-    } else {
-        alert("Peringatan: Belum ada tanggal yang diset Aktif Melayani.");
+        form.value.catatan = `Jumlah hari pelayanan efektif = ${s.hariEfektif} hari (${s.hariEfektif} hari aktif melayani dari total ${s.totalHari} hari kalender). Perhitungan nominal anggaran dihitung akurat 100% dari total akumulasi penetapan PM harian per tanggal: Porsi Kecil = ${s.totalPorsiKecil.toLocaleString('id-ID')} paket, Porsi Besar = ${s.totalPorsiBesar.toLocaleString('id-ID')} paket, Total Sasaran = ${s.grandTotalPm.toLocaleString('id-ID')} paket.`;
     }
 }
+
+// Watcher otomatis: Setiap ada perubahan jadwal penetapan PM harian langsung sinkron ke RAB
+watch(
+    jadwalPmSummary,
+    () => {
+        sinkronkanJadwalPmKeRab();
+    },
+    { immediate: true, deep: true }
+);
 
 function setSemuaHariKerja() {
     form.value.jadwal_pm_harian = generateDefaultJadwalPmHarian(
@@ -1428,11 +1585,6 @@ watch(
                             <h1 class="text-sm sm:text-base font-bold text-slate-800 tracking-tight">
                                 Rencana Anggaran Biaya (RAB)
                             </h1>
-                            <span
-                                class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            >
-                                Juknis Resmi BGN
-                            </span>
                         </div>
                         <p class="text-[11px] text-slate-500 mt-0.5">
                             Penyusunan Rencana Anggaran Biaya Bulanan & Tahunan Program Makan Bergizi Gratis (Lampiran III & Bab VI BGN)
@@ -1526,7 +1678,7 @@ watch(
                             :aria-expanded="isDownloadDropdownOpen"
                         >
                             <Download class="h-3.5 w-3.5 shrink-0" />
-                            <span>Download Excel</span>
+                            <span>Download</span>
                             <ChevronDown
                                 class="h-3.5 w-3.5 shrink-0 transition-transform duration-200"
                                 :class="{ 'rotate-180': isDownloadDropdownOpen }"
@@ -1642,39 +1794,45 @@ watch(
                     <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Porsi Kecil (Rp 8.000)</span>
                     <div class="flex items-baseline justify-between mt-1">
                         <span class="text-sm sm:text-base font-bold text-slate-800">
-                            {{ calculatedItems[0]?.jumlah_paket || 0 }} Paket
+                            {{ (calculatedItems[0]?.total_paket_sebulan || (calculatedItems[0]?.jumlah_paket * form.hari_efektif) || 0).toLocaleString('id-ID') }} Paket
                         </span>
                         <span class="text-xs font-semibold text-emerald-600">
                             {{ formatRupiah(calculatedItems[0]?.biaya_per_bulan) }}
                         </span>
                     </div>
-                    <span class="text-[11px] text-slate-400 block mt-1">Balita, PAUD/TK & SD Kelas 1-3</span>
+                    <span class="text-[11px] text-slate-400 block mt-1">
+                        Rerata: {{ (calculatedItems[0]?.jumlah_paket || 0).toLocaleString('id-ID') }} PM/hari • Balita, PAUD/TK & SD 1-3
+                    </span>
                 </div>
 
                 <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                     <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Porsi Besar (Rp 10.000)</span>
                     <div class="flex items-baseline justify-between mt-1">
                         <span class="text-sm sm:text-base font-bold text-slate-800">
-                            {{ calculatedItems[2]?.jumlah_paket || 0 }} Paket
+                            {{ (calculatedItems[2]?.total_paket_sebulan || (calculatedItems[2]?.jumlah_paket * form.hari_efektif) || 0).toLocaleString('id-ID') }} Paket
                         </span>
                         <span class="text-xs font-semibold text-emerald-600">
                             {{ formatRupiah(calculatedItems[2]?.biaya_per_bulan) }}
                         </span>
                     </div>
-                    <span class="text-[11px] text-slate-400 block mt-1">SD 4-6, SMP, SMA, Pendidik & 3B</span>
+                    <span class="text-[11px] text-slate-400 block mt-1">
+                        Rerata: {{ (calculatedItems[2]?.jumlah_paket || 0).toLocaleString('id-ID') }} PM/hari • SD 4-6, SMP, SMA, Pendidik & 3B
+                    </span>
                 </div>
 
                 <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
                     <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">Pagu Operasional (Rp 3.000)</span>
                     <div class="flex items-baseline justify-between mt-1">
                         <span class="text-sm sm:text-base font-bold text-slate-800">
-                            {{ calculatedItems[4]?.jumlah_paket || 0 }} Paket
+                            {{ (calculatedItems[4]?.total_paket_sebulan || (calculatedItems[4]?.jumlah_paket * form.hari_efektif) || 0).toLocaleString('id-ID') }} Paket
                         </span>
                         <span class="text-xs font-semibold text-amber-600">
                             {{ formatRupiah(calculatedItems[4]?.biaya_per_bulan) }}
                         </span>
                     </div>
-                    <span class="text-[11px] text-slate-400 block mt-1">Pagu Maksimal Operasional BGN</span>
+                    <span class="text-[11px] text-slate-400 block mt-1">
+                        Rerata: {{ (calculatedItems[4]?.jumlah_paket || 0).toLocaleString('id-ID') }} PM/hari • Pagu Maksimal Operasional BGN
+                    </span>
                 </div>
 
                 <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -1683,7 +1841,7 @@ watch(
                         {{ formatRupiah(totalBiayaBulan) }}
                     </div>
                     <span class="text-[11px] text-slate-400 block mt-1">
-                        {{ form.hari_efektif }} Hari Pelayanan Efektif
+                        {{ form.hari_efektif }} Hari Pelayanan Efektif • Akumulasi Akurat
                     </span>
                 </div>
             </div>
@@ -1700,9 +1858,6 @@ watch(
                                 <h3 class="text-xs sm:text-sm font-bold text-slate-800">
                                     Penetapan Jumlah PM Harian Per Tanggal ({{ monthNames[selectedMonth] }} {{ selectedYear }})
                                 </h3>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                    Akurasi PM & Hari Pelayanan
-                                </span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5">
                                 Tentukan hari aktif melayani serta kuota PM porsi kecil dan porsi besar setiap tanggal. Rerata PM dan total hari efektif langsung tersinkron ke RAB.
@@ -1711,16 +1866,6 @@ watch(
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <button
-                            type="button"
-                            @click="sinkronkanJadwalPmKeRab"
-                            title="Terapkan hasil rekapitulasi PM harian ke kuota paket MBG dan hari efektif di tabel RAB utama"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-2xs cursor-pointer"
-                        >
-                            <Check class="h-3.5 w-3.5" />
-                            <span>Terapkan ke Kuota Paket RAB</span>
-                        </button>
-
                         <button
                             type="button"
                             @click="setSemuaHariKerja"
@@ -1756,25 +1901,34 @@ watch(
                         </div>
 
                         <div class="p-2.5 rounded-lg bg-emerald-50/50 border border-emerald-200/80">
-                            <span class="text-[10px] font-semibold text-emerald-800 uppercase tracking-wider block">Rerata Porsi Kecil</span>
-                            <div class="flex items-baseline gap-1 mt-0.5">
-                                <span class="text-base sm:text-lg font-bold text-emerald-800">{{ jadwalPmSummary.rerataPorsiKecil.toLocaleString('id-ID') }}</span>
-                                <span class="text-[11px] text-emerald-600 font-medium">PM / hari</span>
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-semibold text-emerald-800 uppercase tracking-wider block">Porsi Kecil</span>
+                                <span class="text-[10px] font-bold text-emerald-700">{{ formatRupiah(jadwalPmSummary.totalPorsiKecil * 8000) }}</span>
                             </div>
-                            <span class="text-[10.5px] text-emerald-700 block mt-0.5">Balita, PAUD/TK & SD Kelas 1–3</span>
+                            <div class="flex items-baseline gap-1 mt-0.5">
+                                <span class="text-base sm:text-lg font-bold text-emerald-800">{{ jadwalPmSummary.totalPorsiKecil.toLocaleString('id-ID') }}</span>
+                                <span class="text-[11px] text-emerald-600 font-medium">Paket</span>
+                            </div>
+                            <span class="text-[10.5px] text-emerald-700 block mt-0.5">Rerata: {{ jadwalPmSummary.rerataPorsiKecil.toLocaleString('id-ID') }} PM/hari • Balita, TK/SD 1–3</span>
                         </div>
 
                         <div class="p-2.5 rounded-lg bg-emerald-50/50 border border-emerald-200/80">
-                            <span class="text-[10px] font-semibold text-emerald-800 uppercase tracking-wider block">Rerata Porsi Besar</span>
-                            <div class="flex items-baseline gap-1 mt-0.5">
-                                <span class="text-base sm:text-lg font-bold text-emerald-800">{{ jadwalPmSummary.rerataPorsiBesar.toLocaleString('id-ID') }}</span>
-                                <span class="text-[11px] text-emerald-600 font-medium">PM / hari</span>
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-semibold text-emerald-800 uppercase tracking-wider block">Porsi Besar</span>
+                                <span class="text-[10px] font-bold text-emerald-700">{{ formatRupiah(jadwalPmSummary.totalPorsiBesar * 10000) }}</span>
                             </div>
-                            <span class="text-[10.5px] text-emerald-700 block mt-0.5">SD 4–6, SMP, SMA, Pendidik & 3B</span>
+                            <div class="flex items-baseline gap-1 mt-0.5">
+                                <span class="text-base sm:text-lg font-bold text-emerald-800">{{ jadwalPmSummary.totalPorsiBesar.toLocaleString('id-ID') }}</span>
+                                <span class="text-[11px] text-emerald-600 font-medium">Paket</span>
+                            </div>
+                            <span class="text-[10.5px] text-emerald-700 block mt-0.5">Rerata: {{ jadwalPmSummary.rerataPorsiBesar.toLocaleString('id-ID') }} PM/hari • SD 4–6, SMP, SMA, 3B</span>
                         </div>
 
                         <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
-                            <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">Total Sasaran Sebulan</span>
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block">Total Sasaran Sebulan</span>
+                                <span class="text-[10px] font-bold text-slate-700">{{ formatRupiah((jadwalPmSummary.totalPorsiKecil * 8000) + (jadwalPmSummary.totalPorsiBesar * 10000) + (jadwalPmSummary.grandTotalPm * 3000)) }}</span>
+                            </div>
                             <div class="flex items-baseline gap-1 mt-0.5">
                                 <span class="text-base sm:text-lg font-bold text-slate-900">{{ jadwalPmSummary.grandTotalPm.toLocaleString('id-ID') }}</span>
                                 <span class="text-[11px] text-slate-500 font-medium">Paket</span>
@@ -1933,10 +2087,10 @@ watch(
             <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
                 <div class="p-3.5 sm:p-4 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
+                        <h2 class="text-xs sm:text-sm font-bold text-slate-800 flex flex-wrap items-center gap-2">
                             <span>Formulir Rencana Anggaran Biaya (RAB) {{ monthNames[selectedMonth] }} {{ selectedYear }}</span>
-                            <span v-if="form.id" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">
-                                Tersimpan ID #{{ form.id }}
+                            <span v-if="jadwalPmSummary.hariEfektif > 0" class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <Check class="h-3 w-3" /> Akurasi Akumulasi PM Harian Aktif
                             </span>
                         </h2>
                         <p class="text-[11px] text-slate-500 mt-0.5">
@@ -1958,19 +2112,6 @@ watch(
                             <ChevronUp v-if="showJadwalPmPanel" class="h-3.5 w-3.5" />
                             <ChevronDown v-else class="h-3.5 w-3.5" />
                         </button>
-
-                        <!-- Input Hari Efektif -->
-                        <div class="flex items-center gap-2 bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-2xs">
-                            <span class="text-xs font-semibold text-slate-600 whitespace-nowrap">Hari Efektif:</span>
-                            <input
-                                type="number"
-                                v-model.number="form.hari_efektif"
-                                min="1"
-                                max="31"
-                                class="w-12 text-center font-bold text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded py-0.5 px-1 focus:ring-1 focus:ring-emerald-500"
-                            />
-                            <span class="text-xs text-slate-400">Hari</span>
-                        </div>
 
                         <button
                             type="button"
@@ -2033,6 +2174,11 @@ watch(
                                         placeholder="0"
                                         class="w-24 text-right font-semibold text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded py-1 px-2 focus:ring-1 focus:ring-emerald-500"
                                     />
+                                    <div v-if="item.is_akurasi_harian" class="mt-1">
+                                        <span class="inline-block text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 whitespace-nowrap" title="Total paket riil akumulasi dari penetapan PM harian per tanggal">
+                                            Total: {{ (item.total_paket_sebulan || 0).toLocaleString('id-ID') }} pkt
+                                        </span>
+                                    </div>
                                 </td>
                                 <td class="py-2.5 px-3 text-right align-top">
                                     <input
@@ -2047,6 +2193,9 @@ watch(
                                 </td>
                                 <td class="py-2.5 px-3 text-right font-semibold text-slate-700 align-top">
                                     {{ formatRupiah(item.biaya_per_hari) }}
+                                    <span v-if="item.is_akurasi_harian" class="block text-[9.5px] text-slate-400 font-normal italic">
+                                        Rerata harian
+                                    </span>
                                 </td>
                                 <td class="py-2.5 px-3 text-right font-semibold text-slate-600 align-top">
                                     {{ formatRupiah(item.biaya_2mingguan) }}
@@ -2056,6 +2205,9 @@ watch(
                                 </td>
                                 <td class="py-2.5 px-3.5 text-right font-bold text-emerald-700 align-top">
                                     {{ formatRupiah(item.biaya_per_bulan) }}
+                                    <span v-if="item.is_akurasi_harian" class="block text-[9.5px] text-emerald-600 font-medium">
+                                        Akurat ({{ (item.total_paket_sebulan || 0).toLocaleString('id-ID') }} pkt × {{ formatRupiah(item.harga_satuan) }})
+                                    </span>
                                 </td>
                                 <td class="py-2.5 px-3.5 align-top">
                                     <textarea
@@ -2109,9 +2261,6 @@ watch(
                             <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">
                                 Pagu Anggaran Operasional BGN (Rp 3.000 / PM / Hari)
                             </span>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                Pagu Maksimal BGN
-                            </span>
                         </div>
                         <div class="flex items-baseline gap-2">
                             <span class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
@@ -2126,24 +2275,15 @@ watch(
                         </p>
                     </div>
 
-                    <!-- 3 Indikator Ringkas: Riil Tabel Bantu, Riil Bab V, Selisih Anggaran -->
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-                        <!-- Riil Tabel Bantu -->
+                    <!-- Indikator Ringkas: Riil Pengeluaran & Selisih Anggaran -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                        <!-- Riil Pengeluaran Operasional -->
                         <div>
-                            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Riil Tabel Bantu (45 Pos)</span>
+                            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Riil Pengeluaran Operasional</span>
                             <span class="text-xs sm:text-sm font-bold text-slate-800 block mt-0.5">
                                 {{ formatRupiah(tabelBantuSummary.totBulanan) }}
                             </span>
                             <span class="text-[10px] text-slate-400 block">Rerata: {{ formatRupiah(tabelBantuSummary.totRerataHarian) }}/hari</span>
-                        </div>
-
-                        <!-- Riil 17 Pos Bab V -->
-                        <div>
-                            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Riil 17 Pos (Bab V)</span>
-                            <span class="text-xs sm:text-sm font-bold text-slate-800 block mt-0.5">
-                                {{ formatRupiah(totalRincianOperasional) }}
-                            </span>
-                            <span class="text-[10px] text-slate-400 block">Total 17 Pos Operasional</span>
                         </div>
 
                         <!-- Selisih Pagu vs Riil -->
@@ -2188,7 +2328,7 @@ watch(
                             ]"
                         >
                             <Table class="h-3.5 w-3.5" />
-                            <span>Tabel Bantu Rinci (45 Item)</span>
+                            <span>Tabel Rincian Pengeluaran</span>
                         </button>
                         <button
                             type="button"
@@ -2199,7 +2339,7 @@ watch(
                             ]"
                         >
                             <Layers class="h-3.5 w-3.5" />
-                            <span>Bab V. Tabel 17 Pos SPPG</span>
+                            <span>Tabel Ringkas Pengeluaran</span>
                         </button>
                         <button
                             type="button"
@@ -2214,20 +2354,14 @@ watch(
                     </div>
 
                     <div class="flex items-center gap-2">
-                        <button
-                            type="button"
-                            @click="syncTabelBantuTo17Pos"
-                            title="Sinkronkan akumulasi bulanan dari Tabel Bantu ke 17 Pos Operasional Bab V"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-2xs cursor-pointer"
-                        >
-                            <ArrowRightLeft class="h-3.5 w-3.5" />
-                            <span>Sinkronkan ke Tabel 17 Pos</span>
-                        </button>
+                        <span class="text-[11px] text-slate-500 font-medium italic">
+                            ✓ Otomatis tersinkron dari tabel rincian ke tabel ringkas
+                        </span>
                     </div>
                 </div>
             </div>
 
-            <!-- 1. TABEL BANTU RINCIAN PENGELUARAN OPERASIONAL (45 Item) -->
+            <!-- 1. TABEL RINCIAN PENGELUARAN OPERASIONAL SPPG -->
             <div
                 v-show="operasionalSubTab === 'bantu' || operasionalSubTab === 'keduanya'"
                 class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden"
@@ -2240,11 +2374,8 @@ watch(
                         <div>
                             <div class="flex items-center gap-2">
                                 <h3 class="text-xs sm:text-sm font-bold text-slate-800">
-                                    Tabel Bantu Rincian Pengeluaran Operasional SPPG
+                                    Tabel Rincian Pengeluaran Operasional SPPG
                                 </h3>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                    Perhitungan Akurat
-                                </span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5">
                                 Breakdown rinci penggunaan harian, mingguan (5 hari), periode (10 hari), dan bulanan (20 hari). Pos kunci otomatis dihitung riil dan bisa diubah.
@@ -2255,7 +2386,7 @@ watch(
                     <div class="flex flex-wrap items-center gap-2">
                         <button
                             type="button"
-                            @click="applyAllAutoBantu"
+                            @click="requestApplyAllAutoBantu"
                             title="Terapkan hitungan otomatis untuk Relawan, PJ Sekolah, 3B, BPJS TK, dan Gaji Pengawas"
                             class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-white transition-colors shadow-2xs cursor-pointer"
                         >
@@ -2274,12 +2405,12 @@ watch(
 
                         <button
                             type="button"
-                            @click="resetTabelBantu"
-                            title="Reset tabel kembali ke template 45 item default"
+                            @click="requestResetTabelBantu"
+                            title="Reset tabel kembali ke template default"
                             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors shadow-2xs cursor-pointer"
                         >
                             <RotateCcw class="h-3.5 w-3.5 text-slate-400" />
-                            <span>Reset 45 Item</span>
+                            <span>Reset Template</span>
                         </button>
                     </div>
                 </div>
@@ -2330,7 +2461,14 @@ watch(
                                             class="w-full text-xs text-slate-800 bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-300 focus:border-amber-500 rounded px-1.5 py-0.5"
                                         />
                                         <span
-                                            v-if="form.rincian_operasional_bantu[idx].is_auto_supported"
+                                            v-if="form.rincian_operasional_bantu[idx].is_auto_supported && isBantuItemCustomized(form.rincian_operasional_bantu[idx])"
+                                            class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300 shrink-0"
+                                            title="Nominal otomatis telah disesuaikan secara manual"
+                                        >
+                                            Disesuaikan
+                                        </span>
+                                        <span
+                                            v-else-if="form.rincian_operasional_bantu[idx].is_auto_supported"
                                             class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 shrink-0"
                                             title="Pos ini otomatis dihitung oleh sistem dan dapat diubah"
                                         >
@@ -2353,7 +2491,7 @@ watch(
                                 <td class="py-1.5 px-1 text-center bg-slate-50/50">
                                     <input
                                         type="number"
-                                        step="any"
+                                        step="0.1"
                                         :value="form.rincian_operasional_bantu[idx].qty_hari || ''"
                                         @input="onBantuQtyInput(form.rincian_operasional_bantu[idx], 'qty_hari', $event)"
                                         placeholder="-"
@@ -2365,7 +2503,7 @@ watch(
                                 <td class="py-1.5 px-1 text-center bg-slate-50/50">
                                     <input
                                         type="number"
-                                        step="any"
+                                        step="0.1"
                                         :value="form.rincian_operasional_bantu[idx].qty_minggu || ''"
                                         @input="onBantuQtyInput(form.rincian_operasional_bantu[idx], 'qty_minggu', $event)"
                                         placeholder="-"
@@ -2377,7 +2515,7 @@ watch(
                                 <td class="py-1.5 px-1 text-center bg-slate-50/50">
                                     <input
                                         type="number"
-                                        step="any"
+                                        step="0.1"
                                         :value="form.rincian_operasional_bantu[idx].qty_periode || ''"
                                         @input="onBantuQtyInput(form.rincian_operasional_bantu[idx], 'qty_periode', $event)"
                                         placeholder="-"
@@ -2389,7 +2527,7 @@ watch(
                                 <td class="py-1.5 px-1 text-center bg-slate-50/50">
                                     <input
                                         type="number"
-                                        step="any"
+                                        step="0.1"
                                         :value="form.rincian_operasional_bantu[idx].qty_bulan || ''"
                                         @input="onBantuQtyInput(form.rincian_operasional_bantu[idx], 'qty_bulan', $event)"
                                         placeholder="-"
@@ -2433,8 +2571,9 @@ watch(
                                         <button
                                             v-if="form.rincian_operasional_bantu[idx].is_auto_supported"
                                             type="button"
-                                            @click="applyAutoForSingleBantu(idx)"
-                                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer"
+                                            @click="requestApplyAutoSingleBantu(idx)"
+                                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer"
+                                            :class="isBantuItemCustomized(form.rincian_operasional_bantu[idx]) ? 'text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300' : 'text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200'"
                                             title="Kembalikan ke nominal otomatis sistem SPPG"
                                         >
                                             <RefreshCw class="h-3 w-3" />
@@ -2442,7 +2581,7 @@ watch(
                                         </button>
                                         <button
                                             type="button"
-                                            @click="hapusBarisBantu(idx)"
+                                            @click="requestHapusBarisBantu(idx)"
                                             class="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                                             title="Hapus Baris"
                                         >
@@ -2500,7 +2639,7 @@ watch(
                 </div>
             </div>
 
-            <!-- 2. TABEL BAB V. RINCIAN 17 POS BIAYA OPERASIONAL RIIL SPPG -->
+            <!-- 2. TABEL RINGKAS PENGELUARAN OPERASIONAL SPPG -->
             <div
                 v-show="operasionalSubTab === 'pos17' || operasionalSubTab === 'keduanya'"
                 class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden"
@@ -2513,29 +2652,19 @@ watch(
                         <div>
                             <div class="flex items-center gap-2">
                                 <h3 class="text-xs sm:text-sm font-bold text-slate-800">
-                                    Bab V. Tabel Rincian 17 Pos Biaya Operasional Riil SPPG
+                                    Tabel Ringkas Pengeluaran Operasional SPPG
                                 </h3>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-300">
-                                    Format Tabel Resmi
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                    Tersinkron Otomatis (Read-Only)
                                 </span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5">
-                                Pos Insentif Relawan, PJ Sekolah, PJ 3B, BPJS TK, dan Gaji Non-ASN Pengawas Gizi & Keuangan (masing-masing Rp 5.000.000) otomatis dihitung & dapat diubah
+                                Rekapitulasi 17 pos biaya operasional diambil dan tersinkronisasi otomatis dari Tabel Rincian Pengeluaran.
                             </p>
                         </div>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <button
-                            type="button"
-                            @click="applyAllAutoOperasional"
-                            title="Terapkan ulang seluruh perhitungan otomatis berdasarkan data petugas & sasaran sekolah bulan ini"
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-600 text-white hover:bg-amber-700 transition-colors shadow-2xs cursor-pointer"
-                        >
-                            <Wand2 class="h-3.5 w-3.5" />
-                            <span>Terapkan Hitungan Otomatis</span>
-                        </button>
-
                         <button
                             type="button"
                             @click="showOperasionalPanel = !showOperasionalPanel"
@@ -2549,7 +2678,7 @@ watch(
                 </div>
 
                 <div v-show="showOperasionalPanel">
-                    <!-- TABEL OPERASIONAL -->
+                    <!-- TABEL OPERASIONAL RINGKAS (READ-ONLY) -->
                     <div class="overflow-x-auto">
                         <table class="w-full text-xs text-left border-collapse">
                             <thead>
@@ -2559,32 +2688,20 @@ watch(
                                     <th class="py-2.5 px-3 min-w-[220px]">Dasar Perhitungan Otomatis</th>
                                     <th class="py-2.5 px-3 w-28 text-center">Satuan</th>
                                     <th class="py-2.5 px-3.5 w-44 text-right">Biaya per Bulan (Rp)</th>
-                                    <th class="py-2.5 px-3.5 min-w-[220px]">Keterangan / Rincian Riil</th>
-                                    <th class="py-2.5 px-3 w-20 text-center">Aksi</th>
+                                    <th class="py-2.5 px-3.5 min-w-[240px]">Keterangan / Rincian Riil</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-700">
                                 <tr
                                     v-for="(op, idx) in form.rincian_operasional"
                                     :key="idx"
-                                    :class="[
-                                        'hover:bg-slate-50/80 transition-colors',
-                                        op.is_auto_supported ? 'bg-amber-50/20' : '',
-                                    ]"
+                                    class="hover:bg-slate-50/80 transition-colors"
                                 >
                                     <td class="py-2 px-3 text-center font-bold text-slate-500 text-xs align-top">
                                         {{ op.no }}
                                     </td>
                                     <td class="py-2 px-3.5 font-semibold text-slate-800 text-xs align-top">
-                                        <div class="flex items-center gap-1.5">
-                                            <span>{{ op.nama }}</span>
-                                            <span
-                                                v-if="op.is_auto_supported"
-                                                class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800"
-                                            >
-                                                Otomatis
-                                            </span>
-                                        </div>
+                                        <span>{{ op.nama }}</span>
                                     </td>
                                     <td class="py-2 px-3 text-slate-600 text-[11px] align-top">
                                         <span class="font-medium text-slate-700 leading-snug">{{ op.rumus_dasar }}</span>
@@ -2595,39 +2712,12 @@ watch(
                                         </span>
                                     </td>
                                     <td class="py-2 px-3.5 text-right align-top">
-                                        <div class="flex items-center justify-end gap-1.5">
-                                            <span class="text-[11px] font-semibold text-slate-400">Rp</span>
-                                            <input
-                                                type="text"
-                                                :value="formatNominalDots(op.biaya)"
-                                                @input="onOperasionalBiayaInput(op, $event)"
-                                                @blur="onOperasionalBiayaBlur(op, $event)"
-                                                @focus="onInputFocus($event)"
-                                                placeholder="0"
-                                                class="w-32 text-right font-bold text-xs text-slate-900 bg-white border border-slate-200 rounded py-1 px-2 focus:ring-1 focus:ring-amber-500 shadow-2xs"
-                                            />
-                                        </div>
+                                        <span class="font-bold text-xs text-slate-900">
+                                            {{ formatRupiah(op.biaya) }}
+                                        </span>
                                     </td>
-                                    <td class="py-2 px-3.5 align-top">
-                                        <textarea
-                                            v-model="form.rincian_operasional[idx].keterangan"
-                                            rows="2"
-                                            placeholder="Tuliskan keterangan riil..."
-                                            class="w-full text-xs text-slate-600 bg-white border border-slate-200 rounded-lg py-1 px-2 focus:ring-1 focus:ring-amber-500 resize-y leading-relaxed"
-                                        ></textarea>
-                                    </td>
-                                    <td class="py-2 px-3 text-center align-top">
-                                        <button
-                                            v-if="op.is_auto_supported"
-                                            type="button"
-                                            @click="applyAutoForSingle(idx)"
-                                            title="Hitung ulang otomatis berdasarkan formula sistem"
-                                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer"
-                                        >
-                                            <RefreshCw class="h-3 w-3" />
-                                            <span>Auto</span>
-                                        </button>
-                                        <span v-else class="text-xs text-slate-400">-</span>
+                                    <td class="py-2 px-3.5 align-top text-xs text-slate-600 leading-relaxed">
+                                        {{ op.keterangan || '-' }}
                                     </td>
                                 </tr>
                             </tbody>
@@ -2636,12 +2726,12 @@ watch(
                                 <tr class="bg-amber-100/80 font-bold text-slate-900 border-t-2 border-slate-300">
                                     <td class="py-2.5 px-3 text-center">-</td>
                                     <td class="py-2.5 px-3.5 font-bold uppercase tracking-wider text-xs" colspan="3">
-                                        Total Estimasi 17 Pos Operasional (Bab V)
+                                        Total Ringkas Pengeluaran Operasional SPPG
                                     </td>
                                     <td class="py-2.5 px-3.5 text-right font-bold text-amber-900 text-xs sm:text-sm">
                                         {{ formatRupiah(totalRincianOperasional) }}
                                     </td>
-                                    <td class="py-2.5 px-3.5 text-[11px] font-semibold text-amber-950" colspan="2">
+                                    <td class="py-2.5 px-3.5 text-[11px] font-semibold text-amber-950">
                                         Akumulasi rincian operasional bulanan
                                     </td>
                                 </tr>
@@ -3536,6 +3626,53 @@ watch(
                                 <span>Terapkan Perubahan</span>
                             </button>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- MODAL KONFIRMASI (REUSABLE UNTUK AKSI TABEL RINCIAN PENGELUARAN) -->
+        <Teleport to="body">
+            <div
+                v-if="confirmModal.isOpen"
+                class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+            >
+                <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all scale-100">
+                    <div class="p-5">
+                        <div class="flex items-start gap-3.5">
+                            <div
+                                class="p-2.5 rounded-xl shrink-0"
+                                :class="confirmModal.type === 'danger' ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'"
+                            >
+                                <Trash2 v-if="confirmModal.type === 'danger'" class="h-5 w-5" />
+                                <RefreshCw v-else class="h-5 w-5" />
+                            </div>
+                            <div class="space-y-1">
+                                <h3 class="text-sm font-bold text-slate-900 leading-snug">
+                                    {{ confirmModal.title }}
+                                </h3>
+                                <p class="text-xs text-slate-500 leading-relaxed">
+                                    {{ confirmModal.message }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                        <button
+                            type="button"
+                            @click="closeConfirmModal"
+                            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer"
+                        >
+                            {{ confirmModal.cancelText || 'Batal' }}
+                        </button>
+                        <button
+                            type="button"
+                            @click="handleConfirmModalAction"
+                            class="px-4 py-1.5 rounded-lg text-xs font-bold text-white shadow-2xs transition-colors cursor-pointer"
+                            :class="confirmModal.type === 'danger' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'"
+                        >
+                            {{ confirmModal.confirmText || 'Konfirmasi' }}
+                        </button>
                     </div>
                 </div>
             </div>
