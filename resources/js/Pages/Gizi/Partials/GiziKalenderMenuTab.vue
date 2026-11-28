@@ -29,7 +29,10 @@ import {
     FileText,
     ExternalLink,
     Sparkles,
+    FileSpreadsheet,
+    Download,
 } from "lucide-vue-next";
+import { exportSiklusMenuExcel } from "@/Services/exportSiklusMenuHelper";
 
 const props = defineProps({
     workOrdersList: {
@@ -39,6 +42,14 @@ const props = defineProps({
     periodes: {
         type: Array,
         default: () => [],
+    },
+    unitSppg: {
+        type: Object,
+        default: null,
+    },
+    pejabatSppg: {
+        type: Object,
+        default: () => ({}),
     },
     formatRupiah: {
         type: Function,
@@ -649,6 +660,158 @@ function handleOpenMenuInRancang(item) {
         emit("openRancangMenu");
     }
 }
+
+// ─── Export Siklus Menu Excel State & Methods ───
+const showDownloadModal = ref(false);
+const isExporting = ref(false);
+const downloadScope = ref("selected_week"); // 'selected_week', 'full_periode', 'current_month'
+const selectedWeekOption = ref(0);
+
+// Form Pengaturan TTD Dokumen (Dinamis)
+const formTtd = ref({
+    kota: "Buleleng",
+    tanggalCetak: "",
+    jabatanKiri: "Tim / Pengawas Gizi SPPG",
+    namaKiri: "",
+    jabatanKanan: "Kepala SPPG",
+    namaKanan: "",
+});
+
+function initTtdData() {
+    formTtd.value.kota =
+        props.pejabatSppg?.kota || props.unitSppg?.kabupaten || "Buleleng";
+    formTtd.value.tanggalCetak = new Date().toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+    });
+    formTtd.value.jabatanKiri = "Tim / Pengawas Gizi SPPG";
+    formTtd.value.namaKiri = props.pejabatSppg?.pengawas_gizi || "Ika Septiana";
+    formTtd.value.jabatanKanan = "Kepala SPPG";
+    formTtd.value.namaKanan =
+        props.pejabatSppg?.kepala_sppg ||
+        props.unitSppg?.nama_kepala ||
+        "I Gede Gelgel Abdiutama";
+}
+
+// Hitung opsi minggu dalam periode aktif
+const availableWeeksInPeriode = computed(() => {
+    const daysInPeriod = (periodeCalendarDays.value || []).filter((d) => d.isInPeriode);
+    if (daysInPeriod.length === 0) return [];
+
+    const weeks = [];
+    let curWeek = [];
+    daysInPeriod.forEach((d) => {
+        const dayOfWeek = d.date.getDay(); // 0 Sun, 1 Mon, 5 Fri, 6 Sat
+        if ((dayOfWeek === 0 || dayOfWeek === 6) && !d.hasMenu) return;
+
+        if (dayOfWeek === 1 && curWeek.length > 0) {
+            weeks.push(curWeek);
+            curWeek = [];
+        }
+        curWeek.push(d);
+        if (curWeek.length >= 5 || dayOfWeek === 5) {
+            weeks.push(curWeek);
+            curWeek = [];
+        }
+    });
+    if (curWeek.length > 0) weeks.push(curWeek);
+
+    return weeks.map((wk, idx) => ({
+        index: idx,
+        label: `Minggu ${idx + 1} (${wk[0]?.dayNumber} ${wk[0]?.monthName} - ${wk[wk.length - 1]?.dayNumber} ${wk[wk.length - 1]?.monthName} ${wk[wk.length - 1]?.year})`,
+        rangeText: `${wk[0]?.dateStr} s.d. ${wk[wk.length - 1]?.dateStr}`,
+        dates: wk.map((d) => d.dateStr),
+        menuCount: wk.filter((d) => d.hasMenu).length,
+    }));
+});
+
+function openDownloadModal() {
+    initTtdData();
+    const foundIdx = availableWeeksInPeriode.value.findIndex((w) => w.menuCount > 0);
+    if (foundIdx !== -1) {
+        selectedWeekOption.value = foundIdx;
+    } else {
+        selectedWeekOption.value = 0;
+    }
+
+    if (viewMode.value === "periode") {
+        downloadScope.value = "selected_week";
+    } else {
+        downloadScope.value = "current_month";
+    }
+
+    showDownloadModal.value = true;
+}
+
+async function handleDownloadExcel() {
+    isExporting.value = true;
+    try {
+        let datesToExport = [];
+        let customSubtitle = "";
+
+        if (downloadScope.value === "selected_week") {
+            const wk =
+                availableWeeksInPeriode.value[selectedWeekOption.value] ||
+                availableWeeksInPeriode.value[0];
+            if (wk) {
+                datesToExport = wk.dates;
+                customSubtitle = `${currentPeriode.value ? `Periode ${currentPeriode.value.nomor_periode}` : ""} • ${wk.label}`;
+            }
+        } else if (downloadScope.value === "full_periode") {
+            const daysInPeriod = (periodeCalendarDays.value || []).filter((d) => d.isInPeriode);
+            datesToExport = daysInPeriod
+                .filter(
+                    (d) =>
+                        d.hasMenu ||
+                        (d.date.getDay() >= 1 && d.date.getDay() <= 5)
+                )
+                .map((d) => d.dateStr);
+            customSubtitle = currentPeriode.value
+                ? `Periode ${currentPeriode.value.nomor_periode} (${formatPeriodeRange(currentPeriode.value.tanggal_mulai, currentPeriode.value.tanggal_selesai)})`
+                : "";
+        } else if (downloadScope.value === "current_month") {
+            const daysInMonth = (calendarDays.value || []).filter((d) => d.isCurrentMonth);
+            datesToExport = daysInMonth
+                .filter(
+                    (d) =>
+                        d.hasMenu ||
+                        (d.date.getDay() >= 1 && d.date.getDay() <= 5)
+                )
+                .map((d) => d.dateStr);
+            customSubtitle = `Bulan ${MONTH_NAMES[currentMonth.value]} ${currentYear.value}`;
+        }
+
+        if (datesToExport.length === 0) {
+            alert("Tidak ada jadwal menu atau hari kerja yang ditemukan pada rentang yang dipilih.");
+            isExporting.value = false;
+            return;
+        }
+
+        await exportSiklusMenuExcel({
+            unitSppg: props.unitSppg,
+            periode: currentPeriode.value,
+            workOrdersList: props.workOrdersList,
+            selectedDates: datesToExport,
+            subtitle: customSubtitle,
+            pejabatSppg: {
+                kota: formTtd.value.kota,
+                tanggal_cetak: formTtd.value.tanggalCetak,
+                jabatan_kiri: formTtd.value.jabatanKiri,
+                nama_kiri: formTtd.value.namaKiri,
+                jabatan_kanan: formTtd.value.jabatanKanan,
+                nama_kanan: formTtd.value.namaKanan,
+            },
+        });
+
+        showDownloadModal.value = false;
+    } catch (err) {
+        console.error("Gagal mendownload Excel siklus menu:", err);
+        alert("Gagal membuat file Excel: " + (err.message || err));
+    } finally {
+        isExporting.value = false;
+    }
+}
 </script>
 
 <template>
@@ -723,6 +886,17 @@ function handleOpenMenuInRancang(item) {
                                 </span>
                             </span>
                         </div>
+
+                        <!-- Tombol Download Siklus Menu -->
+                        <button
+                            type="button"
+                            @click="openDownloadModal"
+                            class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                            title="Download Jadwal Siklus Menu Format Excel"
+                        >
+                            <FileSpreadsheet class="h-4 w-4" />
+                            <span>Download Siklus Menu (Excel)</span>
+                        </button>
                     </div>
                 </div>
             </CardHeader>
@@ -1450,6 +1624,345 @@ function handleOpenMenuInRancang(item) {
                         <ExternalLink class="h-3.5 w-3.5" />
                         <span>Buka di Formulasi Menu</span>
                     </Button>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- Modal Download Siklus Menu Excel -->
+        <Modal
+            :show="showDownloadModal"
+            @close="showDownloadModal = false"
+            maxWidth="md"
+        >
+            <div
+                class="bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 text-slate-800"
+            >
+                <!-- Header -->
+                <div
+                    class="p-5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between"
+                >
+                    <div class="flex items-center gap-3">
+                        <div
+                            class="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0 shadow-xs"
+                        >
+                            <FileSpreadsheet class="h-5 w-5" />
+                        </div>
+                        <div>
+                            <h3
+                                class="text-base font-black text-slate-900 leading-tight"
+                            >
+                                Download Siklus Menu (Excel)
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                Format tabel rotasi menu sesuai standar BGN & SPPG
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showDownloadModal = false"
+                        class="h-8 w-8 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                        <X class="h-5 w-5" />
+                    </button>
+                </div>
+
+                <!-- Body -->
+                <div class="p-5 space-y-4 text-xs">
+                    <div
+                        class="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/80 text-emerald-900 space-y-1"
+                    >
+                        <div
+                            class="font-bold flex items-center gap-1.5 text-[12.5px]"
+                        >
+                            <Sparkles class="h-4 w-4 text-emerald-600" />
+                            <span>Kop Resmi & Format Standar Excel (.xlsx)</span>
+                        </div>
+                        <p
+                            class="text-[11.5px] leading-relaxed text-emerald-800/90"
+                        >
+                            File Excel dilengkapi Kop Surat resmi Unit SPPG (Logo
+                            BGN & Logo Yayasan), nama instansi, baris Nama Menu,
+                            kategori Karbohidrat, Protein Hewani, Protein
+                            Nabati, Serat / Sayur, Buah, Susu, Alergi Nasi, dan
+                            Alergi Ayam/Telur/Ikan Pindang.
+                        </p>
+                    </div>
+
+                    <!-- Pilihan Rentang Download -->
+                    <div class="space-y-2">
+                        <label class="font-bold text-slate-700 block text-xs">
+                            Pilih Cakupan Siklus yang Diunduh:
+                        </label>
+
+                        <!-- Opsi 1: Per Minggu Tertentu (5 Hari Siklus) -->
+                        <div
+                            v-if="availableWeeksInPeriode.length > 0"
+                            class="p-3 rounded-xl border transition-all cursor-pointer"
+                            :class="
+                                downloadScope === 'selected_week'
+                                    ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+                                    : 'border-slate-200 hover:bg-slate-50'
+                            "
+                            @click="downloadScope = 'selected_week'"
+                        >
+                            <label
+                                class="flex items-start gap-2.5 cursor-pointer"
+                            >
+                                <input
+                                    type="radio"
+                                    name="download_scope"
+                                    value="selected_week"
+                                    v-model="downloadScope"
+                                    class="mt-0.5 text-primary focus:ring-primary"
+                                />
+                                <div class="flex-1 space-y-1.5">
+                                    <div
+                                        class="font-bold text-slate-900 text-xs"
+                                    >
+                                        Per Minggu Siklus (5 Hari Kerja)
+                                    </div>
+                                    <p class="text-[11px] text-slate-500">
+                                        Mendownload tabel rotasi menu 5 hari
+                                        (Senin s.d. Jumat).
+                                    </p>
+                                    <select
+                                        v-if="downloadScope === 'selected_week'"
+                                        v-model="selectedWeekOption"
+                                        @click.stop
+                                        class="w-full mt-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-800"
+                                    >
+                                        <option
+                                            v-for="wk in availableWeeksInPeriode"
+                                            :key="wk.index"
+                                            :value="wk.index"
+                                        >
+                                            {{ wk.label }} ({{ wk.menuCount }}
+                                            Menu Terjadwal)
+                                        </option>
+                                    </select>
+                                </div>
+                            </label>
+                        </div>
+
+                        <!-- Opsi 2: Seluruh Periode Lengkap -->
+                        <div
+                            v-if="currentPeriode"
+                            class="p-3 rounded-xl border transition-all cursor-pointer"
+                            :class="
+                                downloadScope === 'full_periode'
+                                    ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+                                    : 'border-slate-200 hover:bg-slate-50'
+                            "
+                            @click="downloadScope = 'full_periode'"
+                        >
+                            <label
+                                class="flex items-start gap-2.5 cursor-pointer"
+                            >
+                                <input
+                                    type="radio"
+                                    name="download_scope"
+                                    value="full_periode"
+                                    v-model="downloadScope"
+                                    class="mt-0.5 text-primary focus:ring-primary"
+                                />
+                                <div>
+                                    <div
+                                        class="font-bold text-slate-900 text-xs"
+                                    >
+                                        Seluruh Periode
+                                        {{ currentPeriode.nomor_periode }}
+                                        (Semua Minggu)
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">
+                                        Mencakup seluruh jadwal menu pada
+                                        periode ini (terbagi per sheet minggu
+                                        dan sheet rekap lengkap).
+                                    </p>
+                                </div>
+                            </label>
+                        </div>
+
+                        <!-- Opsi 3: Satu Bulan Penuh -->
+                        <div
+                            class="p-3 rounded-xl border transition-all cursor-pointer"
+                            :class="
+                                downloadScope === 'current_month'
+                                    ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+                                    : 'border-slate-200 hover:bg-slate-50'
+                            "
+                            @click="downloadScope = 'current_month'"
+                        >
+                            <label
+                                class="flex items-start gap-2.5 cursor-pointer"
+                            >
+                                <input
+                                    type="radio"
+                                    name="download_scope"
+                                    value="current_month"
+                                    v-model="downloadScope"
+                                    class="mt-0.5 text-primary focus:ring-primary"
+                                />
+                                <div>
+                                    <div
+                                        class="font-bold text-slate-900 text-xs"
+                                    >
+                                        Bulan {{ MONTH_NAMES[currentMonth] }}
+                                        {{ currentYear }}
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">
+                                        Mendownload jadwal siklus menu untuk
+                                        satu bulan kalender penuh.
+                                    </p>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Pengaturan Tanda Tangan Dokumen (Dinamis) -->
+                    <div class="pt-3 border-t border-slate-200/80 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <span
+                                class="font-bold text-slate-800 text-xs flex items-center gap-1.5"
+                            >
+                                <Users class="h-3.5 w-3.5 text-primary" />
+                                <span
+                                    >Pejabat Penandatangan Dokumen
+                                    (Dinamis)</span
+                                >
+                            </span>
+                            <span class="text-[11px] text-slate-400 font-medium"
+                                >Otomatis dari Sistem SPPG</span
+                            >
+                        </div>
+
+                        <!-- Kota & Tanggal Cetak -->
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label
+                                    class="text-[11px] font-semibold text-slate-600 block mb-1"
+                                >
+                                    Kota Dokumen:
+                                </label>
+                                <input
+                                    v-model="formTtd.kota"
+                                    type="text"
+                                    class="w-full text-xs font-medium rounded-lg border border-slate-200 bg-white py-1.5 px-2.5 focus:ring-1 focus:ring-primary focus:border-primary text-slate-800"
+                                    placeholder="Contoh: Buleleng"
+                                />
+                            </div>
+                            <div>
+                                <label
+                                    class="text-[11px] font-semibold text-slate-600 block mb-1"
+                                >
+                                    Tanggal Cetak:
+                                </label>
+                                <input
+                                    v-model="formTtd.tanggalCetak"
+                                    type="text"
+                                    class="w-full text-xs font-medium rounded-lg border border-slate-200 bg-white py-1.5 px-2.5 focus:ring-1 focus:ring-primary focus:border-primary text-slate-800"
+                                    placeholder="Contoh: 22 November 2026"
+                                />
+                            </div>
+                        </div>
+
+                        <!-- 2 Kolom: Kiri (Pengawas/Tim Gizi) & Kanan (Kepala SPPG) -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <!-- Kiri: Tim Gizi -->
+                            <div
+                                class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
+                            >
+                                <span
+                                    class="font-bold text-slate-700 block text-[11px]"
+                                >
+                                    Sisi Kiri (Tim / Ahli Gizi):
+                                </span>
+                                <div>
+                                    <label
+                                        class="text-[10px] text-slate-500 block mb-0.5"
+                                        >Jabatan:</label
+                                    >
+                                    <input
+                                        v-model="formTtd.jabatanKiri"
+                                        type="text"
+                                        class="w-full text-xs font-semibold rounded-lg border border-slate-200 bg-white py-1 px-2 focus:ring-1 focus:ring-primary"
+                                    />
+                                </div>
+                                <div>
+                                    <label
+                                        class="text-[10px] text-slate-500 block mb-0.5"
+                                        >Nama Lengkap:</label
+                                    >
+                                    <input
+                                        v-model="formTtd.namaKiri"
+                                        type="text"
+                                        class="w-full text-xs font-bold rounded-lg border border-slate-200 bg-white py-1 px-2 focus:ring-1 focus:ring-primary text-slate-900"
+                                        placeholder="Nama Pengawas/Ahli Gizi"
+                                    />
+                                </div>
+                            </div>
+
+                            <!-- Kanan: Kepala SPPG -->
+                            <div
+                                class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
+                            >
+                                <span
+                                    class="font-bold text-slate-700 block text-[11px]"
+                                >
+                                    Sisi Kanan (Kepala SPPG):
+                                </span>
+                                <div>
+                                    <label
+                                        class="text-[10px] text-slate-500 block mb-0.5"
+                                        >Jabatan:</label
+                                    >
+                                    <input
+                                        v-model="formTtd.jabatanKanan"
+                                        type="text"
+                                        class="w-full text-xs font-semibold rounded-lg border border-slate-200 bg-white py-1 px-2 focus:ring-1 focus:ring-primary"
+                                    />
+                                </div>
+                                <div>
+                                    <label
+                                        class="text-[10px] text-slate-500 block mb-0.5"
+                                        >Nama Lengkap:</label
+                                    >
+                                    <input
+                                        v-model="formTtd.namaKanan"
+                                        type="text"
+                                        class="w-full text-xs font-bold rounded-lg border border-slate-200 bg-white py-1 px-2 focus:ring-1 focus:ring-primary text-slate-900"
+                                        placeholder="Nama Kepala SPPG"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div
+                    class="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between gap-2 shrink-0"
+                >
+                    <button
+                        type="button"
+                        @click="showDownloadModal = false"
+                        class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl cursor-pointer"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="handleDownloadExcel"
+                        :disabled="isExporting"
+                        class="px-5 py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                        <FileSpreadsheet class="h-4 w-4" />
+                        <span>{{
+                            isExporting
+                                ? "Membuat Excel..."
+                                : "Download Excel (.xlsx)"
+                        }}</span>
+                    </button>
                 </div>
             </div>
         </Modal>

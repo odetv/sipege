@@ -658,7 +658,7 @@ const totalManual = computed(
 
                     <div class="p-3 rounded-2xl bg-blue-50/70 border border-blue-100 flex items-center justify-between">
                         <div>
-                            <span class="text-[11px] font-bold text-blue-700 uppercase">Metode Sistem</span>
+                            <span class="text-[11px] font-bold text-blue-700 uppercase">Metode Otomatis</span>
                             <h4 class="text-lg font-black text-blue-900">{{ totalSistem }}</h4>
                         </div>
                         <Cpu class="h-6 w-6 text-blue-500" />
@@ -708,7 +708,7 @@ const totalManual = computed(
                             class="w-full sm:w-auto min-w-0 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none cursor-pointer truncate"
                         >
                             <option value="all">Semua Metode</option>
-                            <option value="sistem">Metode Sistem</option>
+                            <option value="sistem">Metode Otomatis</option>
                             <option value="manual">Metode Manual</option>
                         </select>
 
@@ -859,7 +859,7 @@ const totalManual = computed(
                                                 : 'bg-blue-100 text-blue-900 border border-blue-300',
                                         ]"
                                     >
-                                        {{ wo.metode_wo === 'manual' ? '✍️ Manual' : '⚙️ Sistem' }}
+                                        {{ wo.metode_wo === 'manual' ? '✍️ Manual' : '⚙️ Otomatis' }}
                                     </span>
                                 </div>
 
@@ -997,7 +997,7 @@ const totalManual = computed(
                     </p>
                     <div v-if="woToDelete" class="p-2.5 bg-white rounded-xl border border-rose-200 text-slate-800 space-y-1">
                         <div class="font-extrabold text-rose-900 text-xs">{{ woToDelete.nomor_wo }}</div>
-                        <div class="text-[10px] text-slate-400">Tanggal: {{ woToDelete.tanggal_distribusi }} &bull; Metode: {{ woToDelete.metode_wo === 'manual' ? 'Manual' : 'Sistem' }}</div>
+                        <div class="text-[10px] text-slate-400">Tanggal: {{ woToDelete.tanggal_distribusi }} &bull; Metode: {{ woToDelete.metode_wo === 'manual' ? 'Manual' : 'Otomatis' }}</div>
                     </div>
                     <p class="text-slate-600 text-[11.5px]">
                         Seluruh item menu, formulasi bahan, dan data terkait dalam Work Order ini akan dihapus secara permanen dari sistem.
@@ -1085,7 +1085,7 @@ const totalManual = computed(
                                                 woItem.metode_wo === 'manual' ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900',
                                             ]"
                                         >
-                                            {{ woItem.metode_wo === 'manual' ? 'Manual' : 'Sistem' }}
+                                            {{ woItem.metode_wo === 'manual' ? 'Manual' : 'Otomatis' }}
                                         </span>
                                     </div>
                                 </div>

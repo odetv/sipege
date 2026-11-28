@@ -8379,10 +8379,10 @@ watch(
                         </div>
                         <div>
                             <h3 class="text-sm sm:text-base font-black text-slate-900">
-                                Pilih Work Order untuk Rancang Menu (Metode Sistem)
+                                Pilih Work Order untuk Rancang Menu (Metode Otomatis)
                             </h3>
                             <p class="text-xs text-slate-500 mt-0.5">
-                                Pilih salah satu perencanaan Work Order metode Sistem di bawah ini untuk menyusun formulasi bahan baku, catatan resep, dan review pengajuan.
+                                Pilih salah satu perencanaan Work Order metode Otomatis di bawah ini untuk menyusun formulasi bahan baku, catatan resep, dan review pengajuan.
                             </p>
                         </div>
                     </div>
@@ -8392,7 +8392,7 @@ watch(
                         class="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
                     >
                         <Plus class="h-4 w-4" />
-                        <span>Buat Work Order Baru (Sistem)</span>
+                        <span>Buat Work Order Baru (Otomatis)</span>
                     </a>
                 </div>
 
@@ -8420,7 +8420,7 @@ watch(
 
                     <div class="flex items-center gap-2">
                         <span class="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                            {{ filteredSistemWorkOrders.length }} Work Order Sistem Tersedia
+                            {{ filteredSistemWorkOrders.length }} Work Order Otomatis Tersedia
                         </span>
                     </div>
                 </div>
@@ -8435,12 +8435,12 @@ watch(
                     </div>
                     <div>
                         <h4 class="text-sm font-bold text-slate-800">
-                            {{ woPickerSearch ? 'Tidak Ada Work Order yang Sesuai' : 'Belum Ada Work Order Metode Sistem' }}
+                            {{ woPickerSearch ? 'Tidak Ada Work Order yang Sesuai' : 'Belum Ada Work Order Metode Otomatis' }}
                         </h4>
                         <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
                             {{ woPickerSearch
                                 ? 'Coba ubah kata kunci pencarian Anda untuk menemukan Work Order yang dimaksud.'
-                                : 'Anda harus membuat perencanaan Work Order dengan metode Sistem terlebih dahulu di menu Work Order sebelum dapat menyusun formulasi gizi.'
+                                : 'Anda harus membuat perencanaan Work Order dengan metode Otomatis terlebih dahulu di menu Work Order sebelum dapat menyusun formulasi gizi.'
                             }}
                         </p>
                     </div>
@@ -8469,7 +8469,7 @@ watch(
                                 </span>
                                 <div class="flex items-center gap-1.5">
                                     <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-900 border border-blue-300">
-                                        ⚙️ Sistem
+                                        ⚙️ Otomatis
                                     </span>
                                     <span
                                         :class="[
@@ -8546,7 +8546,7 @@ watch(
                 <div>
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-xs font-mono font-black text-slate-900">{{ activeWorkOrder.nomor_wo }}</span>
-                        <span class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 text-[10px] font-black uppercase tracking-wider border border-blue-300">⚙️ Sistem</span>
+                        <span class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 text-[10px] font-black uppercase tracking-wider border border-blue-300">⚙️ Otomatis</span>
                         <span
                             :class="[
                                 'px-2 py-0.5 rounded-full text-[10px] font-black',

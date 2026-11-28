@@ -61,23 +61,46 @@ const props = defineProps({
 const searchQuery = ref("");
 const selectedKategori = ref("");
 const selectedKepemilikan = ref("");
+const selectedStatus = ref("");
 
-// Perhitungan Total Sekolah & Posyandu
-const totalSekolahCount = computed(() => {
+// Perhitungan Total Sekolah & Posyandu (Aktif Dilayani & Nonaktif)
+const totalSekolahAktifCount = computed(() => {
+    if (props.stats && props.stats.total_sekolah_aktif !== undefined) {
+        return Number(props.stats.total_sekolah_aktif) || 0;
+    }
     const list = Array.isArray(props.kelompokList) ? props.kelompokList : [];
-    return list.filter((item) => item.kategori !== "Posyandu").length;
+    return list.filter((item) => (item.is_aktif !== false && item.is_aktif !== 0) && item.kategori !== "Posyandu").length;
 });
 
-const totalPosyanduCount = computed(() => {
+const totalPosyanduAktifCount = computed(() => {
+    if (props.stats && props.stats.total_posyandu_aktif !== undefined) {
+        return Number(props.stats.total_posyandu_aktif) || 0;
+    }
     const list = Array.isArray(props.kelompokList) ? props.kelompokList : [];
-    return list.filter((item) => item.kategori === "Posyandu").length;
+    return list.filter((item) => (item.is_aktif !== false && item.is_aktif !== 0) && item.kategori === "Posyandu").length;
+});
+
+const totalSekolahNonaktifCount = computed(() => {
+    if (props.stats && props.stats.total_sekolah_nonaktif !== undefined) {
+        return Number(props.stats.total_sekolah_nonaktif) || 0;
+    }
+    const list = Array.isArray(props.kelompokList) ? props.kelompokList : [];
+    return list.filter((item) => (item.is_aktif === false || item.is_aktif === 0) && item.kategori !== "Posyandu").length;
+});
+
+const totalPosyanduNonaktifCount = computed(() => {
+    if (props.stats && props.stats.total_posyandu_nonaktif !== undefined) {
+        return Number(props.stats.total_posyandu_nonaktif) || 0;
+    }
+    const list = Array.isArray(props.kelompokList) ? props.kelompokList : [];
+    return list.filter((item) => (item.is_aktif === false || item.is_aktif === 0) && item.kategori === "Posyandu").length;
 });
 
 // Client-side realtime search & filter
 const filteredKelompokList = computed(() => {
     const list = Array.isArray(props.kelompokList) ? props.kelompokList : [];
 
-    return list.filter((item) => {
+    const filtered = list.filter((item) => {
         // 1. Filter Kategori
         if (
             selectedKategori.value &&
@@ -94,7 +117,14 @@ const filteredKelompokList = computed(() => {
             return false;
         }
 
-        // 3. Filter Search Query
+        // 3. Filter Status Aktif/Nonaktif
+        if (selectedStatus.value) {
+            const isActive = item.is_aktif !== false && item.is_aktif !== 0;
+            if (selectedStatus.value === "aktif" && !isActive) return false;
+            if (selectedStatus.value === "nonaktif" && isActive) return false;
+        }
+
+        // 4. Filter Search Query
         if (searchQuery.value && searchQuery.value.trim() !== "") {
             const query = searchQuery.value.toLowerCase().trim();
             const nama = (item.nama_kelompok || "").toLowerCase();
@@ -141,9 +171,19 @@ const filteredKelompokList = computed(() => {
 
         return true;
     });
+
+    // Urutan: Yang aktif paling atas, yang nonaktif di paling bawah semuanya
+    return filtered.slice().sort((a, b) => {
+        const aActive = a.is_aktif !== false && a.is_aktif !== 0 ? 1 : 0;
+        const bActive = b.is_aktif !== false && b.is_aktif !== 0 ? 1 : 0;
+        if (aActive !== bActive) {
+            return bActive - aActive; // 1 (aktif) di atas, 0 (nonaktif) di paling bawah
+        }
+        return (a.id || 0) - (b.id || 0);
+    });
 });
 
-// Perhitungan Statistik 10 Kategori / Klasifikasi & Subtotal Sekolah/Posyandu
+// Perhitungan Statistik 10 Kategori / Klasifikasi & Subtotal Sekolah/Posyandu (Utamakan KPM Aktif Dilayani)
 const categoryStats = computed(() => {
     const list = Array.isArray(props.kelompokList) ? props.kelompokList : [];
 
@@ -167,61 +207,90 @@ const categoryStats = computed(() => {
     let totalPosyanduPK = 0;
     let totalPosyanduPB = 0;
 
+    let totalActivePM = 0;
+    let totalActivePK = 0;
+    let totalActivePB = 0;
+    let totalActiveL = 0;
+    let totalActiveP = 0;
+
+    let totalNonactivePM = 0;
+    let totalNonactivePK = 0;
+    let totalNonactivePB = 0;
+    let totalNonactiveL = 0;
+    let totalNonactiveP = 0;
+
     for (const kpm of list) {
+        const isActive = kpm.is_aktif !== false && kpm.is_aktif !== 0;
         const isPos = kpm.kategori === "Posyandu";
         const pmTot = Number(kpm.total_penerima) || 0;
         const pkTot = Number(kpm.total_porsi_kecil) || 0;
         const pbTot = Number(kpm.total_porsi_besar) || 0;
+        const lTot = Number(kpm.total_laki_laki) || 0;
+        const pTot = Number(kpm.total_perempuan) || 0;
 
-        if (isPos) {
-            totalPosyanduPM += pmTot;
-            totalPosyanduPK += pkTot;
-            totalPosyanduPB += pbTot;
-        } else {
-            totalSekolahPM += pmTot;
-            totalSekolahPK += pkTot;
-            totalSekolahPB += pbTot;
-        }
+        if (isActive) {
+            totalActivePM += pmTot;
+            totalActivePK += pkTot;
+            totalActivePB += pbTot;
+            totalActiveL += lTot;
+            totalActiveP += pTot;
 
-        const rincianList = Array.isArray(kpm.rincian) ? kpm.rincian : [];
-        for (const r of rincianList) {
-            const tot = Number(r.total) || (Number(r.jumlah_laki_laki) || 0) + (Number(r.jumlah_perempuan) || 0);
-            const porsi = r.jenis_porsi;
-            const sub = r.sub_kategori || "";
-            const kat = kpm.kategori || "";
-
-            let targetKey = null;
-
-            if (["TK", "RA", "PAUD"].includes(kat) && sub === "Pelajar") {
-                targetKey = "tk_ra";
-            } else if (["Kelas 1", "Kelas 2", "Kelas 3"].includes(sub) && ["SD", "MI"].includes(kat)) {
-                targetKey = "sd_mi_1_3";
-            } else if (["Kelas 4", "Kelas 5", "Kelas 6"].includes(sub) && ["SD", "MI"].includes(kat)) {
-                targetKey = "sd_mi_4_6";
-            } else if (["Kelas 7", "Kelas 8", "Kelas 9"].includes(sub) || (["SMP", "MTs"].includes(kat) && sub.startsWith("Kelas"))) {
-                targetKey = "smp_mts";
-            } else if (["Kelas 10", "Kelas 11", "Kelas 12"].includes(sub) || (["SMA", "SMK", "MA", "MAK"].includes(kat) && sub.startsWith("Kelas"))) {
-                targetKey = "sma_smk_ma";
-            } else if (sub.includes("Guru")) {
-                targetKey = "guru";
-            } else if (sub.includes("Tenaga Kependidikan") || sub.includes("Satpam") || (sub.includes("Pendukung") && !sub.includes("Guru"))) {
-                targetKey = "tendik";
-            } else if (sub === "Balita") {
-                targetKey = "balita";
-            } else if (sub === "Ibu Hamil") {
-                targetKey = "bumil";
-            } else if (sub === "Ibu Menyusui") {
-                targetKey = "busui";
+            if (isPos) {
+                totalPosyanduPM += pmTot;
+                totalPosyanduPK += pkTot;
+                totalPosyanduPB += pbTot;
+            } else {
+                totalSekolahPM += pmTot;
+                totalSekolahPK += pkTot;
+                totalSekolahPB += pbTot;
             }
 
-            if (targetKey && categories[targetKey]) {
-                categories[targetKey].total += tot;
-                if (porsi === "Porsi Kecil") {
-                    categories[targetKey].pk += tot;
-                } else {
-                    categories[targetKey].pb += tot;
+            const rincianList = Array.isArray(kpm.rincian) ? kpm.rincian : [];
+            for (const r of rincianList) {
+                const tot = Number(r.total) || (Number(r.jumlah_laki_laki) || 0) + (Number(r.jumlah_perempuan) || 0);
+                const porsi = r.jenis_porsi;
+                const sub = r.sub_kategori || "";
+                const kat = kpm.kategori || "";
+
+                let targetKey = null;
+
+                if (["TK", "RA", "PAUD"].includes(kat) && sub === "Pelajar") {
+                    targetKey = "tk_ra";
+                } else if (["Kelas 1", "Kelas 2", "Kelas 3"].includes(sub) && ["SD", "MI"].includes(kat)) {
+                    targetKey = "sd_mi_1_3";
+                } else if (["Kelas 4", "Kelas 5", "Kelas 6"].includes(sub) && ["SD", "MI"].includes(kat)) {
+                    targetKey = "sd_mi_4_6";
+                } else if (["Kelas 7", "Kelas 8", "Kelas 9"].includes(sub) || (["SMP", "MTs"].includes(kat) && sub.startsWith("Kelas"))) {
+                    targetKey = "smp_mts";
+                } else if (["Kelas 10", "Kelas 11", "Kelas 12"].includes(sub) || (["SMA", "SMK", "MA", "MAK"].includes(kat) && sub.startsWith("Kelas"))) {
+                    targetKey = "sma_smk_ma";
+                } else if (sub.includes("Guru")) {
+                    targetKey = "guru";
+                } else if (sub.includes("Tenaga Kependidikan") || sub.includes("Satpam") || (sub.includes("Pendukung") && !sub.includes("Guru"))) {
+                    targetKey = "tendik";
+                } else if (sub === "Balita") {
+                    targetKey = "balita";
+                } else if (sub === "Ibu Hamil") {
+                    targetKey = "bumil";
+                } else if (sub === "Ibu Menyusui") {
+                    targetKey = "busui";
+                }
+
+                if (targetKey && categories[targetKey]) {
+                    categories[targetKey].total += tot;
+                    if (porsi === "Porsi Kecil") {
+                        categories[targetKey].pk += tot;
+                    } else {
+                        categories[targetKey].pb += tot;
+                    }
                 }
             }
+        } else {
+            totalNonactivePM += pmTot;
+            totalNonactivePK += pkTot;
+            totalNonactivePB += pbTot;
+            totalNonactiveL += lTot;
+            totalNonactiveP += pTot;
         }
     }
 
@@ -229,6 +298,16 @@ const categoryStats = computed(() => {
         categories,
         sekolahPM: { total: totalSekolahPM, pk: totalSekolahPK, pb: totalSekolahPB },
         posyanduPM: { total: totalPosyanduPM, pk: totalPosyanduPK, pb: totalPosyanduPB },
+        activePM: totalActivePM,
+        activePK: totalActivePK,
+        activePB: totalActivePB,
+        activeL: totalActiveL,
+        activeP: totalActiveP,
+        nonactivePM: totalNonactivePM,
+        nonactivePK: totalNonactivePK,
+        nonactivePB: totalNonactivePB,
+        nonactiveL: totalNonactiveL,
+        nonactiveP: totalNonactiveP,
     };
 });
 
@@ -377,6 +456,20 @@ function resetFilters() {
     searchQuery.value = "";
     selectedKategori.value = "";
     selectedKepemilikan.value = "";
+    selectedStatus.value = "";
+}
+
+function handleToggleStatus(item) {
+    router.patch(
+        route(
+            "penerima-manfaat.toggle-status",
+            item.uid || item.id,
+        ),
+        {},
+        {
+            preserveScroll: true,
+        },
+    );
 }
 
 function openDetail(item) {
@@ -453,8 +546,10 @@ function executeDelete() {
             <PenerimaManfaatStats
                 :stats="stats"
                 :kelompok-list="kelompokList"
-                :total-sekolah-count="totalSekolahCount"
-                :total-posyandu-count="totalPosyanduCount"
+                :total-sekolah-count="totalSekolahAktifCount"
+                :total-posyandu-count="totalPosyanduAktifCount"
+                :total-sekolah-nonaktif-count="totalSekolahNonaktifCount"
+                :total-posyandu-nonaktif-count="totalPosyanduNonaktifCount"
                 :category-stats="categoryStats"
             />
 
@@ -504,6 +599,7 @@ function executeDelete() {
                         v-model:search-query="searchQuery"
                         v-model:selected-kategori="selectedKategori"
                         v-model:selected-kepemilikan="selectedKepemilikan"
+                        v-model:selected-status="selectedStatus"
                         :visible-columns="visibleColumns"
                         :column-definitions="COLUMN_DEFINITIONS"
                         :visible-column-count="visibleColumnCount"
@@ -519,6 +615,7 @@ function executeDelete() {
                         :visible-column-count="visibleColumnCount"
                         @open-detail="openDetail"
                         @confirm-delete="confirmDelete"
+                        @toggle-status="handleToggleStatus"
                         @reset-filters="resetFilters"
                     />
                 </CardContent>

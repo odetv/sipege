@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from "vue";
-import { router } from "@inertiajs/vue3";
+import { router, useForm } from "@inertiajs/vue3";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -41,10 +41,18 @@ import {
     ChevronLeft,
     ChevronRight,
     ArrowRightLeft,
+    Store,
+    Sparkles,
+    AlertTriangle,
+    Plus,
 } from "lucide-vue-next";
 
 const props = defineProps({
     verifikasiPoList: {
+        type: Array,
+        default: () => [],
+    },
+    suppliers: {
         type: Array,
         default: () => [],
     },
@@ -307,11 +315,14 @@ const activeList = computed(() => {
 const filteredList = computed(() => {
     return activeList.value.filter((po) => {
         // Status filter
-        if (
-            statusFilter.value !== "semua" &&
-            po.status_po !== statusFilter.value
-        ) {
-            return false;
+        if (statusFilter.value !== "semua") {
+            if (statusFilter.value === "Menunggu Verifikasi") {
+                if (po.status_po !== "Menunggu Verifikasi" && po.status_po !== "Diajukan ke Keuangan") {
+                    return false;
+                }
+            } else if (po.status_po !== statusFilter.value) {
+                return false;
+            }
         }
 
         // Filter Rentang Tanggal / Periode
@@ -599,7 +610,115 @@ function getSubMenuLabelForBahan(it) {
     };
 }
 
-// Aksi 1: Simpan sebagai Draft Verifikasi (Tetap di Verifikasi PO)
+// Modal Penetapan Supplier State
+const showSupplierModal = ref(false);
+const editingSupplierPo = ref(null);
+const formSupplierItems = useForm({
+    supplier_id: null,
+    jenis_transaksi: "",
+    vendor: "",
+    selesai_ke_transaksi: false,
+    items: [],
+});
+
+const bulkSupplierId = ref("");
+const bulkJenisTransaksi = ref("");
+
+function applyBulkSupplier() {
+    if (bulkSupplierId.value !== "") {
+        const supId = bulkSupplierId.value ? Number(bulkSupplierId.value) : null;
+        formSupplierItems.items.forEach((it) => {
+            it.supplier_id = supId;
+        });
+        formSupplierItems.supplier_id = supId;
+    }
+}
+
+function applyBulkJenis() {
+    if (bulkJenisTransaksi.value !== "") {
+        formSupplierItems.items.forEach((it) => {
+            it.jenis_transaksi = bulkJenisTransaksi.value;
+        });
+        formSupplierItems.jenis_transaksi = bulkJenisTransaksi.value;
+    }
+}
+
+function applyBulkToAll() {
+    applyBulkSupplier();
+    applyBulkJenis();
+}
+
+function openSupplierModal(po) {
+    editingSupplierPo.value = po;
+    const initialItems = (po.items || []).map((it) => ({
+        id: it.id,
+        nama_bahan: it.nama_bahan || it.nama || "Bahan Baku",
+        kategori: it.kategori || "Bahan Baku",
+        satuan: it.satuan || "Kg",
+        gross_kg: Number(it.gross_kg || it.volume || 0),
+        qty_beli_po_kg: Number(it.qty_beli_po_kg !== undefined && it.qty_beli_po_kg !== null ? it.qty_beli_po_kg : (it.gross_kg || it.volume || 0)),
+        harga_aktual: Number(it.harga_aktual || it.harga_master || it.harga_satuan || 0),
+        subtotal_aktual: Number(it.subtotal_aktual || it.subtotal || 0),
+        supplier_id: it.supplier_id ? Number(it.supplier_id) : (po.supplier_id ? Number(po.supplier_id) : null),
+        jenis_transaksi: it.jenis_transaksi || po.jenis_transaksi || "Bahan Baku",
+    }));
+
+    formSupplierItems.supplier_id = po.supplier_id ? Number(po.supplier_id) : null;
+    formSupplierItems.jenis_transaksi = po.jenis_transaksi || "Bahan Baku";
+    formSupplierItems.vendor = po.vendor || "";
+    formSupplierItems.selesai_ke_transaksi = false;
+    formSupplierItems.items = initialItems;
+
+    bulkSupplierId.value = "";
+    bulkJenisTransaksi.value = "";
+    showSupplierModal.value = true;
+}
+
+function closeSupplierModal() {
+    showSupplierModal.value = false;
+    editingSupplierPo.value = null;
+    formSupplierItems.reset();
+}
+
+const isAllSupplierRowsFilled = computed(() => {
+    if (!formSupplierItems.items || formSupplierItems.items.length === 0) return false;
+    return formSupplierItems.items.every((it) => it.supplier_id && it.jenis_transaksi);
+});
+
+const unassignedSupplierCount = computed(() => {
+    if (!formSupplierItems.items) return 0;
+    return formSupplierItems.items.filter((it) => !it.supplier_id || !it.jenis_transaksi).length;
+});
+
+function submitSupplierAssignment(andProceedToTransaksi = false) {
+    if (!editingSupplierPo.value) return;
+
+    if (andProceedToTransaksi && !isAllSupplierRowsFilled.value) {
+        alert("Seluruh baris bahan wajib ditentukan Supplier Rekanan dan Jenis Transaksinya sebelum diterbitkan ke Transaksi.");
+        return;
+    }
+
+    const firstAssigned = formSupplierItems.items.find((i) => i.supplier_id);
+    if (firstAssigned && firstAssigned.supplier_id) {
+        const found = props.suppliers.find((s) => s.id === Number(firstAssigned.supplier_id));
+        if (found) {
+            formSupplierItems.vendor = found.nama_usaha;
+            formSupplierItems.supplier_id = found.id;
+        }
+    }
+
+    formSupplierItems.selesai_ke_transaksi = andProceedToTransaksi;
+
+    const targetId = editingSupplierPo.value.db_id || editingSupplierPo.value.id;
+    formSupplierItems.put(route("keuangan.po.update-supplier", targetId), {
+        preserveScroll: true,
+        onSuccess: () => {
+            closeSupplierModal();
+        },
+    });
+}
+
+// Aksi 1: Simpan sebagai Draft Verifikasi (Tetap di Verifikasi PO / Persetujuan)
 function saveAsDraftVerification() {
     if (!selectedPo.value) return;
     isProcessing.value = true;
@@ -616,7 +735,6 @@ function saveAsDraftVerification() {
             onSuccess: () => {
                 isProcessing.value = false;
                 showDetailModal.value = false;
-                router.visit("/keuangan/transaksi");
             },
             onError: () => {
                 isProcessing.value = false;
@@ -625,15 +743,16 @@ function saveAsDraftVerification() {
     );
 }
 
-// Aksi 2: Setujui & Terbitkan ke Transaksi
-function approveAndProceedToPoList() {
+// Aksi 2: Setujui Verifikasi & Lanjut Tentukan Supplier di Persetujuan
+function approveVerificationAndProceedToSupplier() {
     if (!selectedPo.value) return;
     isProcessing.value = true;
+    const poToAssign = { ...selectedPo.value };
 
     router.post(
         "/keuangan/po/" + selectedPo.value.db_id + "/verifikasi",
         {
-            status_po: "Disetujui",
+            status_po: "Terverifikasi",
             catatan: inputCatatanBaru.value,
             items: selectedPo.value.items,
         },
@@ -642,8 +761,8 @@ function approveAndProceedToPoList() {
             onSuccess: () => {
                 isProcessing.value = false;
                 showDetailModal.value = false;
-                // Navigasi langsung ke Transaksi
-                router.visit("/keuangan/transaksi");
+                // Tetap di Persetujuan dan buka dialog pemilihan supplier
+                openSupplierModal(poToAssign);
             },
             onError: () => {
                 isProcessing.value = false;
@@ -835,12 +954,15 @@ function rejectPo() {
                         v-model="statusFilter"
                         class="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 text-slate-700 transition-all cursor-pointer"
                     >
-                        <option value="semua">Semua Status Verifikasi</option>
+                        <option value="semua">Semua Status Persetujuan</option>
                         <option value="Menunggu Verifikasi">
                             Menunggu Verifikasi
                         </option>
                         <option value="Draft Verifikasi">
                             Draft Verifikasi
+                        </option>
+                        <option value="Terverifikasi">
+                            Terverifikasi (Pilih Supplier)
                         </option>
                         <option value="Ditolak">Ditolak</option>
                     </select>
@@ -1051,12 +1173,14 @@ function rejectPo() {
                                         'px-2.5 py-1 text-[10.5px] font-bold rounded-lg border inline-block whitespace-nowrap',
                                         po.status_po === 'Draft Verifikasi'
                                             ? 'bg-amber-50 text-amber-700 border-amber-300'
-                                            : po.status_po === 'Ditolak'
-                                              ? 'bg-rose-50 text-rose-700 border-rose-300'
-                                              : 'bg-blue-50 text-blue-700 border-blue-300 animate-pulse',
+                                            : po.status_po === 'Terverifikasi' || po.status_po === 'Disetujui'
+                                              ? 'bg-amber-50 text-amber-800 border-amber-400 ring-1 ring-amber-300'
+                                              : po.status_po === 'Ditolak'
+                                                ? 'bg-rose-50 text-rose-700 border-rose-300'
+                                                : 'bg-blue-50 text-blue-700 border-blue-300 animate-pulse',
                                     ]"
                                 >
-                                    {{ po.status_po }}
+                                    {{ po.status_po === 'Terverifikasi' || po.status_po === 'Disetujui' ? 'Terverifikasi (Pilih Supplier)' : po.status_po }}
                                 </span>
                             </td>
 
@@ -1067,6 +1191,21 @@ function rejectPo() {
                                 <div
                                     class="flex items-center justify-center gap-1.5"
                                 >
+                                    <!-- Tombol Tentukan Supplier Rekanan (Kuning/Amber) -->
+                                    <button
+                                        v-if="
+                                            po.status_po === 'Terverifikasi' ||
+                                            po.status_po === 'Disetujui'
+                                        "
+                                        type="button"
+                                        @click="openSupplierModal(po)"
+                                        class="h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white flex items-center justify-center gap-1.5 text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                                        title="Tentukan Supplier Rekanan & Terbitkan ke Transaksi"
+                                    >
+                                        <Store class="h-3.5 w-3.5" />
+                                        <span>Pilih Supplier</span>
+                                    </button>
+
                                     <!-- Verifikasi Belanja (Hijau) -->
                                     <button
                                         v-if="
@@ -2212,15 +2351,262 @@ function rejectPo() {
                             <span>Simpan Draft Verifikasi</span>
                         </button>
 
-                        <!-- 3. Setujui & Terbitkan ke Transaksi -->
+                        <!-- 3. Verifikasi & Lanjut Tentukan Supplier -->
                         <button
                             type="button"
-                            @click="approveAndProceedToPoList"
+                            @click="approveVerificationAndProceedToSupplier"
                             :disabled="isProcessing"
                             class="px-5 py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
+                            <Store class="h-4 w-4" />
+                            <span>Verifikasi & Lanjut Tentukan Supplier</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- MODAL PENETAPAN SUPPLIER & JENIS TRANSAKSI DI PERSETUJUAN -->
+        <Modal
+            :show="showSupplierModal"
+            @close="closeSupplierModal"
+            maxWidth="landscape"
+        >
+            <div
+                v-if="editingSupplierPo"
+                class="bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 text-slate-800 flex flex-col max-h-[90vh]"
+            >
+                <!-- Modal Header -->
+                <div
+                    class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between shrink-0"
+                >
+                    <div class="flex items-center gap-3">
+                        <div
+                            class="h-10 w-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0 shadow-xs"
+                        >
+                            <Store class="h-5 w-5" />
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h3 class="text-base font-black text-slate-900">
+                                    Tentukan Supplier Rekanan & Jenis Transaksi
+                                </h3>
+                                <Badge
+                                    variant="outline"
+                                    class="bg-blue-50 text-blue-700 border-blue-200 text-xs font-bold font-mono"
+                                >
+                                    {{ editingSupplierPo.wo_id || editingSupplierPo.id }}
+                                </Badge>
+                                <Badge
+                                    v-if="isAllSupplierRowsFilled"
+                                    variant="outline"
+                                    class="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-bold"
+                                >
+                                    Siap Diterbitkan ke Transaksi
+                                </Badge>
+                                <Badge
+                                    v-else
+                                    variant="outline"
+                                    class="bg-amber-50 text-amber-700 border-amber-200 text-xs font-bold"
+                                >
+                                    {{ unassignedSupplierCount }} Bahan Belum Lengkap
+                                </Badge>
+                            </div>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                Menu: <strong class="text-slate-700">{{ editingSupplierPo.menu }}</strong> • 
+                                Tanggal: {{ formatTanggalIndo(editingSupplierPo.tanggal) }} • 
+                                Sasaran: {{ Number(editingSupplierPo.total_porsi || 0).toLocaleString("id-ID") }} PM
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="closeSupplierModal"
+                        class="h-8 w-8 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                        <X class="h-5 w-5" />
+                    </button>
+                </div>
+
+                <!-- Modal Body -->
+                <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+                    <!-- Info Alert -->
+                    <div
+                        v-if="!isAllSupplierRowsFilled"
+                        class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-800"
+                    >
+                        <AlertTriangle class="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div class="leading-relaxed">
+                            <strong>Penetapan Supplier Diperlukan:</strong> PO ini telah diverifikasi. Tentukan supplier rekanan untuk tiap baris bahan agar PO dapat resmi diterbitkan dan masuk ke pembukuan Transaksi Keuangan. Anda juga dapat menggunakan toolbar di bawah untuk menerapkan cepat ke seluruh baris.
+                        </div>
+                    </div>
+
+                    <!-- Toolbar Terapkan Cepat -->
+                    <div
+                        class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    >
+                        <div class="flex items-center gap-2 text-slate-700 font-bold">
+                            <Sparkles class="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>Terapkan Cepat ke Seluruh Baris:</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <select
+                                v-model="bulkSupplierId"
+                                class="text-xs font-medium rounded-lg border border-slate-200 bg-white py-1.5 px-2.5 max-w-[190px]"
+                            >
+                                <option value="">-- Pilih Supplier Rekanan --</option>
+                                <option
+                                    v-for="s in suppliers"
+                                    :key="s.id"
+                                    :value="s.id"
+                                >
+                                    {{ s.nama_usaha }}
+                                </option>
+                            </select>
+                            <button
+                                type="button"
+                                @click="applyBulkSupplier"
+                                class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-[11px] cursor-pointer"
+                            >
+                                Terapkan Supplier
+                            </button>
+
+                            <select
+                                v-model="bulkJenisTransaksi"
+                                class="text-xs font-medium rounded-lg border border-slate-200 bg-white py-1.5 px-2.5"
+                            >
+                                <option value="">-- Jenis Transaksi --</option>
+                                <option value="Bahan Baku">Bahan Baku</option>
+                                <option value="Operasional">Operasional</option>
+                            </select>
+                            <button
+                                type="button"
+                                @click="applyBulkJenis"
+                                class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-[11px] cursor-pointer"
+                            >
+                                Terapkan Jenis
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="applyBulkToAll"
+                                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer shadow-2xs"
+                            >
+                                Terapkan Keduanya
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tabel Item PO -->
+                    <div class="border border-slate-200 rounded-xl overflow-hidden shadow-2xs bg-white">
+                        <div class="overflow-x-auto max-h-[380px]">
+                            <table class="w-full min-w-[960px] text-left text-xs border-collapse">
+                                <thead class="bg-slate-100/90 sticky top-0 z-10 text-[11px] font-bold text-slate-600 uppercase border-b border-slate-200">
+                                    <tr>
+                                        <th class="py-2.5 px-3 text-center w-12">No</th>
+                                        <th class="py-2.5 px-3 min-w-[180px]">Nama Bahan / Item</th>
+                                        <th class="py-2.5 px-3 text-center w-24">Kategori</th>
+                                        <th class="py-2.5 px-3 text-right w-28">Kuantitas</th>
+                                        <th class="py-2.5 px-3 text-right w-28">Harga Satuan</th>
+                                        <th class="py-2.5 px-3 text-right w-32">Subtotal Aktual</th>
+                                        <th class="py-2.5 px-3 min-w-[180px]">Supplier Rekanan <span class="text-rose-500">*</span></th>
+                                        <th class="py-2.5 px-3 w-32">Jenis Transaksi <span class="text-rose-500">*</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 text-slate-800">
+                                    <tr
+                                        v-for="(it, idx) in formSupplierItems.items"
+                                        :key="it.id || idx"
+                                        :class="[
+                                            'hover:bg-slate-50/80 transition-colors',
+                                            !it.supplier_id || !it.jenis_transaksi ? 'bg-amber-50/30' : ''
+                                        ]"
+                                    >
+                                        <td class="py-2.5 px-3 text-center font-bold text-slate-400">
+                                            {{ idx + 1 }}
+                                        </td>
+                                        <td class="py-2.5 px-3 font-bold text-slate-800">
+                                            {{ it.nama_bahan }}
+                                        </td>
+                                        <td class="py-2.5 px-3 text-center">
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">
+                                                {{ it.kategori }}
+                                            </span>
+                                        </td>
+                                        <td class="py-2.5 px-3 text-right font-medium text-slate-700">
+                                            {{ formatGrossQty(it.qty_beli_po_kg, it.satuan) }}
+                                        </td>
+                                        <td class="py-2.5 px-3 text-right font-medium text-slate-700">
+                                            {{ formatRupiah(it.harga_aktual) }}
+                                        </td>
+                                        <td class="py-2.5 px-3 text-right font-bold text-emerald-700">
+                                            {{ formatRupiah(it.subtotal_aktual || (it.qty_beli_po_kg * it.harga_aktual)) }}
+                                        </td>
+                                        <td class="py-2.5 px-3">
+                                            <select
+                                                v-model="it.supplier_id"
+                                                class="w-full text-xs font-semibold rounded-lg border border-slate-200 bg-white py-1.5 px-2 focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-800"
+                                                :class="!it.supplier_id ? 'border-amber-300 bg-amber-50/40 text-amber-900' : ''"
+                                            >
+                                                <option :value="null">-- Pilih Supplier --</option>
+                                                <option
+                                                    v-for="s in suppliers"
+                                                    :key="s.id"
+                                                    :value="s.id"
+                                                >
+                                                    {{ s.nama_usaha }}
+                                                </option>
+                                            </select>
+                                        </td>
+                                        <td class="py-2.5 px-3">
+                                            <select
+                                                v-model="it.jenis_transaksi"
+                                                class="w-full text-xs font-semibold rounded-lg border border-slate-200 bg-white py-1.5 px-2 focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-800"
+                                            >
+                                                <option value="Bahan Baku">Bahan Baku</option>
+                                                <option value="Operasional">Operasional</option>
+                                            </select>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Modal Footer -->
+                <div
+                    class="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/80 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0"
+                >
+                    <button
+                        type="button"
+                        @click="closeSupplierModal"
+                        class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl cursor-pointer w-full sm:w-auto"
+                    >
+                        Batal / Tutup
+                    </button>
+                    <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
+                        <!-- Simpan (Tetapkan Nanti) -->
+                        <button
+                            type="button"
+                            @click="submitSupplierAssignment(false)"
+                            :disabled="formSupplierItems.processing"
+                            class="px-4 py-2 text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl cursor-pointer disabled:opacity-50 flex items-center gap-1.5 shadow-2xs"
+                        >
+                            <FileText class="h-3.5 w-3.5 text-slate-500" />
+                            <span>Simpan (Tetapkan Nanti)</span>
+                        </button>
+
+                        <!-- Konfirmasi Supplier & Terbitkan ke Transaksi -->
+                        <button
+                            type="button"
+                            @click="submitSupplierAssignment(true)"
+                            :disabled="formSupplierItems.processing"
+                            class="px-5 py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
                             <CheckCircle2 class="h-4 w-4" />
-                            <span>Setujui & Terbitkan ke Transaksi</span>
+                            <span>Konfirmasi Supplier & Terbitkan ke Transaksi</span>
+                            <ArrowRight class="h-3.5 w-3.5" />
                         </button>
                     </div>
                 </div>

@@ -94,6 +94,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::post('/pembayaran-insentif/generate-csv', [KelompokPenerimaManfaatController::class, 'generateInsentifCsv'])->name('pembayaran-insentif.generate-csv');
         Route::post('/pembayaran-insentif/download-relawan-harian', [KelompokPenerimaManfaatController::class, 'downloadInsentifRelawanHarian'])->name('pembayaran-insentif.download-relawan-harian');
         Route::post('/pembayaran-insentif/ajukan-pembayaran', [KelompokPenerimaManfaatController::class, 'ajukanPembayaranInsentif'])->name('pembayaran-insentif.ajukan-pembayaran');
+        Route::patch('/{penerima_manfaat}/toggle-status', [KelompokPenerimaManfaatController::class, 'toggleStatus'])->name('toggle-status');
 
         // Kategori KPM
         Route::prefix('kategori-kpm')->name('kategori-kpm.')->group(function () {

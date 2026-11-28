@@ -2400,7 +2400,7 @@ function validateStep1() {
     const errs = {};
     if (!isMetodeWoSelected.value) {
         errs.metodeWo =
-            "Opsi tab mode (Sistem atau Manual) wajib diklik terlebih dahulu untuk menentukan alur kerja Work Order.";
+            "Opsi tab mode (Otomatis atau Manual) wajib diklik terlebih dahulu untuk menentukan alur kerja Work Order.";
     }
     if (!tanggalRencana.value) {
         errs.tanggalRencana = "Tanggal rencana masak & distribusi wajib diisi.";
@@ -2581,7 +2581,7 @@ function handleSavePerencanaan(lanjutKeRancangMenu = false) {
         jadwal_operasional: payloadJadwalOperasional.value,
         lanjut_ke_rancang_menu:
             metodeWo.value === "manual" ? false : lanjutKeRancangMenu,
-        step: lanjutKeRancangMenu ? "formula" : null,
+        step: lanjutKeRancangMenu ? "work_order" : null,
         tetap_di_halaman: true,
         tab_tujuan: activeManualTab.value,
         akg_pk: akgPk.value,
@@ -2627,7 +2627,9 @@ function handleSavePerencanaan(lanjutKeRancangMenu = false) {
                     ? "Perencanaan Produksi WO Manual berhasil disimpan!"
                     : "Perencanaan Produksi Work Order berhasil disimpan!",
             );
-            if (metodeWo.value !== "manual" && !lanjutKeRancangMenu) {
+            if (metodeWo.value === "manual") {
+                router.visit(route("gizi.rancang-menu-manual"));
+            } else if (!lanjutKeRancangMenu) {
                 currentTab.value = "daftar";
             }
         },
@@ -2862,8 +2864,8 @@ function handleSavePerencanaanManualComplete() {
         total_kelompok: kelompokMenerimaAktif.value.length,
         jadwal_operasional: payloadJadwalOperasional.value,
         lanjut_ke_rancang_menu: false,
-        tetap_di_halaman: true,
-        tab_tujuan: "formula",
+        tetap_di_halaman: false,
+        tab_tujuan: "perencanaan",
         akg_pk: akgPk.value,
         akg_pb: akgPb.value,
         akg_alergi: filteredAkgAlergiPayload.value,
@@ -2893,7 +2895,6 @@ function handleSavePerencanaanManualComplete() {
     };
 
     router.post(route("work-order.store"), payload, {
-        preserveScroll: true,
         onSuccess: () => {
             isSubmitting.value = false;
             isNavigationConfirmed.value = true;
@@ -2901,6 +2902,7 @@ function handleSavePerencanaanManualComplete() {
                 initialFormSnapshot.value = takeFormSnapshot();
             });
             triggerSubmitSuccess("Work Order berhasil disimpan!");
+            router.visit(route("gizi.rancang-menu-manual"));
         },
         onError: (err) => {
             isSubmitting.value = false;
@@ -3373,7 +3375,7 @@ function handleManualSaved() {
 function openRancangMenuSistem(wo) {
     const targetUuid = wo.uuid || wo.id;
     router.visit(
-        route("gizi.rancang-menu", { id: targetUuid, step: "formula" }),
+        route("gizi.rancang-menu", { id: targetUuid, step: "work_order" }),
     );
 }
 
@@ -3548,6 +3550,7 @@ function syncActiveWo(targetWo) {
         }
     } else {
         currentWo.value = null;
+        initForm(null);
         updateUrlId(null);
     }
 }
@@ -3557,6 +3560,8 @@ watch(
     (newWo) => {
         if (newWo) {
             syncActiveWo(newWo);
+        } else {
+            syncActiveWo(null);
         }
     },
     { immediate: true, deep: true }

@@ -101,6 +101,10 @@ const initialKategori = normalizeKategori(props.kelompok.kategori, props.kelompo
 
 const form = useForm({
     nama_kelompok: props.kelompok.nama_kelompok || "",
+    is_aktif:
+        props.kelompok.is_aktif !== undefined
+            ? Boolean(props.kelompok.is_aktif)
+            : true,
     kategori: initialKategori,
     jenis_kepemilikan: props.kelompok.jenis_kepemilikan || "Negeri",
     tipe_identitas: props.kelompok.tipe_identitas || "NPSN",

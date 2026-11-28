@@ -55,6 +55,7 @@ class KelompokPenerimaManfaat extends Model
     protected function casts(): array
     {
         return [
+            'is_aktif' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
             'jumlah_kader' => 'integer',
@@ -67,6 +68,14 @@ class KelompokPenerimaManfaat extends Model
             'alergi_porsi_besar' => 'integer',
             'keterangan_alergi' => 'array',
         ];
+    }
+
+    /**
+     * Scope untuk kelompok yang aktif.
+     */
+    public function scopeAktif($query)
+    {
+        return $query->where('is_aktif', true);
     }
 
     /**
@@ -88,12 +97,16 @@ class KelompokPenerimaManfaat extends Model
     /**
      * Get list of kelompok for a unit.
      */
-    public static function getCachedListForUnit(?int $unitId)
+    public static function getCachedListForUnit(?int $unitId, bool $onlyActive = true)
     {
         if (!$unitId) {
             return collect();
         }
-        return static::where('unit_sppg_id', $unitId)->with('rincian')->orderBy('nama_kelompok', 'asc')->get();
+        $query = static::where('unit_sppg_id', $unitId)->with('rincian')->orderBy('nama_kelompok', 'asc');
+        if ($onlyActive) {
+            $query->where('is_aktif', true);
+        }
+        return $query->get();
     }
 
     /**

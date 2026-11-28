@@ -19,6 +19,10 @@ const props = defineProps({
         type: String,
         default: "",
     },
+    selectedStatus: {
+        type: String,
+        default: "",
+    },
     visibleColumns: {
         type: Object,
         required: true,
@@ -37,6 +41,7 @@ const emit = defineEmits([
     "update:searchQuery",
     "update:selectedKategori",
     "update:selectedKepemilikan",
+    "update:selectedStatus",
     "resetFilters",
     "toggleAllColumns",
     "resetColumns",
@@ -54,6 +59,10 @@ function onKategoriChange(e) {
 
 function onKepemilikanChange(e) {
     emit("update:selectedKepemilikan", e.target.value);
+}
+
+function onStatusChange(e) {
+    emit("update:selectedStatus", e.target.value);
 }
 
 function doResetFilters() {
@@ -120,7 +129,7 @@ function doResetColumns() {
                         @change="onKepemilikanChange"
                         class="w-full h-10 rounded-lg border border-slate-200 bg-white px-3 pr-8 text-xs text-slate-700 font-medium focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all cursor-pointer shadow-2xs"
                     >
-                        <option value="">Semua Status</option>
+                        <option value="">Semua Kepemilikan</option>
                         <option
                             v-for="j in JENIS_KEPEMILIKAN_OPTIONS"
                             :key="j.value"
@@ -128,6 +137,19 @@ function doResetColumns() {
                         >
                             {{ j.label }}
                         </option>
+                    </select>
+                </div>
+
+                <!-- Filter Status Aktif -->
+                <div class="relative flex-1 sm:flex-initial min-w-[125px]">
+                    <select
+                        :value="selectedStatus"
+                        @change="onStatusChange"
+                        class="w-full h-10 rounded-lg border border-slate-200 bg-white px-3 pr-8 text-xs text-slate-700 font-medium focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all cursor-pointer shadow-2xs"
+                    >
+                        <option value="">Semua Status</option>
+                        <option value="aktif">Hanya Aktif</option>
+                        <option value="nonaktif">Hanya Nonaktif</option>
                     </select>
                 </div>
 

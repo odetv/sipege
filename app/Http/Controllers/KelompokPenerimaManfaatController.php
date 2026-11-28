@@ -41,7 +41,7 @@ class KelompokPenerimaManfaatController extends Controller
             ]);
         }
 
-        $hasFilter = $request->filled('search') || $request->filled('kategori') || $request->filled('jenis_kepemilikan');
+        $hasFilter = $request->filled('search') || $request->filled('kategori') || $request->filled('jenis_kepemilikan') || $request->filled('status');
 
         $query = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)->with('rincian');
 
@@ -66,22 +66,51 @@ class KelompokPenerimaManfaatController extends Controller
             $query->where('jenis_kepemilikan', $request->input('jenis_kepemilikan'));
         }
 
-        $kelompokList = $query->orderBy('id', 'asc')->get();
-        $allKelompok = $hasFilter ? KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)->with('rincian')->get() : $kelompokList;
+        if ($request->filled('status')) {
+            $statusVal = strtolower(trim($request->input('status')));
+            if ($statusVal === 'aktif') {
+                $query->where('is_aktif', true);
+            } elseif ($statusVal === 'nonaktif') {
+                $query->where('is_aktif', false);
+            }
+        }
 
+        $kelompokList = $query->orderBy('is_aktif', 'desc')->orderBy('id', 'asc')->get();
+        $allKelompok = $hasFilter ? KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)->with('rincian')->orderBy('is_aktif', 'desc')->orderBy('id', 'asc')->get() : $kelompokList;
 
-        $totalPosyandu = $allKelompok->where('kategori', 'Posyandu')->count();
-        $totalSekolah = $allKelompok->where('kategori', '!=', 'Posyandu')->count();
+        $allKelompokAktif = $allKelompok->where('is_aktif', true);
+        $allKelompokNonaktif = $allKelompok->where('is_aktif', false);
+
+        $totalAktif = $allKelompokAktif->count();
+        $totalNonaktif = $allKelompokNonaktif->count();
+
+        $totalSekolahAktif = $allKelompokAktif->where('kategori', '!=', 'Posyandu')->count();
+        $totalPosyanduAktif = $allKelompokAktif->where('kategori', 'Posyandu')->count();
+        $totalSekolahNonaktif = $allKelompokNonaktif->where('kategori', '!=', 'Posyandu')->count();
+        $totalPosyanduNonaktif = $allKelompokNonaktif->where('kategori', 'Posyandu')->count();
 
         $summary = [
             'total_kelompok' => $allKelompok->count(),
-            'total_sekolah' => $totalSekolah,
-            'total_posyandu' => $totalPosyandu,
-            'total_penerima' => (int) $allKelompok->sum('total_penerima'),
-            'total_laki_laki' => (int) $allKelompok->sum('total_laki_laki'),
-            'total_perempuan' => (int) $allKelompok->sum('total_perempuan'),
-            'total_porsi_kecil' => (int) $allKelompok->sum('total_porsi_kecil'),
-            'total_porsi_besar' => (int) $allKelompok->sum('total_porsi_besar'),
+            'total_aktif' => $totalAktif,
+            'total_nonaktif' => $totalNonaktif,
+            'total_sekolah' => $allKelompok->where('kategori', '!=', 'Posyandu')->count(),
+            'total_posyandu' => $allKelompok->where('kategori', 'Posyandu')->count(),
+            'total_sekolah_aktif' => $totalSekolahAktif,
+            'total_posyandu_aktif' => $totalPosyanduAktif,
+            'total_sekolah_nonaktif' => $totalSekolahNonaktif,
+            'total_posyandu_nonaktif' => $totalPosyanduNonaktif,
+            // Statistik utama dihitung dari KPM aktif dilayani
+            'total_penerima' => (int) $allKelompokAktif->sum('total_penerima'),
+            'total_penerima_nonaktif' => (int) $allKelompokNonaktif->sum('total_penerima'),
+            'total_penerima_semua' => (int) $allKelompok->sum('total_penerima'),
+            'total_laki_laki' => (int) $allKelompokAktif->sum('total_laki_laki'),
+            'total_laki_laki_nonaktif' => (int) $allKelompokNonaktif->sum('total_laki_laki'),
+            'total_perempuan' => (int) $allKelompokAktif->sum('total_perempuan'),
+            'total_perempuan_nonaktif' => (int) $allKelompokNonaktif->sum('total_perempuan'),
+            'total_porsi_kecil' => (int) $allKelompokAktif->sum('total_porsi_kecil'),
+            'total_porsi_kecil_nonaktif' => (int) $allKelompokNonaktif->sum('total_porsi_kecil'),
+            'total_porsi_besar' => (int) $allKelompokAktif->sum('total_porsi_besar'),
+            'total_porsi_besar_nonaktif' => (int) $allKelompokNonaktif->sum('total_porsi_besar'),
         ];
 
         return Inertia::render('PenerimaManfaat/Index', [
@@ -94,6 +123,7 @@ class KelompokPenerimaManfaatController extends Controller
                 'search' => $request->input('search', ''),
                 'kategori' => $request->input('kategori', ''),
                 'jenis_kepemilikan' => $request->input('jenis_kepemilikan', ''),
+                'status' => $request->input('status', ''),
             ],
         ]);
     }
@@ -130,6 +160,7 @@ class KelompokPenerimaManfaatController extends Controller
 
         $validated = $request->validate([
             'nama_kelompok' => ['required', 'string', 'max:255'],
+            'is_aktif' => ['nullable', 'boolean'],
             'kategori' => ['required', 'string', 'in:TK,RA,PAUD,SD,MI,SMP,MTs,SMA,SMK,MA,MAK,Posyandu,SD/MI,SMP/MTs,SMA/MA,TK/RA'],
             'jenis_kepemilikan' => ['required', 'string', 'in:Negeri,Swasta'],
             'tipe_identitas' => ['required', 'string', 'in:NPSN,NSPP,NSM,NSNP,TPK,Lainnya'],
@@ -216,6 +247,7 @@ class KelompokPenerimaManfaatController extends Controller
             $kelompok = KelompokPenerimaManfaat::create([
                 'unit_sppg_id' => $unitSppg->id,
                 'nama_kelompok' => $validated['nama_kelompok'],
+                'is_aktif' => $request->has('is_aktif') ? $request->boolean('is_aktif') : true,
                 'kategori' => $validated['kategori'],
                 'jenis_kepemilikan' => $validated['jenis_kepemilikan'],
                 'tipe_identitas' => $validated['tipe_identitas'],
@@ -424,6 +456,7 @@ class KelompokPenerimaManfaatController extends Controller
 
         $validated = $request->validate([
             'nama_kelompok' => ['required', 'string', 'max:255'],
+            'is_aktif' => ['nullable', 'boolean'],
             'kategori' => ['required', 'string', 'in:TK,RA,PAUD,SD,MI,SMP,MTs,SMA,SMK,MA,MAK,Posyandu,SD/MI,SMP/MTs,SMA/MA,TK/RA'],
             'jenis_kepemilikan' => ['required', 'string', 'in:Negeri,Swasta'],
             'tipe_identitas' => ['required', 'string', 'in:NPSN,NSPP,NSM,NSNP,TPK,Lainnya'],
@@ -509,6 +542,7 @@ class KelompokPenerimaManfaatController extends Controller
 
             $penerima_manfaat->update([
                 'nama_kelompok' => $validated['nama_kelompok'],
+                'is_aktif' => $request->has('is_aktif') ? $request->boolean('is_aktif') : $penerima_manfaat->is_aktif,
                 'kategori' => $validated['kategori'],
                 'jenis_kepemilikan' => $validated['jenis_kepemilikan'],
                 'tipe_identitas' => $validated['tipe_identitas'],
@@ -579,6 +613,27 @@ class KelompokPenerimaManfaatController extends Controller
         KelompokPenerimaManfaat::clearUnitCache($unitSppg->id);
 
         return redirect()->route('penerima-manfaat.index')->with('success', 'Kelompok Penerima Manfaat berhasil dihapus.');
+    }
+
+    /**
+     * Setel status aktif atau nonaktif KPM.
+     */
+    public function toggleStatus(Request $request, KelompokPenerimaManfaat $penerima_manfaat): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg || $penerima_manfaat->unit_sppg_id !== $unitSppg->id) {
+            return redirect()->route('penerima-manfaat.index')->with('error', 'Akses tidak diizinkan.');
+        }
+
+        $newStatus = !$penerima_manfaat->is_aktif;
+        $penerima_manfaat->update(['is_aktif' => $newStatus]);
+
+        KelompokPenerimaManfaat::clearUnitCache($unitSppg->id);
+
+        $statusText = $newStatus ? 'diaktifkan' : 'dinonaktifkan';
+        return back()->with('success', "Kelompok {$penerima_manfaat->nama_kelompok} berhasil {$statusText}.");
     }
 
     /**
@@ -794,7 +849,7 @@ class KelompokPenerimaManfaatController extends Controller
 
         $activePeriode = $periodes->firstWhere('id', (int) $periodeId) ?: ($periodes->firstWhere('status', 'aktif') ?: $periodes->first());
 
-        $query = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)->with('rincian');
+        $query = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)->where('is_aktif', true)->with('rincian');
 
         if (!empty($search)) {
             $query->where(function ($q) use ($search) {
@@ -1361,7 +1416,7 @@ class KelompokPenerimaManfaatController extends Controller
             $savedDistribusiMap[$rec->kelompok_id][$tglStr] = $rec->status;
         }
 
-        $query = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1);
+        $query = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)->where('is_aktif', true);
 
         if (!empty($search)) {
             $query->where(function ($q) use ($search) {
@@ -1627,6 +1682,7 @@ class KelompokPenerimaManfaatController extends Controller
             $posyanduList = collect();
             if ($kategoriFilter !== 'Sekolah') {
                 $posyanduKelompoks = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)
+                    ->where('is_aktif', true)
                     ->where('kategori', 'Posyandu')
                     ->get();
 

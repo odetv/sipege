@@ -527,6 +527,7 @@ const pageTitle = computed(() => {
             <KeuanganVerifikasiPoTab
                 v-if="activeTab === 'verifikasi_po'"
                 :verifikasi-po-list="props.verifikasiPoList || []"
+                :suppliers="props.suppliers || []"
                 :periodes="props.periodes || []"
                 :format-rupiah="formatRupiah"
                 :format-tanggal-indo="formatTanggalIndo"

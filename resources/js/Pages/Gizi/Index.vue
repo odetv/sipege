@@ -21,6 +21,10 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    pejabatSppg: {
+        type: Object,
+        default: () => ({}),
+    },
     resepsList: {
         type: Array,
         default: () => [],
@@ -249,6 +253,8 @@ const pageTitle = computed(() => {
                 v-if="activeSubMenu === 'kalender-menu'"
                 :work-orders-list="workOrdersList"
                 :periodes="periodes"
+                :unit-sppg="unitSppg"
+                :pejabat-sppg="pejabatSppg"
                 @open-rancang-menu="selectSubMenu('rancang-menu')"
             />
 

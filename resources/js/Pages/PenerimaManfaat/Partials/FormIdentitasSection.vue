@@ -5,7 +5,7 @@ import CardTitle from "@/Components/ui/CardTitle.vue";
 import CardDescription from "@/Components/ui/CardDescription.vue";
 import CardContent from "@/Components/ui/CardContent.vue";
 import Label from "@/Components/ui/Label.vue";
-import { School, Users, AlertCircle } from "lucide-vue-next";
+import { School, Users, AlertCircle, CheckCircle2, XCircle } from "lucide-vue-next";
 import {
     KATEGORI_OPTIONS,
     JENIS_KEPEMILIKAN_OPTIONS,
@@ -64,6 +64,53 @@ function handleKategoriChange() {
             </div>
         </CardHeader>
         <CardContent className="p-5 sm:p-6 space-y-4">
+            <!-- Status Keaktifan KPM -->
+            <div
+                class="p-4 rounded-xl border transition-all"
+                :class="form.is_aktif ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200'"
+            >
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div class="space-y-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-xs font-bold text-slate-800">Status Keaktifan KPM</span>
+                            <span
+                                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold uppercase tracking-wider"
+                                :class="form.is_aktif ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-200 text-slate-700 border border-slate-300'"
+                            >
+                                <span class="h-1.5 w-1.5 rounded-full" :class="form.is_aktif ? 'bg-emerald-600' : 'bg-slate-500'"></span>
+                                <span>{{ form.is_aktif ? 'KPM Aktif Dilayani' : 'KPM Nonaktif Sementara' }}</span>
+                            </span>
+                        </div>
+                        <p class="text-[11.5px] text-slate-500 leading-relaxed">
+                            {{ form.is_aktif
+                                ? 'Kelompok ini berstatus aktif dilayani dan akan diikutsertakan pada seluruh menu SPPG (Work Order, Perencanaan Menu, RAB Keuangan, Rekap Distribusi, dll).'
+                                : 'Kelompok ini dinonaktifkan sementara dan tidak akan dimunculkan pada menu operasional lainnya yang membutuhkan data KPM.'
+                            }}
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-white p-1 rounded-lg border border-slate-200 shrink-0 shadow-2xs self-start sm:self-center">
+                        <button
+                            type="button"
+                            @click="form.is_aktif = true"
+                            class="px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
+                            :class="form.is_aktif ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'"
+                        >
+                            <CheckCircle2 class="h-3.5 w-3.5" />
+                            <span>Aktif</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="form.is_aktif = false"
+                            class="px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
+                            :class="!form.is_aktif ? 'bg-slate-700 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'"
+                        >
+                            <XCircle class="h-3.5 w-3.5" />
+                            <span>Nonaktif</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <!-- Nama Kelompok -->
                 <div class="space-y-1.5 md:col-span-2">

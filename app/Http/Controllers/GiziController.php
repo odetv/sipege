@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\KelompokPenerimaManfaat;
+use App\Models\Petugas;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\WorkOrder;
@@ -690,6 +691,10 @@ class GiziController extends Controller
             ]);
         });
 
+        if (($validated['metode_wo'] ?? null) === 'manual' || $request->input('metode_wo') === 'manual') {
+            return redirect()->route('gizi.rancang-menu-manual')->with('success', 'Work Order Manual (' . $workOrder->nomor_wo . ') berhasil disimpan.');
+        }
+
         return redirect()->route('gizi.daftar-menu')->with('success', 'Rancangan menu berhasil disimpan ke database.');
     }
 
@@ -959,9 +964,31 @@ class GiziController extends Controller
             ];
         });
 
+        $kepalaSppg = null;
+        $pengawasGizi = null;
+        if ($unitSppg) {
+            $kepalaSppg = Petugas::where('unit_sppg_id', $unitSppg->id)
+                ->where('jabatan', 'like', '%Kepala SPPG%')
+                ->first();
+            $pengawasGizi = Petugas::where('unit_sppg_id', $unitSppg->id)
+                ->where(function ($q) {
+                    $q->where('jabatan', 'like', '%Pengawas Gizi%')
+                      ->orWhere('jabatan', 'like', '%Ahli Gizi%')
+                      ->orWhere('jabatan', 'like', '%Gizi%');
+                })
+                ->first();
+        }
+
+        $pejabatSppg = [
+            'kepala_sppg' => $kepalaSppg ? $kepalaSppg->nama : ($unitSppg?->nama_kepala ?? ''),
+            'pengawas_gizi' => $pengawasGizi ? $pengawasGizi->nama : '',
+            'kota' => $unitSppg?->kabupaten ?? 'Buleleng',
+        ];
+
         return Inertia::render('Gizi/Index', [
             'user' => $user,
             'unitSppg' => $unitSppg,
+            'pejabatSppg' => $pejabatSppg,
             'kelompokList' => $kelompokList,
             'defaultSource' => $defaultSource,
             'tkpiList' => $initialTkpiList,

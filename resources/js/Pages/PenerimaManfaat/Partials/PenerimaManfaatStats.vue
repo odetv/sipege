@@ -1,9 +1,10 @@
 <script setup>
+import { computed } from "vue";
 import Card from "@/Components/ui/Card.vue";
 import CardContent from "@/Components/ui/CardContent.vue";
 import { School, Building2, Utensils, User, Users } from "lucide-vue-next";
 
-defineProps({
+const props = defineProps({
     stats: {
         type: Object,
         default: () => ({
@@ -13,6 +14,8 @@ defineProps({
             total_penerima: 0,
             total_porsi_kecil: 0,
             total_porsi_besar: 0,
+            total_aktif: 0,
+            total_nonaktif: 0,
         }),
     },
     kelompokList: {
@@ -27,10 +30,34 @@ defineProps({
         type: Number,
         default: 0,
     },
+    totalSekolahNonaktifCount: {
+        type: Number,
+        default: 0,
+    },
+    totalPosyanduNonaktifCount: {
+        type: Number,
+        default: 0,
+    },
     categoryStats: {
         type: Object,
         required: true,
     },
+});
+
+const activeCount = computed(() => {
+    if (props.stats && props.stats.total_aktif !== undefined) {
+        return Number(props.stats.total_aktif) || 0;
+    }
+    const list = Array.isArray(props.kelompokList) ? props.kelompokList : [];
+    return list.filter((item) => item.is_aktif).length;
+});
+
+const inactiveCount = computed(() => {
+    if (props.stats && props.stats.total_nonaktif !== undefined) {
+        return Number(props.stats.total_nonaktif) || 0;
+    }
+    const list = Array.isArray(props.kelompokList) ? props.kelompokList : [];
+    return list.filter((item) => !item.is_aktif).length;
 });
 </script>
 
@@ -46,7 +73,7 @@ defineProps({
             >
                 <div class="min-w-0 flex-1">
                     <p class="text-xs font-medium text-slate-500 truncate">
-                        Total Kelompok
+                        Total Kelompok Aktif
                     </p>
                     <div class="flex items-baseline gap-1.5 sm:gap-2 mt-1 flex-wrap">
                         <span class="text-lg sm:text-xl font-bold text-blue-700">
@@ -66,10 +93,26 @@ defineProps({
                         </span>
                     </div>
                     <p
-                        class="text-[11px] text-slate-400 mt-0.5 truncate"
+                        class="text-[11px] text-slate-500 mt-0.5 truncate"
                     >
-                        Total: <strong class="text-slate-700">{{ (stats.total_kelompok || (kelompokList ? kelompokList.length : 0)).toLocaleString("id-ID") }}</strong> Satuan PM
+                        Total: <strong class="text-slate-800">{{ activeCount.toLocaleString("id-ID") }}</strong> Satuan PM Aktif
                     </p>
+                    <div class="flex items-center gap-1.5 mt-2 flex-wrap">
+                        <span
+                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            title="Kelompok Aktif Dilayani"
+                        >
+                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                            <span>{{ activeCount.toLocaleString("id-ID") }} Aktif</span>
+                        </span>
+                        <span
+                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                            title="Kelompok Nonaktif Sementara"
+                        >
+                            <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
+                            <span>{{ inactiveCount.toLocaleString("id-ID") }} Nonaktif</span>
+                        </span>
+                    </div>
                 </div>
                 <div
                     class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 shadow-2xs"
@@ -92,7 +135,7 @@ defineProps({
                     </p>
                     <div class="flex items-baseline gap-1.5 sm:gap-2 mt-1 flex-wrap">
                         <span class="text-lg sm:text-xl font-bold text-blue-700">
-                            {{ categoryStats.sekolahPM.total.toLocaleString("id-ID") }}
+                            {{ (categoryStats.sekolahPM?.total || 0).toLocaleString("id-ID") }}
                             <span
                                 class="text-[10px] font-sans font-bold text-blue-600"
                                 >Sekolah</span
@@ -100,7 +143,7 @@ defineProps({
                         </span>
                         <span class="text-slate-300 font-light">/</span>
                         <span class="text-lg sm:text-xl font-bold text-emerald-700">
-                            {{ categoryStats.posyanduPM.total.toLocaleString("id-ID") }}
+                            {{ (categoryStats.posyanduPM?.total || 0).toLocaleString("id-ID") }}
                             <span
                                 class="text-[10px] font-sans font-bold text-emerald-600"
                                 >Posyandu</span
@@ -108,9 +151,15 @@ defineProps({
                         </span>
                     </div>
                     <p
-                        class="text-[11px] text-slate-400 mt-0.5 truncate"
+                        class="text-[11px] text-slate-500 mt-0.5 truncate"
                     >
-                        Total: <strong class="text-slate-700">{{ (categoryStats.sekolahPM.total + categoryStats.posyanduPM.total).toLocaleString("id-ID") }}</strong> Porsi
+                        Total: <strong class="text-slate-800">{{ ((categoryStats.sekolahPM?.total || 0) + (categoryStats.posyanduPM?.total || 0)).toLocaleString("id-ID") }}</strong> Porsi Aktif
+                    </p>
+                    <p
+                        v-if="categoryStats.nonactivePM > 0"
+                        class="text-[10px] text-slate-400 mt-0.5 font-medium truncate"
+                    >
+                        (+ {{ categoryStats.nonactivePM.toLocaleString("id-ID") }} nonaktif)
                     </p>
                 </div>
                 <div
@@ -130,13 +179,15 @@ defineProps({
             >
                 <div class="min-w-0 flex-1">
                     <p class="text-xs font-medium text-slate-500 truncate">
-                        Rincian Porsi
+                        Rincian Porsi Aktif
                     </p>
                     <div class="flex items-baseline gap-1.5 sm:gap-2 mt-1 flex-wrap">
                         <span class="text-lg sm:text-xl font-bold text-amber-700">
                             {{
                                 (
-                                    stats.total_porsi_kecil || 0
+                                    categoryStats.activePK !== undefined
+                                        ? categoryStats.activePK
+                                        : (stats.total_porsi_kecil || 0)
                                 ).toLocaleString("id-ID")
                             }}
                             <span
@@ -148,7 +199,9 @@ defineProps({
                         <span class="text-lg sm:text-xl font-bold text-blue-700">
                             {{
                                 (
-                                    stats.total_porsi_besar || 0
+                                    categoryStats.activePB !== undefined
+                                        ? categoryStats.activePB
+                                        : (stats.total_porsi_besar || 0)
                                 ).toLocaleString("id-ID")
                             }}
                             <span
@@ -158,9 +211,15 @@ defineProps({
                         </span>
                     </div>
                     <p
-                        class="text-[11px] text-slate-400 mt-0.5 truncate"
+                        class="text-[11px] text-slate-500 mt-0.5 truncate"
                     >
                         Porsi Kecil & Porsi Besar
+                    </p>
+                    <p
+                        v-if="categoryStats.nonactivePK !== undefined && (categoryStats.nonactivePK + categoryStats.nonactivePB) > 0"
+                        class="text-[10px] text-slate-400 mt-0.5 font-medium truncate"
+                    >
+                        (+ {{ (categoryStats.nonactivePK + categoryStats.nonactivePB).toLocaleString("id-ID") }} nonaktif)
                     </p>
                 </div>
                 <div
@@ -180,13 +239,15 @@ defineProps({
             >
                 <div class="min-w-0 flex-1">
                     <p class="text-xs font-medium text-slate-500 truncate">
-                        Rincian Gender
+                        Rincian Gender Aktif
                     </p>
                     <div class="flex items-baseline gap-1.5 sm:gap-2 mt-1 flex-wrap">
                         <span class="text-lg sm:text-xl font-bold text-sky-700">
                             {{
                                 (
-                                    stats.total_laki_laki || 0
+                                    categoryStats.activeL !== undefined
+                                        ? categoryStats.activeL
+                                        : (stats.total_laki_laki || 0)
                                 ).toLocaleString("id-ID")
                             }}
                             <span
@@ -198,7 +259,9 @@ defineProps({
                         <span class="text-lg sm:text-xl font-bold text-pink-700">
                             {{
                                 (
-                                    stats.total_perempuan || 0
+                                    categoryStats.activeP !== undefined
+                                        ? categoryStats.activeP
+                                        : (stats.total_perempuan || 0)
                                 ).toLocaleString("id-ID")
                             }}
                             <span
@@ -208,9 +271,15 @@ defineProps({
                         </span>
                     </div>
                     <p
-                        class="text-[11px] text-slate-400 mt-0.5 truncate"
+                        class="text-[11px] text-slate-500 mt-0.5 truncate"
                     >
                         Laki-Laki & Perempuan
+                    </p>
+                    <p
+                        v-if="categoryStats.nonactiveL !== undefined && (categoryStats.nonactiveL + categoryStats.nonactiveP) > 0"
+                        class="text-[10px] text-slate-400 mt-0.5 font-medium truncate"
+                    >
+                        (+ {{ (categoryStats.nonactiveL + categoryStats.nonactiveP).toLocaleString("id-ID") }} nonaktif)
                     </p>
                 </div>
                 <div
@@ -230,19 +299,29 @@ defineProps({
             >
                 <div class="min-w-0 flex-1">
                     <p class="text-xs font-medium text-slate-500 truncate">
-                        Total Penerima Manfaat
+                        Total PM Aktif Dilayani
                     </p>
                     <h3
                         class="text-xl sm:text-2xl font-bold text-primary mt-1 truncate"
                     >
                         {{
-                            (stats.total_penerima || 0).toLocaleString("id-ID")
+                            (
+                                categoryStats.activePM !== undefined
+                                    ? categoryStats.activePM
+                                    : (stats.total_penerima || 0)
+                            ).toLocaleString("id-ID")
                         }}
                     </h3>
                     <p
-                        class="text-[11px] text-slate-400 mt-0.5 truncate"
+                        class="text-[11px] text-slate-500 mt-0.5 truncate"
                     >
                         Porsi Penerima Manfaat
+                    </p>
+                    <p
+                        v-if="categoryStats.nonactivePM > 0"
+                        class="text-[10px] text-slate-400 mt-0.5 font-medium truncate"
+                    >
+                        (+ {{ categoryStats.nonactivePM.toLocaleString("id-ID") }} nonaktif)
                     </p>
                 </div>
                 <div

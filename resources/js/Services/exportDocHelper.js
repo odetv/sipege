@@ -81,7 +81,7 @@ export function buildWorkOrderFullExportData(wo) {
     const statusMenu = wo.status_wo || raw.status || 'Draft';
     const metodeWo = wo.metode_wo || raw.metode_wo || 'sistem';
     const isManual = metodeWo === 'manual';
-    const metodeWoLabel = isManual ? 'Work Order Manual (Input Mandiri & Non-PO)' : 'Work Order Sistem (TKPI 2020)';
+    const metodeWoLabel = isManual ? 'Work Order Manual (Input Mandiri & Non-PO)' : 'Work Order Otomatis (TKPI 2020)';
     const siklus = wo.siklus || (raw.siklus_ke ? `Hari ke-${raw.siklus_ke}` : 'Hari ke-1');
     
     let rawDb = raw.database_pangan || wo.database_pangan || '';

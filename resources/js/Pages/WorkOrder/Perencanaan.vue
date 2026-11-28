@@ -2131,7 +2131,7 @@ function scrollToFirstError() {
 function validateStep1() {
     const errs = {};
     if (!isMetodeWoSelected.value) {
-        errs.metodeWo = "Silakan tentukan metode rancang: Sistem atau Manual.";
+        errs.metodeWo = "Silakan tentukan metode rancang: Otomatis atau Manual.";
     }
     if (!tanggalRencana.value) {
         errs.tanggalRencana = "Tanggal rencana masak & distribusi wajib diisi.";
@@ -2230,6 +2230,9 @@ function handleSavePerencanaan(lanjutKeRancangMenu = false) {
 
     isSubmitting.value = true;
 
+    const isSistem = (metodeWo.value || "sistem") === "sistem";
+    const shouldGoToRancangMenu = isSistem ? true : lanjutKeRancangMenu;
+
     const payload = {
         id: isEditMode.value ? editingWoId.value : null,
         uuid: isEditMode.value ? editingWoUuid.value : null,
@@ -2248,8 +2251,8 @@ function handleSavePerencanaan(lanjutKeRancangMenu = false) {
         sub_menu_kategori: props.editWorkOrder?.catatan?.sub_menu_kategori || null,
         sub_menu_alergi: props.editWorkOrder?.sub_menu_alergi || null,
         jadwal_operasional: props.editWorkOrder?.jadwal_operasional || null,
-        lanjut_ke_rancang_menu: lanjutKeRancangMenu,
-        step: lanjutKeRancangMenu ? "formula" : null,
+        lanjut_ke_rancang_menu: shouldGoToRancangMenu,
+        step: "work_order",
         tetap_di_halaman: false,
         akg_pk: props.editWorkOrder?.akg_pk || null,
         akg_pb: props.editWorkOrder?.akg_pb || null,
@@ -2290,9 +2293,9 @@ function handleSavePerencanaan(lanjutKeRancangMenu = false) {
             triggerSubmitSuccess(
                 metodeWo.value === "manual"
                     ? "Work Order Manual berhasil disimpan!"
-                    : "Work Order berhasil disimpan!"
+                    : "Work Order berhasil disimpan! Mengarahkan ke Perencanaan Produksi..."
             );
-            if (!lanjutKeRancangMenu) {
+            if (!shouldGoToRancangMenu && metodeWo.value === "manual") {
                 setTimeout(() => {
                     router.visit(route("work-order.daftar"));
                 }, 600);
@@ -2956,7 +2959,7 @@ function handleManualSaved() {
 function openRancangMenuSistem(wo) {
     const targetUuid = wo.uuid || wo.id;
     router.visit(
-        route("gizi.rancang-menu", { id: targetUuid, step: "formula" }),
+        route("gizi.rancang-menu", { id: targetUuid, step: "work_order" }),
     );
 }
 
@@ -3324,11 +3327,11 @@ onUnmounted(() => {
                                         :title="
                                             isEditMode
                                                 ? 'Metode Work Order terkunci dan tidak dapat diubah pada Mode Edit'
-                                                : 'Pilih Mode Sistem (Rancang Otomatis)'
+                                                : 'Pilih Mode Otomatis (Rancang Otomatis)'
                                         "
                                     >
                                         <Check v-if="isMetodeWoSelected && metodeWo === 'sistem'" class="h-3.5 w-3.5 text-white" />
-                                        <span>Sistem</span>
+                                        <span>Otomatis</span>
                                     </button>
                                     <button
                                         type="button"
@@ -3378,7 +3381,7 @@ onUnmounted(() => {
                                         :class="metodeWo === 'manual' ? 'text-amber-900 bg-amber-100/90 border border-amber-300' : 'text-emerald-800 bg-emerald-100/90 border border-emerald-300'"
                                     >
                                         <CheckCircle2 class="h-3.5 w-3.5 shrink-0" :class="metodeWo === 'manual' ? 'text-amber-700' : 'text-emerald-700'" />
-                                        <span>Mode {{ metodeWo === 'manual' ? 'Manual' : 'Sistem' }} Terpilih</span>
+                                        <span>Mode {{ metodeWo === 'manual' ? 'Manual' : 'Otomatis' }} Terpilih</span>
                                     </span>
                                 </div>
                             </div>

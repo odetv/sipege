@@ -75,6 +75,7 @@ export function normalizeKelompoksForDate(masterKelompokList = [], existingKelom
     }
 
     const existMap = {};
+    const seenExistIds = new Set();
     if (Array.isArray(existingKelompoks)) {
         existingKelompoks.forEach((k) => {
             if (k && k.id !== undefined) {
@@ -83,7 +84,8 @@ export function normalizeKelompoksForDate(masterKelompokList = [], existingKelom
         });
     }
 
-    return masterKelompokList.map((m) => {
+    const result = masterKelompokList.map((m) => {
+        seenExistIds.add(m.id);
         const exist = existMap[m.id];
         const isPos = isPosyanduKelompok(m.kategori, m.nama_kelompok);
         const defPk = parseInt(m.total_porsi_kecil, 10) || 0;
@@ -92,6 +94,9 @@ export function normalizeKelompoksForDate(masterKelompokList = [], existingKelom
         let statusMenerima = defaultMenerima;
         if (exist && exist.status_menerima !== undefined) {
             statusMenerima = Boolean(exist.status_menerima);
+        } else if (m.is_aktif === false) {
+            // Default nonaktif jika kelompok di master berstatus nonaktif dan belum pernah disetel sebelumnya
+            statusMenerima = false;
         }
 
         // Siapkan rincian sub-kategori
@@ -204,6 +209,18 @@ export function normalizeKelompoksForDate(masterKelompokList = [], existingKelom
             rincian: rincian,
         };
     });
+
+    // PENTING: Pertahankan semua kelompok yang sudah ada di existingKelompoks
+    // meskipun kelompok tersebut tidak ada lagi di masterKelompokList (misal KPM nonaktif / historis)
+    if (Array.isArray(existingKelompoks)) {
+        existingKelompoks.forEach((k) => {
+            if (k && k.id !== undefined && !seenExistIds.has(k.id)) {
+                result.push(JSON.parse(JSON.stringify(k)));
+            }
+        });
+    }
+
+    return result;
 }
 
 /**
@@ -348,14 +365,22 @@ export function generateDefaultJadwalPmHarian(year, month, defaultPk = 0, defaul
         let pb = 0;
 
         if (hasMaster) {
-            kelompoks = normalizeKelompoksForDate(masterKelompokList, existingKelompoks, isAktif);
-            const totals = calculateDateTotalsFromKelompoks(kelompoks);
-            pk = totals.porsi_kecil;
-            pb = totals.porsi_besar;
+            if (exist && Array.isArray(exist.kelompoks) && exist.kelompoks.length > 0) {
+                // Pertahankan snapshot kelompok yang sudah tersimpan di database agar penyesuaian tersimpan mandiri
+                kelompoks = JSON.parse(JSON.stringify(exist.kelompoks));
+                const totals = calculateDateTotalsFromKelompoks(kelompoks);
+                pk = exist.porsi_kecil !== undefined ? (parseInt(exist.porsi_kecil, 10) || 0) : totals.porsi_kecil;
+                pb = exist.porsi_besar !== undefined ? (parseInt(exist.porsi_besar, 10) || 0) : totals.porsi_besar;
+            } else {
+                kelompoks = normalizeKelompoksForDate(masterKelompokList, existingKelompoks, isAktif);
+                const totals = calculateDateTotalsFromKelompoks(kelompoks);
+                pk = totals.porsi_kecil;
+                pb = totals.porsi_besar;
 
-            if (exist && (!exist.kelompoks || exist.kelompoks.length === 0)) {
-                if (exist.porsi_kecil !== undefined) pk = parseInt(exist.porsi_kecil, 10) || 0;
-                if (exist.porsi_besar !== undefined) pb = parseInt(exist.porsi_besar, 10) || 0;
+                if (exist && (!exist.kelompoks || exist.kelompoks.length === 0)) {
+                    if (exist.porsi_kecil !== undefined) pk = parseInt(exist.porsi_kecil, 10) || 0;
+                    if (exist.porsi_besar !== undefined) pb = parseInt(exist.porsi_besar, 10) || 0;
+                }
             }
         } else {
             if (exist) {
@@ -388,8 +413,9 @@ export function generateDefaultJadwalPmHarian(year, month, defaultPk = 0, defaul
 
 /**
  * Menghitung ringkasan akumulasi dan rerata dari jadwal PM harian
+ * Termasuk jumlah KPM porsi kecil & besar serta alokasi 2 paket organoleptik per KPM
  */
-export function calculateJadwalPmSummary(jadwalList = []) {
+export function calculateJadwalPmSummary(jadwalList = [], masterKelompokList = []) {
     if (!Array.isArray(jadwalList) || jadwalList.length === 0) {
         return {
             totalHari: 0,
@@ -401,6 +427,12 @@ export function calculateJadwalPmSummary(jadwalList = []) {
             rerataPorsiKecil: 0,
             rerataPorsiBesar: 0,
             rerataTotalPm: 0,
+            rerataKpmPk: 0,
+            rerataKpmPb: 0,
+            organoleptikPkHarian: 0,
+            organoleptikPbHarian: 0,
+            totalOrganoleptikPk: 0,
+            totalOrganoleptikPb: 0,
         };
     }
 
@@ -408,12 +440,50 @@ export function calculateJadwalPmSummary(jadwalList = []) {
     let hariLibur = 0;
     let totalPorsiKecil = 0;
     let totalPorsiBesar = 0;
+    let totalKpmPkCount = 0;
+    let totalKpmPbCount = 0;
+    let totalOrganoleptikPk = 0;
+    let totalOrganoleptikPb = 0;
+
+    // Master fallback jika kelompoks pada hari tertentu belum terdefinisi
+    let masterKpmPkCount = 0;
+    let masterKpmPbCount = 0;
+    if (Array.isArray(masterKelompokList) && masterKelompokList.length > 0) {
+        masterKelompokList.forEach((m) => {
+            if (m && m.is_aktif !== false) {
+                if ((Number(m.total_porsi_kecil) || 0) > 0) masterKpmPkCount += 1;
+                if ((Number(m.total_porsi_besar) || 0) > 0) masterKpmPbCount += 1;
+            }
+        });
+    }
 
     jadwalList.forEach((it) => {
         if (it.is_aktif) {
             hariEfektif += 1;
             totalPorsiKecil += (parseInt(it.porsi_kecil, 10) || 0);
             totalPorsiBesar += (parseInt(it.porsi_besar, 10) || 0);
+
+            let dayKpmPk = 0;
+            let dayKpmPb = 0;
+
+            if (Array.isArray(it.kelompoks) && it.kelompoks.length > 0) {
+                it.kelompoks.forEach((k) => {
+                    if (k && k.status_menerima !== false) {
+                        const pk = parseInt(k.porsi_kecil, 10) || parseInt(k.default_porsi_kecil, 10) || 0;
+                        const pb = parseInt(k.porsi_besar, 10) || parseInt(k.default_porsi_besar, 10) || 0;
+                        if (pk > 0) dayKpmPk += 1;
+                        if (pb > 0) dayKpmPb += 1;
+                    }
+                });
+            } else {
+                dayKpmPk = masterKpmPkCount;
+                dayKpmPb = masterKpmPbCount;
+            }
+
+            totalKpmPkCount += dayKpmPk;
+            totalKpmPbCount += dayKpmPb;
+            totalOrganoleptikPk += (dayKpmPk * 2);
+            totalOrganoleptikPb += (dayKpmPb * 2);
         } else {
             hariLibur += 1;
         }
@@ -423,6 +493,11 @@ export function calculateJadwalPmSummary(jadwalList = []) {
     const rerataPorsiKecil = hariEfektif > 0 ? Math.round(totalPorsiKecil / hariEfektif) : 0;
     const rerataPorsiBesar = hariEfektif > 0 ? Math.round(totalPorsiBesar / hariEfektif) : 0;
     const rerataTotalPm = rerataPorsiKecil + rerataPorsiBesar;
+
+    const rerataKpmPk = hariEfektif > 0 ? Math.round(totalKpmPkCount / hariEfektif) : masterKpmPkCount;
+    const rerataKpmPb = hariEfektif > 0 ? Math.round(totalKpmPbCount / hariEfektif) : masterKpmPbCount;
+    const organoleptikPkHarian = rerataKpmPk * 2;
+    const organoleptikPbHarian = rerataKpmPb * 2;
 
     return {
         totalHari: jadwalList.length,
@@ -434,5 +509,11 @@ export function calculateJadwalPmSummary(jadwalList = []) {
         rerataPorsiKecil,
         rerataPorsiBesar,
         rerataTotalPm,
+        rerataKpmPk,
+        rerataKpmPb,
+        organoleptikPkHarian,
+        organoleptikPbHarian,
+        totalOrganoleptikPk,
+        totalOrganoleptikPb,
     };
 }

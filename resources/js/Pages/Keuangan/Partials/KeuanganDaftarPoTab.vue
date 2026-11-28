@@ -1741,7 +1741,7 @@ function confirmDeletePo() {
                             <Sparkles class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                             <div class="leading-relaxed">
                                 <span class="font-bold">Otomatisasi Bahan Baku:</span>
-                                Sistem hanya menampilkan <strong>Work Order Otomatis (Sistem)</strong> yang telah memiliki kalkulasi kebutuhan bahan baku dari rancangan menu database pangan. Work Order manual tidak disertakan karena belum memiliki rincian bahan belanja.
+                                Sistem hanya menampilkan <strong>Work Order Otomatis</strong> yang telah memiliki kalkulasi kebutuhan bahan baku dari rancangan menu database pangan. Work Order manual tidak disertakan karena belum memiliki rincian bahan belanja.
                             </div>
                         </div>
 

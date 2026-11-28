@@ -15,6 +15,7 @@ import {
     Search,
     RotateCcw,
     HeartPulse,
+    Power,
 } from "lucide-vue-next";
 import { getRincianBatasMakanList } from "@/Services/penerimaManfaatConfig";
 
@@ -33,7 +34,7 @@ defineProps({
     },
 });
 
-const emit = defineEmits(["openDetail", "confirmDelete", "resetFilters"]);
+const emit = defineEmits(["openDetail", "confirmDelete", "resetFilters", "toggleStatus"]);
 
 function getKategoriBadgeColor(kategori) {
     switch (kategori) {
@@ -170,7 +171,12 @@ function formatDateTimeWita(dateString) {
                     <tr
                         v-for="(item, index) in filteredKelompokList"
                         :key="item.id"
-                        class="hover:bg-slate-50/60 transition-colors"
+                        :class="[
+                            'transition-all duration-200',
+                            !item.is_aktif
+                                ? 'bg-slate-100/60 opacity-40 hover:opacity-85 hover:bg-slate-100/90 grayscale-[40%]'
+                                : 'hover:bg-slate-50/80 bg-white',
+                        ]"
                     >
                         <!-- No -->
                         <td
@@ -186,6 +192,35 @@ function formatDateTimeWita(dateString) {
                                 <div
                                     class="flex items-center gap-1.5 flex-wrap"
                                 >
+                                    <!-- Badge Status Aktif/Nonaktif -->
+                                    <span
+                                        class="px-2 py-0.5 text-[10px] font-bold rounded-full border inline-flex items-center gap-1 shrink-0"
+                                        :class="
+                                            item.is_aktif
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : 'bg-slate-100 text-slate-500 border-slate-300'
+                                        "
+                                        :title="
+                                            item.is_aktif
+                                                ? 'Kelompok Aktif Dilayani'
+                                                : 'Kelompok Nonaktif Sementara'
+                                        "
+                                    >
+                                        <span
+                                            class="h-1.5 w-1.5 rounded-full"
+                                            :class="
+                                                item.is_aktif
+                                                    ? 'bg-emerald-500'
+                                                    : 'bg-slate-400'
+                                            "
+                                        ></span>
+                                        <span>{{
+                                            item.is_aktif
+                                                ? 'Aktif'
+                                                : 'Nonaktif'
+                                        }}</span>
+                                    </span>
+
                                     <span
                                         class="px-2 py-0.5 text-[10px] font-bold rounded-full border"
                                         :class="
@@ -536,6 +571,23 @@ function formatDateTimeWita(dateString) {
                             <div
                                 class="flex items-center justify-center gap-1.5"
                             >
+                                <button
+                                    type="button"
+                                    @click="emit('toggleStatus', item)"
+                                    class="h-8 w-8 rounded-lg flex items-center justify-center shadow-2xs transition-colors cursor-pointer border"
+                                    :class="
+                                        item.is_aktif
+                                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200/80'
+                                            : 'bg-slate-100 hover:bg-emerald-50 text-slate-400 hover:text-emerald-600 border-slate-200'
+                                    "
+                                    :title="
+                                        item.is_aktif
+                                            ? 'Setel Nonaktifkan Kelompok'
+                                            : 'Setel Aktifkan Kelompok'
+                                    "
+                                >
+                                    <Power class="h-4 w-4" />
+                                </button>
                                 <button
                                     type="button"
                                     @click="emit('openDetail', item)"

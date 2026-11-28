@@ -380,13 +380,13 @@ class WorkOrderController extends Controller
         });
 
         if ($request->boolean('lanjut_ke_rancang_menu') || $request->input('lanjut_ke_rancang_menu')) {
-            $step = $request->input('step', 'formula');
+            $step = $request->input('step', 'work_order');
             if ($validated['metode_wo'] === 'manual') {
-                return redirect()->route('gizi.rancang-menu-manual', ['id' => $workOrder->uuid])
-                    ->with('success', 'Perencanaan Produksi WO Manual (' . $workOrder->nomor_wo . ') berhasil disimpan. Silakan lanjutkan ke Formula Makanan.');
+                return redirect()->route('gizi.rancang-menu-manual')
+                    ->with('success', 'Work Order Manual (' . $workOrder->nomor_wo . ') berhasil disimpan.');
             }
             return redirect()->route('gizi.rancang-menu', ['id' => $workOrder->uuid, 'step' => $step])
-                ->with('success', 'Perencanaan Produksi WO (' . $workOrder->nomor_wo . ') berhasil disimpan. Silakan lanjutkan ke Formula Makanan.');
+                ->with('success', 'Work Order (' . $workOrder->nomor_wo . ') berhasil dibuat. Silakan lengkapi data Perencanaan Produksi sebelum melanjutkan.');
         }
 
         if ($request->boolean('tetap_di_halaman') || $request->input('tetap_di_halaman')) {
@@ -401,13 +401,14 @@ class WorkOrderController extends Controller
 
         $msg = $validated['metode_wo'] === 'manual'
             ? 'Work Order Manual (' . $workOrder->nomor_wo . ') berhasil disimpan.'
-            : 'Perencanaan Produksi WO (' . $workOrder->nomor_wo . ') berhasil disimpan.';
+            : 'Work Order (' . $workOrder->nomor_wo . ') berhasil dibuat. Silakan lengkapi data Perencanaan Produksi sebelum melanjutkan.';
 
         if ($validated['metode_wo'] === 'manual') {
-            return redirect()->route('gizi.rancang-menu-manual', ['id' => $workOrder->uuid])->with('success', $msg);
+            return redirect()->route('gizi.rancang-menu-manual')->with('success', $msg);
         }
 
-        return redirect()->route('gizi.daftar-menu')->with('success', $msg);
+        // Untuk metode otomatis, selalu arahkan ke rancang menu otomatis pada tab Perencanaan Produksi
+        return redirect()->route('gizi.rancang-menu', ['id' => $workOrder->uuid, 'step' => 'work_order'])->with('success', $msg);
     }
 
     /**

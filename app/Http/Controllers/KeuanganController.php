@@ -1027,18 +1027,24 @@ class KeuanganController extends Controller
             $po = PurchaseOrder::with('items')->where('nomor_po', $id)->firstOrFail();
         }
 
+        $isSelesaiKeTransaksi = $request->boolean('selesai_ke_transaksi') || $request->input('status_po') === 'Selesai';
+
+        $itemSupplierRule = $isSelesaiKeTransaksi ? ['required', 'exists:suppliers,id'] : ['nullable', 'exists:suppliers,id'];
+        $itemJenisRule = $isSelesaiKeTransaksi ? ['required', 'string', 'in:Bahan Baku,Operasional'] : ['nullable', 'string', 'in:Bahan Baku,Operasional'];
+
         $validated = $request->validate([
             'supplier_id' => ['nullable', 'exists:suppliers,id'],
             'vendor' => ['nullable', 'string', 'max:255'],
             'jenis_transaksi' => ['nullable', 'string', 'in:Bahan Baku,Operasional'],
+            'selesai_ke_transaksi' => ['nullable', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id' => ['required', 'exists:purchase_order_items,id'],
-            'items.*.supplier_id' => ['required', 'exists:suppliers,id'],
-            'items.*.jenis_transaksi' => ['required', 'string', 'in:Bahan Baku,Operasional'],
+            'items.*.supplier_id' => $itemSupplierRule,
+            'items.*.jenis_transaksi' => $itemJenisRule,
         ], [
-            'items.*.supplier_id.required' => 'Seluruh baris bahan wajib dipilih Supplier Rekanannya.',
+            'items.*.supplier_id.required' => 'Seluruh baris bahan wajib dipilih Supplier Rekanannya sebelum diterbitkan ke Transaksi.',
             'items.*.supplier_id.exists' => 'Supplier yang dipilih tidak valid.',
-            'items.*.jenis_transaksi.required' => 'Seluruh baris bahan wajib dipilih Jenis Transaksinya.',
+            'items.*.jenis_transaksi.required' => 'Seluruh baris bahan wajib dipilih Jenis Transaksinya sebelum diterbitkan ke Transaksi.',
             'items.*.jenis_transaksi.in' => 'Jenis transaksi harus berupa Bahan Baku atau Operasional.',
         ]);
 
@@ -1072,11 +1078,23 @@ class KeuanganController extends Controller
             }
         }
 
+        $isSelesaiKeTransaksi = $request->boolean('selesai_ke_transaksi') || $request->input('status_po') === 'Selesai';
+        $statusPo = $isSelesaiKeTransaksi ? 'Selesai' : ($po->status_po === 'Menunggu Verifikasi' ? 'Terverifikasi' : $po->status_po);
+
         $po->update([
             'supplier_id' => $defaultSupplierId,
             'vendor' => $vendorName ?: ($po->vendor && $po->vendor !== 'Rekanan Pangan SPPG' ? $po->vendor : null),
             'jenis_transaksi' => $defaultJenisTransaksi ?: $po->jenis_transaksi,
+            'status_po' => $statusPo,
         ]);
+
+        if ($po->workOrder && in_array($statusPo, ['Selesai', 'Siap Produksi'])) {
+            $po->workOrder->update(['status' => 'Siap Produksi']);
+        }
+
+        if ($isSelesaiKeTransaksi || $request->input('redirect_to') === 'transaksi') {
+            return redirect()->route('keuangan.transaksi')->with('success', 'Supplier berhasil ditetapkan. PO ' . $po->nomor_po . ' resmi diterbitkan ke Transaksi.');
+        }
 
         return back()->with('success', 'Penetapan Supplier dan Jenis Transaksi per item berhasil disimpan.');
     }
@@ -1324,11 +1342,13 @@ class KeuanganController extends Controller
                 ->orderBy('nama_usaha', 'asc')
                 ->get();
 
-            $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
+            // Ambil seluruh KPM (termasuk nonaktif) agar riwayat snapshot dan penyesuaian di RAB tidak hilang
+            $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id, false);
 
-            $totalPenerima = $kelompokList->sum('total_penerima');
-            $totalPorsiKecil = $kelompokList->sum('total_porsi_kecil');
-            $totalPorsiBesar = $kelompokList->sum('total_porsi_besar');
+            // Statistik aktif dihitung hanya dari KPM yang berstatus aktif dilayani
+            $totalPenerima = $kelompokList->where('is_aktif', true)->sum('total_penerima');
+            $totalPorsiKecil = $kelompokList->where('is_aktif', true)->sum('total_porsi_kecil');
+            $totalPorsiBesar = $kelompokList->where('is_aktif', true)->sum('total_porsi_besar');
 
             // Ambil seluruh data PO dari database
             $allDbPo = PurchaseOrder::where('unit_sppg_id', $unitSppg->id)
@@ -1555,9 +1575,21 @@ class KeuanganController extends Controller
                 ];
             };
 
-            // 1. Pengajuan PO Masuk untuk Sub-menu Verifikasi PO
+            // 1. Pengajuan PO Masuk untuk Sub-menu Verifikasi PO / Persetujuan
             $verifikasiPoList = $allDbPo->filter(function ($po) {
-                return in_array($po->status_po, ['Menunggu Verifikasi', 'Diajukan ke Keuangan', 'Draft Verifikasi', 'Ditolak']);
+                // Yang tampil di Persetujuan:
+                // a. Menunggu Verifikasi / Diajukan ke Keuangan / Draft Verifikasi / Ditolak
+                if (in_array($po->status_po, ['Menunggu Verifikasi', 'Diajukan ke Keuangan', 'Draft Verifikasi', 'Ditolak', 'Menunggu Supplier'])) {
+                    return true;
+                }
+                // b. Terverifikasi / Disetujui yang belum ditentukan suppliernya atau belum berstatus Selesai
+                if (in_array($po->status_po, ['Terverifikasi', 'Disetujui'])) {
+                    $hasUnassigned = $po->items->contains(function ($item) {
+                        return empty($item->supplier_id);
+                    });
+                    return empty($po->supplier_id) || $hasUnassigned;
+                }
+                return false;
             })->map($mapPoItem)->values()->toArray();
 
             // 2. Daftar PO Resmi yang sudah Disetujui / Terverifikasi untuk Sub-menu Daftar PO
@@ -1741,7 +1773,18 @@ class KeuanganController extends Controller
 
         if (isset($allDbPo)) {
             $poForTransaksi = $allDbPo->filter(function ($po) {
-                return in_array($po->status_po, ['Disetujui', 'Terverifikasi', 'Siap Produksi', 'Selesai', 'Ditunda', 'Ditolak', 'Dibatalkan']);
+                // Hanya PO yang sudah berstatus Selesai / Siap Produksi (setelah supplier ditentukan) atau status pembatalan/penolakan
+                if (in_array($po->status_po, ['Selesai', 'Siap Produksi', 'Ditunda', 'Ditolak', 'Dibatalkan'])) {
+                    return true;
+                }
+                // Jika status Terverifikasi/Disetujui tapi seluruh item sudah memiliki supplier, ikut masuk ke Transaksi
+                if (in_array($po->status_po, ['Disetujui', 'Terverifikasi']) && !empty($po->supplier_id)) {
+                    $hasUnassigned = $po->items->contains(function ($item) {
+                        return empty($item->supplier_id);
+                    });
+                    return !$hasUnassigned;
+                }
+                return false;
             });
 
             foreach ($poForTransaksi as $po) {
@@ -1917,7 +1960,7 @@ class KeuanganController extends Controller
                 $bpjsTotal = $semuaPetugas->count() * 16800;
             }
 
-            $satuanPendidikanList = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)->get();
+            $satuanPendidikanList = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)->where('is_aktif', true)->get();
             $satuanCount = 0;
             $satuanHarian = 0;
             $posyanduCount = 0;

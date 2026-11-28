@@ -765,9 +765,6 @@ function submitDelete() {
                                 <th class="py-3.5 px-4 min-w-[220px]">
                                     Alamat & Wilayah
                                 </th>
-                                <th class="py-3.5 px-4 w-24 text-center">
-                                    Jml PO
-                                </th>
                                 <th class="py-3.5 px-4 w-28 text-right">
                                     Aksi
                                 </th>
@@ -900,15 +897,6 @@ function submitDelete() {
                                     </div>
                                 </td>
 
-                                <!-- Jml PO -->
-                                <td class="py-4 px-4 text-center">
-                                    <span
-                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700"
-                                    >
-                                        {{ sup.purchase_orders_count || 0 }} PO
-                                    </span>
-                                </td>
-
                                 <!-- Aksi -->
                                 <td class="py-4 px-4 text-right">
                                     <div
@@ -936,7 +924,7 @@ function submitDelete() {
 
                             <!-- Empty State -->
                             <tr v-if="filteredSuppliers.length === 0">
-                                <td colspan="7" class="py-12 px-4 text-center">
+                                <td colspan="6" class="py-12 px-4 text-center">
                                     <div
                                         class="max-w-sm mx-auto flex flex-col items-center"
                                     >

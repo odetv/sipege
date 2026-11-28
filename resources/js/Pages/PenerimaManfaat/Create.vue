@@ -43,6 +43,7 @@ const defaultCenter = computed(() => {
 // Form state - SEMUA FIELD KOSONG SECARA DEFAULT
 const form = useForm({
     nama_kelompok: "",
+    is_aktif: true,
     kategori: "",
     jenis_kepemilikan: "",
     tipe_identitas: "",
