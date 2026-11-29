@@ -46,10 +46,10 @@ class DatabaseSeeder extends Seeder
         // 2. Seeder Unit SPPG (QQCV0LUG) -> ID: 1, User ID: 1
         $this->call(UnitSppgSeeder::class);
 
-        // 3. Seeder Kelompok Penerima Manfaat (14 Sekolah & 4 Posyandu) -> ID: 1..18, Unit SPPG ID: 1
+        // 3. Seeder Kelompok Penerima Manfaat (18 Sekolah & 4 Posyandu: 19 Aktif + 3 Nonaktif) -> ID: 1..22, Unit SPPG ID: 1
         $this->call(KelompokPenerimaManfaatSeeder::class);
 
-        // 4. Seeder Rincian Penerima Manfaat (87 Klasifikasi Sub Kategori) -> ID: 1..87, KPM ID: 1..18
+        // 4. Seeder Rincian Penerima Manfaat (114 Klasifikasi Sub Kategori) -> ID: 1..114, KPM ID: 1..22
         $this->call(RincianPenerimaManfaatSeeder::class);
 
         // 5. Seeder Periode Operasional SPPG (9 Periode)

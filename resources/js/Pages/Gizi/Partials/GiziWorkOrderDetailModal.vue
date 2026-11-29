@@ -916,6 +916,17 @@ const determinedActiveAlergiTypes = computed(() => {
             types.add(b.jenis_alergi.trim());
         }
     });
+    let rawAkg = props.workOrder?.akg_alergi || props.workOrder?.raw?.akg_alergi;
+    if (typeof rawAkg === "string") {
+        try { rawAkg = JSON.parse(rawAkg); } catch { rawAkg = null; }
+    }
+    if (rawAkg && typeof rawAkg === "object") {
+        Object.keys(rawAkg).forEach((k) => {
+            if (k && typeof k === "string" && k.trim()) {
+                types.add(k.trim());
+            }
+        });
+    }
     return Array.from(types);
 });
 
@@ -1333,6 +1344,35 @@ const activeAlergiAkgList = computed(() => {
                 pb.serat += Number(b.nutrisiPB.serat || 0);
             }
         });
+
+        if (pk.energi === 0 && pb.energi === 0) {
+            let safeAkg = props.workOrder?.akg_alergi || props.workOrder?.raw?.akg_alergi;
+            if (typeof safeAkg === "string") {
+                try { safeAkg = JSON.parse(safeAkg); } catch { safeAkg = null; }
+            }
+            if (safeAkg && typeof safeAkg === "object") {
+                let spec = safeAkg[jenis];
+                if (!spec) {
+                    const f = Object.entries(safeAkg).find(([k]) => k.toLowerCase().trim() === jenis.toLowerCase().trim());
+                    if (f) spec = f[1];
+                }
+                if (spec && typeof spec === "object") {
+                    const spk = spec.pk || spec.akg_pk || {};
+                    const spb = spec.pb || spec.akg_pb || {};
+                    pk.energi = Number(spk.energi ?? spk.energy ?? 0) || 0;
+                    pk.protein = Number(spk.protein ?? spk.prot ?? 0) || 0;
+                    pk.lemak = Number(spk.lemak ?? spk.lmk ?? 0) || 0;
+                    pk.karbohidrat = Number(spk.karbohidrat ?? spk.karbo ?? 0) || 0;
+                    pk.serat = Number(spk.serat ?? 0) || 0;
+
+                    pb.energi = Number(spb.energi ?? spb.energy ?? 0) || 0;
+                    pb.protein = Number(spb.protein ?? spb.prot ?? 0) || 0;
+                    pb.lemak = Number(spb.lemak ?? spb.lmk ?? 0) || 0;
+                    pb.karbohidrat = Number(spb.karbohidrat ?? spb.karbo ?? 0) || 0;
+                    pb.serat = Number(spb.serat ?? 0) || 0;
+                }
+            }
+        }
 
         return {
             jenis_alergi: jenis,

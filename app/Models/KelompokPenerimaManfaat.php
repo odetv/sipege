@@ -102,7 +102,7 @@ class KelompokPenerimaManfaat extends Model
         if (!$unitId) {
             return collect();
         }
-        $query = static::where('unit_sppg_id', $unitId)->with('rincian')->orderBy('nama_kelompok', 'asc');
+        $query = static::where('unit_sppg_id', $unitId)->with('rincian')->orderBy('is_aktif', 'desc')->orderBy('id', 'asc');
         if ($onlyActive) {
             $query->where('is_aktif', true);
         }

@@ -6,6 +6,7 @@ use App\Models\DistribusiPenerimaManfaat;
 use App\Models\KelompokPenerimaManfaat;
 use App\Models\Periode;
 use App\Models\Petugas;
+use App\Models\RincianPenerimaManfaat;
 use App\Models\TransaksiKeuangan;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderKelompok;
@@ -13,6 +14,7 @@ use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -215,7 +217,10 @@ class KelompokPenerimaManfaatController extends Controller
             'rincian.*.waktu_batas_makan.required' => 'Waktu batas makan setiap sub kategori wajib diisi.',
         ]);
 
-        DB::transaction(function () use ($validated, $unitSppg) {
+        $isAktif = $request->has('is_aktif') ? $request->boolean('is_aktif') : true;
+        $validated['is_aktif'] = $isAktif;
+
+        DB::transaction(function () use ($validated, $unitSppg, $request) {
             $totalLakiLaki = 0;
             $totalPerempuan = 0;
             $totalPorsiKecil = 0;
@@ -247,7 +252,7 @@ class KelompokPenerimaManfaatController extends Controller
             $kelompok = KelompokPenerimaManfaat::create([
                 'unit_sppg_id' => $unitSppg->id,
                 'nama_kelompok' => $validated['nama_kelompok'],
-                'is_aktif' => $request->has('is_aktif') ? $request->boolean('is_aktif') : true,
+                'is_aktif' => $validated['is_aktif'],
                 'kategori' => $validated['kategori'],
                 'jenis_kepemilikan' => $validated['jenis_kepemilikan'],
                 'tipe_identitas' => $validated['tipe_identitas'],
@@ -511,7 +516,10 @@ class KelompokPenerimaManfaatController extends Controller
             'rincian.*.waktu_batas_makan.required' => 'Waktu batas makan setiap sub kategori wajib diisi.',
         ]);
 
-        DB::transaction(function () use ($validated, $penerima_manfaat, $unitSppg) {
+        $isAktif = $request->has('is_aktif') ? $request->boolean('is_aktif') : $penerima_manfaat->is_aktif;
+        $validated['is_aktif'] = $isAktif;
+
+        DB::transaction(function () use ($validated, $penerima_manfaat, $unitSppg, $request) {
             $totalLakiLaki = 0;
             $totalPerempuan = 0;
             $totalPorsiKecil = 0;
@@ -542,7 +550,7 @@ class KelompokPenerimaManfaatController extends Controller
 
             $penerima_manfaat->update([
                 'nama_kelompok' => $validated['nama_kelompok'],
-                'is_aktif' => $request->has('is_aktif') ? $request->boolean('is_aktif') : $penerima_manfaat->is_aktif,
+                'is_aktif' => $validated['is_aktif'],
                 'kategori' => $validated['kategori'],
                 'jenis_kepemilikan' => $validated['jenis_kepemilikan'],
                 'tipe_identitas' => $validated['tipe_identitas'],
@@ -870,7 +878,7 @@ class KelompokPenerimaManfaatController extends Controller
             }
         }
 
-        $allKelompok = $query->orderBy('kategori', 'asc')->orderBy('nama_kelompok', 'asc')->get();
+        $allKelompok = $query->orderBy('is_aktif', 'desc')->orderBy('id', 'asc')->get();
 
         // Hitung selisih hari
         $totalHari = (int) $startDate->diffInDays($endDate) + 1;
@@ -1436,7 +1444,7 @@ class KelompokPenerimaManfaatController extends Controller
             }
         }
 
-        $allKelompok = $query->with(['rincian'])->orderBy('kategori', 'asc')->orderBy('nama_kelompok', 'asc')->get();
+        $allKelompok = $query->with(['rincian'])->orderBy('is_aktif', 'desc')->orderBy('id', 'asc')->get();
 
         // Helper penghitung jumlah PM sekolah berdasarkan filter komponen (Semua, Siswa, Guru, Tendik, Guru & Tendik)
         $countPmByKomponen = function ($rincianItems, string $komponen): int {

@@ -29,24 +29,26 @@ class RincianPenerimaManfaatSeeder extends Seeder
         $now = now();
 
         $rincianRaw = [
+
             // 1. RA Baitul Mutaallim (ID KPM = 1)
             [1, 'Pelajar', 'Porsi Kecil', 28, 30],
             [1, 'Pendukung (Guru)', 'Porsi Besar', 0, 3],
             [1, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 0, 2],
 
             // 2. TK Al-Khairiyah Arsyadiyah (ID KPM = 2)
-            [2, 'Pelajar', 'Porsi Kecil', 29, 27],
+            [2, 'Pelajar', 'Porsi Kecil', 27, 25],
             [2, 'Pendukung (Guru)', 'Porsi Besar', 0, 4],
             [2, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 0, 2],
 
             // 3. TK Rare Kumara (ID KPM = 3)
             [3, 'Pelajar', 'Porsi Kecil', 7, 7],
             [3, 'Pendukung (Guru)', 'Porsi Besar', 0, 2],
+            [3, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 0, 0],
 
             // 4. SD Negeri 2 Tegallinggah (ID KPM = 4)
-            [4, 'Kelas 1', 'Porsi Kecil', 17, 11],
-            [4, 'Kelas 2', 'Porsi Kecil', 20, 8],
-            [4, 'Kelas 3', 'Porsi Kecil', 12, 11],
+            [4, 'Kelas 1', 'Porsi Kecil', 16, 11],
+            [4, 'Kelas 2', 'Porsi Kecil', 21, 8],
+            [4, 'Kelas 3', 'Porsi Kecil', 12, 12],
             [4, 'Kelas 4', 'Porsi Besar', 18, 16],
             [4, 'Kelas 5', 'Porsi Besar', 19, 15],
             [4, 'Kelas 6', 'Porsi Besar', 13, 23],
@@ -98,7 +100,7 @@ class RincianPenerimaManfaatSeeder extends Seeder
             [10, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 2, 1],
 
             // 11. SD Negeri 4 Tegallinggah (ID KPM = 11)
-            [11, 'Kelas 1', 'Porsi Kecil', 7, 4],
+            [11, 'Kelas 1', 'Porsi Kecil', 8, 4],
             [11, 'Kelas 2', 'Porsi Kecil', 4, 2],
             [11, 'Kelas 3', 'Porsi Kecil', 4, 3],
             [11, 'Kelas 4', 'Porsi Besar', 3, 1],
@@ -115,12 +117,14 @@ class RincianPenerimaManfaatSeeder extends Seeder
             [12, 'Kelas 5', 'Porsi Besar', 10, 7],
             [12, 'Kelas 6', 'Porsi Besar', 11, 6],
             [12, 'Pendukung (Guru)', 'Porsi Besar', 6, 9],
+            [12, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 0, 0],
 
             // 13. MTs Abul`Abbas NW (ID KPM = 13)
             [13, 'Kelas 7', 'Porsi Besar', 10, 6],
             [13, 'Kelas 8', 'Porsi Besar', 7, 6],
             [13, 'Kelas 9', 'Porsi Besar', 6, 6],
             [13, 'Pendukung (Guru)', 'Porsi Besar', 6, 3],
+            [13, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 0, 0],
 
             // 14. SD Negeri 1 Selat (ID KPM = 14)
             [14, 'Kelas 1', 'Porsi Kecil', 8, 4],
@@ -132,26 +136,57 @@ class RincianPenerimaManfaatSeeder extends Seeder
             [14, 'Pendukung (Guru)', 'Porsi Besar', 3, 6],
             [14, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 3, 0],
 
-            // 15. Posyandu Melati Mundukkunci (ID KPM = 15)
-            [15, 'Ibu Hamil', 'Porsi Besar', 0, 10],
-            [15, 'Ibu Menyusui', 'Porsi Besar', 0, 32],
-            [15, 'Balita', 'Porsi Kecil', 60, 26],
+            // 15. TK Adhi Kumara (ID KPM = 15)
+            [15, 'Pelajar', 'Porsi Kecil', 28, 30],
+            [15, 'Pendukung (Guru)', 'Porsi Besar', 0, 2],
+            [15, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 0, 2],
 
-            // 16. Posyandu Ratna Tegallinggah Atas (ID KPM = 16)
-            [16, 'Ibu Hamil', 'Porsi Besar', 0, 6],
-            [16, 'Ibu Menyusui', 'Porsi Besar', 0, 16],
-            [16, 'Balita', 'Porsi Kecil', 29, 28],
+            // 16. SD Negeri 3 Selat (ID KPM = 16)
+            [16, 'Kelas 1', 'Porsi Kecil', 11, 14],
+            [16, 'Kelas 2', 'Porsi Kecil', 7, 11],
+            [16, 'Kelas 3', 'Porsi Kecil', 9, 17],
+            [16, 'Kelas 4', 'Porsi Besar', 11, 18],
+            [16, 'Kelas 5', 'Porsi Besar', 16, 8],
+            [16, 'Kelas 6', 'Porsi Besar', 13, 12],
+            [16, 'Pendukung (Guru)', 'Porsi Besar', 4, 4],
+            [16, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 3, 0],
 
-            // 17. Posyandu Mawar Tegallinggah Bawah (ID KPM = 17)
-            [17, 'Ibu Hamil', 'Porsi Besar', 0, 4],
-            [17, 'Ibu Menyusui', 'Porsi Besar', 0, 12],
-            [17, 'Balita', 'Porsi Kecil', 24, 25],
+            // 17. SD Negeri 5 Selat (ID KPM = 17)
+            [17, 'Kelas 1', 'Porsi Kecil', 9, 11],
+            [17, 'Kelas 2', 'Porsi Kecil', 15, 5],
+            [17, 'Kelas 3', 'Porsi Kecil', 13, 16],
+            [17, 'Kelas 4', 'Porsi Besar', 16, 11],
+            [17, 'Kelas 5', 'Porsi Besar', 16, 6],
+            [17, 'Kelas 6', 'Porsi Besar', 17, 16],
+            [17, 'Pendukung (Guru)', 'Porsi Besar', 4, 4],
+            [17, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 1, 1],
 
-            // 18. Posyandu Sandat Lebah Pupuan (ID KPM = 18)
-            [18, 'Ibu Hamil', 'Porsi Besar', 0, 0],
-            [18, 'Ibu Menyusui', 'Porsi Besar', 0, 21],
-            [18, 'Balita', 'Porsi Kecil', 17, 16],
+            // 18. SMP Ayodhya Pura Selat (ID KPM = 18)
+            [18, 'Kelas 7', 'Porsi Besar', 34, 33],
+            [18, 'Kelas 8', 'Porsi Besar', 28, 34],
+            [18, 'Kelas 9', 'Porsi Besar', 38, 35],
+            [18, 'Pendukung (Guru)', 'Porsi Besar', 4, 6],
+            [18, 'Pendukung (Tenaga Kependidikan)', 'Porsi Besar', 3, 2],
 
+            // 19. Posyandu Banjar Dinas Mundukkunci (ID KPM = 19)
+            [19, 'Ibu Hamil', 'Porsi Besar', 0, 10],
+            [19, 'Ibu Menyusui', 'Porsi Besar', 0, 32],
+            [19, 'Balita', 'Porsi Kecil', 60, 26],
+
+            // 20. Posyandu Ratna Tegallinggah Atas (ID KPM = 20)
+            [20, 'Ibu Hamil', 'Porsi Besar', 0, 6],
+            [20, 'Ibu Menyusui', 'Porsi Besar', 0, 16],
+            [20, 'Balita', 'Porsi Kecil', 29, 28],
+
+            // 21. Posyandu Mawar Tegallinggah Bawah (ID KPM = 21)
+            [21, 'Ibu Hamil', 'Porsi Besar', 0, 4],
+            [21, 'Ibu Menyusui', 'Porsi Besar', 0, 12],
+            [21, 'Balita', 'Porsi Kecil', 24, 25],
+
+            // 22. Posyandu Sandat Lebah Pupuan (ID KPM = 22)
+            [22, 'Ibu Hamil', 'Porsi Besar', 0, 0],
+            [22, 'Ibu Menyusui', 'Porsi Besar', 0, 21],
+            [22, 'Balita', 'Porsi Kecil', 17, 16],
         ];
 
         $batch = [];
@@ -161,9 +196,6 @@ class RincianPenerimaManfaatSeeder extends Seeder
         foreach ($rincianRaw as $item) {
             [$kpmId, $subKategori, $jenisPorsi, $l, $p] = $item;
             $waktuBatasMakan = '10:00';
-            if ($kpmId == 5 && in_array($subKategori, ['Kelas 4', 'Kelas 5', 'Kelas 6'])) {
-                $waktuBatasMakan = '14:00';
-            }
 
             $batch[] = [
                 'id' => $idCounter++,

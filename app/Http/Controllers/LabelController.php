@@ -375,25 +375,51 @@ class LabelController extends Controller
         }
 
         // 1. Jika Work Order memiliki akg_alergi riil yang tersimpan, prioritaskan itu HANYA untuk jenis alergi yang memang dikonfigurasi/dipilih
+        $result = [];
         if (!empty($wo->akg_alergi) && is_array($wo->akg_alergi)) {
             $filteredAkg = [];
             foreach ($configuredAllergies as $cJenis) {
                 foreach ($wo->akg_alergi as $j => $data) {
                     if (strcasecmp(trim($j), $cJenis) === 0 && is_array($data)) {
-                        $pkEnergi = (float)($data['akg_pb']['energi'] ?? $data['akg_pk']['energi'] ?? $data['pb']['energi'] ?? $data['pk']['energi'] ?? 0);
-                        if ($pkEnergi > 0) {
-                            $filteredAkg[$cJenis] = $data;
+                        $pkEnergi = (float)($data['akg_pk']['energi'] ?? $data['pk']['energi'] ?? 0);
+                        $pbEnergi = (float)($data['akg_pb']['energi'] ?? $data['pb']['energi'] ?? 0);
+                        $pkProtein = (float)($data['akg_pk']['protein'] ?? $data['pk']['protein'] ?? 0);
+                        $pbProtein = (float)($data['akg_pb']['protein'] ?? $data['pb']['protein'] ?? 0);
+
+                        if ($pkEnergi > 0 || $pbEnergi > 0 || $pkProtein > 0 || $pbProtein > 0) {
+                            $stdData = $data;
+                            if (isset($data['pk']) && !isset($data['akg_pk'])) {
+                                $stdData['akg_pk'] = $data['pk'];
+                            }
+                            if (isset($data['pb']) && !isset($data['akg_pb'])) {
+                                $stdData['akg_pb'] = $data['pb'];
+                            }
+                            if (isset($data['akg_pk']) && !isset($data['pk'])) {
+                                $stdData['pk'] = $data['akg_pk'];
+                            }
+                            if (isset($data['akg_pb']) && !isset($data['pb'])) {
+                                $stdData['pb'] = $data['akg_pb'];
+                            }
+                            $filteredAkg[$cJenis] = $stdData;
                             break;
                         }
                     }
                 }
             }
             if (!empty($filteredAkg)) {
-                return $filteredAkg;
+                $allCovered = true;
+                foreach ($configuredAllergies as $cJenis) {
+                    if (!isset($filteredAkg[$cJenis])) {
+                        $allCovered = false;
+                        break;
+                    }
+                }
+                if ($allCovered) {
+                    return $filteredAkg;
+                }
+                $result = $filteredAkg;
             }
         }
-
-        $result = [];
 
         // Jika ada items dengan formulasi alergi, hitung secara presisi
         if ($items && $items->isNotEmpty()) {

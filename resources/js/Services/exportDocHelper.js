@@ -183,12 +183,34 @@ export function buildWorkOrderFullExportData(wo) {
                 }
             });
         }
-    } else if (wo.sub_menu_alergi && Array.isArray(wo.sub_menu_alergi)) {
-        wo.sub_menu_alergi.forEach(a => {
-            const j = typeof a === 'string' ? a : (a?.jenis_alergi || a?.nama || '');
-            if (j) {
-                menuAllergenTypes.add(j.trim());
-                subMenusAlergiList.push(j.trim());
+    } else if (wo.sub_menu_alergi) {
+        if (Array.isArray(wo.sub_menu_alergi)) {
+            wo.sub_menu_alergi.forEach(a => {
+                const j = typeof a === 'string' ? a : (a?.jenis_alergi || a?.nama || '');
+                if (j) {
+                    menuAllergenTypes.add(j.trim());
+                    subMenusAlergiList.push(j.trim());
+                }
+            });
+        } else if (typeof wo.sub_menu_alergi === 'object') {
+            Object.values(wo.sub_menu_alergi).forEach(val => {
+                if (Array.isArray(val)) {
+                    val.forEach(a => {
+                        const j = typeof a === 'string' ? a : (a?.jenis_alergi || a?.nama || '');
+                        if (j) {
+                            menuAllergenTypes.add(j.trim());
+                            subMenusAlergiList.push(j.trim());
+                        }
+                    });
+                }
+            });
+        }
+    }
+    const rawAkgAlergi = raw.akg_alergi || wo.akg_alergi;
+    if (rawAkgAlergi && typeof rawAkgAlergi === 'object') {
+        Object.keys(rawAkgAlergi).forEach(k => {
+            if (k && typeof k === 'string' && k.trim()) {
+                menuAllergenTypes.add(k.trim());
             }
         });
     }
@@ -531,41 +553,70 @@ export function buildWorkOrderFullExportData(wo) {
         let alEnergiPK = 0, alProteinPK = 0, alLemakPK = 0, alKarboPK = 0, alSeratPK = 0;
         let alEnergiPB = 0, alProteinPB = 0, alLemakPB = 0, alKarboPB = 0, alSeratPB = 0;
 
-        formattedItems.forEach(it => {
-            if (it.tipe_porsi === 'alergi') {
-                if (it.jenis_alergi === jenis) {
-                    alEnergiPK += Number(it.nutrisi_pk?.energi || 0);
-                    alProteinPK += Number(it.nutrisi_pk?.protein || 0);
-                    alLemakPK += Number(it.nutrisi_pk?.lemak || 0);
-                    alKarboPK += Number(it.nutrisi_pk?.karbohidrat || 0);
-                    alSeratPK += Number(it.nutrisi_pk?.serat || 0);
-
-                    alEnergiPB += Number(it.nutrisi_pb?.energi || 0);
-                    alProteinPB += Number(it.nutrisi_pb?.protein || 0);
-                    alLemakPB += Number(it.nutrisi_pb?.lemak || 0);
-                    alKarboPB += Number(it.nutrisi_pb?.karbohidrat || 0);
-                    alSeratPB += Number(it.nutrisi_pb?.serat || 0);
-                }
-            } else {
-                const hasReplacementInSub = subItems.some(si => si.sub_menu_key === it.sub_menu_key);
-                if (!hasReplacementInSub) {
-                    alEnergiPK += Number(it.nutrisi_pk?.energi || 0);
-                    alProteinPK += Number(it.nutrisi_pk?.protein || 0);
-                    alLemakPK += Number(it.nutrisi_pk?.lemak || 0);
-                    alKarboPK += Number(it.nutrisi_pk?.karbohidrat || 0);
-                    alSeratPK += Number(it.nutrisi_pk?.serat || 0);
-
-                    alEnergiPB += Number(it.nutrisi_pb?.energi || 0);
-                    alProteinPB += Number(it.nutrisi_pb?.protein || 0);
-                    alLemakPB += Number(it.nutrisi_pb?.lemak || 0);
-                    alKarboPB += Number(it.nutrisi_pb?.karbohidrat || 0);
-                    alSeratPB += Number(it.nutrisi_pb?.serat || 0);
-                }
+        let specificAkg = null;
+        if (rawAkgAlergi && typeof rawAkgAlergi === 'object') {
+            specificAkg = rawAkgAlergi[jenis];
+            if (!specificAkg) {
+                const found = Object.entries(rawAkgAlergi).find(([k]) => k.toLowerCase().trim() === jenis.toLowerCase().trim());
+                if (found) specificAkg = found[1];
             }
-        });
+        }
 
-        if (alEnergiPK === 0) alEnergiPK = energiPK;
-        if (alEnergiPB === 0) alEnergiPB = energiPB;
+        if (specificAkg && typeof specificAkg === 'object') {
+            const spk = specificAkg.pk || specificAkg.akg_pk || {};
+            const spb = specificAkg.pb || specificAkg.akg_pb || {};
+            alEnergiPK = Number(spk.energi ?? spk.energy ?? 0) || 0;
+            alProteinPK = Number(spk.protein ?? spk.prot ?? 0) || 0;
+            alLemakPK = Number(spk.lemak ?? spk.lmk ?? 0) || 0;
+            alKarboPK = Number(spk.karbohidrat ?? spk.karbo ?? 0) || 0;
+            alSeratPK = Number(spk.serat ?? 0) || 0;
+
+            alEnergiPB = Number(spb.energi ?? spb.energy ?? 0) || 0;
+            alProteinPB = Number(spb.protein ?? spb.prot ?? 0) || 0;
+            alLemakPB = Number(spb.lemak ?? spb.lmk ?? 0) || 0;
+            alKarboPB = Number(spb.karbohidrat ?? spb.karbo ?? 0) || 0;
+            alSeratPB = Number(spb.serat ?? 0) || 0;
+        }
+
+        if (formattedItems.length > 0 && (alEnergiPK === 0 && alEnergiPB === 0)) {
+            formattedItems.forEach(it => {
+                if (it.tipe_porsi === 'alergi') {
+                    if (it.jenis_alergi === jenis) {
+                        alEnergiPK += Number(it.nutrisi_pk?.energi || 0);
+                        alProteinPK += Number(it.nutrisi_pk?.protein || 0);
+                        alLemakPK += Number(it.nutrisi_pk?.lemak || 0);
+                        alKarboPK += Number(it.nutrisi_pk?.karbohidrat || 0);
+                        alSeratPK += Number(it.nutrisi_pk?.serat || 0);
+
+                        alEnergiPB += Number(it.nutrisi_pb?.energi || 0);
+                        alProteinPB += Number(it.nutrisi_pb?.protein || 0);
+                        alLemakPB += Number(it.nutrisi_pb?.lemak || 0);
+                        alKarboPB += Number(it.nutrisi_pb?.karbohidrat || 0);
+                        alSeratPB += Number(it.nutrisi_pb?.serat || 0);
+                    }
+                } else {
+                    const hasReplacementInSub = subItems.some(si => si.sub_menu_key === it.sub_menu_key);
+                    if (!hasReplacementInSub) {
+                        alEnergiPK += Number(it.nutrisi_pk?.energi || 0);
+                        alProteinPK += Number(it.nutrisi_pk?.protein || 0);
+                        alLemakPK += Number(it.nutrisi_pk?.lemak || 0);
+                        alKarboPK += Number(it.nutrisi_pk?.karbohidrat || 0);
+                        alSeratPK += Number(it.nutrisi_pk?.serat || 0);
+
+                        alEnergiPB += Number(it.nutrisi_pb?.energi || 0);
+                        alProteinPB += Number(it.nutrisi_pb?.protein || 0);
+                        alLemakPB += Number(it.nutrisi_pb?.lemak || 0);
+                        alKarboPB += Number(it.nutrisi_pb?.karbohidrat || 0);
+                        alSeratPB += Number(it.nutrisi_pb?.serat || 0);
+                    }
+                }
+            });
+        }
+
+        if (alEnergiPK === 0 && alEnergiPB === 0) {
+            alEnergiPK = energiPK;
+            alEnergiPB = energiPB;
+        }
 
         giziList.push({
             peruntukan: `Alergi ${jenis}`,
@@ -6940,8 +6991,25 @@ export async function exportDaftarMenuTableExcel(menuList, periodInfo = {}) {
             ? m.sub_menus.map((sm, i) => `${i + 1}. ${typeof sm === 'object' ? (sm.nama || sm.nama_sub_menu) : sm}`).join('\n')
             : (m.sub_menus || '-');
 
-        const smaStr = Array.isArray(m.sub_menu_alergi) && m.sub_menu_alergi.length > 0
-            ? m.sub_menu_alergi.map((sm, i) => `${i + 1}. ${typeof sm === 'object' ? (sm.nama || sm.nama_sub_menu) : sm}`).join('\n')
+        let smaList = [];
+        if (Array.isArray(m.sub_menu_alergi)) {
+            smaList = m.sub_menu_alergi;
+        } else if (m.sub_menu_alergi && typeof m.sub_menu_alergi === 'object') {
+            Object.values(m.sub_menu_alergi).forEach(v => {
+                if (Array.isArray(v)) smaList.push(...v);
+                else if (v) smaList.push(v);
+            });
+        }
+        const smaStr = smaList.length > 0
+            ? smaList.map((sm, i) => {
+                if (typeof sm === 'object' && sm !== null) {
+                    const j = sm.jenis_alergi?.value || sm.jenis_alergi || sm.nama_alergi || '';
+                    const p = sm.menu_pengganti?.nama || sm.menu_pengganti || sm.nama || sm.nama_sub_menu || '';
+                    if (j && p) return `${i + 1}. ${j}: ${p}`;
+                    return `${i + 1}. ${p || j || 'Item Alergi'}`;
+                }
+                return `${i + 1}. ${sm}`;
+            }).join('\n')
             : '-';
 
         const row = sheet.addRow([
@@ -7162,8 +7230,25 @@ export async function exportDaftarMenuTablePdf(menuList, periodInfo = {}) {
             ? m.sub_menus.map((sm, i) => `${i + 1}. ${typeof sm === 'object' ? (sm.nama || sm.nama_sub_menu) : sm}`).join('\n')
             : (m.sub_menus || '-');
 
-        const smaStr = Array.isArray(m.sub_menu_alergi) && m.sub_menu_alergi.length > 0
-            ? m.sub_menu_alergi.map((sm, i) => `${i + 1}. ${typeof sm === 'object' ? (sm.nama || sm.nama_sub_menu) : sm}`).join('\n')
+        let smaList = [];
+        if (Array.isArray(m.sub_menu_alergi)) {
+            smaList = m.sub_menu_alergi;
+        } else if (m.sub_menu_alergi && typeof m.sub_menu_alergi === 'object') {
+            Object.values(m.sub_menu_alergi).forEach(v => {
+                if (Array.isArray(v)) smaList.push(...v);
+                else if (v) smaList.push(v);
+            });
+        }
+        const smaStr = smaList.length > 0
+            ? smaList.map((sm, i) => {
+                if (typeof sm === 'object' && sm !== null) {
+                    const j = sm.jenis_alergi?.value || sm.jenis_alergi || sm.nama_alergi || '';
+                    const p = sm.menu_pengganti?.nama || sm.menu_pengganti || sm.nama || sm.nama_sub_menu || '';
+                    if (j && p) return `${i + 1}. ${j}: ${p}`;
+                    return `${i + 1}. ${p || j || 'Item Alergi'}`;
+                }
+                return `${i + 1}. ${sm}`;
+            }).join('\n')
             : '';
 
         return [

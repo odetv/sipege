@@ -30,8 +30,8 @@ class KelompokPenerimaManfaatSeeder extends Seeder
         $unitSppg = UnitSppg::where('id_sppg', 'QQCV0LUG')->first() ?: UnitSppg::first();
         $unitId = $unitSppg ? $unitSppg->id : 1;
 
-        // SPPG Center: Lat -8.1634360, Long 115.0771640 (Jl. Raya Angling Darma, Tegallinggah, Sukasada)
-        // 18 KPM (14 Satuan Pendidikan + 4 Posyandu) disinkronkan dengan data terkini di database
+        // 22 KPM (18 Satuan Pendidikan & 4 Posyandu: 19 Aktif + 3 Nonaktif)
+        // Urutan disinkronkan 100% dengan sheet Sasaran di data_kpm_pm.xlsx
         $sekolahDanPosyandu = [
             // 1. RA Baitul Mutaallim
             [
@@ -63,7 +63,9 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 63,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 0,
-                'keterangan_alergi' => [],
+                'keterangan_alergi' => array (
+                                ),
+                'is_aktif' => true,
             ],
             // 2. TK Al-Khairiyah Arsyadiyah
             [
@@ -88,16 +90,22 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'alamat_lengkap' => 'Br. Dinas Tegallinggah, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali',
                 'latitude' => -8.15684,
                 'longitude' => 115.08412,
-                'total_laki_laki' => 29,
-                'total_perempuan' => 33,
-                'total_porsi_kecil' => 56,
+                'total_laki_laki' => 27,
+                'total_perempuan' => 31,
+                'total_porsi_kecil' => 52,
                 'total_porsi_besar' => 6,
-                'total_penerima' => 62,
+                'total_penerima' => 58,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 1,
-                'keterangan_alergi' => [
-                    ['jenis_alergi' => 'Udang', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                ],
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                ),
+                'is_aktif' => true,
             ],
             // 3. TK Rare Kumara
             [
@@ -129,7 +137,9 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 16,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 0,
-                'keterangan_alergi' => [],
+                'keterangan_alergi' => array (
+                                ),
+                'is_aktif' => true,
             ],
             // 4. SD Negeri 2 Tegallinggah
             [
@@ -155,15 +165,33 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'latitude' => -8.15482,
                 'longitude' => 115.07245,
                 'total_laki_laki' => 102,
-                'total_perempuan' => 94,
-                'total_porsi_kecil' => 79,
+                'total_perempuan' => 95,
+                'total_porsi_kecil' => 80,
                 'total_porsi_besar' => 117,
-                'total_penerima' => 196,
+                'total_penerima' => 197,
                 'alergi_porsi_kecil' => 2,
-                'alergi_porsi_besar' => 0,
-                'keterangan_alergi' => [
-                    ['jenis_alergi' => 'Daging Sapi', 'porsi_kecil' => 2, 'porsi_besar' => 0],
-                ],
+                'alergi_porsi_besar' => 2,
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Daging Sapi',
+                                        'porsi_kecil' => 2,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    1 => 
+                                    array (
+                                        'jenis_alergi' => 'Daging Ayam',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    2 => 
+                                    array (
+                                        'jenis_alergi' => 'Telur',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                ),
+                'is_aktif' => true,
             ],
             // 5. MIN 3 Buleleng
             [
@@ -193,19 +221,65 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_porsi_kecil' => 211,
                 'total_porsi_besar' => 209,
                 'total_penerima' => 420,
-                'alergi_porsi_kecil' => 15,
-                'alergi_porsi_besar' => 5,
-                'keterangan_alergi' => [
-                    ['jenis_alergi' => 'Udang', 'porsi_kecil' => 2, 'porsi_besar' => 3],
-                    ['jenis_alergi' => 'Susu dan produk olahannya', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                    ['jenis_alergi' => 'Telur Puyuh', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                    ['jenis_alergi' => 'Mie', 'porsi_kecil' => 1, 'porsi_besar' => 0],
-                    ['jenis_alergi' => 'Saos', 'porsi_kecil' => 1, 'porsi_besar' => 0],
-                    ['jenis_alergi' => 'Cokelat/Kakao', 'porsi_kecil' => 1, 'porsi_besar' => 0],
-                    ['jenis_alergi' => 'Sosis', 'porsi_kecil' => 5, 'porsi_besar' => 0],
-                    ['jenis_alergi' => 'Nugget', 'porsi_kecil' => 4, 'porsi_besar' => 0],
-                    ['jenis_alergi' => 'Minuman Kemasan', 'porsi_kecil' => 1, 'porsi_besar' => 0],
-                ],
+                'alergi_porsi_kecil' => 8,
+                'alergi_porsi_besar' => 6,
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 2,
+                                        'porsi_besar' => 3,
+                                    ),
+                                    1 => 
+                                    array (
+                                        'jenis_alergi' => 'Susu dan produk olahannya',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    2 => 
+                                    array (
+                                        'jenis_alergi' => 'Telur Puyuh',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    3 => 
+                                    array (
+                                        'jenis_alergi' => 'Mie',
+                                        'porsi_kecil' => 1,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    4 => 
+                                    array (
+                                        'jenis_alergi' => 'Saos',
+                                        'porsi_kecil' => 1,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    5 => 
+                                    array (
+                                        'jenis_alergi' => 'Cokelat/Kakao',
+                                        'porsi_kecil' => 1,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    6 => 
+                                    array (
+                                        'jenis_alergi' => 'Sosis',
+                                        'porsi_kecil' => 5,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    7 => 
+                                    array (
+                                        'jenis_alergi' => 'Nugget',
+                                        'porsi_kecil' => 4,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    8 => 
+                                    array (
+                                        'jenis_alergi' => 'Minuman Kemasan',
+                                        'porsi_kecil' => 1,
+                                        'porsi_besar' => 0,
+                                    ),
+                                ),
+                'is_aktif' => true,
             ],
             // 6. MTs Al-Khairiyah
             [
@@ -237,11 +311,21 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 161,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 4,
-                'keterangan_alergi' => [
-                    ['jenis_alergi' => 'Udang', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                    ['jenis_alergi' => 'Nasi/Beras', 'porsi_kecil' => 0, 'porsi_besar' => 2],
-                    ['jenis_alergi' => 'Ikan Asin', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                ],
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    1 => 
+                                    array (
+                                        'jenis_alergi' => 'Ikan Asin',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                ),
+                'is_aktif' => true,
             ],
             // 7. MA Syamsul Huda
             [
@@ -272,18 +356,64 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_porsi_besar' => 105,
                 'total_penerima' => 105,
                 'alergi_porsi_kecil' => 0,
-                'alergi_porsi_besar' => 17,
-                'keterangan_alergi' => [
-                    ['jenis_alergi' => 'Telur', 'porsi_kecil' => 0, 'porsi_besar' => 3],
-                    ['jenis_alergi' => 'Daging Ayam', 'porsi_kecil' => 0, 'porsi_besar' => 5],
-                    ['jenis_alergi' => 'Udang', 'porsi_kecil' => 0, 'porsi_besar' => 3],
-                    ['jenis_alergi' => 'Santan', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                    ['jenis_alergi' => 'Kacang Tanah', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                    ['jenis_alergi' => 'Hati Ayam', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                    ['jenis_alergi' => 'Mie', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                    ['jenis_alergi' => 'Ikan Tongkol', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                    ['jenis_alergi' => 'Ikan Teri', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                ],
+                'alergi_porsi_besar' => 13,
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Telur',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 3,
+                                    ),
+                                    1 => 
+                                    array (
+                                        'jenis_alergi' => 'Daging Ayam',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 5,
+                                    ),
+                                    2 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 3,
+                                    ),
+                                    3 => 
+                                    array (
+                                        'jenis_alergi' => 'Santan',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    4 => 
+                                    array (
+                                        'jenis_alergi' => 'Kacang Tanah',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    5 => 
+                                    array (
+                                        'jenis_alergi' => 'Hati Ayam',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    6 => 
+                                    array (
+                                        'jenis_alergi' => 'Mie',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    7 => 
+                                    array (
+                                        'jenis_alergi' => 'Ikan Tongkol',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    8 => 
+                                    array (
+                                        'jenis_alergi' => 'Ikan Teri',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                ),
+                'is_aktif' => true,
             ],
             // 8. RA Ar Rahmah
             [
@@ -315,7 +445,9 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 43,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 0,
-                'keterangan_alergi' => [],
+                'keterangan_alergi' => array (
+                                ),
+                'is_aktif' => true,
             ],
             // 9. TK Catur Kumara
             [
@@ -347,9 +479,15 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 12,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 1,
-                'keterangan_alergi' => [
-                    ['jenis_alergi' => 'Udang', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                ],
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                ),
+                'is_aktif' => true,
             ],
             // 10. SD Negeri 1 Tegallinggah
             [
@@ -381,11 +519,27 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 123,
                 'alergi_porsi_kecil' => 1,
                 'alergi_porsi_besar' => 4,
-                'keterangan_alergi' => [
-                    ['jenis_alergi' => 'Telur', 'porsi_kecil' => 1, 'porsi_besar' => 0],
-                    ['jenis_alergi' => 'Sosis', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                    ['jenis_alergi' => 'Udang', 'porsi_kecil' => 0, 'porsi_besar' => 3],
-                ],
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Telur',
+                                        'porsi_kecil' => 1,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    1 => 
+                                    array (
+                                        'jenis_alergi' => 'Sosis',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    2 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 3,
+                                    ),
+                                ),
+                'is_aktif' => true,
             ],
             // 11. SD Negeri 4 Tegallinggah
             [
@@ -410,14 +564,16 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'alamat_lengkap' => 'Br. Dinas Tegallinggah, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali',
                 'latitude' => -8.1512,
                 'longitude' => 115.0898,
-                'total_laki_laki' => 38,
+                'total_laki_laki' => 39,
                 'total_perempuan' => 24,
-                'total_porsi_kecil' => 24,
+                'total_porsi_kecil' => 25,
                 'total_porsi_besar' => 38,
-                'total_penerima' => 62,
+                'total_penerima' => 63,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 0,
-                'keterangan_alergi' => [],
+                'keterangan_alergi' => array (
+                                ),
+                'is_aktif' => true,
             ],
             // 12. MIS Abul`Abbas NW
             [
@@ -449,9 +605,15 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 123,
                 'alergi_porsi_kecil' => 1,
                 'alergi_porsi_besar' => 0,
-                'keterangan_alergi' => [
-                    ['jenis_alergi' => 'Udang', 'porsi_kecil' => 1, 'porsi_besar' => 0],
-                ],
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 1,
+                                        'porsi_besar' => 0,
+                                    ),
+                                ),
+                'is_aktif' => true,
             ],
             // 13. MTs Abul`Abbas NW
             [
@@ -483,11 +645,27 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 50,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 7,
-                'keterangan_alergi' => [
-                    ['jenis_alergi' => 'Jamur', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                    ['jenis_alergi' => 'Udang', 'porsi_kecil' => 0, 'porsi_besar' => 5],
-                    ['jenis_alergi' => 'Ikan Laut', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                ],
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Jamur',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    1 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 5,
+                                    ),
+                                    2 => 
+                                    array (
+                                        'jenis_alergi' => 'Ikan Laut',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                ),
+                'is_aktif' => true,
             ],
             // 14. SD Negeri 1 Selat
             [
@@ -519,18 +697,223 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 148,
                 'alergi_porsi_kecil' => 4,
                 'alergi_porsi_besar' => 4,
-                'keterangan_alergi' => [
-                    ['jenis_alergi' => 'Daging Sapi', 'porsi_kecil' => 2, 'porsi_besar' => 3],
-                    ['jenis_alergi' => 'Udang', 'porsi_kecil' => 1, 'porsi_besar' => 0],
-                    ['jenis_alergi' => 'Telur', 'porsi_kecil' => 1, 'porsi_besar' => 0],
-                    ['jenis_alergi' => 'Ikan Tongkol', 'porsi_kecil' => 0, 'porsi_besar' => 1],
-                ],
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Daging Sapi',
+                                        'porsi_kecil' => 2,
+                                        'porsi_besar' => 3,
+                                    ),
+                                    1 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 1,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    2 => 
+                                    array (
+                                        'jenis_alergi' => 'Telur',
+                                        'porsi_kecil' => 1,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    3 => 
+                                    array (
+                                        'jenis_alergi' => 'Ikan Tongkol',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                ),
+                'is_aktif' => true,
             ],
-            // 15. Posyandu Melati Mundukkunci
+            // 15. TK Adhi Kumara
             [
                 'id' => 15,
                 'unit_sppg_id' => $unitId,
-                'nama_kelompok' => 'Posyandu Melati Mundukkunci',
+                'nama_kelompok' => 'TK Adhi Kumara',
+                'kategori' => 'TK',
+                'jenis_kepemilikan' => 'Swasta',
+                'tipe_identitas' => 'NPSN',
+                'kode_identitas' => '69871320',
+                'nama_kepala' => 'Komang Kariani, S.Pd.',
+                'telepon_kepala' => '6287762180878',
+                'email_kepala' => 'tkadhikumara@gmail.com',
+                'nama_pic' => 'Luh Anggralia Purnama Dewi',
+                'telepon_pic' => '6285800714264',
+                'email_pic' => 'pdewiluh@gmail.com',
+                'provinsi' => 'Bali',
+                'kabupaten' => 'Buleleng',
+                'kecamatan' => 'Sukasada',
+                'desa_kelurahan' => 'Selat',
+                'kode_pos' => '81161',
+                'alamat_lengkap' => 'Br. Dinas Selat, Desa Selat, Kec. Sukasada, Kab. Buleleng, Bali',
+                'latitude' => -8.171,
+                'longitude' => 115.0975,
+                'total_laki_laki' => 28,
+                'total_perempuan' => 34,
+                'total_porsi_kecil' => 58,
+                'total_porsi_besar' => 4,
+                'total_penerima' => 62,
+                'alergi_porsi_kecil' => 12,
+                'alergi_porsi_besar' => 2,
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 4,
+                                        'porsi_besar' => 1,
+                                    ),
+                                    1 => 
+                                    array (
+                                        'jenis_alergi' => 'Nasi/Beras',
+                                        'porsi_kecil' => 3,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    2 => 
+                                    array (
+                                        'jenis_alergi' => 'Semangka',
+                                        'porsi_kecil' => 1,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    3 => 
+                                    array (
+                                        'jenis_alergi' => 'Telur',
+                                        'porsi_kecil' => 3,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    4 => 
+                                    array (
+                                        'jenis_alergi' => 'Susu dan produk olahannya',
+                                        'porsi_kecil' => 1,
+                                        'porsi_besar' => 0,
+                                    ),
+                                    5 => 
+                                    array (
+                                        'jenis_alergi' => 'Kacang-kacangan lainnya',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                ),
+                'is_aktif' => true,
+            ],
+            // 16. SD Negeri 3 Selat
+            [
+                'id' => 16,
+                'unit_sppg_id' => $unitId,
+                'nama_kelompok' => 'SD Negeri 3 Selat',
+                'kategori' => 'SD',
+                'jenis_kepemilikan' => 'Negeri',
+                'tipe_identitas' => 'NPSN',
+                'kode_identitas' => '50100591',
+                'nama_kepala' => 'Ketut Tanaya, S.Pd.',
+                'telepon_kepala' => '6285237846643',
+                'email_kepala' => 'sdno3selat@gmail.com',
+                'nama_pic' => 'Ni Made Budiati, S.Pd.SD',
+                'telepon_pic' => '6281936533033',
+                'email_pic' => 'budiatimadeselat@gmail.com',
+                'provinsi' => 'Bali',
+                'kabupaten' => 'Buleleng',
+                'kecamatan' => 'Sukasada',
+                'desa_kelurahan' => 'Selat',
+                'kode_pos' => '81161',
+                'alamat_lengkap' => 'Br. Dinas Selat, Desa Selat, Kec. Sukasada, Kab. Buleleng, Bali',
+                'latitude' => -8.171,
+                'longitude' => 115.0975,
+                'total_laki_laki' => 74,
+                'total_perempuan' => 84,
+                'total_porsi_kecil' => 69,
+                'total_porsi_besar' => 89,
+                'total_penerima' => 158,
+                'alergi_porsi_kecil' => 0,
+                'alergi_porsi_besar' => 1,
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Telur',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                ),
+                'is_aktif' => true,
+            ],
+            // 17. SD Negeri 5 Selat
+            [
+                'id' => 17,
+                'unit_sppg_id' => $unitId,
+                'nama_kelompok' => 'SD Negeri 5 Selat',
+                'kategori' => 'SD',
+                'jenis_kepemilikan' => 'Negeri',
+                'tipe_identitas' => 'NPSN',
+                'kode_identitas' => '50100211',
+                'nama_kepala' => 'I Komang Gede Deny Suryawan, S.Ag., M.Pd.',
+                'telepon_kepala' => '6287761542728',
+                'email_kepala' => 'tabahayu@gmail.com',
+                'nama_pic' => 'Luh Putu Devi Sukma Nuryanti',
+                'telepon_pic' => '6285904405585',
+                'email_pic' => 'tabahayu@gmail.com',
+                'provinsi' => 'Bali',
+                'kabupaten' => 'Buleleng',
+                'kecamatan' => 'Sukasada',
+                'desa_kelurahan' => 'Selat',
+                'kode_pos' => '81161',
+                'alamat_lengkap' => 'Br. Dinas Bululada, Desa Selat, Kec. Sukasada, Kab. Buleleng, Bali',
+                'latitude' => -8.171,
+                'longitude' => 115.0975,
+                'total_laki_laki' => 91,
+                'total_perempuan' => 70,
+                'total_porsi_kecil' => 69,
+                'total_porsi_besar' => 92,
+                'total_penerima' => 161,
+                'alergi_porsi_kecil' => 0,
+                'alergi_porsi_besar' => 1,
+                'keterangan_alergi' => array (
+                                    0 => 
+                                    array (
+                                        'jenis_alergi' => 'Udang',
+                                        'porsi_kecil' => 0,
+                                        'porsi_besar' => 1,
+                                    ),
+                                ),
+                'is_aktif' => true,
+            ],
+            // 18. SMP Ayodhya Pura Selat
+            [
+                'id' => 18,
+                'unit_sppg_id' => $unitId,
+                'nama_kelompok' => 'SMP Ayodhya Pura Selat',
+                'kategori' => 'SMP',
+                'jenis_kepemilikan' => 'Swasta',
+                'tipe_identitas' => 'NPSN',
+                'kode_identitas' => '50100297',
+                'nama_kepala' => 'Ketut Budiasa, S.Pd.',
+                'telepon_kepala' => '6282144642466',
+                'email_kepala' => 'smpayodhyapura67@gmail.com',
+                'nama_pic' => 'I Gede Wisada',
+                'telepon_pic' => '6281287838661',
+                'email_pic' => 'i.gede629518@guru.smp.belajar.id',
+                'provinsi' => 'Bali',
+                'kabupaten' => 'Buleleng',
+                'kecamatan' => 'Sukasada',
+                'desa_kelurahan' => 'Selat',
+                'kode_pos' => '81161',
+                'alamat_lengkap' => 'Br. Dinas Bululada, Desa Selat, Kec. Sukasada, Kab. Buleleng, Bali',
+                'latitude' => -8.171,
+                'longitude' => 115.0975,
+                'total_laki_laki' => 107,
+                'total_perempuan' => 110,
+                'total_porsi_kecil' => 0,
+                'total_porsi_besar' => 217,
+                'total_penerima' => 217,
+                'alergi_porsi_kecil' => 0,
+                'alergi_porsi_besar' => 0,
+                'keterangan_alergi' => array (
+                                ),
+                'is_aktif' => true,
+            ],
+            // 19. Posyandu Banjar Dinas Mundukkunci
+            [
+                'id' => 19,
+                'unit_sppg_id' => $unitId,
+                'nama_kelompok' => 'Posyandu Banjar Dinas Mundukkunci',
                 'kategori' => 'Posyandu',
                 'jenis_kepemilikan' => 'Negeri',
                 'tipe_identitas' => 'TPK',
@@ -557,11 +940,13 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 128,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 0,
-                'keterangan_alergi' => [],
+                'keterangan_alergi' => array (
+                                ),
+                'is_aktif' => true,
             ],
-            // 16. Posyandu Ratna Tegallinggah Atas
+            // 20. Posyandu Ratna Tegallinggah Atas
             [
-                'id' => 16,
+                'id' => 20,
                 'unit_sppg_id' => $unitId,
                 'nama_kelompok' => 'Posyandu Ratna Tegallinggah Atas',
                 'kategori' => 'Posyandu',
@@ -590,11 +975,13 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 79,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 0,
-                'keterangan_alergi' => [],
+                'keterangan_alergi' => array (
+                                ),
+                'is_aktif' => false,
             ],
-            // 17. Posyandu Mawar Tegallinggah Bawah
+            // 21. Posyandu Mawar Tegallinggah Bawah
             [
-                'id' => 17,
+                'id' => 21,
                 'unit_sppg_id' => $unitId,
                 'nama_kelompok' => 'Posyandu Mawar Tegallinggah Bawah',
                 'kategori' => 'Posyandu',
@@ -623,11 +1010,13 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 65,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 0,
-                'keterangan_alergi' => [],
+                'keterangan_alergi' => array (
+                                ),
+                'is_aktif' => false,
             ],
-            // 18. Posyandu Sandat Lebah Pupuan
+            // 22. Posyandu Sandat Lebah Pupuan
             [
-                'id' => 18,
+                'id' => 22,
                 'unit_sppg_id' => $unitId,
                 'nama_kelompok' => 'Posyandu Sandat Lebah Pupuan',
                 'kategori' => 'Posyandu',
@@ -656,13 +1045,15 @@ class KelompokPenerimaManfaatSeeder extends Seeder
                 'total_penerima' => 54,
                 'alergi_porsi_kecil' => 0,
                 'alergi_porsi_besar' => 0,
-                'keterangan_alergi' => [],
+                'keterangan_alergi' => array (
+                                ),
+                'is_aktif' => false,
             ],
         ];
 
+        KelompokPenerimaManfaat::unguard();
         foreach ($sekolahDanPosyandu as $data) {
             $data['uid'] = (string) Str::uuid();
-            // Sanitasi otomatis memastikan format nomor telepon selalu diawali 62
             if (!empty($data['telepon_kepala'])) {
                 $clean = preg_replace('/\D/', '', $data['telepon_kepala']);
                 if (str_starts_with($clean, '0')) $clean = substr($clean, 1);
@@ -677,5 +1068,6 @@ class KelompokPenerimaManfaatSeeder extends Seeder
             }
             KelompokPenerimaManfaat::create($data);
         }
+        KelompokPenerimaManfaat::reguard();
     }
 }

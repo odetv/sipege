@@ -639,10 +639,14 @@ const detectedAlergiList = computed(() => {
         if (configuredSet.size === 0 && wo.akg_alergi && typeof wo.akg_alergi === "object") {
             Object.entries(wo.akg_alergi).forEach(([k, data]) => {
                 if (k && typeof k === "string" && k.trim() && data) {
-                    const pkEnergi = Number(data.akg_pb?.energi ?? data.akg_pk?.energi ?? data.pb?.energi ?? data.pk?.energi ?? 0);
-                    if (pkEnergi > 0) {
+                    const pkEnergi = Number(data.akg_pk?.energi ?? data.pk?.energi ?? 0);
+                    const pbEnergi = Number(data.akg_pb?.energi ?? data.pb?.energi ?? 0);
+                    const pkProtein = Number(data.akg_pk?.protein ?? data.pk?.protein ?? 0);
+                    const pbProtein = Number(data.akg_pb?.protein ?? data.pb?.protein ?? 0);
+                    if (pkEnergi > 0 || pbEnergi > 0 || pkProtein > 0 || pbProtein > 0) {
                         configuredSet.add(k.trim());
                     }
+
                 }
             });
         }

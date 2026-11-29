@@ -1011,14 +1011,17 @@ const varianAlergiList = computed(() => {
     safeAkgAlergi =
         safeAkgAlergi && typeof safeAkgAlergi === "object" ? safeAkgAlergi : {};
 
-    // Fallback HANYA jika di sub_menu_alergi dan items tidak ada konfigurasi alergi sama sekali (misal WO manual)
-    if (Object.keys(alergiMap).length === 0 && Object.keys(safeAkgAlergi).length > 0) {
+    // Pastikan seluruh alergi di safeAkgAlergi yang memiliki nilai gizi riil terdaftar di alergiMap
+    if (Object.keys(safeAkgAlergi).length > 0) {
         Object.keys(safeAkgAlergi).forEach((k) => {
             const j = extractCleanJenis(k);
             if (j && !alergiMap[j]) {
                 const data = safeAkgAlergi[k];
-                const pkEnergi = Number(data?.akg_pb?.energi ?? data?.akg_pk?.energi ?? data?.pb?.energi ?? data?.pk?.energi ?? 0);
-                if (pkEnergi > 0) {
+                const pkEnergi = Number(data?.akg_pk?.energi ?? data?.pk?.energi ?? 0);
+                const pbEnergi = Number(data?.akg_pb?.energi ?? data?.pb?.energi ?? 0);
+                const pkProtein = Number(data?.akg_pk?.protein ?? data?.pk?.protein ?? 0);
+                const pbProtein = Number(data?.akg_pb?.protein ?? data?.pb?.protein ?? 0);
+                if (pkEnergi > 0 || pbEnergi > 0 || pkProtein > 0 || pbProtein > 0) {
                     alergiMap[j] = { jenis: j, pengganti: {} };
                 }
             }
