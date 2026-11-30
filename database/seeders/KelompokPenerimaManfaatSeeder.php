@@ -27,8 +27,12 @@ class KelompokPenerimaManfaatSeeder extends Seeder
             DB::table('kelompok_penerima_manfaat')->delete();
         }
 
-        $unitSppg = UnitSppg::where('id_sppg', 'QQCV0LUG')->first() ?: UnitSppg::first();
-        $unitId = $unitSppg ? $unitSppg->id : 1;
+        $unitSppg = UnitSppg::where('id_sppg', 'QQCV0LUG')->first();
+        if (! $unitSppg) {
+            $this->command->warn('Unit SPPG dengan ID QQCV0LUG tidak ditemukan. Seeder KPM hanya disiapkan khusus untuk unit QQCV0LUG.');
+            return;
+        }
+        $unitId = $unitSppg->id;
 
         // 22 KPM (18 Satuan Pendidikan & 4 Posyandu: 19 Aktif + 3 Nonaktif)
         // Urutan disinkronkan 100% dengan sheet Sasaran di data_kpm_pm.xlsx

@@ -15,8 +15,12 @@ class PetugasSeeder extends Seeder
      */
     public function run(): void
     {
-        $unitSppg = UnitSppg::where('id_sppg', 'QQCV0LUG')->first() ?: UnitSppg::first();
-        $unitSppgId = $unitSppg ? $unitSppg->id : 1;
+        $unitSppg = UnitSppg::where('id_sppg', 'QQCV0LUG')->first();
+        if (! $unitSppg) {
+            $this->command->warn('Unit SPPG dengan ID QQCV0LUG tidak ditemukan. Seeder petugas hanya disiapkan khusus untuk unit QQCV0LUG.');
+            return;
+        }
+        $unitSppgId = $unitSppg->id;
 
         $jsonPath = database_path('data/petugas.json');
         if (! File::exists($jsonPath)) {

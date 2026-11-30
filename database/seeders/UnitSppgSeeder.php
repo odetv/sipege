@@ -13,7 +13,7 @@ class UnitSppgSeeder extends Seeder
      */
     public function run(): void
     {
-        $user = User::where('email', 'gelgel.abdiutama@gmail.com')->first() ?: User::first();
+        $user = User::where('email', 'admin@sipege.com')->first() ?: User::first();
 
         UnitSppg::create([
             'id' => 1,

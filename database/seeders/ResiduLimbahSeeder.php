@@ -13,8 +13,12 @@ class ResiduLimbahSeeder extends Seeder
      */
     public function run(): void
     {
-        $unit = UnitSppg::first();
-        $unitId = $unit?->id;
+        $unit = UnitSppg::where('id_sppg', 'QQCV0LUG')->first();
+        if (! $unit) {
+            $this->command->warn('Unit SPPG dengan ID QQCV0LUG tidak ditemukan. Seeder residu limbah hanya disiapkan khusus untuk unit QQCV0LUG.');
+            return;
+        }
+        $unitId = $unit->id;
 
         if (ResiduLimbah::count() > 0) {
             return;
