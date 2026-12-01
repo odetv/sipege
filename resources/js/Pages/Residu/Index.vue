@@ -450,6 +450,7 @@ function formatNumber(val) {
                     :periodeId="activePeriodeId"
                     :isAllTime="isFilterAllTime"
                     :periodes="periodeList"
+                    :autoInit="false"
                     @change="handleDateFilterChange"
                 />
             </div>

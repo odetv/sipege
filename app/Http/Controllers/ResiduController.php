@@ -27,7 +27,9 @@ class ResiduController extends Controller
         $unitId = $unitSppg?->id;
 
         $kopConfig = SettingKopDokumen::getActiveConfig($unitId);
-        $periodeList = Periode::orderBy('id', 'desc')->get();
+        $periodeList = Periode::getUntukDropdown($unitId)
+            ->sortByDesc('nomor_periode')
+            ->values();
 
         // Pejabat Penandatangan Dokumen (4 TTD: Kepala SPPG, Pengawas Gizi, Pengawas Keuangan, Koordinator Lapangan)
         $kepalaSppg = Petugas::where('unit_sppg_id', $unitId)
@@ -72,11 +74,13 @@ class ResiduController extends Controller
         $todayStr = Carbon::today()->format('Y-m-d');
 
         $activePeriode = null;
-        if ($request->query('periode_id')) {
-            $activePeriode = $periodeList->firstWhere('id', (int) $request->query('periode_id'));
+        $requestedPeriodeId = $request->query('periode_id');
+        if ($requestedPeriodeId && $requestedPeriodeId !== 'all') {
+            $activePeriode = $periodeList->firstWhere('id', (int) $requestedPeriodeId);
         }
         if (!$activePeriode) {
-            $activePeriode = $periodeList->firstWhere('id', 13) ?? $periodeList->first();
+            // Otomatis pilih periode terbaru; jika tidak ada periode, fallback ke hari ini
+            $activePeriode = $periodeList->first();
         }
 
         $startDate = $request->query('tanggal_mulai') ?: $request->query('start_date');
@@ -88,13 +92,16 @@ class ResiduController extends Controller
         } elseif ($mode === 'hari_ini') {
             $startDate = $todayStr;
             $endDate = $todayStr;
-        } elseif ($mode === 'periode' && $activePeriode) {
-            $startDate = Carbon::parse($activePeriode->tanggal_mulai)->format('Y-m-d');
-            $endDate = Carbon::parse($activePeriode->tanggal_selesai)->format('Y-m-d');
+            $activePeriode = null;
         } elseif ($mode === 'rentang') {
             $startDate = $startDate ?: ($activePeriode ? Carbon::parse($activePeriode->tanggal_mulai)->format('Y-m-d') : $todayStr);
             $endDate = $endDate ?: ($activePeriode ? Carbon::parse($activePeriode->tanggal_selesai)->format('Y-m-d') : $todayStr);
+        } elseif ($activePeriode) {
+            $mode = 'periode';
+            $startDate = Carbon::parse($activePeriode->tanggal_mulai)->format('Y-m-d');
+            $endDate = Carbon::parse($activePeriode->tanggal_selesai)->format('Y-m-d');
         } else {
+            $mode = 'hari_ini';
             $startDate = $todayStr;
             $endDate = $todayStr;
         }
