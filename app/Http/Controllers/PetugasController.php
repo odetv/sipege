@@ -1079,9 +1079,9 @@ class PetugasController extends Controller
                 ->whereIn('petugas_id', $petugasIds);
 
             if ($filterMode === 'custom_dates' && !empty($selectedDatesList)) {
-                $presensiRecords = $presensiQuery->whereIn('tanggal', $selectedDatesList)->get();
+                $presensiRecords = $presensiQuery->whereIn('tanggal', $selectedDatesList)->orderBy('tanggal', 'asc')->get();
             } else {
-                $presensiRecords = $presensiQuery->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->get();
+                $presensiRecords = $presensiQuery->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->orderBy('tanggal', 'asc')->get();
             }
 
             $presensiDetailsMap = [];
@@ -1113,6 +1113,7 @@ class PetugasController extends Controller
                 $totalGajiPresensi = 0;
                 $totalBonusPresensi = 0;
 
+                $hadirDates = [];
                 foreach ($pDates as $tglStr => $st) {
                     $snap = $presensiDetailsMap[$p->id][$tglStr] ?? null;
                     $dailyGaji = ($snap && isset($snap['gaji_harian_bgn']) && $snap['gaji_harian_bgn'] !== null)
@@ -1125,11 +1126,13 @@ class PetugasController extends Controller
                     if ($st === 'H') {
                         $mandays += 1.0;
                         $hadirCount++;
+                        $hadirDates[] = $tglStr;
                         $totalGajiPresensi += $dailyGaji * 1.0;
                         $totalBonusPresensi += $dailyBonus * 1.0;
                     } elseif ($st === 'H2') {
                         $mandays += 0.5;
                         $setengahCount++;
+                        $hadirDates[] = $tglStr;
                         $totalGajiPresensi += $dailyGaji * 0.5;
                         $totalBonusPresensi += $dailyBonus * 0.5;
                     } elseif ($st === 'L') {
@@ -1143,6 +1146,8 @@ class PetugasController extends Controller
                     }
                 }
 
+                sort($hadirDates);
+
                 $mandaysMap[$p->id] = [
                     'mandays' => $mandays,
                     'hadir' => $hadirCount,
@@ -1151,6 +1156,8 @@ class PetugasController extends Controller
                     'izin' => $izinCount,
                     'sakit' => $sakitCount,
                     'tk' => $tkCount,
+                    'hadir_dates' => $hadirDates,
+                    'hadir_single_date' => count($hadirDates) === 1 ? $hadirDates[0] : null,
                     'total_gaji_presensi' => (int) round($totalGajiPresensi),
                     'total_bonus_presensi' => (int) round($totalBonusPresensi),
                 ];
@@ -1213,6 +1220,9 @@ class PetugasController extends Controller
             'items.*.nama' => 'required|string',
             'items.*.amount' => 'required|numeric|min:0',
             'items.*.email' => 'nullable|string',
+            'items.*.remark' => 'nullable|string',
+            'items.*.remark1' => 'nullable|string',
+            'items.*.remark2' => 'nullable|string',
         ]);
 
         $rekDebet = preg_replace('/\D/', '', $validated['rek_debet']);
@@ -1255,12 +1265,21 @@ class PetugasController extends Controller
             $email = trim($it['email'] ?? '');
             $emailFlag = (!empty($email) && filter_var($email, FILTER_VALIDATE_EMAIL)) ? 'Y' : 'N';
 
+            $itemRem1 = $rem1;
+            $itemRem2 = $rem2;
+            if (!empty($it['remark1']) || !empty($it['remark2'])) {
+                $itemRem1 = $this->sanitizeBniText($it['remark1'] ?? '', 33);
+                $itemRem2 = $this->sanitizeBniText($it['remark2'] ?? '', 50);
+            } elseif (!empty($it['remark'])) {
+                list($itemRem1, $itemRem2) = $this->splitBniRemark($it['remark']);
+            }
+
             $cols = [
                 $rekTujuan,
                 $namaClean,
                 $amount,
-                $rem1,
-                $rem2,
+                $itemRem1,
+                $itemRem2,
                 '',
                 '',
                 '',
@@ -1350,6 +1369,9 @@ class PetugasController extends Controller
             'items.*.nama' => 'nullable',
             'items.*.amount' => 'nullable',
             'items.*.email' => 'nullable',
+            'items.*.remark' => 'nullable|string',
+            'items.*.remark1' => 'nullable|string',
+            'items.*.remark2' => 'nullable|string',
             'rek_debet' => 'nullable|string',
             'tgl_transaksi' => 'nullable|string',
             'remark' => 'nullable|string',
@@ -1444,6 +1466,15 @@ class PetugasController extends Controller
                     $email = trim((string) ($item['email'] ?? ''));
                     $hasEmail = (!empty($email) && filter_var($email, FILTER_VALIDATE_EMAIL));
 
+                    $itemRem1 = $rem1;
+                    $itemRem2 = $rem2;
+                    if (!empty($item['remark1']) || !empty($item['remark2'])) {
+                        $itemRem1 = $this->sanitizeBniText($item['remark1'] ?? '', 33);
+                        $itemRem2 = $this->sanitizeBniText($item['remark2'] ?? '', 50);
+                    } elseif (!empty($item['remark'])) {
+                        list($itemRem1, $itemRem2) = $this->splitBniRemark($item['remark']);
+                    }
+
                     // Col 1 (A): Rek. Tujuan(16)
                     $ws->Cells($row, 1)->NumberFormat = "@";
                     $ws->Cells($row, 1)->Value = $rek;
@@ -1455,10 +1486,10 @@ class PetugasController extends Controller
                     $ws->Cells($row, 3)->Value = $amount;
 
                     // Col 4 (D): Remark1(33)
-                    $ws->Cells($row, 4)->Value = $rem1;
+                    $ws->Cells($row, 4)->Value = $itemRem1;
 
                     // Col 5 (E): Remark2(50)
-                    $ws->Cells($row, 5)->Value = $rem2;
+                    $ws->Cells($row, 5)->Value = $itemRem2;
 
                     // Col 17 (Q): EMAIL FLAG(1) & Col 18 (R): Email(100)
                     $ws->Cells($row, 17)->Value = $hasEmail ? "Y" : "N";
@@ -1597,9 +1628,14 @@ class PetugasController extends Controller
                 $peran = in_array($peranRaw, $validRoles, true) ? $peranRaw : $this->mapJabatanToPeranBgn($peranRaw);
 
                 $hariKerja = (float)($item['hari_kerja'] ?? 1);
-                if ($hariKerja <= 0) $hariKerja = 1;
-
                 $besaranHarian = (float)($item['besaran_harian'] ?? 0);
+
+                // Di file ERP, hari kerja bernilai 1 saja dan nominal pada baris tsb adalah nominal totalnya
+                if ($hariKerja > 1 && $besaranHarian > 0) {
+                    $besaranHarian = $hariKerja * $besaranHarian;
+                    $hariKerja = 1;
+                }
+                if ($hariKerja <= 0) $hariKerja = 1;
                 $metodeBayar = in_array(ucfirst(strtolower(trim((string)($item['metode_bayar'] ?? '')))), ['Transfer', 'Tunai']) 
                     ? ucfirst(strtolower(trim($item['metode_bayar']))) 
                     : 'Transfer';

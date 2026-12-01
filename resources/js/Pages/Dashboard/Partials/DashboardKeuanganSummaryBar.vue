@@ -120,10 +120,10 @@ const netToday = computed(() => {
         <!-- 4 Financial Metric Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 pt-4">
             <!-- 1. Saldo Akhir (Kas & Bank) -->
-            <div class="relative p-4 rounded-xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50/40 to-blue-50/20 shadow-2xs flex flex-col justify-between overflow-hidden group">
+            <div class="relative p-3.5 sm:p-4 rounded-xl border border-slate-200/90 bg-gradient-to-br from-white via-slate-50/40 to-blue-50/20 shadow-2xs flex flex-col justify-between group">
                 <div>
                     <div class="flex items-center justify-between gap-2 mb-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate" title="Saldo Akhir (Kas & Bank)">
                             Saldo Akhir (Kas & Bank)
                         </span>
                         <div class="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0">
@@ -135,10 +135,10 @@ const netToday = computed(() => {
                         class="font-black text-slate-900 tracking-tight leading-tight min-w-0"
                         :class="[
                             formatRupiah(summary.saldo_akhir).length > 15
-                                ? 'text-lg sm:text-xl xl:text-xl 2xl:text-2xl'
+                                ? 'text-lg sm:text-xl lg:text-lg xl:text-lg 2xl:text-xl'
                                 : (formatRupiah(summary.saldo_akhir).length > 12
-                                    ? 'text-xl sm:text-2xl xl:text-2xl 2xl:text-3xl'
-                                    : 'text-2xl sm:text-3xl')
+                                    ? 'text-lg sm:text-2xl lg:text-lg xl:text-xl 2xl:text-2xl'
+                                    : 'text-xl sm:text-3xl lg:text-xl xl:text-2xl 2xl:text-3xl')
                         ]"
                         :title="formatRupiah(summary.saldo_akhir)"
                     >
@@ -146,7 +146,7 @@ const netToday = computed(() => {
                     </div>
                 </div>
 
-                <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+                <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5 text-[11px]">
                     <div class="min-w-0 flex-1 truncate">
                         <span v-if="summary.has_saldo_awal" class="text-slate-500 font-medium truncate block" :title="`Saldo awal: ${formatRupiah(summary.saldo_awal)}`">
                             Saldo awal: <strong class="text-slate-700">{{ formatRupiah(summary.saldo_awal) }}</strong>
@@ -160,17 +160,17 @@ const netToday = computed(() => {
                             <span class="truncate">Tetapkan Saldo Awal &rarr;</span>
                         </Link>
                     </div>
-                    <span class="font-bold text-[10px] uppercase text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full shrink-0">
+                    <span class="font-bold text-[10px] uppercase text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap">
                         Posisi Kas
                     </span>
                 </div>
             </div>
 
             <!-- 2. Uang Masuk Hari Ini -->
-            <div class="relative p-4 rounded-xl border border-emerald-200/80 bg-gradient-to-br from-white via-slate-50/40 to-emerald-50/30 shadow-2xs flex flex-col justify-between overflow-hidden group">
+            <div class="relative p-3.5 sm:p-4 rounded-xl border border-emerald-200/80 bg-gradient-to-br from-white via-slate-50/40 to-emerald-50/30 shadow-2xs flex flex-col justify-between group">
                 <div>
                     <div class="flex items-center justify-between gap-2 mb-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 truncate">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 truncate" title="Uang Masuk Hari Ini">
                             Uang Masuk Hari Ini
                         </span>
                         <div class="h-8 w-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 shadow-2xs">
@@ -182,10 +182,10 @@ const netToday = computed(() => {
                         class="font-black text-emerald-700 tracking-tight leading-tight min-w-0"
                         :class="[
                             formatRupiah(summary.uang_masuk_hari_ini).length > 15
-                                ? 'text-lg sm:text-xl xl:text-xl 2xl:text-2xl'
+                                ? 'text-lg sm:text-xl lg:text-lg xl:text-lg 2xl:text-xl'
                                 : (formatRupiah(summary.uang_masuk_hari_ini).length > 12
-                                    ? 'text-xl sm:text-2xl xl:text-2xl 2xl:text-3xl'
-                                    : 'text-2xl sm:text-3xl')
+                                    ? 'text-lg sm:text-2xl lg:text-lg xl:text-xl 2xl:text-2xl'
+                                    : 'text-xl sm:text-3xl lg:text-xl xl:text-2xl 2xl:text-3xl')
                         ]"
                         :title="`+ ${formatRupiah(summary.uang_masuk_hari_ini)}`"
                     >
@@ -193,21 +193,21 @@ const netToday = computed(() => {
                     </div>
                 </div>
 
-                <div class="mt-3 pt-2.5 border-t border-emerald-100 flex items-center justify-between gap-2 text-[11px]">
-                    <span class="text-slate-500 font-medium truncate">
-                        Penerimaan & penyesuaian masuk
+                <div class="mt-3 pt-2.5 border-t border-emerald-100 flex items-center justify-between gap-1.5 text-[11px]">
+                    <span class="text-slate-500 font-medium truncate" title="Penerimaan & penyesuaian masuk">
+                        Penerimaan & masuk
                     </span>
-                    <span class="font-bold text-[10px] uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full shrink-0">
+                    <span class="font-bold text-[10px] uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap">
                         Hari Ini
                     </span>
                 </div>
             </div>
 
             <!-- 3. Uang Keluar Hari Ini -->
-            <div class="relative p-4 rounded-xl border border-rose-200/80 bg-gradient-to-br from-white via-slate-50/40 to-rose-50/30 shadow-2xs flex flex-col justify-between overflow-hidden group">
+            <div class="relative p-3.5 sm:p-4 rounded-xl border border-rose-200/80 bg-gradient-to-br from-white via-slate-50/40 to-rose-50/30 shadow-2xs flex flex-col justify-between group">
                 <div>
                     <div class="flex items-center justify-between gap-2 mb-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-rose-800 truncate">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-rose-800 truncate" title="Uang Keluar Hari Ini">
                             Uang Keluar Hari Ini
                         </span>
                         <div class="h-8 w-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 shadow-2xs">
@@ -219,10 +219,10 @@ const netToday = computed(() => {
                         class="font-black text-rose-700 tracking-tight leading-tight min-w-0"
                         :class="[
                             formatRupiah(summary.uang_keluar_hari_ini).length > 15
-                                ? 'text-lg sm:text-xl xl:text-xl 2xl:text-2xl'
+                                ? 'text-lg sm:text-xl lg:text-lg xl:text-lg 2xl:text-xl'
                                 : (formatRupiah(summary.uang_keluar_hari_ini).length > 12
-                                    ? 'text-xl sm:text-2xl xl:text-2xl 2xl:text-3xl'
-                                    : 'text-2xl sm:text-3xl')
+                                    ? 'text-lg sm:text-2xl lg:text-lg xl:text-xl 2xl:text-2xl'
+                                    : 'text-xl sm:text-3xl lg:text-xl xl:text-2xl 2xl:text-3xl')
                         ]"
                         :title="`- ${formatRupiah(summary.uang_keluar_hari_ini)}`"
                     >
@@ -230,11 +230,11 @@ const netToday = computed(() => {
                     </div>
                 </div>
 
-                <div class="mt-3 pt-2.5 border-t border-rose-100 flex items-center justify-between gap-2 text-[11px]">
-                    <span class="text-slate-500 font-medium truncate">
-                        Belanja & pengeluaran operasional
+                <div class="mt-3 pt-2.5 border-t border-rose-100 flex items-center justify-between gap-1.5 text-[11px]">
+                    <span class="text-slate-500 font-medium truncate" title="Belanja & pengeluaran operasional">
+                        Belanja operasional
                     </span>
-                    <span class="font-bold text-[10px] uppercase text-rose-800 bg-rose-100 px-2 py-0.5 rounded-full shrink-0">
+                    <span class="font-bold text-[10px] uppercase text-rose-800 bg-rose-100 px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap">
                         Hari Ini
                     </span>
                 </div>
@@ -243,7 +243,7 @@ const netToday = computed(() => {
             <!-- 4. Transaksi Tertunda (Perlu Verifikasi) -->
             <Link
                 :href="route('keuangan.transaksi') + '?status=Ditunda'"
-                class="relative p-4 rounded-xl border transition-all duration-200 shadow-2xs flex flex-col justify-between overflow-hidden group hover:shadow-md cursor-pointer"
+                class="relative p-3.5 sm:p-4 rounded-xl border transition-all duration-200 shadow-2xs flex flex-col justify-between group hover:shadow-md cursor-pointer"
                 :class="summary.jumlah_tertunda > 0
                     ? 'border-amber-300 bg-gradient-to-br from-white via-amber-50/40 to-amber-100/30 hover:border-amber-400'
                     : 'border-slate-200/90 bg-gradient-to-br from-white via-slate-50/40 to-slate-100/20 hover:border-slate-300'"
@@ -254,6 +254,7 @@ const netToday = computed(() => {
                         <span
                             class="text-[11px] font-bold uppercase tracking-wider truncate"
                             :class="summary.jumlah_tertunda > 0 ? 'text-amber-800' : 'text-slate-500'"
+                            title="Transaksi Tertunda"
                         >
                             Transaksi Tertunda
                         </span>
@@ -270,10 +271,10 @@ const netToday = computed(() => {
                         :class="[
                             summary.jumlah_tertunda > 0 ? 'text-amber-700' : 'text-slate-700',
                             formatRupiah(summary.nominal_tertunda).length > 15
-                                ? 'text-lg sm:text-xl xl:text-xl 2xl:text-2xl'
+                                ? 'text-lg sm:text-xl lg:text-lg xl:text-lg 2xl:text-xl'
                                 : (formatRupiah(summary.nominal_tertunda).length > 12
-                                    ? 'text-xl sm:text-2xl xl:text-2xl 2xl:text-3xl'
-                                    : 'text-2xl sm:text-3xl')
+                                    ? 'text-lg sm:text-2xl lg:text-lg xl:text-xl 2xl:text-2xl'
+                                    : 'text-xl sm:text-3xl lg:text-xl xl:text-2xl 2xl:text-3xl')
                         ]"
                         :title="formatRupiah(summary.nominal_tertunda)"
                     >
@@ -282,18 +283,18 @@ const netToday = computed(() => {
                 </div>
 
                 <div
-                    class="mt-3 pt-2.5 border-t flex items-center justify-between gap-2 text-[11px]"
+                    class="mt-3 pt-2.5 border-t flex items-center justify-between gap-1.5 text-[11px]"
                     :class="summary.jumlah_tertunda > 0 ? 'border-amber-100' : 'border-slate-100'"
                 >
                     <span
                         class="font-medium truncate"
                         :class="summary.jumlah_tertunda > 0 ? 'text-amber-900 font-semibold' : 'text-slate-500'"
-                        :title="summary.jumlah_tertunda > 0 ? `${summary.jumlah_tertunda} transaksi belum disetujui` : 'Tidak ada transaksi tertunda'"
+                        :title="summary.jumlah_tertunda > 0 ? `${summary.jumlah_tertunda} transaksi belum diverifikasi` : 'Tidak ada transaksi tertunda'"
                     >
-                        {{ summary.jumlah_tertunda > 0 ? `${summary.jumlah_tertunda} transaksi pending` : 'Tidak ada transaksi' }}
+                        {{ summary.jumlah_tertunda > 0 ? `${summary.jumlah_tertunda} transaksi` : 'Tidak ada transaksi' }}
                     </span>
                     <span
-                        class="font-bold text-[10px] uppercase px-2 py-0.5 rounded-full shrink-0 flex items-center gap-1"
+                        class="font-bold text-[10px] uppercase px-2 py-0.5 rounded-full shrink-0 flex items-center gap-1 whitespace-nowrap"
                         :class="summary.jumlah_tertunda > 0
                             ? 'text-amber-800 bg-amber-100'
                             : 'text-slate-600 bg-slate-100'"

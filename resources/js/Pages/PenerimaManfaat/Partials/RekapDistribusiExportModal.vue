@@ -166,7 +166,7 @@ function onConfirmClick() {
                                     <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-200 text-emerald-900">PDF RESMI</span>
                                 </div>
                                 <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">
-                                    Cetak bukti serah terima resmi (1 tanda terima per lembar A4 portrait / 1 halaman per sasaran PM) memuat kop resmi BGN & Yayasan, rincian porsi kecil & besar, total terbilang, dan tanda tangan 3 pihak: Penerima PM, Petugas Distribusi, dan Kepala SPPG.
+                                    Cetak bukti serah terima resmi (1 tanda terima per lembar A4 portrait / 1 halaman per sasaran PM yang menerima distribusi) memuat kop resmi BGN & Yayasan, rincian porsi kecil & besar, total terbilang, dan tanda tangan 3 pihak: Penerima PM, Pengawas Keuangan, dan Kepala SPPG.
                                 </p>
                             </div>
                         </label>
@@ -219,7 +219,7 @@ function onConfirmClick() {
                                 <li>Identitas lembaga (Nama Kelompok PM, NPSN/Kode, PIC, Desa/Kelurahan)</li>
                                 <li>Alokasi porsi harian terdistribusi (Porsi Kecil PK & Porsi Besar PB)</li>
                                 <li>Total porsi terkirim callout box & terbilang porsi Bahasa Indonesia</li>
-                                <li>Tanda tangan 3 pihak: Penerima PM (Sekolah), Petugas Distribusi SPPG, dan Mengetahui Kepala SPPG</li>
+                                <li>Tanda tangan 3 pihak: Penerima PM (Sekolah), Pengawas Keuangan SPPG, dan Mengetahui Kepala SPPG</li>
                                 <li>Footer resmi lengkap dengan tanggal dan timestamp cetak WITA</li>
                             </ul>
                         </div>

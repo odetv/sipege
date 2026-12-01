@@ -70,8 +70,12 @@ def populate_bni_xls(template_path, output_path, data_json_path):
             rek = str(item.get('rek_tujuan', '') or '').strip()
             nama = str(item.get('nama', '') or '').strip()
             email = str(item.get('email', '') or '').strip()
-            item_rem1 = str(item.get('remark1', '') or remark1).strip()
-            item_rem2 = str(item.get('remark2', '') or remark2).strip()
+            if item.get('remark1') or item.get('remark2'):
+                item_rem1 = str(item.get('remark1') or '').strip()
+                item_rem2 = str(item.get('remark2') or '').strip()
+            else:
+                item_rem1 = remark1
+                item_rem2 = remark2
 
             if amount <= 0 and not rek and not nama:
                 continue

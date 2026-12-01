@@ -38,6 +38,7 @@ export function formatRupiah(val) {
 export function hitungTarifInsentifHarian(kategori, totalPm) {
     const isPosyandu = String(kategori || '').toLowerCase().includes('posyandu');
     const pm = Number(totalPm) || 0;
+    if (pm <= 0) return 0;
     if (isPosyandu) {
         return pm * 1000;
     }
@@ -333,6 +334,7 @@ export async function downloadRekapDistribusiExcel({
     const periodeText = actualStartStr === actualEndStr
         ? `Tanggal Distribusi: ${formatTanggalIndo(actualStartStr)} | ${periodeNama}`
         : `Periode Distribusi: ${formatTanggalIndo(actualStartStr)} s/d ${formatTanggalIndo(actualEndStr)} | ${periodeNama}`;
+    const komponenText = `PM Sekolah: ${getKomponenSekolahLabel(komponenSekolah)}`;
 
     // =========================================================================
     // SHEET 1: Matriks Distribusi Harian (Interaktif & Lengkap Status T/L)
@@ -358,7 +360,6 @@ export async function downloadRekapDistribusiExcel({
 
         sheetMatriks.getRow(7).height = 18;
         sheetMatriks.mergeCells(`A7:${lastColLetterMatriks}7`);
-        const komponenText = `PM Sekolah: ${getKomponenSekolahLabel(komponenSekolah)}`;
         sheetMatriks.getCell('A7').value = `${periodeText} (${validDates.length} Hari Kerja) | ${komponenText}`;
         sheetMatriks.getCell('A7').font = { name: 'Arial', size: 10, italic: true };
         sheetMatriks.getCell('A7').alignment = { horizontal: 'center', vertical: 'middle' };
@@ -1172,7 +1173,7 @@ export async function downloadBukuTandaTerimaDistribusiHarianExcel({
  * - Identitas Lembaga & Unit Kerja
  * - TABEL DAFTAR HARI PENERIMAAN MBG (Tanggal, WO/Menu, PK, PB, Total Porsi, Insentif)
  * - TOTAL AKUMULASI PORSI & TOTAL HAK INSENTIF DITERIMA (RP) LENGKAP TERBILANG
- * - Kolom tanda tangan 3 pihak resmi (Penerima, Petugas Distribusi, Kepala SPPG)
+ * - Kolom tanda tangan 3 pihak resmi (Penerima, Pengawas Keuangan, Kepala SPPG)
  * - Tanggal cetak dan waktu (WITA)
  * ─────────────────────────────────────────────────────────────────────────────
  */
@@ -1197,14 +1198,46 @@ export async function downloadBuktiDistribusiPdf({
     const kopConfig = getActiveKopConfig(unitSppg);
     const penandatangan = getPenandatanganSppg(petugas, user);
 
+    const items = distribusiList;
+    const dateList = dateColumns || [];
+
+    // Kumpulkan HANYA KPM dan tanggal di mana KPM benar-benar hadir menerima distribusi (status 'T', menerima & porsi > 0)
+    const preparedItems = items
+        .map((p) => {
+            const receivingDays = [];
+            dateList.forEach(dt => {
+                const st = matrixDistribusi[p.id]?.[dt.dateStr];
+                if (st === 'T') {
+                    const daily = getDailyPorsiItem(p, dt.dateStr, matrixDetailMap, woByDateMap);
+                    if (daily.isMenerima !== false && daily.totalPorsi > 0) {
+                        const tarifHarian = hitungTarifInsentifHarian(p.kategori, daily.totalPm);
+                        receivingDays.push({
+                            dateStr: dt.dateStr,
+                            dayName: dt.dayName || '',
+                            nomorWo: daily.nomorWo || '-',
+                            namaMenu: daily.namaMenu || '-',
+                            pk: daily.pk,
+                            pb: daily.pb,
+                            totalPorsi: daily.totalPorsi,
+                            totalPm: daily.totalPm,
+                            tarifHarian,
+                        });
+                    }
+                }
+            });
+            return { p, receivingDays };
+        })
+        .filter(entry => entry.receivingDays.length > 0);
+
+    if (preparedItems.length === 0) {
+        throw new Error('Tidak ada data penerima manfaat dengan status distribusi Terkirim (T) pada rentang tanggal ini.');
+    }
+
     const doc = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
         format: 'a4',
     });
-
-    const items = distribusiList;
-    const dateList = dateColumns || [];
 
     const startStr = startDate || dateList[0]?.dateStr || '';
     const endStr = endDate || dateList[dateList.length - 1]?.dateStr || startStr;
@@ -1214,49 +1247,9 @@ export async function downloadBuktiDistribusiPdf({
 
     const periodeNama = periode?.nama || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : 'Periode Berjalan');
 
-    items.forEach((p, idx) => {
+    preparedItems.forEach(({ p, receivingDays }, idx) => {
         if (idx > 0) {
             doc.addPage();
-        }
-
-        // Kumpulkan daftar hari penerimaan MBG berstatus 'T'
-        const receivingDays = [];
-        dateList.forEach(dt => {
-            const st = matrixDistribusi[p.id]?.[dt.dateStr];
-            if (st === 'T') {
-                const daily = getDailyPorsiItem(p, dt.dateStr, matrixDetailMap, woByDateMap);
-                const tarifHarian = hitungTarifInsentifHarian(p.kategori, daily.totalPm);
-                receivingDays.push({
-                    dateStr: dt.dateStr,
-                    dayName: dt.dayName || '',
-                    nomorWo: daily.nomorWo || '-',
-                    namaMenu: daily.namaMenu || '-',
-                    pk: daily.pk,
-                    pb: daily.pb,
-                    totalPorsi: daily.totalPorsi,
-                    totalPm: daily.totalPm,
-                    tarifHarian,
-                });
-            }
-        });
-
-        // Fallback jika belum ada status 'T' (misal baru dibuat atau preview 1 hari):
-        if (receivingDays.length === 0) {
-            dateList.forEach(dt => {
-                const daily = getDailyPorsiItem(p, dt.dateStr, matrixDetailMap, woByDateMap);
-                const tarifHarian = hitungTarifInsentifHarian(p.kategori, daily.totalPm);
-                receivingDays.push({
-                    dateStr: dt.dateStr,
-                    dayName: dt.dayName || '',
-                    nomorWo: daily.nomorWo || '-',
-                    namaMenu: daily.namaMenu || '-',
-                    pk: daily.pk,
-                    pb: daily.pb,
-                    totalPorsi: daily.totalPorsi,
-                    totalPm: daily.totalPm,
-                    tarifHarian,
-                });
-            });
         }
 
         let totalHariKirim = receivingDays.length;
@@ -1546,10 +1539,10 @@ export async function downloadBuktiDistribusiPdf({
         doc.setFontSize(6.2);
         doc.setTextColor(100, 116, 139);
         doc.text('1. Besaran nominal hak insentif penanggung jawab/kader dihitung harian berdasarkan porsi riil sesuai Keputusan BGN RI.', 20, noteY + 7.2);
-        doc.text('2. Rincian porsi harian mengikuti Work Order (WO) operasional SPPG dan telah diverifikasi oleh petugas distribusi.', 20, noteY + 10.4);
+        doc.text('2. Rincian porsi harian mengikuti Work Order (WO) operasional SPPG dan telah diverifikasi oleh pengawas keuangan.', 20, noteY + 10.4);
         doc.text(`3. Komponen PM Sekolah yang diperhitungkan: ${getKomponenSekolahLabel(komponenSekolah)}.`, 20, noteY + 13.6);
 
-        // 8. Tanda Tangan Pengesahan (3 Pihak: Penerima Satuan PM, Petugas Distribusi, Mengetahui Kepala SPPG)
+        // 8. Tanda Tangan Pengesahan (3 Pihak: Penerima Satuan PM, Pengawas Keuangan, Mengetahui Kepala SPPG)
         // Penempatan proporsional di bagian bawah kartu dokumen
         const ttdTopY = Math.max(noteY + noteH + 4.5, 212.0);
 
@@ -1560,8 +1553,17 @@ export async function downloadBuktiDistribusiPdf({
         const namaKepala = penandatangan?.kepala?.nama || kepalaPetugas?.nama || '';
         const ttdKepala = namaKepala ? `( ${namaKepala} )` : '( .................................................... )';
 
-        const namaDistribusi = penandatangan?.distribusi?.nama || 'Petugas Distribusi SPPG';
-        const ttdDistribusi = namaDistribusi ? `( ${namaDistribusi} )` : '( .................................................... )';
+        const pengawasKeuPetugas = (petugas || []).find(pt => {
+            const j = (pt.jabatan || '').toLowerCase();
+            return (pt.status || 'Aktif') === 'Aktif' && (j === 'pengawas keuangan' || j.includes('pengawas keuangan'));
+        }) || (petugas || []).find(pt => {
+            const j = (pt.jabatan || '').toLowerCase();
+            return j === 'pengawas keuangan' || j.includes('pengawas keuangan');
+        });
+        const namaPengawasKeu = pengawasKeuPetugas?.nama
+            || (penandatangan?.pengawas?.jabatan === 'Pengawas Keuangan' ? penandatangan?.pengawas?.nama : '')
+            || '';
+        const ttdPengawasKeu = namaPengawasKeu ? `( ${namaPengawasKeu} )` : '( .................................................... )';
 
         const namaPicPenerima = p.nama_pic || p.nama_kepala || 'PIC Satuan PM';
         const ttdPenerima = `( ${namaPicPenerima} )`;
@@ -1581,14 +1583,14 @@ export async function downloadBuktiDistribusiPdf({
 
         // Header 3 Kolom
         doc.text('Penerima / PIC Satuan PM,', 45, ttdTopY + 12.0, { align: 'center' });
-        doc.text('Petugas Distribusi SPPG,', 105, ttdTopY + 12.0, { align: 'center' });
+        doc.text('Pengawas Keuangan,', 105, ttdTopY + 12.0, { align: 'center' });
         doc.text('Kepala SPPG,', 165, ttdTopY + 12.0, { align: 'center' });
 
         // Nama Penandatangan di Bawah (Ruang TTD ~22mm)
         const nameY = ttdTopY + 34.0;
         doc.setFont('helvetica', 'bold');
         doc.text(ttdPenerima, 45, nameY, { align: 'center' });
-        doc.text(ttdDistribusi, 105, nameY, { align: 'center' });
+        doc.text(ttdPengawasKeu, 105, nameY, { align: 'center' });
         doc.text(ttdKepala, 165, nameY, { align: 'center' });
 
         // 9. Footer Resmi
@@ -1596,7 +1598,7 @@ export async function downloadBuktiDistribusiPdf({
         doc.setFontSize(6.5);
         doc.setTextColor(148, 163, 184);
         doc.text(
-            `Sistem Informasi SPPG (SIPEGE) - Slip dicetak secara elektronik pada ${tglWaktuCetak} • Halaman ${idx + 1} dari ${items.length}`,
+            `Sistem Informasi SPPG (SIPEGE) - Slip dicetak secara elektronik pada ${tglWaktuCetak} • Halaman ${idx + 1} dari ${preparedItems.length}`,
             105,
             281,
             { align: 'center' }

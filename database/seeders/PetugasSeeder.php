@@ -34,9 +34,11 @@ class PetugasSeeder extends Seeder
         foreach ($petugasList as $item) {
             $niks[] = $item['nik'];
             Petugas::updateOrCreate(
-                ['nik' => $item['nik']],
                 [
                     'unit_sppg_id' => $unitSppgId,
+                    'nik' => $item['nik'],
+                ],
+                [
                     'urutan' => $item['urutan'] ?? null,
                     'nama' => $item['nama'],
                     'jenis_kelamin' => $item['jenis_kelamin'],

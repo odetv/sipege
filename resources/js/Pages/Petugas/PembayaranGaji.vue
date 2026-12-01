@@ -1226,6 +1226,108 @@ const splitRemarkPreview = computed(() => {
     return splitBniRemarks(remark.value);
 });
 
+function getPersonMandays(r) {
+    if (r.mandaysInfo && typeof r.mandaysInfo.mandays === "number") {
+        return r.mandaysInfo.mandays;
+    }
+    const rate =
+        parseInt(r.rateHarianBgn || r.petugas?.gaji_harian_bgn, 10) || 0;
+    const amount = parseInt(r.amount, 10) || 0;
+    if (rate > 0 && amount > 0) {
+        return Math.round(amount / rate);
+    }
+    return 1;
+}
+
+function getPersonHadirDates(r) {
+    if (
+        Array.isArray(r.mandaysInfo?.hadir_dates) &&
+        r.mandaysInfo.hadir_dates.length > 0
+    ) {
+        return [...r.mandaysInfo.hadir_dates].sort();
+    }
+    const pId = r.petugas?.id;
+    if (pId && props.initialPresensiMap && props.initialPresensiMap[pId]) {
+        const datesMap = props.initialPresensiMap[pId];
+        const hadir = Object.keys(datesMap).filter((d) =>
+            ["H", "H2"].includes(datesMap[d]),
+        );
+        if (hadir.length > 0) {
+            return hadir.sort();
+        }
+    }
+    if (r.mandaysInfo?.hadir_single_date) {
+        return [r.mandaysInfo.hadir_single_date];
+    }
+    if (tanggalMulai.value && tanggalSelesai.value) {
+        if (tanggalMulai.value === tanggalSelesai.value) {
+            return [tanggalMulai.value];
+        }
+        return [tanggalMulai.value, tanggalSelesai.value];
+    }
+    return [todayStr.value];
+}
+
+function getCleanRemarkPrefix() {
+    let prefix = "Gaji Petugas SPPG";
+    if (remark.value) {
+        const cleaned = remark.value
+            .split(/\s*(?:\(\s*\d+\s*Tgl[:\s]|\d{2}[-/]\d{2}[-/]\d{4})/i)[0]
+            ?.trim();
+        if (cleaned) {
+            prefix = cleaned;
+        }
+    }
+    return prefix;
+}
+
+function computePersonRemark(r) {
+    if (modePerhitungan.value !== "presensi") {
+        return remark.value;
+    }
+
+    const dates = getPersonHadirDates(r);
+    const prefix = getCleanRemarkPrefix();
+
+    if (dates.length === 1) {
+        return `${prefix} ${formatDDMMYYYY(dates[0])}`;
+    }
+
+    if (dates.length > 1) {
+        const first = formatDDMMYYYY(dates[0]);
+        const last = formatDDMMYYYY(dates[dates.length - 1]);
+        if (first === last) {
+            return `${prefix} ${first}`;
+        }
+        return `${prefix} ${first} s/d ${last}`;
+    }
+
+    return remark.value || `${prefix} ${formatDDMMYYYY(todayStr.value)}`;
+}
+
+const remarkSummaryGroups = computed(() => {
+    const items = selectedRows.value.filter((r) => r.amount > 0);
+    const counts = new Map();
+    items.forEach((r) => {
+        const rem = computePersonRemark(r);
+        counts.set(rem, (counts.get(rem) || 0) + 1);
+    });
+    return Array.from(counts.entries()).map(([text, count]) => ({
+        text,
+        count,
+    }));
+});
+
+const hasDiverseRemarks = computed(() => {
+    return remarkSummaryGroups.value.length > 1;
+});
+
+const showDynamicRemarkInfo = computed(() => {
+    if (remarkSummaryGroups.value.length === 0) return false;
+    if (remarkSummaryGroups.value.length > 1) return true;
+    return remarkSummaryGroups.value[0].text !== remark.value;
+});
+
 function buildBniDirectCsvContent() {
     const items = selectedRows.value.filter((r) => r.amount > 0);
     const now = new Date();
@@ -1247,9 +1349,6 @@ function buildBniDirectCsvContent() {
     const cleanTglTransaksi = tglTransaksi.value
         ? tglTransaksi.value.replace(/-/g, "")
         : `${YYYY}${MM}${DD}`;
-    const { remark1: cleanRemark1, remark2: cleanRemark2 } = splitBniRemarks(
-        remark.value,
-    );
 
     const totalRecords = items.length;
     const totalAmount = items.reduce(
@@ -1274,6 +1373,10 @@ function buildBniDirectCsvContent() {
         const email = (r.petugas.email || "").trim();
         const hasEmail = email.includes("@") && email.includes(".");
 
+        const personRemark = computePersonRemark(r);
+        const { remark1: personRem1, remark2: personRem2 } =
+            splitBniRemarks(personRemark);
+
         // 20 columns:
         // Col 0: Rek. Tujuan(16)
         // Col 1: Nama Penerima(40)
@@ -1289,8 +1392,8 @@ function buildBniDirectCsvContent() {
             rekTujuan,
             namaClean,
             String(amount),
-            cleanRemark1,
-            cleanRemark2,
+            personRem1,
+            personRem2,
             "",
             "",
             "",
@@ -1382,14 +1485,22 @@ async function triggerDownloadExcel() {
     try {
         const validItems = selectedRows.value
             .filter((r) => (parseInt(r.amount, 10) || 0) > 0)
-            .map((r) => ({
-                rek_tujuan: String(r.petugas?.nomor_rekening || "")
-                    .replace(/\D/g, "")
-                    .slice(0, 16),
-                nama: String(r.petugas?.nama || "").trim(),
-                amount: parseInt(r.amount, 10) || 0,
-                email: String(r.petugas?.email || "").trim(),
-            }));
+            .map((r) => {
+                const personRemark = computePersonRemark(r);
+                const { remark1: personRem1, remark2: personRem2 } =
+                    splitBniRemarks(personRemark);
+                return {
+                    rek_tujuan: String(r.petugas?.nomor_rekening || "")
+                        .replace(/\D/g, "")
+                        .slice(0, 16),
+                    nama: String(r.petugas?.nama || "").trim(),
+                    amount: parseInt(r.amount, 10) || 0,
+                    email: String(r.petugas?.email || "").trim(),
+                    remark: personRemark,
+                    remark1: personRem1,
+                    remark2: personRem2,
+                };
+            });
 
         if (validItems.length === 0) {
             alert("Tidak ada petugas terpilih dengan nominal gaji di atas 0.");
@@ -1492,34 +1603,7 @@ async function triggerDownloadRelawanExcel() {
                     (parseInt(r.amount, 10) || 0) > 0,
             )
             .map((r, idx) => {
-                const rate =
-                    parseInt(
-                        r.rateHarianBgn || r.petugas?.gaji_harian_bgn,
-                        10,
-                    ) || 0;
-                let hari = 0;
-                if (modePerhitungan.value === "presensi") {
-                    hari =
-                        r.mandaysInfo?.mandays ||
-                        (rate > 0 ? Math.round(r.amount / rate) : 1);
-                } else if (modePerhitungan.value === "bgn_20") {
-                    hari = 20;
-                } else if (
-                    ["penuh_rentang", "periodik_14", "bulanan_28"].includes(
-                        modePerhitungan.value,
-                    )
-                ) {
-                    hari =
-                        rentangHariCount.value ||
-                        (rate > 0 ? Math.round(r.amount / rate) : 1);
-                } else {
-                    hari = rate > 0 ? Math.round(r.amount / rate) : 1;
-                }
-                if (hari <= 0 && r.amount > 0 && rate > 0) {
-                    hari = Math.round(r.amount / rate);
-                }
-                if (hari <= 0) hari = 1;
-
+                const totalNominal = parseInt(r.amount, 10) || 0;
                 const peran = mapJabatanToPeran(r.petugas?.jabatan);
                 const hasRekening = Boolean(
                     r.petugas?.nomor_rekening &&
@@ -1531,8 +1615,8 @@ async function triggerDownloadRelawanExcel() {
                     no: idx + 1,
                     nama: String(r.petugas?.nama || "").trim(),
                     peran: peran,
-                    hari_kerja: hari,
-                    besaran_harian: rate,
+                    hari_kerja: 1,
+                    besaran_harian: totalNominal,
                     metode_bayar: metodeBayar,
                     tanggal_bayar: tglTransaksi.value,
                     keterangan: "",
@@ -2298,6 +2382,7 @@ function copyRowRekening(id, text) {
                         v-model:periodeId="selectedPeriodeId"
                         v-model:isAllTime="isFilterAllTime"
                         :periodes="periodes"
+                        :autoInit="false"
                         @change="onDateFilterChange"
                     >
                         <template #extra>
@@ -2713,6 +2798,26 @@ function copyRowRekening(id, text) {
                                 <span class="font-mono text-slate-400 shrink-0"
                                     >{{ remark.length }}/83</span
                                 >
+                            </div>
+                            <div
+                                v-if="showDynamicRemarkInfo"
+                                class="mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-snug space-y-1.5"
+                            >
+                                <div class="flex items-start gap-1.5">
+                                    <Info class="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
+                                    <span>
+                                        <strong>Info CSV Dinamis:</strong> Keterangan CSV otomatis dibedakan sesuai hari kerja aktual masing-masing petugas:
+                                    </span>
+                                </div>
+                                <div class="pl-5 flex flex-wrap gap-1.5">
+                                    <span
+                                        v-for="grp in remarkSummaryGroups"
+                                        :key="grp.text"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/80 border border-amber-300 text-[10px] font-mono text-amber-950"
+                                    >
+                                        <b>{{ grp.count }} org:</b> "{{ grp.text }}"
+                                    </span>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -3199,6 +3304,13 @@ function copyRowRekening(id, text) {
                                                         r.mandaysInfo.izin
                                                     }}</span
                                                 >
+                                            </div>
+                                            <div
+                                                class="text-[9.5px] text-slate-500 font-mono mt-0.5 truncate max-w-[210px] flex items-center gap-1"
+                                                :title="'Remark CSV: ' + computePersonRemark(r)"
+                                            >
+                                                <span class="text-slate-400">CSV:</span>
+                                                <span class="font-medium text-slate-700 truncate">{{ computePersonRemark(r) }}</span>
                                             </div>
                                         </div>
                                         <div
