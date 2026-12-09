@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use App\Services\MailConfigService;
+use App\Services\StorageConfigService;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -25,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
         Vite::prefetch(concurrency: 3);
 
         MailConfigService::applyConfig();
+        StorageConfigService::applyConfig();
 
         if (
             request()->header('x-forwarded-proto') === 'https' ||

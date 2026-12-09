@@ -195,7 +195,8 @@ class RincianPenerimaManfaatSeeder extends Seeder
 
         foreach ($rincianRaw as $item) {
             [$kpmId, $subKategori, $jenisPorsi, $l, $p] = $item;
-            $waktuBatasMakan = '10:00';
+            $isMin3Siang = ($kpmId === 5) && in_array($subKategori, ['Kelas 4', 'Kelas 5', 'Kelas 6'], true);
+            $waktuBatasMakan = $isMin3Siang ? '14:00' : '11:00';
 
             $batch[] = [
                 'id' => $idCounter++,

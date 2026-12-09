@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\TenantPathResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Inertia\Inertia;
@@ -15,13 +16,10 @@ class SopController extends Controller
      */
     public function index(Request $request): Response
     {
-        $sopDir = public_path('files/sop');
-        if (!File::exists($sopDir)) {
-            $sopDir = database_path('data/sop');
-        }
+        $sopDir = TenantPathResolver::systemDocDir('sop');
         $sops = [];
 
-        if (File::exists($sopDir)) {
+        if ($sopDir && File::exists($sopDir)) {
             $files = File::files($sopDir);
 
             foreach ($files as $file) {
@@ -78,14 +76,10 @@ class SopController extends Controller
      */
     public function stream(string $filename): BinaryFileResponse
     {
-        // Sanitasi nama file untuk mencegah directory traversal
         $cleanFilename = basename($filename);
-        $path = public_path('files/sop/' . $cleanFilename);
-        if (!File::exists($path)) {
-            $path = database_path('data/sop/' . $cleanFilename);
-        }
+        $path = TenantPathResolver::systemDocPath('sop', $cleanFilename);
 
-        if (!File::exists($path)) {
+        if (!$path || !File::exists($path)) {
             abort(404, 'Dokumen SOP tidak ditemukan.');
         }
 
@@ -103,12 +97,9 @@ class SopController extends Controller
     public function download(string $filename): BinaryFileResponse
     {
         $cleanFilename = basename($filename);
-        $path = public_path('files/sop/' . $cleanFilename);
-        if (!File::exists($path)) {
-            $path = database_path('data/sop/' . $cleanFilename);
-        }
+        $path = TenantPathResolver::systemDocPath('sop', $cleanFilename);
 
-        if (!File::exists($path)) {
+        if (!$path || !File::exists($path)) {
             abort(404, 'Dokumen SOP tidak ditemukan.');
         }
 

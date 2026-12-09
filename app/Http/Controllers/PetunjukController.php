@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\TenantFile;
+use App\Services\TenantFileService;
+use App\Services\TenantPathResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Inertia\Inertia;
@@ -54,12 +57,9 @@ class PetunjukController extends Controller
         }
 
         $cleanFilename = basename($filename);
-        $path = public_path("files/{$cleanType}/" . $cleanFilename);
-        if (!File::exists($path)) {
-            $path = database_path("data/{$cleanType}/" . $cleanFilename);
-        }
+        $path = TenantPathResolver::systemDocPath($cleanType, $cleanFilename);
 
-        if (!File::exists($path)) {
+        if (!$path || !File::exists($path)) {
             abort(404, 'Dokumen tidak ditemukan.');
         }
 
@@ -82,16 +82,84 @@ class PetunjukController extends Controller
         }
 
         $cleanFilename = basename($filename);
-        $path = public_path("files/{$cleanType}/" . $cleanFilename);
-        if (!File::exists($path)) {
-            $path = database_path("data/{$cleanType}/" . $cleanFilename);
-        }
+        $path = TenantPathResolver::systemDocPath($cleanType, $cleanFilename);
 
-        if (!File::exists($path)) {
+        if (!$path || !File::exists($path)) {
             abort(404, 'Dokumen tidak ditemukan.');
         }
 
         return response()->download($path, $cleanFilename);
+    }
+
+    /**
+     * Unggah dokumen Pedoman / SOP / Juknis internal milik Unit SPPG (terisolasi per tenant).
+     */
+    public function upload(Request $request, TenantFileService $fileService)
+    {
+        $validated = $request->validate([
+            'file' => 'required|file|mimes:pdf|max:20480',
+            'type' => 'required|string|in:sop,juknis,pedoman',
+            'title' => 'nullable|string|max:255',
+            'description' => 'nullable|string|max:500',
+        ]);
+
+        $unit = $request->user()?->getCachedUnitSppg();
+        $category = 'petunjuk_' . $validated['type'];
+
+        try {
+            $record = $fileService->storeUploadedFile(
+                $request->file('file'),
+                $category,
+                [
+                    'unit_sppg_id' => $unit?->id,
+                    'uploaded_by' => $request->user()?->id,
+                    'visibility' => 'private',
+                    'fileable' => $unit,
+                    'metadata' => [
+                        'type' => $validated['type'],
+                        'title' => $validated['title'] ?? pathinfo($request->file('file')->getClientOriginalName(), PATHINFO_FILENAME),
+                        'description' => $validated['description'] ?? null,
+                    ],
+                ]
+            );
+
+            if ($request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Dokumen petunjuk unit berhasil diunggah.',
+                    'file' => $record,
+                ]);
+            }
+
+            return redirect()->back()->with('success', 'Dokumen petunjuk internal unit berhasil diunggah.');
+        } catch (\Throwable $e) {
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            return redirect()->back()->withErrors(['file' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Hapus dokumen petunjuk milik tenant.
+     */
+    public function destroy(Request $request, string $uuid, TenantFileService $fileService)
+    {
+        $file = TenantFile::where('uuid', $uuid)->firstOrFail();
+        $user = $request->user();
+        $unit = $user?->getCachedUnitSppg();
+
+        if (!$user?->isSuperAdmin() && (int) $file->unit_sppg_id !== (int) $unit?->id) {
+            abort(403, 'Dokumen ini bukan milik Unit SPPG Anda.');
+        }
+
+        $fileService->deleteFile($file);
+
+        if ($request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => 'Dokumen berhasil dihapus.']);
+        }
+
+        return redirect()->back()->with('success', 'Dokumen petunjuk unit berhasil dihapus.');
     }
 
     /**
@@ -100,13 +168,53 @@ class PetunjukController extends Controller
     private function renderPetunjukView(string $activeType, Request $request): Response
     {
         $allDocuments = [];
+        $unit = $request->user()?->getCachedUnitSppg();
 
-        // 1. Scan SOP Documents
-        $sopDir = public_path('files/sop');
-        if (!File::exists($sopDir)) {
-            $sopDir = database_path('data/sop');
+        // 0. Dokumen Internal Khusus Tenant (disimpan di TenantFile)
+        if ($unit) {
+            $tenantDocs = TenantFile::query()
+                ->where('unit_sppg_id', $unit->id)
+                ->whereIn('category', ['petunjuk_sop', 'petunjuk_juknis', 'petunjuk_pedoman'])
+                ->latest()
+                ->get();
+
+            $counters = ['sop' => 100, 'juknis' => 100, 'pedoman' => 100];
+            foreach ($tenantDocs as $tf) {
+                $docType = str_replace('petunjuk_', '', $tf->category);
+                $num = ++$counters[$docType];
+                $meta = (array) ($tf->metadata ?? []);
+                $title = $meta['title'] ?? pathinfo($tf->original_name, PATHINFO_FILENAME);
+
+                $allDocuments[] = [
+                    'id' => 'tenant-' . $tf->uuid,
+                    'uuid' => $tf->uuid,
+                    'type' => $docType,
+                    'type_label' => match ($docType) {
+                        'sop' => 'SOP Internal Unit',
+                        'juknis' => 'Juknis Internal Unit',
+                        default => 'Pedoman Unit SPPG',
+                    },
+                    'number' => $num,
+                    'code' => strtoupper($docType) . '-UNIT',
+                    'filename' => $tf->original_name,
+                    'title' => $title,
+                    'short_title' => $title,
+                    'category' => 'Dokumen Internal Unit',
+                    'description' => $meta['description'] ?? 'Dokumen operasional internal milik Unit SPPG aktif.',
+                    'size_bytes' => $tf->size_bytes,
+                    'size_formatted' => $tf->size_formatted,
+                    'file_url' => $tf->stream_url,
+                    'stream_url' => $tf->stream_url,
+                    'download_url' => $tf->download_url,
+                    'scope' => 'tenant',
+                    'is_tenant_owned' => true,
+                ];
+            }
         }
-        if (File::exists($sopDir)) {
+
+        // 1. Scan SOP Documents (Global BGN)
+        $sopDir = TenantPathResolver::systemDocDir('sop');
+        if ($sopDir && File::exists($sopDir)) {
             $files = File::files($sopDir);
             foreach ($files as $file) {
                 if (strtolower($file->getExtension()) !== 'pdf') continue;
@@ -115,12 +223,9 @@ class PetunjukController extends Controller
             }
         }
 
-        // 2. Scan Juknis Documents
-        $juknisDir = public_path('files/juknis');
-        if (!File::exists($juknisDir)) {
-            $juknisDir = database_path('data/juknis');
-        }
-        if (File::exists($juknisDir)) {
+        // 2. Scan Juknis Documents (Global BGN)
+        $juknisDir = TenantPathResolver::systemDocDir('juknis');
+        if ($juknisDir && File::exists($juknisDir)) {
             $files = File::files($juknisDir);
             $juknisCounter = 1;
             foreach ($files as $file) {
@@ -130,12 +235,9 @@ class PetunjukController extends Controller
             }
         }
 
-        // 3. Scan Pedoman Documents
-        $pedomanDir = public_path('files/pedoman');
-        if (!File::exists($pedomanDir)) {
-            $pedomanDir = database_path('data/pedoman');
-        }
-        if (File::exists($pedomanDir)) {
+        // 3. Scan Pedoman Documents (Global BGN)
+        $pedomanDir = TenantPathResolver::systemDocDir('pedoman');
+        if ($pedomanDir && File::exists($pedomanDir)) {
             $files = File::files($pedomanDir);
             $pedomanCounter = 1;
             foreach ($files as $file) {

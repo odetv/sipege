@@ -4245,7 +4245,7 @@ onUnmounted(() => {
                                                                 "
                                                             >
                                                                 <Clock class="h-2.5 w-2.5 mr-1 inline shrink-0" />
-                                                                {{ r.waktu_batas_makan || '10:00' }}
+                                                                {{ r.waktu_batas_makan || '11:00' }}
                                                             </span>
                                                         </div>
                                                     </div>

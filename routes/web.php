@@ -19,6 +19,7 @@ use App\Http\Controllers\PetunjukController;
 use App\Http\Controllers\ResiduController;
 use App\Http\Controllers\KeamananController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\TenantFileController;
 use App\Http\Controllers\WilayahController;
 use App\Http\Controllers\WorkOrderController;
 use Illuminate\Foundation\Application;
@@ -33,6 +34,10 @@ Route::get('/', function () {
         'phpVersion' => PHP_VERSION,
     ]);
 })->name('home');
+
+// Stream & Download terpusat untuk berkas TenantFile (mendukung disk Lokal maupun Cloudflare R2)
+Route::get('/files/{uuid}/stream', [TenantFileController::class, 'stream'])->name('files.stream');
+Route::get('/files/{uuid}/download', [TenantFileController::class, 'download'])->name('files.download');
 
 // API Proxy Wilayah Indonesia (cahyadsn/wilayah via wilayah.id / fallback)
 Route::prefix('api/wilayah')->group(function () {
@@ -329,8 +334,17 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/sop', [PetunjukController::class, 'sop'])->name('sop');
         Route::get('/juknis', [PetunjukController::class, 'juknis'])->name('juknis');
         Route::get('/pedoman', [PetunjukController::class, 'pedoman'])->name('pedoman');
+        Route::post('/upload', [PetunjukController::class, 'upload'])->name('upload');
+        Route::delete('/{uuid}', [PetunjukController::class, 'destroy'])->name('destroy');
         Route::get('/stream/{type}/{filename}', [PetunjukController::class, 'stream'])->name('stream');
         Route::get('/download/{type}/{filename}', [PetunjukController::class, 'download'])->name('download');
+    });
+
+    // API Manajemen Berkas & Kuota Storage Tenant (Lokal / Cloudflare R2)
+    Route::prefix('api/files')->name('api.files.')->group(function () {
+        Route::get('/', [TenantFileController::class, 'index'])->name('index');
+        Route::post('/upload', [TenantFileController::class, 'upload'])->name('upload');
+        Route::delete('/{uuid}', [TenantFileController::class, 'destroy'])->name('destroy');
     });
 
     // Menu Aset Digital (Logo, Denah, Plang Ruangan, Poster, Kop Dokumen)
@@ -341,6 +355,8 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/struktur', [AsetDigitalController::class, 'struktur'])->name('struktur');
         Route::get('/plang-ruangan', [AsetDigitalController::class, 'plangRuangan'])->name('plang-ruangan');
         Route::get('/poster', [AsetDigitalController::class, 'poster'])->name('poster');
+        Route::post('/upload', [AsetDigitalController::class, 'uploadAsset'])->name('upload');
+        Route::delete('/item/{uuid}', [AsetDigitalController::class, 'destroyAsset'])->name('destroy-item');
         Route::get('/kop-dokumen', [AsetDigitalController::class, 'kopDokumen'])->name('kop-dokumen');
         Route::post('/kop-dokumen', [AsetDigitalController::class, 'saveKopDokumen'])->name('kop-dokumen.save');
         Route::post('/kop-dokumen/upload-logo', [AsetDigitalController::class, 'uploadKopLogo'])->name('kop-dokumen.upload-logo');
@@ -369,7 +385,14 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     // 2. Pengaturan Sistem & Layanan Admin Panel
     Route::prefix('pengaturan')->name('pengaturan.')->group(function () {
         // Backup & Restore Database
-        Route::get('/backup-restore', [BackupRestoreController::class, 'index'])->name('backup-restore.index');
+        Route::prefix('backup-restore')->name('backup-restore.')->group(function () {
+            Route::get('/', [BackupRestoreController::class, 'index'])->name('index');
+            Route::post('/', [BackupRestoreController::class, 'store'])->name('store');
+            Route::post('/upload-restore', [BackupRestoreController::class, 'uploadRestore'])->name('upload-restore');
+            Route::post('/schedule', [BackupRestoreController::class, 'updateSchedule'])->name('schedule');
+            Route::post('/{uuid}/restore', [BackupRestoreController::class, 'restore'])->name('restore');
+            Route::delete('/{uuid}', [BackupRestoreController::class, 'destroy'])->name('destroy');
+        });
 
         // Layanan Terpadu (Database, Storage, Mail, AI - Khusus Superadmin Platform)
         Route::prefix('layanan')->name('layanan.')->middleware('superadmin')->group(function () {

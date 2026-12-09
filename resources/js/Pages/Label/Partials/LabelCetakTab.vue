@@ -313,7 +313,7 @@ const tipeBatasKonsumsiAuto = ref("jam");
 
 function getBatasMakanDistribution(kelompok) {
     if (!kelompok) {
-        return [{ jam: "10:00", count: 1, ratio: 1 }];
+        return [{ jam: "11:00", count: 1, ratio: 1 }];
     }
     const rincianList = getRincianBatasMakanList(kelompok).filter(
         (r) => r.is_menerima !== false,
@@ -3508,7 +3508,7 @@ const distinctWaktuList = computed(() => {
     for (const k of printableKelompokList.value) {
         const dist = getBatasMakanDistribution(k);
         for (const d of dist) {
-            const jam = d.jam || "10:00";
+            const jam = d.jam || "11:00";
             if (!map.has(jam)) {
                 map.set(jam, {
                     jam,
@@ -3526,7 +3526,7 @@ const distinctWaktuList = computed(() => {
 
     // 2. Akumulasikan total label dari printableItems
     for (const item of printableItems.value) {
-        const jam = item.jamExpired || "10:00";
+        const jam = item.jamExpired || "11:00";
         if (!map.has(jam)) {
             map.set(jam, {
                 jam,
@@ -3581,7 +3581,7 @@ function getPreviewFilenameForJam(jam) {
         yyyyMmDd = `${y}${m}${day}`;
     }
     const idSppg = (props.unitSppg?.id_sppg || "IDSPPG").trim();
-    const jamClean = (jam || "10:00").replace(":", "-");
+    const jamClean = (jam || "11:00").replace(":", "-");
     return `Label_${templateCode}_Waktu_${jamClean}_${jenisCetak}_WO-${yyyyMmDd}_${idSppg}.pdf`;
 }
 
@@ -3606,7 +3606,7 @@ function handleDownloadClick(format = null) {
     }
 
     // Jika hanya ada 1 waktu atau mode Gunakan Pesan, langsung unduh
-    const defaultJam = distinctWaktuList.value[0]?.jam || "10:00";
+    const defaultJam = distinctWaktuList.value[0]?.jam || "11:00";
     startDownload(selectedFormat, tipeBatasKonsumsiAuto.value === "jam" ? defaultJam : null);
 }
 
@@ -3630,7 +3630,7 @@ async function startDownload(type = null, targetJam = null) {
     // Filter berdasarkan target jam jika ditentukan
     if (targetJam && tipeBatasKonsumsiAuto.value === "jam") {
         baseItems = baseItems.filter(
-            (item) => (item.jamExpired || "10:00") === targetJam,
+            (item) => (item.jamExpired || "11:00") === targetJam,
         );
     }
 
@@ -3738,7 +3738,7 @@ async function startDownload(type = null, targetJam = null) {
         // Gunakan Pesan: Label_T1_Pesan_Kustom_WO-YYYYMMDD_IDSPPG.pdf
         let filename = "";
         if (tipeBatasKonsumsiAuto.value === "jam") {
-            const jamVal = targetJam || itemsToPrint[0]?.jamExpired || "10:00";
+            const jamVal = targetJam || itemsToPrint[0]?.jamExpired || "11:00";
             const jamClean = jamVal.replace(":", "-");
             filename = `Label_${templateCode}_Waktu_${jamClean}_${jenisCetak}_WO-${yyyyMmDd}_${idSppg}.pdf`;
         } else {
@@ -3748,7 +3748,7 @@ async function startDownload(type = null, targetJam = null) {
         const jamExpiredFinal =
             targetJam ||
             (labelMode.value === "auto" && tipeBatasKonsumsiAuto.value === "jam"
-                ? itemsToPrint[0]?.jamExpired || "10:00"
+                ? itemsToPrint[0]?.jamExpired || "11:00"
                 : jamExpired.value);
 
         const globalConfig = {

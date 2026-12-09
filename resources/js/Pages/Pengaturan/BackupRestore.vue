@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from "vue";
-import { Head, Link } from "@inertiajs/vue3";
+import { Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import {
     DatabaseBackup,
@@ -17,7 +17,6 @@ import {
     Filter,
     HardDrive,
     Cloud,
-    CloudDownload,
     UploadCloud,
     FileCode2,
     FileArchive,
@@ -29,7 +28,8 @@ import {
     FileCheck,
     RefreshCw,
     X,
-    Eye,
+    FolderKanban,
+    Loader2,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -45,7 +45,17 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    scheduleConfig: {
+        type: Object,
+        default: () => ({}),
+    },
+    storageUsage: {
+        type: Object,
+        default: () => ({}),
+    },
 });
+
+const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
 
 // Active Tab State
 const activeTab = ref("riwayat"); // 'riwayat' | 'buat' | 'restore' | 'jadwal'
@@ -54,32 +64,48 @@ const activeTab = ref("riwayat"); // 'riwayat' | 'buat' | 'restore' | 'jadwal'
 const searchQuery = ref("");
 const filterTipe = ref("semua");
 
-// Form Buat Cadangan Baru (State Preview)
+// Form Buat Cadangan Baru
 const formBackup = ref({
     lingkup: "full", // 'full' | 'database' | 'media'
-    format_kompresi: "zip", // 'zip' | 'gzip'
+    format_kompresi: "zip",
     gunakan_enkripsi: false,
     kata_sandi: "",
-    sertakan_catatan: true,
     catatan: "",
 });
 
-// Form Konfigurasi Jadwal Otomatis (State Preview)
+// Form Konfigurasi Jadwal Otomatis
 const formJadwal = ref({
-    auto_backup: true,
-    frekuensi: "harian", // 'harian' | 'mingguan' | 'bulanan'
-    jam_eksekusi: "01:00",
-    retensi_hari: 14,
-    simpan_cloud: true,
-    tipe_default: "full",
+    auto_backup: props.scheduleConfig?.auto_backup ?? true,
+    frekuensi: props.scheduleConfig?.frekuensi ?? "harian",
+    jam_eksekusi: props.scheduleConfig?.jam_eksekusi ?? "01:00",
+    retensi_hari: props.scheduleConfig?.retensi_hari ?? 14,
+    simpan_cloud: props.scheduleConfig?.simpan_cloud ?? false,
+    tipe_default: props.scheduleConfig?.tipe_default ?? "full",
 });
 
-// Modal States
-const isCreateModalOpen = ref(false);
+// Operational & Modal States
 const isRestoreModalOpen = ref(false);
 const selectedBackupForRestore = ref(null);
 const restoreConfirmationInput = ref("");
-const isNotificationBannerVisible = ref(true);
+const restorePasswordInput = ref("");
+const isBusy = ref(false);
+const feedbackMessage = ref(null); // { type: 'success' | 'error', text: string }
+
+// External ZIP Restore States
+const externalRestoreFile = ref(null);
+const externalFileInputRef = ref(null);
+const externalRestoreMode = ref("dry_run"); // 'dry_run' | 'direct'
+const externalRestorePassword = ref("");
+const dryRunResult = ref(null);
+
+function showFeedback(type, text) {
+    feedbackMessage.value = { type, text };
+    setTimeout(() => {
+        if (feedbackMessage.value?.text === text) {
+            feedbackMessage.value = null;
+        }
+    }, 6000);
+}
 
 // Filtered History
 const filteredHistory = computed(() => {
@@ -87,9 +113,9 @@ const filteredHistory = computed(() => {
 
     if (filterTipe.value !== "semua") {
         list = list.filter((item) => {
-            if (filterTipe.value === "database") return item.tipe.toLowerCase().includes("database");
-            if (filterTipe.value === "media") return item.tipe.toLowerCase().includes("media");
-            if (filterTipe.value === "full") return item.tipe.toLowerCase().includes("full");
+            if (filterTipe.value === "database") return item.lingkup === "database" || item.tipe.toLowerCase().includes("database");
+            if (filterTipe.value === "media") return item.lingkup === "media" || item.tipe.toLowerCase().includes("media");
+            if (filterTipe.value === "full") return item.lingkup === "full" || item.tipe.toLowerCase().includes("full");
             return true;
         });
     }
@@ -110,6 +136,7 @@ const filteredHistory = computed(() => {
 function openRestoreModal(item) {
     selectedBackupForRestore.value = item;
     restoreConfirmationInput.value = "";
+    restorePasswordInput.value = "";
     isRestoreModalOpen.value = true;
 }
 
@@ -117,10 +144,183 @@ function closeRestoreModal() {
     isRestoreModalOpen.value = false;
     selectedBackupForRestore.value = null;
     restoreConfirmationInput.value = "";
+    restorePasswordInput.value = "";
 }
 
-function handleMockAction(pesan) {
-    alert(`[Mode Pratinjau Layout UI]\n${pesan}\n\nFitur ini saat ini hanya berupa tampilan antarmuka dan belum difungsikan/dieksekusi ke server.`);
+function refreshHistory() {
+    router.reload({ preserveScroll: true });
+}
+
+async function createBackupNow() {
+    if (isBusy.value) return;
+    isBusy.value = true;
+    try {
+        const res = await fetch(route("admin.pengaturan.backup-restore.store"), {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                "X-CSRF-TOKEN": csrfToken(),
+            },
+            body: JSON.stringify(formBackup.value),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || "Gagal membuat cadangan.");
+        }
+        showFeedback("success", data.message);
+        formBackup.value.kata_sandi = "";
+        formBackup.value.catatan = "";
+        activeTab.value = "riwayat";
+        router.reload({ preserveScroll: true });
+    } catch (err) {
+        showFeedback("error", err.message);
+    } finally {
+        isBusy.value = false;
+    }
+}
+
+async function executeRestoreFromHistory(mode = "direct") {
+    if (!selectedBackupForRestore.value || isBusy.value) return;
+    isBusy.value = true;
+    try {
+        const res = await fetch(
+            route("admin.pengaturan.backup-restore.restore", { uuid: selectedBackupForRestore.value.uuid }),
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    "X-CSRF-TOKEN": csrfToken(),
+                },
+                body: JSON.stringify({
+                    mode,
+                    password: restorePasswordInput.value || null,
+                }),
+            }
+        );
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || "Gagal memulihkan arsip.");
+        }
+        if (mode === "dry_run") {
+            dryRunResult.value = data;
+            showFeedback("success", data.message);
+        } else {
+            showFeedback("success", data.message);
+            closeRestoreModal();
+            router.reload({ preserveScroll: true });
+        }
+    } catch (err) {
+        showFeedback("error", err.message);
+    } finally {
+        isBusy.value = false;
+    }
+}
+
+function onSelectExternalFile(event) {
+    const file = event.target.files?.[0];
+    if (file) {
+        externalRestoreFile.value = file;
+        dryRunResult.value = null;
+    }
+}
+
+async function executeExternalRestore() {
+    if (!externalRestoreFile.value || isBusy.value) {
+        showFeedback("error", "Pilih berkas arsip .zip terlebih dahulu.");
+        return;
+    }
+
+    if (externalRestoreMode.value === "direct" && !confirm("Yakin menimpa data aktif dengan isi berkas cadangan ini?")) {
+        return;
+    }
+
+    isBusy.value = true;
+    try {
+        const fd = new FormData();
+        fd.append("file", externalRestoreFile.value);
+        fd.append("mode", externalRestoreMode.value);
+        if (externalRestorePassword.value) {
+            fd.append("password", externalRestorePassword.value);
+        }
+
+        const res = await fetch(route("admin.pengaturan.backup-restore.upload-restore"), {
+            method: "POST",
+            headers: {
+                Accept: "application/json",
+                "X-CSRF-TOKEN": csrfToken(),
+            },
+            body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || "Gagal memproses berkas pemulihan.");
+        }
+
+        if (externalRestoreMode.value === "dry_run") {
+            dryRunResult.value = data;
+        } else {
+            dryRunResult.value = null;
+            externalRestoreFile.value = null;
+            router.reload({ preserveScroll: true });
+        }
+        showFeedback("success", data.message);
+    } catch (err) {
+        showFeedback("error", err.message);
+    } finally {
+        isBusy.value = false;
+    }
+}
+
+async function deleteBackup(item) {
+    if (!confirm(`Hapus arsip cadangan "${item.filename}" secara permanen?`)) return;
+    isBusy.value = true;
+    try {
+        const res = await fetch(route("admin.pengaturan.backup-restore.destroy", { uuid: item.uuid }), {
+            method: "DELETE",
+            headers: {
+                Accept: "application/json",
+                "X-CSRF-TOKEN": csrfToken(),
+            },
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || "Gagal menghapus arsip.");
+        }
+        showFeedback("success", data.message);
+        router.reload({ preserveScroll: true });
+    } catch (err) {
+        showFeedback("error", err.message);
+    } finally {
+        isBusy.value = false;
+    }
+}
+
+async function saveSchedule() {
+    if (isBusy.value) return;
+    isBusy.value = true;
+    try {
+        const res = await fetch(route("admin.pengaturan.backup-restore.schedule"), {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                "X-CSRF-TOKEN": csrfToken(),
+            },
+            body: JSON.stringify(formJadwal.value),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || "Gagal menyimpan jadwal.");
+        }
+        showFeedback("success", data.message);
+        router.reload({ preserveScroll: true });
+    } catch (err) {
+        showFeedback("error", err.message);
+    } finally {
+        isBusy.value = false;
+    }
 }
 </script>
 
@@ -129,29 +329,25 @@ function handleMockAction(pesan) {
 
     <AppLayout title="Backup & Restore - Admin SIPEGE">
         <div class="space-y-4 max-w-full pb-16">
-            <!-- ─── BANNER NOTIFIKASI PRATINJAU LAYOUT UI ─── -->
+            <!-- ─── BANNER NOTIFIKASI OPERASIONAL ─── -->
             <div
-                v-if="isNotificationBannerVisible"
-                class="p-3.5 rounded-xl bg-gradient-to-r from-amber-50 via-amber-50/80 to-white border border-amber-200 shadow-2xs flex items-start justify-between gap-3 text-amber-900"
+                v-if="feedbackMessage"
+                :class="[
+                    'p-3.5 rounded-xl border shadow-2xs flex items-start justify-between gap-3 text-xs',
+                    feedbackMessage.type === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        : 'bg-rose-50 border-rose-200 text-rose-900',
+                ]"
             >
                 <div class="flex items-start gap-2.5">
-                    <div class="p-1.5 rounded-lg bg-amber-100 text-amber-700 shrink-0 mt-0.5">
-                        <Info class="h-4 w-4" />
-                    </div>
-                    <div class="text-xs">
-                        <p class="font-bold text-amber-950">
-                            Pratinjau Antarmuka Pengguna (Layout UI Saja)
-                        </p>
-                        <p class="text-amber-800/90 mt-0.5">
-                            Halaman <strong>Backup & Restore</strong> ini telah dirancang lengkap dengan seluruh komponen visual, formulir wizard, tab riwayat, dan modal konfirmasi. Sesuai instruksi, fungsi eksekusi backend belum diaktifkan.
-                        </p>
-                    </div>
+                    <CheckCircle2 v-if="feedbackMessage.type === 'success'" class="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <AlertTriangle v-else class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                    <p class="font-semibold">{{ feedbackMessage.text }}</p>
                 </div>
                 <button
                     type="button"
-                    @click="isNotificationBannerVisible = false"
-                    class="p-1 rounded-lg text-amber-600 hover:bg-amber-100 hover:text-amber-800 transition-colors"
-                    title="Tutup pemberitahuan"
+                    @click="feedbackMessage = null"
+                    class="p-1 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
                 >
                     <X class="h-4 w-4" />
                 </button>
@@ -241,11 +437,11 @@ function handleMockAction(pesan) {
                         <p class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">
                             Cadangan Terakhir
                         </p>
-                        <p class="text-base font-bold text-indigo-950 leading-tight">
-                            20 Okt 2026
+                        <p class="text-base font-bold text-indigo-950 leading-tight truncate">
+                            {{ summary.cadangan_terakhir ?? 'Belum ada cadangan' }}
                         </p>
                         <p class="text-[10.5px] text-indigo-800/80 font-medium mt-0.5 truncate">
-                            Pukul 01:00 WITA (42.8 MB)
+                            Ukuran: {{ summary.cadangan_terakhir_ukuran ?? '0 B' }} • Disk: {{ (summary.active_storage_driver || 'local').toUpperCase() }}
                         </p>
                     </div>
                 </div>
@@ -281,11 +477,11 @@ function handleMockAction(pesan) {
                         <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">
                             Cadangan Terjadwal
                         </p>
-                        <p class="text-base font-bold text-slate-900 leading-tight">
-                            Aktif (Harian)
+                        <p class="text-base font-bold text-slate-900 leading-tight truncate">
+                            {{ summary.auto_backup_status ?? 'Aktif (Harian)' }}
                         </p>
                         <p class="text-[10.5px] text-slate-500 mt-0.5 truncate">
-                            Pukul 01:00 WITA • Retensi 14 Hari
+                            Retensi {{ summary.retensi_hari ?? 14 }} Hari • Kuota Media: {{ storageUsage.used_formatted ?? '0 B' }} / {{ storageUsage.quota_formatted ?? '5 GB' }}
                         </p>
                     </div>
                 </div>
@@ -394,7 +590,7 @@ function handleMockAction(pesan) {
                     <div class="flex items-center gap-2 shrink-0">
                         <button
                             type="button"
-                            @click="handleMockAction('Memperbarui daftar arsip cadangan...')"
+                            @click="refreshHistory"
                             class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-colors cursor-pointer"
                         >
                             <RefreshCw class="h-3 w-3" />
@@ -476,14 +672,13 @@ function handleMockAction(pesan) {
                                     <td class="py-3 px-3.5 text-center">
                                         <div class="flex items-center justify-center gap-1.5">
                                             <!-- Download -->
-                                            <button
-                                                type="button"
-                                                @click="handleMockAction(`Mengunduh berkas: ${item.filename}`)"
+                                            <a
+                                                :href="item.download_url"
                                                 class="p-1.5 rounded-md text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
                                                 title="Unduh Berkas Cadangan Ini"
                                             >
                                                 <Download class="h-3.5 w-3.5" />
-                                            </button>
+                                            </a>
 
                                             <!-- Restore -->
                                             <button
@@ -498,8 +693,9 @@ function handleMockAction(pesan) {
                                             <!-- Delete -->
                                             <button
                                                 type="button"
-                                                @click="handleMockAction(`Menghapus berkas arsip: ${item.filename}`)"
-                                                class="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                                :disabled="isBusy"
+                                                @click="deleteBackup(item)"
+                                                class="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-40"
                                                 title="Hapus Berkas Cadangan"
                                             >
                                                 <Trash2 class="h-3.5 w-3.5" />
@@ -695,11 +891,13 @@ function handleMockAction(pesan) {
                             </button>
                             <button
                                 type="button"
-                                @click="handleMockAction(`Memulai proses pencadangan lingkup '${formBackup.lingkup.toUpperCase()}' format '${formBackup.format_kompresi}'...`)"
-                                class="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                                :disabled="isBusy"
+                                @click="createBackupNow"
+                                class="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
                             >
-                                <DatabaseBackup class="h-4 w-4" />
-                                <span>Mulai Buat Cadangan Sekarang</span>
+                                <Loader2 v-if="isBusy" class="h-4 w-4 animate-spin" />
+                                <DatabaseBackup v-else class="h-4 w-4" />
+                                <span>{{ isBusy ? 'Memproses Cadangan...' : 'Mulai Buat Cadangan Sekarang' }}</span>
                             </button>
                         </div>
                     </div>
@@ -779,9 +977,16 @@ function handleMockAction(pesan) {
                     </div>
 
                     <!-- Drag & Drop Upload Zone -->
+                    <input
+                        ref="externalFileInputRef"
+                        type="file"
+                        accept=".zip"
+                        class="hidden"
+                        @change="onSelectExternalFile"
+                    />
                     <div
                         class="border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-2xl p-8 text-center transition-all bg-slate-50/50 hover:bg-indigo-50/20 cursor-pointer"
-                        @click="handleMockAction('Memilih berkas arsip lokal untuk diunggah...')"
+                        @click="externalFileInputRef?.click()"
                     >
                         <div class="max-w-md mx-auto space-y-2.5">
                             <div class="h-12 w-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto shadow-2xs">
@@ -789,10 +994,10 @@ function handleMockAction(pesan) {
                             </div>
                             <div>
                                 <p class="text-sm font-bold text-slate-800">
-                                    Klik untuk memilih berkas atau seret berkas arsip ke sini
+                                    {{ externalRestoreFile ? externalRestoreFile.name : 'Klik untuk memilih berkas arsip cadangan (.zip)' }}
                                 </p>
                                 <p class="text-xs text-slate-500 mt-1">
-                                    Mendukung format: <span class="font-mono font-bold text-slate-700">.sql</span>, <span class="font-mono font-bold text-slate-700">.sql.gz</span>, <span class="font-mono font-bold text-slate-700">.zip</span>, <span class="font-mono font-bold text-slate-700">.tar.gz</span> (Maksimal 200 MB)
+                                    Mendukung format resmi arsip SIPEGE: <span class="font-mono font-bold text-slate-700">.zip</span> (Maksimal 100 MB)
                                 </p>
                             </div>
                             <button
@@ -800,7 +1005,7 @@ function handleMockAction(pesan) {
                                 class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 transition-colors"
                             >
                                 <FolderKanban class="h-3.5 w-3.5 text-slate-500" />
-                                <span>Jelajahi Berkas Komputer</span>
+                                <span>{{ externalRestoreFile ? 'Ganti Berkas ZIP' : 'Jelajahi Berkas Komputer' }}</span>
                             </button>
                         </div>
                     </div>
@@ -814,8 +1019,8 @@ function handleMockAction(pesan) {
                             <label class="p-3 rounded-xl border border-slate-200 bg-white hover:border-indigo-300 transition-colors cursor-pointer flex items-start gap-2.5">
                                 <input
                                     type="radio"
-                                    name="mode_restore"
-                                    checked
+                                    value="dry_run"
+                                    v-model="externalRestoreMode"
                                     class="text-indigo-600 focus:ring-indigo-500 mt-0.5"
                                 />
                                 <div>
@@ -829,16 +1034,35 @@ function handleMockAction(pesan) {
                             <label class="p-3 rounded-xl border border-slate-200 bg-white hover:border-indigo-300 transition-colors cursor-pointer flex items-start gap-2.5">
                                 <input
                                     type="radio"
-                                    name="mode_restore"
+                                    value="direct"
+                                    v-model="externalRestoreMode"
                                     class="text-indigo-600 focus:ring-indigo-500 mt-0.5"
                                 />
                                 <div>
                                     <p class="font-bold text-slate-900">Pemulihan Penuh Langsung (Direct Restore)</p>
                                     <p class="text-[11px] text-slate-500 mt-0.5">
-                                        Mengeksekusi query database dan menimpa record saat ini secara permanen.
+                                        Mengeksekusi pemulihan tabel database dan berkas media secara permanen.
                                     </p>
                                 </div>
                             </label>
+                        </div>
+
+                        <div class="pt-1">
+                            <label class="block font-bold text-slate-800 mb-1">Kata Sandi Enkripsi (Jika arsip diproteksi):</label>
+                            <input
+                                type="password"
+                                v-model="externalRestorePassword"
+                                placeholder="Kosongkan jika arsip tidak dienkripsi..."
+                                class="w-full sm:w-80 text-xs rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                            />
+                        </div>
+
+                        <div v-if="dryRunResult" class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1">
+                            <p class="font-bold">Hasil Validasi Dry Run:</p>
+                            <p>{{ dryRunResult.message }}</p>
+                            <p class="font-mono text-[11px]">
+                                Tabel terverifikasi: {{ dryRunResult.total_tables }} • Total baris: {{ dryRunResult.total_rows }} • Berkas media: {{ dryRunResult.media_count }}
+                            </p>
                         </div>
                     </div>
 
@@ -853,11 +1077,13 @@ function handleMockAction(pesan) {
                         </button>
                         <button
                             type="button"
-                            @click="handleMockAction('Memulai validasi dan verifikasi berkas cadangan sebelum pemulihan...')"
-                            class="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                            :disabled="isBusy || !externalRestoreFile"
+                            @click="executeExternalRestore"
+                            class="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
                         >
-                            <FileCheck class="h-4 w-4" />
-                            <span>Verifikasi & Pulihkan Data</span>
+                            <Loader2 v-if="isBusy" class="h-4 w-4 animate-spin" />
+                            <FileCheck v-else class="h-4 w-4" />
+                            <span>{{ externalRestoreMode === 'dry_run' ? 'Validasi Berkas (Dry Run)' : 'Verifikasi & Pulihkan Data' }}</span>
                         </button>
                     </div>
                 </div>
@@ -970,10 +1196,12 @@ function handleMockAction(pesan) {
                     <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
                         <button
                             type="button"
-                            @click="handleMockAction('Menyimpan pengaturan jadwal pencadangan otomatis...')"
-                            class="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                            :disabled="isBusy"
+                            @click="saveSchedule"
+                            class="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
                         >
-                            <CheckCircle2 class="h-4 w-4" />
+                            <Loader2 v-if="isBusy" class="h-4 w-4 animate-spin" />
+                            <CheckCircle2 v-else class="h-4 w-4" />
                             <span>Simpan Konfigurasi Jadwal</span>
                         </button>
                     </div>
@@ -1023,6 +1251,18 @@ function handleMockAction(pesan) {
                                 </p>
                             </div>
 
+                            <div v-if="selectedBackupForRestore?.encrypted" class="space-y-1">
+                                <label class="block font-bold text-slate-800">
+                                    Kata Sandi Arsip Terenkripsi:
+                                </label>
+                                <input
+                                    type="password"
+                                    v-model="restorePasswordInput"
+                                    placeholder="Masukkan kata sandi enkripsi arsip..."
+                                    class="w-full text-xs p-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                                />
+                            </div>
+
                             <div class="space-y-1">
                                 <label class="block font-bold text-slate-800">
                                     Ketik "PULIHKAN" untuk konfirmasi:
@@ -1046,11 +1286,12 @@ function handleMockAction(pesan) {
                             </button>
                             <button
                                 type="button"
-                                :disabled="restoreConfirmationInput.trim().toUpperCase() !== 'PULIHKAN'"
-                                @click="handleMockAction(`Menjalankan simulasi pemulihan dari berkas: ${selectedBackupForRestore?.filename}`); closeRestoreModal();"
+                                :disabled="isBusy || restoreConfirmationInput.trim().toUpperCase() !== 'PULIHKAN'"
+                                @click="executeRestoreFromHistory('direct')"
                                 class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                             >
-                                <RotateCcw class="h-3.5 w-3.5" />
+                                <Loader2 v-if="isBusy" class="h-3.5 w-3.5 animate-spin" />
+                                <RotateCcw v-else class="h-3.5 w-3.5" />
                                 <span>Mulai Pulihkan Data</span>
                             </button>
                         </div>

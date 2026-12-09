@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { Head, usePage } from "@inertiajs/vue3";
+import { Head, usePage, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import {
     Layers,
@@ -21,6 +21,8 @@ import {
     List,
     ExternalLink,
     Maximize2,
+    UploadCloud,
+    Trash2,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -69,6 +71,39 @@ const currentTab = ref(props.activeTab || "logo");
 const searchQuery = ref("");
 const viewMode = ref("grid"); // 'grid' | 'list'
 const selectedPreviewItem = ref(null);
+const uploadInputRef = ref(null);
+const isUploadingAsset = ref(false);
+
+function triggerAssetUpload() {
+    uploadInputRef.value?.click();
+}
+
+function handleAssetUpload(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    isUploadingAsset.value = true;
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("category", currentTab.value || "logo");
+
+    router.post(route("aset-digital.upload"), formData, {
+        forceFormData: true,
+        preserveScroll: true,
+        onFinish: () => {
+            isUploadingAsset.value = false;
+            if (uploadInputRef.value) uploadInputRef.value.value = "";
+        },
+    });
+}
+
+function deleteTenantAsset(item) {
+    if (!item.uuid) return;
+    if (!confirm(`Hapus aset unit "${item.filename}"?`)) return;
+    router.delete(route("aset-digital.destroy-item", { uuid: item.uuid }), {
+        preserveScroll: true,
+    });
+}
 
 const typeTabs = computed(() => [
     {
@@ -261,8 +296,25 @@ const pageTitle = computed(() => {
                     </p>
                 </div>
 
-                <!-- View Toggle Buttons -->
-                <div class="flex items-center gap-3 shrink-0">
+                <!-- View Toggle & Upload Buttons -->
+                <div class="flex items-center gap-3 shrink-0 flex-wrap">
+                    <input
+                        ref="uploadInputRef"
+                        type="file"
+                        accept=".png,.jpg,.jpeg,.webp,.svg,.pdf"
+                        class="hidden"
+                        @change="handleAssetUpload"
+                    />
+                    <button
+                        type="button"
+                        :disabled="isUploadingAsset"
+                        @click="triggerAssetUpload"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
+                    >
+                        <UploadCloud class="w-4 h-4" />
+                        <span>{{ isUploadingAsset ? 'Mengunggah...' : 'Unggah Aset Unit' }}</span>
+                    </button>
+
                     <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80">
                         <button
                             type="button"
@@ -535,7 +587,13 @@ const pageTitle = computed(() => {
                                 </button>
                             </div>
 
-                            <!-- Format Badge Top-Right -->
+                            <!-- Scope & Format Badges -->
+                            <span
+                                v-if="item.is_tenant_owned"
+                                class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold shadow-2xs"
+                            >
+                                Unit SPPG
+                            </span>
                             <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-white/90 backdrop-blur-xs text-slate-700 text-[10px] font-extrabold border border-slate-200/80 shadow-2xs">
                                 {{ item.extension }}
                             </span>
@@ -562,6 +620,16 @@ const pageTitle = computed(() => {
                                 </span>
 
                                 <div class="flex items-center gap-1.5">
+                                    <button
+                                        v-if="item.is_tenant_owned"
+                                        type="button"
+                                        @click="deleteTenantAsset(item)"
+                                        class="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                                        title="Hapus aset milik unit"
+                                    >
+                                        <Trash2 class="w-3.5 h-3.5" />
+                                    </button>
+
                                     <button
                                         type="button"
                                         @click="openPreview(item)"

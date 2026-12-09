@@ -1,0 +1,330 @@
+<?php
+
+namespace App\Services;
+
+use App\Traits\BelongsToTenant;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+class TenantPathResolver
+{
+    /**
+     * Peta kategori ke subfolder terstandar di dalam direktori tenant.
+     */
+    private const TENANT_CATEGORY_FOLDERS = [
+        'kop_logo' => 'aset/kop',
+        'aset_logo' => 'aset/logo',
+        'aset_denah' => 'aset/denah',
+        'aset_struktur' => 'aset/struktur',
+        'aset_plang' => 'aset/plang-ruangan',
+        'aset_poster' => 'aset/poster',
+        'petunjuk_sop' => 'petunjuk/sop',
+        'petunjuk_juknis' => 'petunjuk/juknis',
+        'petunjuk_pedoman' => 'petunjuk/pedoman',
+        'bukti_keuangan' => 'operasional/keuangan',
+        'bukti_po' => 'operasional/po',
+        'bukti_residu' => 'operasional/residu',
+        'keamanan' => 'operasional/keamanan',
+        'dokumen_petugas' => 'operasional/petugas',
+        'distribusi' => 'operasional/distribusi',
+        'export_payroll' => 'exports/payroll',
+        'export_dokumen' => 'exports/dokumen',
+        'backup' => 'backups',
+        'lainnya' => 'lainnya',
+    ];
+
+    /**
+     * Resolve ID unit tenant aktif jika parameter null.
+     */
+    public static function resolveUnitId(?int $unitSppgId = null): ?int
+    {
+        if ($unitSppgId !== null && $unitSppgId > 0) {
+            return $unitSppgId;
+        }
+
+        return BelongsToTenant::resolveCurrentTenantId();
+    }
+
+    /**
+     * Prefix root folder untuk tenant tertentu.
+     */
+    public static function tenantRoot(?int $unitSppgId = null): string
+    {
+        $resolved = self::resolveUnitId($unitSppgId);
+        return $resolved ? "tenants/unit_{$resolved}" : 'tenants/shared';
+    }
+
+    /**
+     * Bangun path relatif terstandar untuk penyimpanan di disk tenant_private / tenant_public / backups.
+     */
+    public static function tenantPath(
+        string $category,
+        string $filename,
+        ?int $unitSppgId = null,
+        bool $datePartition = false
+    ): string {
+        $cleanCategory = self::sanitizeSegment($category);
+        $folder = self::TENANT_CATEGORY_FOLDERS[$cleanCategory] ?? $cleanCategory;
+        $cleanFilename = self::sanitizeFilename($filename);
+
+        $parts = [
+            self::tenantRoot($unitSppgId),
+            $folder,
+        ];
+
+        if ($datePartition) {
+            $parts[] = date('Y');
+            $parts[] = date('m');
+        }
+
+        $parts[] = $cleanFilename;
+
+        return implode('/', $parts);
+    }
+
+    /**
+     * Lokasi template sistem (Excel/Word) dengan urutan prioritas terstandar.
+     */
+    public static function systemTemplatePath(string $filename): ?string
+    {
+        $clean = basename($filename);
+        $candidates = [
+            storage_path("app/system/templates/{$clean}"),
+            public_path("templates/{$clean}"),
+            database_path("data/{$clean}"),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Lokasi aset gambar/PDF bawaan sistem BGN (read-only).
+     */
+    public static function systemAssetPath(string $folder, string $filename): ?string
+    {
+        $cleanFolder = self::sanitizeSegment($folder);
+        $cleanFile = basename($filename);
+
+        $candidates = [
+            public_path("images/{$cleanFolder}/{$cleanFile}"),
+            database_path("data/aset/{$cleanFolder}/{$cleanFile}"),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Direktori aset bawaan sistem.
+     */
+    public static function systemAssetDir(string $folder): ?string
+    {
+        $cleanFolder = self::sanitizeSegment($folder);
+        $candidates = [
+            public_path("images/{$cleanFolder}"),
+            database_path("data/aset/{$cleanFolder}"),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_dir($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Lokasi dokumen SOP / Juknis / Pedoman bawaan sistem.
+     */
+    public static function systemDocPath(string $type, string $filename): ?string
+    {
+        $cleanType = self::sanitizeSegment($type);
+        $cleanFile = basename($filename);
+
+        $candidates = [
+            public_path("files/{$cleanType}/{$cleanFile}"),
+            database_path("data/{$cleanType}/{$cleanFile}"),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Direktori dokumen SOP / Juknis / Pedoman bawaan sistem.
+     */
+    public static function systemDocDir(string $type): ?string
+    {
+        $cleanType = self::sanitizeSegment($type);
+        $candidates = [
+            public_path("files/{$cleanType}"),
+            database_path("data/{$cleanType}"),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_dir($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Direktori temp lokal yang aman dan terkelola (dibersihkan otomatis oleh scheduler).
+     */
+    public static function tempDir(?string $scope = null): string
+    {
+        $base = storage_path('app/temp');
+        if ($scope) {
+            $base .= DIRECTORY_SEPARATOR . self::sanitizeSegment($scope);
+        }
+
+        if (!is_dir($base)) {
+            mkdir($base, 0755, true);
+        }
+
+        return $base;
+    }
+
+    /**
+     * Buat path file sementara unik di storage/app/temp.
+     */
+    public static function tempFilePath(string $prefix, string $extension, ?string $scope = null): string
+    {
+        $dir = self::tempDir($scope);
+        $ext = ltrim(preg_replace('/[^a-zA-Z0-9]/', '', $extension), '.');
+        $safePrefix = self::sanitizeSegment($prefix);
+        $name = $safePrefix . '_' . Str::uuid()->toString() . ($ext ? ".{$ext}" : '');
+
+        return $dir . DIRECTORY_SEPARATOR . $name;
+    }
+
+    /**
+     * Resolve path lokal yang bisa dibaca langsung oleh library PHP seperti PhpWord / PhpSpreadsheet
+     * (mendukung file public/, URL /files/{uuid}/stream, maupun disk remote R2 dengan mengunduhnya ke temp).
+     *
+     * @return array{path: string, cleanup: bool}|null
+     */
+    public static function resolveLocalReadablePath(?string $urlOrPath, ?string $fallbackPublicPath = null): ?array
+    {
+        $target = trim((string) $urlOrPath);
+        if ($target === '' && $fallbackPublicPath) {
+            $target = $fallbackPublicPath;
+        }
+
+        if ($target === '') {
+            return null;
+        }
+
+        // 1. Jika URL merujuk ke endpoint internal /files/{uuid}/stream atau /files/{uuid}/download
+        if (preg_match('#/files/([0-9a-fA-F-]{36})/(?:stream|download)#', $target, $matches)) {
+            $tenantFile = \App\Models\TenantFile::where('uuid', $matches[1])->first();
+            if ($tenantFile) {
+                return self::copyTenantFileToLocalReadable($tenantFile);
+            }
+        }
+
+        // 2. Jika URL penuh milik domain lokal atau path relatif ke public/
+        $pathPart = parse_url($target, PHP_URL_PATH) ?: $target;
+        $trimmed = ltrim($pathPart, '/');
+
+        if (str_starts_with($trimmed, 'storage/')) {
+            $relStorage = substr($trimmed, strlen('storage/'));
+            $storageLocal = storage_path('app/public/' . $relStorage);
+            if (is_file($storageLocal)) {
+                return ['path' => $storageLocal, 'cleanup' => false];
+            }
+        }
+
+        $publicCandidate = public_path($trimmed);
+        if (is_file($publicCandidate)) {
+            return ['path' => $publicCandidate, 'cleanup' => false];
+        }
+
+        if ($fallbackPublicPath && $target !== $fallbackPublicPath) {
+            return self::resolveLocalReadablePath($fallbackPublicPath);
+        }
+
+        return null;
+    }
+
+    /**
+     * Ambil path lokal untuk record TenantFile (unduh ke temp jika disk remote R2/S3).
+     *
+     * @return array{path: string, cleanup: bool}|null
+     */
+    public static function copyTenantFileToLocalReadable(\App\Models\TenantFile $file): ?array
+    {
+        StorageConfigService::applyConfig();
+
+        try {
+            $disk = Storage::disk($file->disk);
+            if (!$disk->exists($file->path)) {
+                return null;
+            }
+
+            if (StorageConfigService::isDiskLocalDriver($file->disk)) {
+                $localPath = $disk->path($file->path);
+                if (is_file($localPath)) {
+                    return ['path' => $localPath, 'cleanup' => false];
+                }
+            }
+
+            $ext = $file->extension ?: pathinfo($file->original_name, PATHINFO_EXTENSION) ?: 'tmp';
+            $tempPath = self::tempFilePath('remote_read', $ext, 'readers');
+            $stream = $disk->readStream($file->path);
+            if ($stream === false) {
+                return null;
+            }
+
+            $out = fopen($tempPath, 'wb');
+            stream_copy_to_stream($stream, $out);
+            fclose($out);
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+
+            return ['path' => $tempPath, 'cleanup' => true];
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    public static function sanitizeSegment(string $segment): string
+    {
+        $clean = strtolower(trim($segment));
+        $clean = preg_replace('/[^a-z0-9_-]+/', '-', $clean);
+        return trim((string) $clean, '-_') ?: 'default';
+    }
+
+    public static function sanitizeFilename(string $filename): string
+    {
+        $base = basename(str_replace('\\', '/', $filename));
+        $ext = pathinfo($base, PATHINFO_EXTENSION);
+        $name = pathinfo($base, PATHINFO_FILENAME);
+
+        $safeName = preg_replace('/[^a-zA-Z0-9._-]+/', '_', $name);
+        $safeName = trim((string) $safeName, '._-') ?: 'file';
+        $safeExt = preg_replace('/[^a-zA-Z0-9]+/', '', (string) $ext);
+
+        return $safeExt !== '' ? "{$safeName}.{$safeExt}" : $safeName;
+    }
+}

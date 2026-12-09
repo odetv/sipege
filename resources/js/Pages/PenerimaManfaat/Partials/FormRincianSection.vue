@@ -256,7 +256,7 @@ defineProps({
                                     type="time"
                                     required
                                     class="w-full h-10 text-center px-2 text-xs font-mono font-bold rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary cursor-pointer shadow-2xs"
-                                    title="Format jam batas makan (contoh: 10:00)"
+                                    title="Format jam batas makan (contoh: 11:00)"
                                 />
                             </td>
 

@@ -925,17 +925,20 @@ class GiziController extends Controller
         }
 
         $ftaPath = $this->getNutrisurveyPath($selectedFta);
-        $ftaData = $needsFullTkpi ? Cache::rememberForever("tkpi_fta_data_parsed_v2_{$selectedFta}", function () use ($ftaPath) {
+        $ftaKey = \App\Services\PanganPathResolver::cacheKeyWithMtime("tkpi_fta_data_parsed_v2_{$selectedFta}", $ftaPath);
+        $ftaData = $needsFullTkpi ? Cache::rememberForever($ftaKey, function () use ($ftaPath) {
             return file_exists($ftaPath) ? $this->parseFtaData($ftaPath) : [];
         }) : [];
 
         $csvPath = $this->getTkpiCsvPath();
-        $csvData = $needsFullTkpi ? Cache::rememberForever('tkpi_csv_data_parsed_v2', function () use ($csvPath) {
+        $csvKey = \App\Services\PanganPathResolver::cacheKeyWithMtime('tkpi_csv_data_parsed_v2', $csvPath);
+        $csvData = $needsFullTkpi ? Cache::rememberForever($csvKey, function () use ($csvPath) {
             return file_exists($csvPath) ? $this->parseCsvData($csvPath) : [];
         }) : [];
 
         $xlsxPath = $this->getTkpiXlsxPath();
-        $xlsxData = $needsFullTkpi ? Cache::rememberForever('tkpi_xlsx_data_parsed_v2', function () use ($xlsxPath) {
+        $xlsxKey = \App\Services\PanganPathResolver::cacheKeyWithMtime('tkpi_xlsx_data_parsed_v2', $xlsxPath);
+        $xlsxData = $needsFullTkpi ? Cache::rememberForever($xlsxKey, function () use ($xlsxPath) {
             return file_exists($xlsxPath) ? $this->parseXlsxData($xlsxPath) : [];
         }) : [];
 
@@ -1889,8 +1892,7 @@ class GiziController extends Controller
      */
     private function getTkpiCsvPath(): string
     {
-        $newPath = database_path('data/database-pangan/tkpi/tkpi2020.csv');
-        return file_exists($newPath) ? $newPath : database_path('data/tkpi2020.csv');
+        return \App\Services\PanganPathResolver::tkpiCsvPath();
     }
 
     /**
@@ -1898,18 +1900,7 @@ class GiziController extends Controller
      */
     private function getTkpiXlsxPath(): string
     {
-        $candidates = [
-            database_path('data/database-pangan/tkpi/tkpi2020.xlsx'),
-            database_path('data/database-pangan/tkpi/TKPI2020.xlsx'),
-            database_path('data/TKPI2020.xlsx'),
-            database_path('data/tkpi2020.xlsx'),
-        ];
-        foreach ($candidates as $p) {
-            if (file_exists($p)) {
-                return $p;
-            }
-        }
-        return $candidates[0];
+        return \App\Services\PanganPathResolver::tkpiXlsxPath();
     }
 
     /**
@@ -1917,16 +1908,7 @@ class GiziController extends Controller
      */
     private function getNutrisurveyPath(string $filename = 'indo.fta'): string
     {
-        $clean = basename($filename);
-        $newPath = database_path("data/database-pangan/nutrisurvey/{$clean}");
-        if (file_exists($newPath)) {
-            return $newPath;
-        }
-        $oldPath = database_path("data/{$clean}");
-        if (file_exists($oldPath)) {
-            return $oldPath;
-        }
-        return $newPath;
+        return \App\Services\PanganPathResolver::nutrisurveyFilePath($filename);
     }
 
     /**
@@ -1936,10 +1918,7 @@ class GiziController extends Controller
      */
     public function getNutrisurveyFileCatalog(): array
     {
-        $dir = database_path('data/database-pangan/nutrisurvey');
-        if (!is_dir($dir)) {
-            $dir = database_path('data');
-        }
+        $dir = \App\Services\PanganPathResolver::nutrisurveyDir();
 
         $meta = [
             'indo.fta' => ['country' => 'Indonesia', 'label' => 'Indonesia (DKBM / TKPI)', 'flag' => '🇮🇩'],
@@ -2011,7 +1990,7 @@ class GiziController extends Controller
             return response()->json(['success' => false, 'message' => 'File tidak ditemukan', 'data' => []], 404);
         }
 
-        $cacheKey = "tkpi_fta_data_parsed_unique_v2_{$file}";
+        $cacheKey = \App\Services\PanganPathResolver::cacheKeyWithMtime("tkpi_fta_data_parsed_unique_v2_{$file}", $path);
         $data = Cache::rememberForever($cacheKey, function () use ($path) {
             return $this->parseFtaData($path);
         });

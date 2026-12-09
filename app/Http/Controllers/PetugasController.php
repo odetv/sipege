@@ -7,6 +7,8 @@ use App\Models\Periode;
 use App\Models\Petugas;
 use App\Models\TransaksiKeuangan;
 use App\Models\UnitSppg;
+use App\Services\TenantFileService;
+use App\Services\TenantPathResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -1377,12 +1379,8 @@ class PetugasController extends Controller
             'remark' => 'nullable|string',
         ]);
 
-        $templatePath = public_path('templates/BNIDIRECT-EXCEL_TEMPLATE_v1.9.6.xls');
-        if (!file_exists($templatePath)) {
-            $templatePath = database_path('data/BNIDIRECT-EXCEL_TEMPLATE_v1.9.6.xls');
-        }
-
-        if (!file_exists($templatePath)) {
+        $templatePath = TenantPathResolver::systemTemplatePath('BNIDIRECT-EXCEL_TEMPLATE_v1.9.6.xls');
+        if (!$templatePath) {
             return response()->json(['error' => 'Template file BNIDIRECT-EXCEL_TEMPLATE_v1.9.6.xls tidak ditemukan.'], 404);
         }
 
@@ -1408,12 +1406,8 @@ class PetugasController extends Controller
             $totalAmount += (float) ($it['amount'] ?? 0);
         }
 
-        $tempDir = storage_path('app/temp');
-        if (!is_dir($tempDir)) {
-            mkdir($tempDir, 0755, true);
-        }
-        $tempFile = $tempDir . DIRECTORY_SEPARATOR . 'BNIDIRECT_' . uniqid() . '.xls';
-        $jsonFile = $tempDir . DIRECTORY_SEPARATOR . 'BNI_DATA_' . uniqid() . '.json';
+        $tempFile = TenantPathResolver::tempFilePath('BNIDIRECT', 'xls', 'exports');
+        $jsonFile = TenantPathResolver::tempFilePath('BNI_DATA', 'json', 'exports');
 
         $payload = [
             'timestamp_creation' => $timestampCreation,
@@ -1549,6 +1543,25 @@ class PetugasController extends Controller
 
         $filename = 'BNIDIRECT-EXCEL_TEMPLATE_v1.9.6.xls';
 
+        if ($request->boolean('archive')) {
+            try {
+                app(TenantFileService::class)->storeLocalFile(
+                    $tempFile,
+                    'export_payroll',
+                    "BNIDIRECT_{$tglTransaksi}.xls",
+                    [
+                        'unit_sppg_id' => $request->user()?->getCachedUnitSppg()?->id,
+                        'uploaded_by' => $request->user()?->id,
+                        'visibility' => 'private',
+                        'date_partition' => true,
+                        'metadata' => ['jenis' => 'bni_direct', 'total_records' => $totalRecords, 'total_amount' => $totalAmount],
+                    ]
+                );
+            } catch (\Throwable $e) {
+                \Log::warning('Gagal mengarsipkan BNI Direct: ' . $e->getMessage());
+            }
+        }
+
         return response()->download($tempFile, $filename, [
             'Content-Type' => 'application/vnd.ms-excel',
         ])->deleteFileAfterSend(true);
@@ -1576,12 +1589,8 @@ class PetugasController extends Controller
             'periode_label' => 'nullable|string',
         ]);
 
-        $templatePath = database_path('data/Template_Daftar_Relawan_Harian.xlsx');
-        if (!file_exists($templatePath)) {
-            $templatePath = public_path('templates/Template_Daftar_Relawan_Harian.xlsx');
-        }
-
-        if (!file_exists($templatePath)) {
+        $templatePath = TenantPathResolver::systemTemplatePath('Template_Daftar_Relawan_Harian.xlsx');
+        if (!$templatePath) {
             return response()->json(['error' => 'Template file Template_Daftar_Relawan_Harian.xlsx tidak ditemukan.'], 404);
         }
 
@@ -1687,11 +1696,7 @@ class PetugasController extends Controller
             // Pastikan sheet aktif saat file dibuka adalah Daftar_Relawan
             $spreadsheet->setActiveSheetIndexByName('Daftar_Relawan');
 
-            $tempDir = storage_path('app/temp');
-            if (!is_dir($tempDir)) {
-                mkdir($tempDir, 0755, true);
-            }
-            $tempFile = $tempDir . DIRECTORY_SEPARATOR . 'Daftar_Relawan_' . uniqid() . '.xlsx';
+            $tempFile = TenantPathResolver::tempFilePath('Daftar_Relawan', 'xlsx', 'exports');
 
             $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
             $writer->setPreCalculateFormulas(true);
@@ -1718,6 +1723,25 @@ class PetugasController extends Controller
                 $dateLabel = Carbon::now()->format('d-m-Y');
             }
             $filename = "Payroll ERP Gaji Petugas SPPG {$dateLabel}.xlsx";
+
+            if ($request->boolean('archive')) {
+                try {
+                    app(TenantFileService::class)->storeLocalFile(
+                        $tempFile,
+                        'export_payroll',
+                        $filename,
+                        [
+                            'unit_sppg_id' => $request->user()?->getCachedUnitSppg()?->id,
+                            'uploaded_by' => $request->user()?->id,
+                            'visibility' => 'private',
+                            'date_partition' => true,
+                            'metadata' => ['jenis' => 'daftar_relawan_petugas', 'total_records' => $count],
+                        ]
+                    );
+                } catch (\Throwable $e) {
+                    \Log::warning('Gagal mengarsipkan Daftar Relawan Petugas: ' . $e->getMessage());
+                }
+            }
 
             return response()->download($tempFile, $filename, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

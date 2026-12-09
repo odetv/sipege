@@ -28,7 +28,7 @@ const props = defineProps({
     },
     jamExpired: {
         type: String,
-        default: "10:00",
+        default: "11:00",
     },
     menuItems: {
         type: Array,
@@ -218,7 +218,7 @@ const formattedWaktuBatas = computed(() => {
     if (props.waktuMaksimal && String(props.waktuMaksimal).trim()) {
         return String(props.waktuMaksimal).trim();
     }
-    const jam = props.jamExpired || "10:00";
+    const jam = props.jamExpired || "11:00";
     const zona = props.zonaWaktu || "WITA";
     return `${jam} ${zona}`;
 });

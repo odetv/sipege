@@ -1,0 +1,359 @@
+<?php
+
+namespace App\Services;
+
+use App\Jobs\OptimizeTenantImageJob;
+use App\Models\TenantFile;
+use App\Models\UnitSppg;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class TenantFileService
+{
+    /**
+     * Kuota storage default per paket langganan SaaS (dalam bytes).
+     */
+    private const PLAN_QUOTAS = [
+        User::PAKET_FREE => 100 * 1024 * 1024,       // 100 MB
+        User::PAKET_BASIC => 500 * 1024 * 1024,      // 500 MB
+        User::PAKET_STANDART => 2 * 1024 * 1024 * 1024, // 2 GB
+        User::PAKET_PRO => 10 * 1024 * 1024 * 1024,  // 10 GB
+    ];
+
+    private const DEFAULT_QUOTA = 5 * 1024 * 1024 * 1024; // 5 GB
+
+    /**
+     * Simpan file upload user ke storage aktif (Lokal / Cloudflare R2) dengan deduplikasi & cek kuota.
+     */
+    public function storeUploadedFile(
+        UploadedFile $uploadedFile,
+        string $category,
+        array $options = []
+    ): TenantFile {
+        StorageConfigService::applyConfig();
+
+        $unitId = $options['unit_sppg_id'] ?? TenantPathResolver::resolveUnitId();
+        $visibility = ($options['visibility'] ?? 'private') === 'public' ? 'public' : 'private';
+        $disk = $options['disk'] ?? ($visibility === 'public'
+            ? StorageConfigService::getTenantPublicDisk()
+            : StorageConfigService::getTenantPrivateDisk());
+        $datePartition = (bool) ($options['date_partition'] ?? false);
+        $skipQuota = (bool) ($options['skip_quota'] ?? false);
+        $optimizeImage = (bool) ($options['optimize_image'] ?? false);
+        $fileable = $options['fileable'] ?? null;
+        $metadata = (array) ($options['metadata'] ?? []);
+
+        $realPath = $uploadedFile->getRealPath();
+        $sizeBytes = (int) ($uploadedFile->getSize() ?: ($realPath && is_file($realPath) ? filesize($realPath) : 0));
+
+        if (!$skipQuota) {
+            $this->assertWithinQuota($unitId, $sizeBytes);
+        }
+
+        $originalName = $uploadedFile->getClientOriginalName() ?: ('file_' . time());
+        $extension = strtolower($uploadedFile->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION));
+        $mimeType = $uploadedFile->getMimeType() ?: $uploadedFile->getClientMimeType() ?: 'application/octet-stream';
+        $hash = $realPath && is_file($realPath) ? hash_file('sha256', $realPath) : null;
+
+        // Cek deduplikasi dalam tenant & disk yang sama
+        $existingPath = $this->findReusablePath($unitId, $disk, $hash);
+        $targetPath = $existingPath;
+
+        if ($targetPath === null) {
+            $uniqueName = ($options['custom_filename'] ?? null)
+                ?: (pathinfo(TenantPathResolver::sanitizeFilename($originalName), PATHINFO_FILENAME)
+                    . '_' . Str::lower(Str::random(8))
+                    . ($extension ? ".{$extension}" : ''));
+
+            $targetPath = TenantPathResolver::tenantPath($category, $uniqueName, $unitId, $datePartition);
+
+            $stream = fopen($realPath, 'rb');
+            try {
+                $ok = Storage::disk($disk)->put($targetPath, $stream, [
+                    'visibility' => $visibility,
+                    'ContentType' => $mimeType,
+                ]);
+            } finally {
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+            }
+
+            if (!$ok) {
+                throw new RuntimeException('Gagal menulis berkas ke disk penyimpanan aktif.');
+            }
+        } else {
+            $metadata['deduplicated'] = true;
+        }
+
+        $record = TenantFile::create([
+            'unit_sppg_id' => $unitId,
+            'uploaded_by' => $options['uploaded_by'] ?? Auth::id(),
+            'disk' => $disk,
+            'path' => $targetPath,
+            'original_name' => $originalName,
+            'extension' => $extension,
+            'mime_type' => $mimeType,
+            'size_bytes' => $sizeBytes,
+            'sha256_hash' => $hash,
+            'category' => $category,
+            'visibility' => $visibility,
+            'fileable_type' => $fileable instanceof Model ? $fileable->getMorphClass() : ($options['fileable_type'] ?? null),
+            'fileable_id' => $fileable instanceof Model ? $fileable->getKey() : ($options['fileable_id'] ?? null),
+            'metadata' => !empty($metadata) ? $metadata : null,
+        ]);
+
+        if ($optimizeImage && $existingPath === null && in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
+            OptimizeTenantImageJob::dispatch($record->id);
+        }
+
+        return $record;
+    }
+
+    /**
+     * Simpan file lokal yang sudah digenerate (mis. ZIP backup, Excel export, Word DOCX) ke registry TenantFile.
+     */
+    public function storeLocalFile(
+        string $localFilePath,
+        string $category,
+        string $originalName,
+        array $options = []
+    ): TenantFile {
+        StorageConfigService::applyConfig();
+
+        if (!is_file($localFilePath)) {
+            throw new RuntimeException("Berkas lokal tidak ditemukan: {$localFilePath}");
+        }
+
+        $unitId = $options['unit_sppg_id'] ?? TenantPathResolver::resolveUnitId();
+        $visibility = ($options['visibility'] ?? 'private') === 'public' ? 'public' : 'private';
+        $disk = $options['disk'] ?? ($visibility === 'public'
+            ? StorageConfigService::getTenantPublicDisk()
+            : StorageConfigService::getTenantPrivateDisk());
+        $datePartition = (bool) ($options['date_partition'] ?? false);
+        $skipQuota = (bool) ($options['skip_quota'] ?? false);
+        $fileable = $options['fileable'] ?? null;
+        $metadata = (array) ($options['metadata'] ?? []);
+
+        $sizeBytes = (int) filesize($localFilePath);
+        if (!$skipQuota) {
+            $this->assertWithinQuota($unitId, $sizeBytes);
+        }
+
+        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        $mimeType = $options['mime_type'] ?? (@mime_content_type($localFilePath) ?: 'application/octet-stream');
+        $hash = hash_file('sha256', $localFilePath);
+
+        $existingPath = !empty($options['allow_dedup']) ? $this->findReusablePath($unitId, $disk, $hash) : null;
+        $targetPath = $existingPath;
+
+        if ($targetPath === null) {
+            $targetFilename = $options['custom_filename'] ?? TenantPathResolver::sanitizeFilename($originalName);
+            $targetPath = TenantPathResolver::tenantPath($category, $targetFilename, $unitId, $datePartition);
+
+            $stream = fopen($localFilePath, 'rb');
+            try {
+                $ok = Storage::disk($disk)->put($targetPath, $stream, [
+                    'visibility' => $visibility,
+                    'ContentType' => $mimeType,
+                ]);
+            } finally {
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+            }
+
+            if (!$ok) {
+                throw new RuntimeException('Gagal mengarsipkan berkas ke disk penyimpanan.');
+            }
+        }
+
+        return TenantFile::create([
+            'unit_sppg_id' => $unitId,
+            'uploaded_by' => $options['uploaded_by'] ?? Auth::id(),
+            'disk' => $disk,
+            'path' => $targetPath,
+            'original_name' => $originalName,
+            'extension' => $extension,
+            'mime_type' => $mimeType,
+            'size_bytes' => $sizeBytes,
+            'sha256_hash' => $hash,
+            'category' => $category,
+            'visibility' => $visibility,
+            'fileable_type' => $fileable instanceof Model ? $fileable->getMorphClass() : ($options['fileable_type'] ?? null),
+            'fileable_id' => $fileable instanceof Model ? $fileable->getKey() : ($options['fileable_id'] ?? null),
+            'metadata' => !empty($metadata) ? $metadata : null,
+        ]);
+    }
+
+    /**
+     * Stream atau download file langsung dari disk (lokal maupun Cloudflare R2).
+     */
+    public function streamResponse(TenantFile $file, bool $download = false): StreamedResponse
+    {
+        StorageConfigService::applyConfig();
+
+        $storage = Storage::disk($file->disk);
+        if (!$storage->exists($file->path)) {
+            abort(404, 'Berkas fisik tidak ditemukan di penyimpanan.');
+        }
+
+        try {
+            $file->forceFill(['last_accessed_at' => now()])->saveQuietly();
+        } catch (\Throwable $e) {
+            // Abaikan jika gagal update timestamp akses
+        }
+
+        $safeName = str_replace('"', '', $file->original_name ?: basename($file->path));
+        $disposition = ($download ? 'attachment' : 'inline') . '; filename="' . $safeName . '"';
+        $mimeType = $file->mime_type ?: 'application/octet-stream';
+
+        return response()->stream(function () use ($storage, $file) {
+            $stream = $storage->readStream($file->path);
+            if ($stream === false) {
+                return;
+            }
+            while (!feof($stream)) {
+                echo fread($stream, 8192);
+                flush();
+            }
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }, 200, [
+            'Content-Type' => $mimeType,
+            'Content-Disposition' => $disposition,
+            'Content-Length' => (string) ($file->size_bytes ?: $storage->size($file->path)),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => $file->visibility === 'public' ? 'public, max-age=86400' : 'private, max-age=3600',
+        ]);
+    }
+
+    /**
+     * Hapus record TenantFile; file fisik hanya dihapus jika tidak dipakai record aktif lain (aman untuk deduplikasi).
+     */
+    public function deleteFile(TenantFile $file, bool $forcePhysical = false): bool
+    {
+        StorageConfigService::applyConfig();
+
+        $disk = $file->disk;
+        $path = $file->path;
+        $id = $file->id;
+
+        if ($forcePhysical) {
+            $file->forceDelete();
+        } else {
+            $file->delete();
+        }
+
+        $stillReferenced = TenantFile::withTrashed(false)
+            ->where('id', '!=', $id)
+            ->where('disk', $disk)
+            ->where('path', $path)
+            ->exists();
+
+        if (!$stillReferenced) {
+            try {
+                if (Storage::disk($disk)->exists($path)) {
+                    Storage::disk($disk)->delete($path);
+                }
+            } catch (\Throwable $e) {
+                // Catat log tapi jangan gagalkan penghapusan record
+                \Log::warning("Gagal menghapus berkas fisik {$disk}:{$path} — {$e->getMessage()}");
+            }
+        }
+
+        return true;
+    }
+
+    public function getQuotaBytesForUnit(?int $unitSppgId): int
+    {
+        if (!$unitSppgId) {
+            return self::DEFAULT_QUOTA;
+        }
+
+        $unit = UnitSppg::with('user')->find($unitSppgId);
+        $paket = $unit?->user?->paket_langganan;
+
+        return self::PLAN_QUOTAS[$paket] ?? self::DEFAULT_QUOTA;
+    }
+
+    public function getUsedBytes(?int $unitSppgId): int
+    {
+        $query = TenantFile::query()->where('category', '!=', 'backup');
+        if ($unitSppgId) {
+            $query->where('unit_sppg_id', $unitSppgId);
+        }
+
+        return (int) $query->sum('size_bytes');
+    }
+
+    public function assertWithinQuota(?int $unitSppgId, int $incomingBytes): void
+    {
+        $quota = $this->getQuotaBytesForUnit($unitSppgId);
+        $used = $this->getUsedBytes($unitSppgId);
+
+        if (($used + $incomingBytes) > $quota) {
+            $quotaFmt = TenantFile::formatBytes($quota);
+            $usedFmt = TenantFile::formatBytes($used);
+            throw new RuntimeException("Kuota penyimpanan unit terlampaui ({$usedFmt} terpakai dari batas {$quotaFmt}).");
+        }
+    }
+
+    public function getStorageUsageSummary(?int $unitSppgId): array
+    {
+        $quota = $this->getQuotaBytesForUnit($unitSppgId);
+        $used = $this->getUsedBytes($unitSppgId);
+
+        $byCategory = TenantFile::query()
+            ->when($unitSppgId, fn($q) => $q->where('unit_sppg_id', $unitSppgId))
+            ->selectRaw('category, COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')
+            ->groupBy('category')
+            ->get()
+            ->map(fn($row) => [
+                'category' => $row->category,
+                'total_files' => (int) $row->total_files,
+                'total_bytes' => (int) $row->total_bytes,
+                'size_formatted' => TenantFile::formatBytes((int) $row->total_bytes),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'unit_sppg_id' => $unitSppgId,
+            'active_driver' => StorageConfigService::getActiveDriver(),
+            'used_bytes' => $used,
+            'used_formatted' => TenantFile::formatBytes($used),
+            'quota_bytes' => $quota,
+            'quota_formatted' => TenantFile::formatBytes($quota),
+            'usage_percent' => $quota > 0 ? min(100, round(($used / $quota) * 100, 1)) : 0,
+            'total_files' => TenantFile::query()->when($unitSppgId, fn($q) => $q->where('unit_sppg_id', $unitSppgId))->count(),
+            'by_category' => $byCategory,
+        ];
+    }
+
+    private function findReusablePath(?int $unitSppgId, string $disk, ?string $hash): ?string
+    {
+        if (empty($hash)) {
+            return null;
+        }
+
+        $match = TenantFile::query()
+            ->where('unit_sppg_id', $unitSppgId)
+            ->where('disk', $disk)
+            ->where('sha256_hash', $hash)
+            ->first();
+
+        if ($match && Storage::disk($disk)->exists($match->path)) {
+            return $match->path;
+        }
+
+        return null;
+    }
+}

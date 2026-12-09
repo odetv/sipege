@@ -430,7 +430,7 @@ function formatDateTimeWita(dateString) {
                                 <td class="py-2.5 px-4 text-center">
                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-800 border border-slate-200">
                                         <Clock class="h-3 w-3 text-slate-500" />
-                                        <span>{{ rincian.waktu_batas_makan || '10:00' }}</span>
+                                        <span>{{ rincian.waktu_batas_makan || '11:00' }}</span>
                                     </span>
                                 </td>
                                 <td

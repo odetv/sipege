@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Traits\HasTenantFiles;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MutasiKeamananSerahTerima extends Model
 {
-    use HasFactory;
+    use HasFactory, HasTenantFiles;
 
     protected $table = 'mutasi_keamanan_serah_terima';
 

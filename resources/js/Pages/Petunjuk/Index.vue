@@ -28,6 +28,8 @@ import {
     Truck,
     Info,
     Check,
+    UploadCloud,
+    Trash2,
 } from "lucide-vue-next";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -66,6 +68,41 @@ const viewMode = ref("grid"); // 'grid' | 'table'
 const activeDoc = ref(null);
 const isPreviewModalOpen = ref(false);
 const isFullscreen = ref(false);
+const docUploadInputRef = ref(null);
+const isUploadingDoc = ref(false);
+
+function triggerDocUpload() {
+    docUploadInputRef.value?.click();
+}
+
+function handleDocUpload(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const uploadType = selectedType.value === "all" ? "pedoman" : selectedType.value;
+    isUploadingDoc.value = true;
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("type", uploadType);
+
+    router.post(route("petunjuk.upload"), formData, {
+        forceFormData: true,
+        preserveScroll: true,
+        onFinish: () => {
+            isUploadingDoc.value = false;
+            if (docUploadInputRef.value) docUploadInputRef.value.value = "";
+        },
+    });
+}
+
+function deleteTenantDoc(doc) {
+    if (!doc.uuid) return;
+    if (!confirm(`Hapus dokumen internal "${doc.title}"?`)) return;
+    router.delete(route("petunjuk.destroy", { uuid: doc.uuid }), {
+        preserveScroll: true,
+    });
+}
 
 watch(
     () => props.activeType,
@@ -309,7 +346,24 @@ const pageTitle = computed(() => {
                     </div>
                 </div>
 
-                <div class="flex items-center gap-3 shrink-0">
+                <div class="flex items-center gap-3 shrink-0 flex-wrap">
+                    <input
+                        ref="docUploadInputRef"
+                        type="file"
+                        accept=".pdf"
+                        class="hidden"
+                        @change="handleDocUpload"
+                    />
+                    <button
+                        type="button"
+                        :disabled="isUploadingDoc"
+                        @click="triggerDocUpload"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
+                    >
+                        <UploadCloud class="w-4 h-4" />
+                        <span>{{ isUploadingDoc ? 'Mengunggah...' : 'Unggah Dokumen Unit (PDF)' }}</span>
+                    </button>
+
                     <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80">
                         <button
                             type="button"
@@ -636,6 +690,16 @@ const pageTitle = computed(() => {
                         >
                             <Download class="w-3.5 h-3.5" />
                         </a>
+
+                        <button
+                            v-if="doc.is_tenant_owned"
+                            type="button"
+                            @click="deleteTenantDoc(doc)"
+                            class="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-xl border border-rose-200 transition-colors cursor-pointer"
+                            title="Hapus Dokumen Unit"
+                        >
+                            <Trash2 class="w-3.5 h-3.5" />
+                        </button>
                     </div>
                 </div>
             </div>

@@ -10,6 +10,8 @@ use App\Models\RincianPenerimaManfaat;
 use App\Models\TransaksiKeuangan;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderKelompok;
+use App\Services\TenantFileService;
+use App\Services\TenantPathResolver;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -292,7 +294,7 @@ class KelompokPenerimaManfaatController extends Controller
                     'kelompok_penerima_manfaat_id' => $kelompok->id,
                     'sub_kategori' => $item['sub_kategori'],
                     'jenis_porsi' => $jenisPorsi,
-                    'waktu_batas_makan' => $item['waktu_batas_makan'] ?? '10:00',
+                    'waktu_batas_makan' => $item['waktu_batas_makan'] ?? '11:00',
                     'jumlah_laki_laki' => $l,
                     'jumlah_perempuan' => $p,
                     'total' => $l + $p,
@@ -593,7 +595,7 @@ class KelompokPenerimaManfaatController extends Controller
                     'kelompok_penerima_manfaat_id' => $penerima_manfaat->id,
                     'sub_kategori' => $item['sub_kategori'],
                     'jenis_porsi' => $jenisPorsi,
-                    'waktu_batas_makan' => $item['waktu_batas_makan'] ?? '10:00',
+                    'waktu_batas_makan' => $item['waktu_batas_makan'] ?? '11:00',
                     'jumlah_laki_laki' => $l,
                     'jumlah_perempuan' => $p,
                     'total' => $l + $p,
@@ -2152,12 +2154,8 @@ class KelompokPenerimaManfaatController extends Controller
             'periode_label' => 'nullable|string',
         ]);
 
-        $templatePath = database_path('data/Template_Daftar_Relawan_Harian.xlsx');
-        if (!file_exists($templatePath)) {
-            $templatePath = public_path('templates/Template_Daftar_Relawan_Harian.xlsx');
-        }
-
-        if (!file_exists($templatePath)) {
+        $templatePath = TenantPathResolver::systemTemplatePath('Template_Daftar_Relawan_Harian.xlsx');
+        if (!$templatePath) {
             return response()->json(['error' => 'Template file Template_Daftar_Relawan_Harian.xlsx tidak ditemukan.'], 404);
         }
 
@@ -2266,11 +2264,7 @@ class KelompokPenerimaManfaatController extends Controller
             // Pastikan sheet aktif saat file dibuka adalah Daftar_Relawan
             $spreadsheet->setActiveSheetIndexByName('Daftar_Relawan');
 
-            $tempDir = storage_path('app/temp');
-            if (!is_dir($tempDir)) {
-                mkdir($tempDir, 0755, true);
-            }
-            $tempFile = $tempDir . DIRECTORY_SEPARATOR . 'Daftar_Insentif_PIC_PM_' . uniqid() . '.xlsx';
+            $tempFile = TenantPathResolver::tempFilePath('Daftar_Insentif_PIC_PM', 'xlsx', 'exports');
 
             $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
             $writer->setPreCalculateFormulas(true);
@@ -2297,6 +2291,25 @@ class KelompokPenerimaManfaatController extends Controller
                 $dateLabel = Carbon::now()->format('d-m-Y');
             }
             $filename = "Payroll ERP Insentif PIC KPM {$dateLabel}.xlsx";
+
+            if ($request->boolean('archive')) {
+                try {
+                    app(TenantFileService::class)->storeLocalFile(
+                        $tempFile,
+                        'export_payroll',
+                        $filename,
+                        [
+                            'unit_sppg_id' => $request->user()?->getCachedUnitSppg()?->id,
+                            'uploaded_by' => $request->user()?->id,
+                            'visibility' => 'private',
+                            'date_partition' => true,
+                            'metadata' => ['jenis' => 'insentif_pic_kpm', 'total_records' => $count],
+                        ]
+                    );
+                } catch (\Throwable $e) {
+                    Log::warning('Gagal mengarsipkan Insentif PIC KPM: ' . $e->getMessage());
+                }
+            }
 
             return response()->download($tempFile, $filename, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

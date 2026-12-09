@@ -6,6 +6,8 @@ use App\Models\PengaturanApi;
 use App\Models\PengaturanLayanan;
 use App\Models\UnitSppg;
 use App\Services\AiResiduService;
+use App\Services\StorageConfigService;
+use App\Services\TenantFileService;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -304,6 +306,8 @@ class LayananController extends Controller
             ['kategori' => 'storage'],
             $updateData
         );
+
+        StorageConfigService::applyConfig(true);
 
         $driverLabel = $driver === 'cloud' ? 'Cloudflare R2 (Cloud)' : 'Penyimpanan Lokal (Server)';
         return back()->with('success', "Konfigurasi Layanan Storage ({$driverLabel}) berhasil disimpan ke database secara global.");

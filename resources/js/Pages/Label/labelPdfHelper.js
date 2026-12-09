@@ -1127,7 +1127,7 @@ function formatWaktuTpl02(waktuMaksimal, jamExpired, zonaWaktu, tampilkanJamExpi
     if (waktuMaksimal && String(waktuMaksimal).trim()) {
         return String(waktuMaksimal).trim();
     }
-    const j = jamExpired || "10:00";
+    const j = jamExpired || "11:00";
     const z = zonaWaktu ? ` ${zonaWaktu}` : "";
     return `${j}${z}`;
 }

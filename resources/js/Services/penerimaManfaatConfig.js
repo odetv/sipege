@@ -566,7 +566,7 @@ export function getDefaultBatasMakan(namaKelompok, subKategori) {
     if (isMin3 && (sub.includes("kelas 4") || sub.includes("kelas 5") || sub.includes("kelas 6"))) {
         return "14:00";
     }
-    return "10:00";
+    return "11:00";
 }
 
 export function getRincianBatasMakanList(kelompok) {

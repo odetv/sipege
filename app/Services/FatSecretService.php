@@ -573,11 +573,7 @@ class FatSecretService
      */
     public static function getFatsecretJsonPath(): string
     {
-        $newPath = database_path('data/database-pangan/fatsecret/fatsecret.json');
-        if (file_exists($newPath)) {
-            return $newPath;
-        }
-        return database_path('data/fatsecret.json');
+        return PanganPathResolver::fatsecretJsonPath();
     }
 
     /**
@@ -585,8 +581,10 @@ class FatSecretService
      */
     public function getPopularFoods(): array
     {
-        return Cache::rememberForever('fatsecret_catalog_data_v2', function () {
-            $path = self::getFatsecretJsonPath();
+        $path = self::getFatsecretJsonPath();
+        $cacheKey = PanganPathResolver::cacheKeyWithMtime('fatsecret_catalog_data_v2', $path);
+
+        return Cache::rememberForever($cacheKey, function () use ($path) {
             if (file_exists($path)) {
                 $content = file_get_contents($path);
                 $decoded = json_decode($content, true);

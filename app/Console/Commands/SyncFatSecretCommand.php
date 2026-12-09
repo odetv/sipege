@@ -87,7 +87,7 @@ class SyncFatSecretCommand extends Command
                 'oat', 'roti', 'salmon', 'tuna', 'cumi', 'bawang', 'cabai'
             ];
 
-        $jsonPath = \App\Services\FatSecretService::getFatsecretJsonPath();
+        $jsonPath = \App\Services\PanganPathResolver::fatsecretJsonPath();
         $existing = file_exists($jsonPath) ? json_decode(file_get_contents($jsonPath), true) : [];
         $existingMap = [];
         foreach ($existing as $item) {
@@ -126,6 +126,7 @@ class SyncFatSecretCommand extends Command
         $finalList = array_values($existingMap);
         file_put_contents($jsonPath, json_encode($finalList, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
         Cache::forget('fatsecret_catalog_data');
+        Cache::forget(\App\Services\PanganPathResolver::cacheKeyWithMtime('fatsecret_catalog_data_v2', $jsonPath));
 
         $this->newLine();
         $this->info("✓ Sinkronisasi Selesai! Total: " . count($finalList) . " bahan disimpan ke {$jsonPath}.");

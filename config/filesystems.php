@@ -60,6 +60,56 @@ return [
             'report' => false,
         ],
 
+        /*
+        |----------------------------------------------------------------------
+        | Disk Terstandar SIPEGE SaaS (Di-override dinamis oleh StorageConfigService)
+        |----------------------------------------------------------------------
+        */
+        'tenant_private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'serve' => false,
+            'throw' => false,
+            'report' => false,
+        ],
+
+        'tenant_public' => [
+            'driver' => 'local',
+            'root' => storage_path('app/public'),
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
+            'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
+        ],
+
+        'backups' => [
+            'driver' => 'local',
+            'root' => storage_path('app/backups'),
+            'throw' => false,
+            'report' => false,
+        ],
+
+        'temp' => [
+            'driver' => 'local',
+            'root' => storage_path('app/temp'),
+            'throw' => false,
+            'report' => false,
+        ],
+
+        'system_assets' => [
+            'driver' => 'local',
+            'root' => public_path(),
+            'throw' => false,
+            'report' => false,
+        ],
+
+        'system_data' => [
+            'driver' => 'local',
+            'root' => database_path('data'),
+            'throw' => false,
+            'report' => false,
+        ],
+
     ],
 
     /*
