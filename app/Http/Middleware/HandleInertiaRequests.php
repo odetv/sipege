@@ -37,10 +37,49 @@ class HandleInertiaRequests extends Middleware
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
+        $jabatan = null;
+        if ($user) {
+            if (!empty($user->jabatan)) {
+                $jabatan = $user->jabatan;
+            } else {
+                $petugasQuery = \App\Models\Petugas::query();
+                if ($unitId) {
+                    $petugasQuery->where('unit_sppg_id', $unitId);
+                }
+
+                $petugas = null;
+                if (!empty($user->nik) || !empty($user->email)) {
+                    $petugas = $petugasQuery->where(function ($q) use ($user) {
+                        if (!empty($user->nik)) {
+                            $q->where('nik', $user->nik);
+                        }
+                        if (!empty($user->email)) {
+                            $q->orWhere('email', $user->email);
+                        }
+                    })->first(['jabatan']);
+                }
+
+                $rawJabatan = $petugas?->jabatan;
+                if ($rawJabatan) {
+                    $jabatan = \App\Models\Petugas::JABATAN_LIST[$rawJabatan] ?? $rawJabatan;
+                } else {
+                    $jabatan = match ($user->role) {
+                        \App\Models\User::ROLE_SUPERADMIN,
+                        \App\Models\User::ROLE_ADMINISTRATOR => $unitSppg ? 'Kepala SPPG' : 'Administrator',
+                        \App\Models\User::ROLE_STAF_GIZI => 'Pengawas Gizi',
+                        \App\Models\User::ROLE_STAF_KEUANGAN => 'Pengawas Keuangan',
+                        \App\Models\User::ROLE_PETUGAS_KEAMANAN => 'Petugas Keamanan',
+                        default => null,
+                    };
+                }
+            }
+        }
+
         return [
             ...parent::share($request),
             'auth' => [
                 'user' => $user,
+                'jabatan' => $jabatan,
                 'isSuperAdmin' => (bool) $user?->isSuperAdmin(),
                 'isSubscriptionActive' => (bool) $user?->isSubscriptionActive(),
             ],

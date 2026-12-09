@@ -1,10 +1,8 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { Link, router, usePage } from "@inertiajs/vue3";
+import { Link, usePage } from "@inertiajs/vue3";
 import {
-    Home,
     LayoutDashboard,
-    LogOut,
     Users,
     UserCheck,
     UtensilsCrossed,
@@ -20,6 +18,7 @@ import {
     CalendarDays,
     FileSpreadsheet,
     ClipboardList,
+    ClipboardPlus,
     Receipt,
     Coins,
     CreditCard,
@@ -57,9 +56,9 @@ import {
     Sparkles,
     Scale,
     Calculator,
+    Plus,
+    ChevronRight,
 } from "lucide-vue-next";
-import Button from "@/Components/ui/Button.vue";
-import { formatNamaLengkap } from "@/Services/wilayah";
 
 const props = defineProps({
     user: {
@@ -106,6 +105,28 @@ const isPenerimaManfaatActive = computed(() => {
 const isWorkOrderActive = computed(() => {
     try {
         return route().current("work-order.*");
+    } catch {
+        return false;
+    }
+});
+
+const isBuatWoActive = computed(() => {
+    try {
+        return (
+            route().current("work-order.buat*") ||
+            route().current("work-order.edit-manual*") ||
+            route().current("work-order.perencanaan*") ||
+            (route().current("work-order.index") &&
+                !route().current("work-order.daftar*"))
+        );
+    } catch {
+        return false;
+    }
+});
+
+const isDaftarWoActive = computed(() => {
+    try {
+        return route().current("work-order.daftar*");
     } catch {
         return false;
     }
@@ -321,7 +342,6 @@ const isLaporanSppgActive = computed(() => {
 function getInitialMenu() {
     if (isPetugasActive.value) return "petugas";
     if (isPenerimaManfaatActive.value) return "penerima-manfaat";
-    if (isWorkOrderActive.value) return "work-order";
     if (isGiziActive.value) return "gizi";
     if (isKeuanganActive.value) return "keuangan";
     if (isKasBankActive.value) return "kas-bank";
@@ -347,9 +367,6 @@ const isPetugasExpanded = computed(
 );
 const isPenerimaManfaatExpanded = computed(
     () => activeExpandedMenu.value === "penerima-manfaat",
-);
-const isWorkOrderExpanded = computed(
-    () => activeExpandedMenu.value === "work-order",
 );
 const isGiziExpanded = computed(() => activeExpandedMenu.value === "gizi");
 const isKasBankExpanded = computed(
@@ -383,8 +400,6 @@ watch(
             activeExpandedMenu.value = "petugas";
         } else if (isPenerimaManfaatActive.value) {
             activeExpandedMenu.value = "penerima-manfaat";
-        } else if (isWorkOrderActive.value) {
-            activeExpandedMenu.value = "work-order";
         } else if (isGiziActive.value) {
             activeExpandedMenu.value = "gizi";
         } else if (isKeuanganActive.value) {
@@ -431,14 +446,6 @@ function togglePenerimaManfaatMenu() {
     }
     activeExpandedMenu.value =
         activeExpandedMenu.value === "penerima-manfaat" ? null : "penerima-manfaat";
-}
-
-function toggleWorkOrderMenu() {
-    if (props.isCollapsed) {
-        emit("update:isCollapsed", false);
-    }
-    activeExpandedMenu.value =
-        activeExpandedMenu.value === "work-order" ? null : "work-order";
 }
 
 function toggleSpjMenu() {
@@ -514,28 +521,6 @@ const currentUser = computed(() => {
         : page.props.auth?.user || {};
 });
 
-const fullName = computed(() => {
-    if (currentUser.value.nama_lengkap) return currentUser.value.nama_lengkap;
-    if (currentUser.value.nama) {
-        return formatNamaLengkap(
-            currentUser.value.nama,
-            currentUser.value.gelar_depan,
-            currentUser.value.gelar_belakang,
-        );
-    }
-    return currentUser.value.name || "Pengguna";
-});
-
-const userInitials = computed(() => {
-    const name = currentUser.value.nama || currentUser.value.name;
-    if (!name) return "U";
-    const words = name.trim().split(" ");
-    if (words.length >= 2) {
-        return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
-    }
-    return name.substring(0, 2).toUpperCase();
-});
-
 const isAdmin = computed(() => {
     return (
         currentUser.value?.role === "administrator" ||
@@ -550,18 +535,6 @@ const isSuperAdmin = computed(() => {
     );
 });
 
-function formatRole(role) {
-    if (!role) return "Guest";
-    const r = String(role).toLowerCase();
-    if (r === "superadmin") return "Superadmin";
-    if (r === "administrator") return "Administrator";
-    if (r === "staf_gizi") return "Staf Gizi";
-    if (r === "staf_keuangan") return "Staf Keuangan";
-    if (r === "petugas_keamanan") return "Petugas Keamanan";
-    if (r === "member") return "Member";
-    return role;
-}
-
 const isPenggunaAdminActive = computed(() => {
     try {
         return route().current("admin.pengguna.*");
@@ -572,10 +545,6 @@ const isPenggunaAdminActive = computed(() => {
 
 function closeMobile() {
     emit("update:isMobileOpen", false);
-}
-
-function logout() {
-    router.post(route("logout"));
 }
 </script>
 
@@ -647,7 +616,7 @@ function logout() {
             </div>
 
             <!-- MENU UTAMA -->
-            <div class="px-3 py-5 space-y-1 overflow-y-auto flex-1">
+            <div class="px-3 py-4 space-y-1 overflow-y-auto flex-1">
                 <p
                     :class="[
                         'px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 transition-opacity',
@@ -961,75 +930,6 @@ function logout() {
                     >
                         Operasional
                     </p>
-                </div>
-
-                <!-- 5. Menu Khusus Work Order (Accordion with Submenu) -->
-                <div class="space-y-0.5">
-                    <!-- Parent Work Order Button -->
-                    <button
-                        type="button"
-                        @click="toggleWorkOrderMenu"
-                        :title="isCollapsed ? 'Work Order' : ''"
-                        :class="[
-                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
-                            route().current('work-order.*')
-                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            isCollapsed
-                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                                : 'px-3.5 py-2.5 gap-3',
-                        ]"
-                    >
-                        <ClipboardList class="h-4 w-4 shrink-0" />
-                        <span
-                            :class="[
-                                'flex-1 truncate',
-                                isCollapsed ? 'inline lg:hidden' : 'inline',
-                            ]"
-                            >Work Order</span
-                        >
-                        <ChevronDown
-                            :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
-                                isCollapsed ? 'hidden' : 'block',
-                                isWorkOrderExpanded ? 'rotate-180 text-primary' : '',
-                            ]"
-                        />
-                    </button>
-
-                    <!-- Sub-menu Items: Perencanaan Produksi & Daftar WO -->
-                    <div
-                        v-if="!isCollapsed && isWorkOrderExpanded"
-                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
-                    >
-                        <!-- Sub-menu 1: Buat WO -->
-                        <Link
-                            :href="route('work-order.buat')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('work-order.buat*') || route().current('work-order.edit-manual*') || route().current('work-order.perencanaan*') || (route().current('work-order.index') && !route().current('work-order.daftar*'))
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <CalendarCheck class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Buat WO</span>
-                        </Link>
-
-                        <!-- Sub-menu 2: Daftar WO -->
-                        <Link
-                            :href="route('work-order.daftar')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('work-order.daftar*')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Daftar WO</span>
-                        </Link>
-                    </div>
                 </div>
 
                 <!-- 5. Menu Gizi (Accordion with Submenu) -->
@@ -2131,93 +2031,133 @@ function logout() {
             </div>
         </div>
 
-        <!-- BAWAH: Profil Pengguna (Avatar) & Tombol Keluar -->
+        <!-- BAWAH: Pusat Work Order Ikonik (Pinned Bottom) -->
         <div
-            class="p-2.5 sm:p-3 border-t border-slate-100 bg-slate-50/70 space-y-2 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            :class="[
+                'border-t border-slate-100 bg-gradient-to-t from-blue-50/45 via-white to-white shrink-0 transition-all duration-200 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+                isCollapsed ? 'p-2.5 sm:p-3 lg:px-2 lg:py-3' : 'p-2.5 sm:p-3',
+            ]"
         >
-            <!-- User Info Card (Full pada Mobile, di Desktop tersembunyi saat isCollapsed) -->
+            <!-- Mode Expanded (Desktop & Mobile) -->
             <div
                 :class="[
-                    'items-center gap-2.5 p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200/80 shadow-2xs',
-                    isCollapsed ? 'flex lg:hidden' : 'flex',
+                    'rounded-2xl p-2 bg-gradient-to-br from-blue-50/95 via-indigo-50/60 to-slate-50 border transition-all',
+                    isWorkOrderActive
+                        ? 'border-blue-300/90 shadow-sm shadow-blue-500/10'
+                        : 'border-blue-200/75 shadow-xs',
+                    isCollapsed ? 'block lg:hidden' : 'block',
                 ]"
             >
-                <div
-                    class="h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-xs sm:text-sm flex items-center justify-center shrink-0 shadow-xs"
+                <!-- Tombol Hero Ikonik: Buat WO -->
+                <Link
+                    :href="route('work-order.buat')"
+                    :class="[
+                        'relative overflow-hidden group flex items-center gap-2.5 w-full p-2.5 rounded-xl text-white transition-all duration-200 cursor-pointer',
+                        'bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:via-indigo-500 hover:to-blue-600',
+                        'shadow-md shadow-blue-600/25 hover:shadow-lg hover:shadow-indigo-600/35 hover:-translate-y-0.5 active:translate-y-0',
+                        isBuatWoActive
+                            ? 'ring-2 ring-blue-500/45 ring-offset-2 ring-offset-blue-50'
+                            : '',
+                    ]"
                 >
-                    {{ userInitials }}
-                </div>
-                <div class="min-w-0 flex-1">
-                    <p class="text-xs font-bold text-slate-900 leading-tight truncate">
-                        {{ fullName }}
-                    </p>
-                    <p class="text-[10px] sm:text-[11px] text-slate-500 leading-tight mt-0.5 truncate">
-                        {{ currentUser.email }}
-                    </p>
-                    <div class="mt-0.5">
-                        <span
-                            class="inline-flex items-center px-1.5 py-0.2 text-[9.5px] sm:text-[10px] font-semibold tracking-wider rounded bg-slate-100 text-slate-700"
-                        >
-                            {{ formatRole(currentUser.role) }}
+                    <span
+                        class="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent group-hover:translate-x-full transition-transform duration-700 ease-out"
+                    ></span>
+
+                    <div
+                        class="relative h-9 w-9 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-105 transition-transform duration-200"
+                    >
+                        <ClipboardPlus class="h-5 w-5 text-white drop-shadow-xs" />
+                    </div>
+
+                    <div class="relative min-w-0 flex-1">
+                        <span class="block text-[13px] font-extrabold tracking-tight text-white leading-tight truncate">
+                            Buat Work Order
                         </span>
                     </div>
-                </div>
-            </div>
 
-            <!-- User Info Card (Hanya Avatar di Desktop saat isCollapsed) -->
-            <div
-                v-if="isCollapsed"
-                :title="`${fullName} (${currentUser.email})`"
-                class="hidden lg:flex justify-center p-1 cursor-pointer"
-            >
-                <div
-                    class="h-10 w-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center shadow-xs"
-                >
-                    {{ userInitials }}
-                </div>
-            </div>
-
-            <!-- 2 Tombol 1 Baris: Kiri Icon Halaman Utama (Tanpa Teks), Kanan Tombol Keluar -->
-            <div
-                :class="[
-                    'items-center gap-2',
-                    isCollapsed ? 'flex flex-col lg:flex-col' : 'flex',
-                ]"
-            >
-                <!-- Tombol Halaman Utama (Icon Saja) -->
-                <Link
-                    :href="route('home')"
-                    title="Halaman Utama"
-                    :class="[
-                        'flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 shadow-2xs cursor-pointer transition-all shrink-0',
-                        isCollapsed
-                            ? 'h-9 w-full lg:h-10 lg:w-full'
-                            : 'h-9 w-10',
-                    ]"
-                >
-                    <Home class="h-4 w-4 text-slate-600" />
+                    <div
+                        class="relative h-6 w-6 rounded-lg bg-white/20 border border-white/25 flex items-center justify-center shrink-0 group-hover:bg-white/30 transition-colors"
+                    >
+                        <span
+                            v-if="isBuatWoActive"
+                            class="h-2 w-2 rounded-full bg-emerald-300 animate-pulse shadow-[0_0_8px_rgba(110,231,183,0.95)]"
+                        ></span>
+                        <Plus
+                            v-else
+                            class="h-3.5 w-3.5 text-white transition-transform duration-200 group-hover:rotate-90"
+                        />
+                    </div>
                 </Link>
 
-                <!-- Tombol Keluar (Tetap ada Bacaan Teks Keluar) -->
-                <Button
-                    type="button"
-                    variant="outline"
-                    @click="logout"
-                    title="Keluar"
+                <!-- Akses Cepat: Daftar WO -->
+                <Link
+                    :href="route('work-order.daftar')"
                     :class="[
-                        'flex items-center justify-center gap-1.5 text-xs font-semibold text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 bg-white shadow-2xs cursor-pointer transition-all rounded-lg',
-                        isCollapsed
-                            ? 'h-9 w-full lg:h-10 lg:w-full p-0'
-                            : 'h-9 flex-1 px-3',
+                        'mt-1.5 group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border',
+                        isDaftarWoActive
+                            ? 'bg-white text-blue-700 border-blue-300 font-bold shadow-xs'
+                            : 'bg-white/75 hover:bg-white text-slate-600 hover:text-blue-700 border-transparent hover:border-blue-200/80',
                     ]"
                 >
-                    <LogOut class="h-4 w-4 shrink-0" />
+                    <div class="flex items-center gap-2 min-w-0">
+                        <FileSpreadsheet
+                            :class="[
+                                'h-3.5 w-3.5 shrink-0 transition-colors',
+                                isDaftarWoActive
+                                    ? 'text-blue-600'
+                                    : 'text-blue-600/75 group-hover:text-blue-600',
+                            ]"
+                        />
+                        <span class="truncate">Daftar Work Order</span>
+                    </div>
+                    <ChevronRight
+                        :class="[
+                            'h-3.5 w-3.5 shrink-0 transition-all',
+                            isDaftarWoActive
+                                ? 'text-blue-600 translate-x-0.5'
+                                : 'text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5',
+                        ]"
+                    />
+                </Link>
+            </div>
+
+            <!-- Mode Collapsed (Khusus Desktop lg:w-20) -->
+            <div
+                :class="[
+                    'flex-col items-center gap-1.5',
+                    isCollapsed ? 'hidden lg:flex' : 'hidden',
+                ]"
+            >
+                <Link
+                    :href="route('work-order.buat')"
+                    title="Buat Work Order (Buat WO)"
+                    :class="[
+                        'relative group flex items-center justify-center h-11 w-11 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-700 text-white shadow-md shadow-blue-600/25 hover:shadow-lg hover:shadow-indigo-600/35 hover:scale-105 transition-all cursor-pointer',
+                        isBuatWoActive
+                            ? 'ring-2 ring-blue-500/45 ring-offset-2 ring-offset-white'
+                            : '',
+                    ]"
+                >
+                    <ClipboardPlus class="h-5 w-5" />
                     <span
-                        :class="[isCollapsed ? 'inline lg:hidden' : 'inline']"
-                    >
-                        Keluar
-                    </span>
-                </Button>
+                        v-if="isBuatWoActive"
+                        class="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-white animate-pulse"
+                    ></span>
+                </Link>
+
+                <Link
+                    :href="route('work-order.daftar')"
+                    title="Daftar Work Order"
+                    :class="[
+                        'flex items-center justify-center h-9 w-11 rounded-xl border transition-all cursor-pointer',
+                        isDaftarWoActive
+                            ? 'bg-blue-50 text-blue-700 border-blue-200 shadow-2xs'
+                            : 'bg-slate-50/90 text-slate-500 border-slate-200/75 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200',
+                    ]"
+                >
+                    <FileSpreadsheet class="h-4 w-4" />
+                </Link>
             </div>
         </div>
     </aside>

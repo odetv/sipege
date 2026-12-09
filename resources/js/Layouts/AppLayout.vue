@@ -87,6 +87,7 @@ defineExpose({
                 <Header
                     :title="title"
                     :subtitle="subtitle"
+                    :user="user"
                     :unit-sppg="unitSppg"
                     :is-collapsed="isCollapsed"
                     @toggle-collapse="toggleCollapse"
