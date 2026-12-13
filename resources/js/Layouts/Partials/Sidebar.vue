@@ -56,8 +56,6 @@ import {
     Sparkles,
     Scale,
     Calculator,
-    Plus,
-    ChevronRight,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -616,7 +614,14 @@ function closeMobile() {
             </div>
 
             <!-- MENU UTAMA -->
-            <div class="px-3 py-4 space-y-1 overflow-y-auto flex-1">
+            <div
+                :class="[
+                    'overflow-y-auto flex-1',
+                    isCollapsed
+                        ? 'px-3 py-4 space-y-1 lg:px-2 lg:py-3 lg:space-y-1.5'
+                        : 'px-3 py-4 space-y-1',
+                ]"
+            >
                 <p
                     :class="[
                         'px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 transition-opacity',
@@ -917,10 +922,10 @@ function closeMobile() {
                 </Link>
 
                 <!-- SECTION: OPERASIONAL -->
-                <div :class="['pt-3', isCollapsed ? 'pt-2' : 'pt-4']">
+                <div :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'">
                     <div
                         v-if="isCollapsed"
-                        class="hidden lg:block mx-auto my-1 w-6 border-t border-slate-200"
+                        class="hidden lg:block mx-auto w-8 border-t border-slate-200/90"
                     ></div>
                     <p
                         :class="[
@@ -1675,10 +1680,10 @@ function closeMobile() {
                 </Link>
 
                 <!-- SECTION: LAINNYA -->
-                <div :class="['pt-3', isCollapsed ? 'pt-2' : 'pt-4']">
+                <div :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'">
                     <div
                         v-if="isCollapsed"
-                        class="hidden lg:block mx-auto my-1 w-6 border-t border-slate-200"
+                        class="hidden lg:block mx-auto w-8 border-t border-slate-200/90"
                     ></div>
                     <p
                         :class="[
@@ -1907,65 +1912,31 @@ function closeMobile() {
                 </div>
 
                 <!-- SECTION: ADMIN PANEL (Hanya Role Administrator & Superadmin) -->
-                <div v-if="isAdmin" :class="['pt-3', isCollapsed ? 'pt-2' : 'pt-4']">
-                    <div
-                        v-if="isCollapsed"
-                        class="hidden lg:block mx-auto my-1 w-6 border-t border-slate-200"
-                    ></div>
-                    <p
-                        :class="[
-                            'px-3 text-[10px] font-bold uppercase tracking-wider text-indigo-600 mb-2 transition-opacity flex items-center justify-between',
-                            isCollapsed ? 'block lg:hidden' : 'block',
-                        ]"
-                    >
-                        <span>Admin Panel</span>
-                        <span class="text-[9px] bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded font-mono font-semibold">ADMIN</span>
-                    </p>
-
-                    <!-- Menu 1: Pengguna -->
-                    <Link
-                        :href="route('admin.pengguna.index')"
-                        :title="isCollapsed ? 'Pengguna' : ''"
-                        :class="[
-                            'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer mt-1',
-                            isPenggunaAdminActive
-                                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            isCollapsed
-                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                                : 'px-3.5 py-2.5 gap-3',
-                        ]"
-                    >
-                        <Users class="h-4 w-4 shrink-0" :class="isPenggunaAdminActive ? 'text-indigo-600' : ''" />
-                        <span
+                <template v-if="isAdmin">
+                    <div :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'">
+                        <div
+                            v-if="isCollapsed"
+                            class="hidden lg:block mx-auto w-8 border-t border-slate-200/90"
+                        ></div>
+                        <p
                             :class="[
-                                'flex-1 truncate',
-                                isCollapsed ? 'inline lg:hidden' : 'inline',
+                                'px-3 text-[10px] font-bold uppercase tracking-wider text-indigo-600 mb-2 transition-opacity flex items-center justify-between',
+                                isCollapsed ? 'block lg:hidden' : 'block',
                             ]"
                         >
-                            Pengguna
-                        </span>
-                        <div
-                            v-if="isPenggunaAdminActive"
-                            :class="[
-                                'h-2 w-2 rounded-full bg-indigo-600 animate-pulse shrink-0',
-                                isCollapsed
-                                    ? 'inline-block lg:hidden'
-                                    : 'inline-block',
-                            ]"
-                        ></div>
-                    </Link>
+                            <span>Admin Panel</span>
+                            <span class="text-[9px] bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded font-mono font-semibold">ADMIN</span>
+                        </p>
+                    </div>
 
-                    <!-- Menu 2: Pengaturan (Accordion with Submenu: Backup & Restore, Layanan) -->
-                    <div class="space-y-0.5 mt-1">
-                        <!-- Parent Pengaturan Button -->
-                        <button
-                            type="button"
-                            @click="togglePengaturanMenu"
-                            :title="isCollapsed ? 'Pengaturan' : ''"
+                    <div :class="['space-y-1', isCollapsed ? 'lg:space-y-1.5' : '']">
+                        <!-- Menu 1: Pengguna -->
+                        <Link
+                            :href="route('admin.pengguna.index')"
+                            :title="isCollapsed ? 'Pengguna' : ''"
                             :class="[
-                                'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
-                                isPengaturanActive
+                                'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                                isPenggunaAdminActive
                                     ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                                 isCollapsed
@@ -1973,61 +1944,99 @@ function closeMobile() {
                                     : 'px-3.5 py-2.5 gap-3',
                             ]"
                         >
-                            <Settings class="h-4 w-4 shrink-0" :class="isPengaturanActive ? 'text-indigo-600' : ''" />
+                            <Users class="h-4 w-4 shrink-0" :class="isPenggunaAdminActive ? 'text-indigo-600' : ''" />
                             <span
                                 :class="[
                                     'flex-1 truncate',
                                     isCollapsed ? 'inline lg:hidden' : 'inline',
                                 ]"
-                                >Pengaturan</span
                             >
-                            <ChevronDown
+                                Pengguna
+                            </span>
+                            <div
+                                v-if="isPenggunaAdminActive"
                                 :class="[
-                                    'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
-                                    isCollapsed ? 'hidden' : 'block',
-                                    isPengaturanExpanded
-                                        ? 'rotate-180 text-indigo-600'
-                                        : '',
+                                    'h-2 w-2 rounded-full bg-indigo-600 animate-pulse shrink-0',
+                                    isCollapsed
+                                        ? 'inline-block lg:hidden'
+                                        : 'inline-block',
                                 ]"
-                            />
-                        </button>
+                            ></div>
+                        </Link>
 
-                        <!-- Sub-menu Items: Backup & Restore, Layanan -->
-                        <div
-                            v-if="!isCollapsed && isPengaturanExpanded"
-                            class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
-                        >
-                            <!-- Sub-menu 1: Backup & Restore -->
-                            <Link
-                                :href="route('admin.pengaturan.backup-restore.index')"
+                        <!-- Menu 2: Pengaturan (Accordion with Submenu: Backup & Restore, Layanan) -->
+                        <div class="space-y-0.5">
+                            <!-- Parent Pengaturan Button -->
+                            <button
+                                type="button"
+                                @click="togglePengaturanMenu"
+                                :title="isCollapsed ? 'Pengaturan' : ''"
                                 :class="[
-                                    'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                    route().current('admin.pengaturan.backup-restore.*') || route().current('pengaturan.backup-restore.*')
-                                        ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
+                                    'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
+                                    isPengaturanActive
+                                        ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-xs'
                                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    isCollapsed
+                                        ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                        : 'px-3.5 py-2.5 gap-3',
                                 ]"
                             >
-                                <DatabaseBackup class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Backup & Restore</span>
-                            </Link>
+                                <Settings class="h-4 w-4 shrink-0" :class="isPengaturanActive ? 'text-indigo-600' : ''" />
+                                <span
+                                    :class="[
+                                        'flex-1 truncate',
+                                        isCollapsed ? 'inline lg:hidden' : 'inline',
+                                    ]"
+                                    >Pengaturan</span
+                                >
+                                <ChevronDown
+                                    :class="[
+                                        'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
+                                        isCollapsed ? 'hidden' : 'block',
+                                        isPengaturanExpanded
+                                            ? 'rotate-180 text-indigo-600'
+                                            : '',
+                                    ]"
+                                />
+                            </button>
 
-                            <!-- Sub-menu 2: Layanan (Platform Config - Superadmin only) -->
-                            <Link
-                                v-if="isSuperAdmin"
-                                :href="route('admin.pengaturan.layanan.index')"
-                                :class="[
-                                    'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                    route().current('admin.pengaturan.layanan.*') || route().current('pengaturan.layanan.*')
-                                        ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
-                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                ]"
+                            <!-- Sub-menu Items: Backup & Restore, Layanan -->
+                            <div
+                                v-if="!isCollapsed && isPengaturanExpanded"
+                                class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
                             >
-                                <Server class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Layanan</span>
-                            </Link>
+                                <!-- Sub-menu 1: Backup & Restore -->
+                                <Link
+                                    :href="route('admin.pengaturan.backup-restore.index')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        route().current('admin.pengaturan.backup-restore.*') || route().current('pengaturan.backup-restore.*')
+                                            ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <DatabaseBackup class="h-3.5 w-3.5 shrink-0" />
+                                    <span class="truncate">Backup & Restore</span>
+                                </Link>
+
+                                <!-- Sub-menu 2: Layanan (Platform Config - Superadmin only) -->
+                                <Link
+                                    v-if="isSuperAdmin"
+                                    :href="route('admin.pengaturan.layanan.index')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        route().current('admin.pengaturan.layanan.*') || route().current('pengaturan.layanan.*')
+                                            ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <Server class="h-3.5 w-3.5 shrink-0" />
+                                    <span class="truncate">Layanan</span>
+                                </Link>
+                            </div>
                         </div>
                     </div>
-                </div>
+                </template>
             </div>
         </div>
 
@@ -2038,21 +2047,21 @@ function closeMobile() {
                 isCollapsed ? 'p-2.5 sm:p-3 lg:px-2 lg:py-3' : 'p-2.5 sm:p-3',
             ]"
         >
-            <!-- Mode Expanded (Desktop & Mobile) -->
+            <!-- Mode Expanded (Desktop & Mobile): 1 Baris Rasio 80:20 -->
             <div
                 :class="[
-                    'rounded-2xl p-2 bg-gradient-to-br from-blue-50/95 via-indigo-50/60 to-slate-50 border transition-all',
+                    'rounded-2xl p-1.5 bg-gradient-to-br from-blue-50/95 via-indigo-50/60 to-slate-50 border transition-all flex items-stretch gap-1.5',
                     isWorkOrderActive
                         ? 'border-blue-300/90 shadow-sm shadow-blue-500/10'
                         : 'border-blue-200/75 shadow-xs',
-                    isCollapsed ? 'block lg:hidden' : 'block',
+                    isCollapsed ? 'lg:hidden' : '',
                 ]"
             >
-                <!-- Tombol Hero Ikonik: Buat WO -->
+                <!-- Kiri (~80%): Tombol Utama Dominan Buat Work Order -->
                 <Link
                     :href="route('work-order.buat')"
                     :class="[
-                        'relative overflow-hidden group flex items-center gap-2.5 w-full p-2.5 rounded-xl text-white transition-all duration-200 cursor-pointer',
+                        'flex-1 min-w-0 relative overflow-hidden group flex items-center gap-2 px-2.5 py-2 rounded-xl text-white transition-all duration-200 cursor-pointer',
                         'bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:via-indigo-500 hover:to-blue-600',
                         'shadow-md shadow-blue-600/25 hover:shadow-lg hover:shadow-indigo-600/35 hover:-translate-y-0.5 active:translate-y-0',
                         isBuatWoActive
@@ -2065,90 +2074,49 @@ function closeMobile() {
                     ></span>
 
                     <div
-                        class="relative h-9 w-9 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-105 transition-transform duration-200"
+                        class="relative h-8 w-8 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-105 transition-transform duration-200"
                     >
-                        <ClipboardPlus class="h-5 w-5 text-white drop-shadow-xs" />
+                        <ClipboardPlus class="h-4 w-4 text-white drop-shadow-xs" />
                     </div>
 
-                    <div class="relative min-w-0 flex-1">
-                        <span class="block text-[13px] font-extrabold tracking-tight text-white leading-tight truncate">
+                    <div class="relative min-w-0 flex-1 flex items-center justify-between gap-1.5">
+                        <span class="block text-[12.5px] font-extrabold tracking-tight text-white leading-tight truncate">
                             Buat Work Order
                         </span>
-                    </div>
-
-                    <div
-                        class="relative h-6 w-6 rounded-lg bg-white/20 border border-white/25 flex items-center justify-center shrink-0 group-hover:bg-white/30 transition-colors"
-                    >
                         <span
                             v-if="isBuatWoActive"
-                            class="h-2 w-2 rounded-full bg-emerald-300 animate-pulse shadow-[0_0_8px_rgba(110,231,183,0.95)]"
+                            class="h-2 w-2 rounded-full bg-emerald-300 animate-pulse shrink-0 shadow-[0_0_8px_rgba(110,231,183,0.95)]"
                         ></span>
-                        <Plus
-                            v-else
-                            class="h-3.5 w-3.5 text-white transition-transform duration-200 group-hover:rotate-90"
-                        />
                     </div>
                 </Link>
 
-                <!-- Akses Cepat: Daftar WO -->
+                <!-- Kanan (~20%): Tombol Daftar Work Order -->
                 <Link
                     :href="route('work-order.daftar')"
+                    title="Daftar Work Order"
+                    aria-label="Daftar Work Order"
                     :class="[
-                        'mt-1.5 group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border',
+                        'w-[20%] min-w-[42px] shrink-0 flex items-center justify-center rounded-xl border transition-all cursor-pointer group',
                         isDaftarWoActive
-                            ? 'bg-white text-blue-700 border-blue-300 font-bold shadow-xs'
-                            : 'bg-white/75 hover:bg-white text-slate-600 hover:text-blue-700 border-transparent hover:border-blue-200/80',
+                            ? 'bg-blue-600/10 text-blue-700 border-blue-300 shadow-2xs ring-1 ring-blue-400/30'
+                            : 'bg-white hover:bg-blue-50 text-blue-600 hover:text-blue-700 border-blue-200/80 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center gap-2 min-w-0">
-                        <FileSpreadsheet
-                            :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-colors',
-                                isDaftarWoActive
-                                    ? 'text-blue-600'
-                                    : 'text-blue-600/75 group-hover:text-blue-600',
-                            ]"
-                        />
-                        <span class="truncate">Daftar Work Order</span>
-                    </div>
-                    <ChevronRight
-                        :class="[
-                            'h-3.5 w-3.5 shrink-0 transition-all',
-                            isDaftarWoActive
-                                ? 'text-blue-600 translate-x-0.5'
-                                : 'text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5',
-                        ]"
-                    />
+                    <FileSpreadsheet class="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
                 </Link>
             </div>
 
             <!-- Mode Collapsed (Khusus Desktop lg:w-20) -->
             <div
                 :class="[
-                    'flex-col items-center gap-1.5',
+                    'flex-col items-center gap-2',
                     isCollapsed ? 'hidden lg:flex' : 'hidden',
                 ]"
             >
                 <Link
-                    :href="route('work-order.buat')"
-                    title="Buat Work Order (Buat WO)"
-                    :class="[
-                        'relative group flex items-center justify-center h-11 w-11 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-700 text-white shadow-md shadow-blue-600/25 hover:shadow-lg hover:shadow-indigo-600/35 hover:scale-105 transition-all cursor-pointer',
-                        isBuatWoActive
-                            ? 'ring-2 ring-blue-500/45 ring-offset-2 ring-offset-white'
-                            : '',
-                    ]"
-                >
-                    <ClipboardPlus class="h-5 w-5" />
-                    <span
-                        v-if="isBuatWoActive"
-                        class="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-white animate-pulse"
-                    ></span>
-                </Link>
-
-                <Link
                     :href="route('work-order.daftar')"
                     title="Daftar Work Order"
+                    aria-label="Daftar Work Order"
                     :class="[
                         'flex items-center justify-center h-9 w-11 rounded-xl border transition-all cursor-pointer',
                         isDaftarWoActive
@@ -2157,6 +2125,24 @@ function closeMobile() {
                     ]"
                 >
                     <FileSpreadsheet class="h-4 w-4" />
+                </Link>
+
+                <Link
+                    :href="route('work-order.buat')"
+                    title="Buat Work Order (Buat WO)"
+                    aria-label="Buat Work Order"
+                    :class="[
+                        'relative group flex items-center justify-center h-11 w-11 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-700 text-white shadow-md shadow-blue-600/25 hover:shadow-lg hover:shadow-indigo-600/35 hover:scale-105 transition-all cursor-pointer',
+                        isBuatWoActive
+                            ? 'ring-2 ring-blue-500/40 ring-offset-1 ring-offset-white'
+                            : '',
+                    ]"
+                >
+                    <ClipboardPlus class="h-5 w-5" />
+                    <span
+                        v-if="isBuatWoActive"
+                        class="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-white animate-pulse"
+                    ></span>
                 </Link>
             </div>
         </div>
