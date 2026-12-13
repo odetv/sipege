@@ -98,7 +98,10 @@ function findMatchingPeriode(startStr, endStr) {
     );
 }
 
-const initialMatchedPeriode = findMatchingPeriode(props.startDate, props.endDate);
+const initialMatchedPeriode = findMatchingPeriode(
+    props.startDate,
+    props.endDate,
+);
 const filterStartDate = ref(props.startDate || "");
 const filterEndDate = ref(props.endDate || "");
 const filterMode = ref(initialMatchedPeriode ? "periode" : "rentang");
@@ -137,7 +140,10 @@ function onDateFilterChange(filter) {
     if (filter.isAllTime) {
         const list = props.calendarWorkOrders || [];
         if (list.length > 0) {
-            const dates = list.map((w) => w.tanggal).filter(Boolean).sort();
+            const dates = list
+                .map((w) => w.tanggal)
+                .filter(Boolean)
+                .sort();
             if (dates.length > 0) {
                 navigateToRange(dates[0], dates[dates.length - 1]);
             }
@@ -165,9 +171,7 @@ const namaSppgDb = computed(() => {
 
 const kabupatenSppg = computed(() => {
     return (
-        props.unitSppg?.kabupaten ||
-        props.kopConfig?.kabupaten ||
-        "Buleleng"
+        props.unitSppg?.kabupaten || props.kopConfig?.kabupaten || "Buleleng"
     );
 });
 
@@ -246,7 +250,9 @@ const porsiRangeSummary = computed(() => {
             acc.pkUtama += Number(parsed?.totalPkUtama || 0);
             acc.pbUtama += Number(parsed?.totalPbUtama || 0);
             acc.tambahan += Number(parsed?.porsiTambahan?.total || 0);
-            acc.organoleptik += Number(parsed?.porsiTambahan?.organoleptik || 0);
+            acc.organoleptik += Number(
+                parsed?.porsiTambahan?.organoleptik || 0,
+            );
             acc.sampel += Number(parsed?.porsiTambahan?.sampel || 0);
             acc.buffer += Number(parsed?.porsiTambahan?.buffer || 0);
             acc.totalAkhir += Number(parsed?.totalPorsiAkhir || 0);
@@ -282,7 +288,9 @@ watch(
         dates.forEach((tgl) => {
             if (!kendalaOverrides.value[tgl]) {
                 kendalaOverrides.value[tgl] = {
-                    status: woDatesSet.has(tgl) ? "operasional" : "tidak_operasional",
+                    status: woDatesSet.has(tgl)
+                        ? "operasional"
+                        : "tidak_operasional",
                     alasan: "Libur",
                     permasalahan: "Nihil",
                     penanganan: "Nihil",
@@ -304,7 +312,9 @@ const kendalaRows = computed(() => {
     const ensureEntry = (tgl) => {
         if (!kendalaOverrides.value[tgl]) {
             kendalaOverrides.value[tgl] = {
-                status: woDatesSet.has(tgl) ? "operasional" : "tidak_operasional",
+                status: woDatesSet.has(tgl)
+                    ? "operasional"
+                    : "tidak_operasional",
                 alasan: "Libur",
                 permasalahan: "Nihil",
                 penanganan: "Nihil",
@@ -314,7 +324,9 @@ const kendalaRows = computed(() => {
     };
 
     return dates.map((tgl) => {
-        const defaultStatus = woDatesSet.has(tgl) ? "operasional" : "tidak_operasional";
+        const defaultStatus = woDatesSet.has(tgl)
+            ? "operasional"
+            : "tidak_operasional";
         return {
             tanggal: tgl,
             get status() {
@@ -323,7 +335,10 @@ const kendalaRows = computed(() => {
             set status(val) {
                 const entry = ensureEntry(tgl);
                 entry.status = val;
-                if (val === "tidak_operasional" && !String(entry.alasan || "").trim()) {
+                if (
+                    val === "tidak_operasional" &&
+                    !String(entry.alasan || "").trim()
+                ) {
                     entry.alasan = "Libur";
                 }
             },
@@ -335,13 +350,20 @@ const kendalaRows = computed(() => {
                 entry.alasan = val;
             },
             get isOperasional() {
-                return (kendalaOverrides.value[tgl]?.status ?? defaultStatus) === "operasional";
+                return (
+                    (kendalaOverrides.value[tgl]?.status ?? defaultStatus) ===
+                    "operasional"
+                );
             },
             get kegiatan() {
                 const st = kendalaOverrides.value[tgl]?.status ?? defaultStatus;
                 if (st === "operasional") return "Operasional";
-                const reason = String(kendalaOverrides.value[tgl]?.alasan ?? "Libur").trim();
-                return reason ? `Tidak Operasional (${reason})` : "Tidak Operasional";
+                const reason = String(
+                    kendalaOverrides.value[tgl]?.alasan ?? "Libur",
+                ).trim();
+                return reason
+                    ? `Tidak Operasional (${reason})`
+                    : "Tidak Operasional";
             },
             get permasalahan() {
                 return kendalaOverrides.value[tgl]?.permasalahan ?? "Nihil";
@@ -434,7 +456,10 @@ const incompletePhotoWos = computed(() => {
 });
 
 const isAllPhotosFulfilled = computed(() => {
-    return parsedWoEntries.value.length > 0 && incompletePhotoWos.value.length === 0;
+    return (
+        parsedWoEntries.value.length > 0 &&
+        incompletePhotoWos.value.length === 0
+    );
 });
 
 const oversizedStoredPhotos = computed(() => {
@@ -450,7 +475,11 @@ const oversizedStoredPhotos = computed(() => {
 });
 
 async function handleCompressAllStoredPhotos() {
-    if (isCompressingAllStored.value || oversizedStoredPhotos.value.length === 0) return;
+    if (
+        isCompressingAllStored.value ||
+        oversizedStoredPhotos.value.length === 0
+    )
+        return;
     isCompressingAllStored.value = true;
     uploadError.value = "";
     uploadSuccess.value = "";
@@ -522,13 +551,20 @@ onUnmounted(() => {
 
 async function buildPdfResult({ requireCompletePhotos = true } = {}) {
     if (parsedWoEntries.value.length === 0) {
-        throw new Error("Belum ada data Work Order pada rentang tanggal yang dipilih.");
+        throw new Error(
+            "Belum ada data Work Order pada rentang tanggal yang dipilih.",
+        );
     }
     if (requireCompletePhotos && incompletePhotoWos.value.length > 0) {
         const listTgl = incompletePhotoWos.value
-            .map(({ wo }) => `${formatTanggalIndo(wo.tanggal_distribusi)} (${(wo.dokumentasi_files || []).length}/4)`)
+            .map(
+                ({ wo }) =>
+                    `${formatTanggalIndo(wo.tanggal_distribusi)} (${(wo.dokumentasi_files || []).length}/4)`,
+            )
             .join(", ");
-        throw new Error(`Wajib melengkapi minimal 4 foto dokumentasi pada setiap hari Work Order: ${listTgl}.`);
+        throw new Error(
+            `Wajib melengkapi minimal 4 foto dokumentasi pada setiap hari Work Order: ${listTgl}.`,
+        );
     }
 
     const latarBelakangParagraphs = latarBelakangInput.value
@@ -545,8 +581,9 @@ async function buildPdfResult({ requireCompletePhotos = true } = {}) {
         .filter(Boolean);
 
     const matchedPeriode =
-        (allPeriodes.value || []).find((p) => String(p.id) === String(filterPeriodeId.value)) ||
-        findMatchingPeriode(props.startDate, props.endDate);
+        (allPeriodes.value || []).find(
+            (p) => String(p.id) === String(filterPeriodeId.value),
+        ) || findMatchingPeriode(props.startDate, props.endDate);
 
     return await generateLaporanMingguanPdf({
         startDate: props.startDate,
@@ -599,7 +636,8 @@ async function handleDownloadPdf() {
         pdfFilename.value = result.filename;
         result.save();
     } catch (err) {
-        pdfError.value = err?.message || "Gagal mengunduh PDF Laporan Mingguan.";
+        pdfError.value =
+            err?.message || "Gagal mengunduh PDF Laporan Mingguan.";
     } finally {
         isGeneratingPdf.value = false;
     }
@@ -627,15 +665,22 @@ async function handleDownloadPdf() {
                 class="rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 p-5 sm:p-6 text-white shadow-lg border border-slate-800/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
             >
                 <div class="space-y-1.5 min-w-0">
-                    <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-bold">
+                    <div
+                        class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-bold"
+                    >
                         <CalendarRange class="h-3.5 w-3.5" />
                         <span>Periode {{ periodeText }}</span>
                     </div>
-                    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">
+                    <h1
+                        class="text-xl sm:text-2xl font-extrabold tracking-tight"
+                    >
                         Laporan Mingguan Pelaksanaan MBG
                     </h1>
                     <p class="text-xs sm:text-sm text-slate-300 max-w-2xl">
-                        Otomatis merangkum Sampul, BAB I–IV, daftar penerima manfaat, rincian menu &amp; gizi per Work Order, dokumentasi kegiatan, serta tabel kendala sesuai rentang tanggal.
+                        Otomatis merangkum laporan mingguan terhadap daftar
+                        penerima manfaat, rincian menu &amp; gizi per Work
+                        Order, dokumentasi kegiatan, serta tabel kendala sesuai
+                        rentang tanggal.
                     </p>
                 </div>
 
@@ -644,11 +689,20 @@ async function handleDownloadPdf() {
                         type="button"
                         variant="outline"
                         @click="handlePreviewPdf"
-                        :disabled="isGeneratingPdf || parsedWoEntries.length === 0"
-                        :title="parsedWoEntries.length === 0 ? 'Belum ada Work Order pada rentang tanggal ini' : 'Pratinjau PDF'"
+                        :disabled="
+                            isGeneratingPdf || parsedWoEntries.length === 0
+                        "
+                        :title="
+                            parsedWoEntries.length === 0
+                                ? 'Belum ada Work Order pada rentang tanggal ini'
+                                : 'Pratinjau PDF'
+                        "
                         class="h-10 px-4 rounded-xl font-bold bg-white/10 hover:bg-white/15 disabled:opacity-50 disabled:cursor-not-allowed text-white border-white/25 cursor-pointer gap-2 backdrop-blur-xs text-xs sm:text-sm"
                     >
-                        <Loader2 v-if="isGeneratingPdf" class="h-4 w-4 animate-spin" />
+                        <Loader2
+                            v-if="isGeneratingPdf"
+                            class="h-4 w-4 animate-spin"
+                        />
                         <Eye v-else class="h-4 w-4 text-sky-300" />
                         <span>Pratinjau PDF</span>
                     </Button>
@@ -657,12 +711,19 @@ async function handleDownloadPdf() {
                         type="button"
                         @click="handleDownloadPdf"
                         :disabled="isGeneratingPdf || !isAllPhotosFulfilled"
-                        :title="!isAllPhotosFulfilled ? 'Wajib minimal 4 foto dokumentasi pada setiap Work Order' : 'Generate & Unduh PDF'"
+                        :title="
+                            !isAllPhotosFulfilled
+                                ? 'Wajib minimal 4 foto dokumentasi pada setiap Work Order'
+                                : 'Download PDF'
+                        "
                         class="h-10 px-4 rounded-xl font-bold bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-400 hover:to-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white border-0 shadow-md shadow-blue-600/30 cursor-pointer gap-2 text-xs sm:text-sm"
                     >
-                        <Loader2 v-if="isGeneratingPdf" class="h-4 w-4 animate-spin" />
+                        <Loader2
+                            v-if="isGeneratingPdf"
+                            class="h-4 w-4 animate-spin"
+                        />
                         <Download v-else class="h-4 w-4" />
-                        <span>Generate &amp; Unduh PDF</span>
+                        <span>Download PDF</span>
                     </Button>
                 </div>
             </div>
@@ -679,8 +740,12 @@ async function handleDownloadPdf() {
                     @change="onDateFilterChange"
                 >
                     <template #extra>
-                        <div class="flex flex-wrap items-center gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                            <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                        <div
+                            class="flex flex-wrap items-center gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100"
+                        >
+                            <div
+                                class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5"
+                            >
                                 <label
                                     for="mulai-hari-ke"
                                     class="text-xs font-semibold text-slate-600 whitespace-nowrap"
@@ -700,25 +765,41 @@ async function handleDownloadPdf() {
                 </PeriodDateFilterBar>
 
                 <!-- KPI RINGKAS -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div class="rounded-xl bg-white border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3">
-                        <div class="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <div
+                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+                >
+                    <div
+                        class="rounded-xl bg-white border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3"
+                    >
+                        <div
+                            class="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0"
+                        >
                             <CalendarDays class="h-5 w-5" />
                         </div>
                         <div class="min-w-0">
-                            <p class="text-[11px] font-semibold text-slate-500">Rentang Laporan</p>
-                            <p class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                            <p class="text-[11px] font-semibold text-slate-500">
+                                Rentang Laporan
+                            </p>
+                            <p
+                                class="text-xs sm:text-sm font-extrabold text-slate-900 truncate"
+                            >
                                 {{ periodeText }}
                             </p>
                         </div>
                     </div>
 
-                    <div class="rounded-xl bg-white border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3">
-                        <div class="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <div
+                        class="rounded-xl bg-white border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3"
+                    >
+                        <div
+                            class="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"
+                        >
                             <Utensils class="h-5 w-5" />
                         </div>
                         <div class="min-w-0">
-                            <p class="text-[11px] font-semibold text-slate-500">Work Order Terpilih</p>
+                            <p class="text-[11px] font-semibold text-slate-500">
+                                Work Order Terpilih
+                            </p>
                             <p class="text-sm font-extrabold text-slate-900">
                                 {{ parsedWoEntries.length }} Hari Operasional
                             </p>
@@ -729,25 +810,61 @@ async function handleDownloadPdf() {
                         class="rounded-xl bg-white border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3"
                         :title="`Sasaran aktif: ${sasaranSummary.sekolahList.length} Sekolah & ${sasaranSummary.posyanduList.length} Posyandu`"
                     >
-                        <div class="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                        <div
+                            class="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"
+                        >
                             <School class="h-5 w-5" />
                         </div>
                         <div class="min-w-0 flex-1">
-                            <p class="text-[11px] font-semibold text-slate-500">Total Porsi Utama</p>
-                            <p class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">
-                                {{ porsiRangeSummary.pmPokok.toLocaleString("id-ID") }} Porsi
+                            <p class="text-[11px] font-semibold text-slate-500">
+                                Total Porsi Utama
                             </p>
-                            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-slate-500">
+                            <p
+                                class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight"
+                            >
+                                {{
+                                    porsiRangeSummary.pmPokok.toLocaleString(
+                                        "id-ID",
+                                    )
+                                }}
+                                Porsi
+                            </p>
+                            <div
+                                class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-slate-500"
+                            >
                                 <span>
-                                    Sekolah: <strong class="text-slate-700">{{ porsiRangeSummary.sekolahPorsi.toLocaleString("id-ID") }}</strong>
+                                    Sekolah:
+                                    <strong class="text-slate-700">{{
+                                        porsiRangeSummary.sekolahPorsi.toLocaleString(
+                                            "id-ID",
+                                        )
+                                    }}</strong>
                                 </span>
                                 <span class="text-slate-300">•</span>
                                 <span>
-                                    Posyandu: <strong class="text-slate-700">{{ porsiRangeSummary.posyanduPorsi.toLocaleString("id-ID") }}</strong>
+                                    Posyandu:
+                                    <strong class="text-slate-700">{{
+                                        porsiRangeSummary.posyanduPorsi.toLocaleString(
+                                            "id-ID",
+                                        )
+                                    }}</strong>
                                 </span>
                             </div>
-                            <p class="text-[10px] text-slate-400 mt-0.5 truncate">
-                                PK {{ porsiRangeSummary.pkUtama.toLocaleString("id-ID") }} • PB {{ porsiRangeSummary.pbUtama.toLocaleString("id-ID") }}
+                            <p
+                                class="text-[10px] text-slate-400 mt-0.5 truncate"
+                            >
+                                PK
+                                {{
+                                    porsiRangeSummary.pkUtama.toLocaleString(
+                                        "id-ID",
+                                    )
+                                }}
+                                • PB
+                                {{
+                                    porsiRangeSummary.pbUtama.toLocaleString(
+                                        "id-ID",
+                                    )
+                                }}
                             </p>
                         </div>
                     </div>
@@ -756,24 +873,67 @@ async function handleDownloadPdf() {
                         class="rounded-xl bg-gradient-to-br from-blue-50/90 via-white to-indigo-50/70 border border-blue-200/90 p-3.5 shadow-2xs flex items-center gap-3"
                         :title="`Organoleptik: ${porsiRangeSummary.organoleptik.toLocaleString('id-ID')} | Sampel: ${porsiRangeSummary.sampel.toLocaleString('id-ID')} | Buffer: ${porsiRangeSummary.buffer.toLocaleString('id-ID')}`"
                     >
-                        <div class="h-10 w-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <div
+                            class="h-10 w-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs"
+                        >
                             <Users class="h-5 w-5" />
                         </div>
                         <div class="min-w-0 flex-1">
-                            <p class="text-[11px] font-bold text-blue-700">Total Porsi Akhir</p>
-                            <p class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">
-                                {{ porsiRangeSummary.totalAkhir.toLocaleString("id-ID") }} Porsi
+                            <p class="text-[11px] font-bold text-blue-700">
+                                Total Porsi Akhir
                             </p>
-                            <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                                <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-white text-slate-700 border border-slate-200 text-[10px] font-bold">
-                                    Porsi Utama: {{ porsiRangeSummary.pmPokok.toLocaleString("id-ID") }}
+                            <p
+                                class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight"
+                            >
+                                {{
+                                    porsiRangeSummary.totalAkhir.toLocaleString(
+                                        "id-ID",
+                                    )
+                                }}
+                                Porsi
+                            </p>
+                            <div
+                                class="flex flex-wrap items-center gap-1.5 mt-1"
+                            >
+                                <span
+                                    class="inline-flex items-center px-1.5 py-0.5 rounded bg-white text-slate-700 border border-slate-200 text-[10px] font-bold"
+                                >
+                                    Porsi Utama:
+                                    {{
+                                        porsiRangeSummary.pmPokok.toLocaleString(
+                                            "id-ID",
+                                        )
+                                    }}
                                 </span>
-                                <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
-                                    Tambahan: +{{ porsiRangeSummary.tambahan.toLocaleString("id-ID") }}
+                                <span
+                                    class="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold"
+                                >
+                                    Tambahan: +{{
+                                        porsiRangeSummary.tambahan.toLocaleString(
+                                            "id-ID",
+                                        )
+                                    }}
                                 </span>
                             </div>
                             <p class="text-[10px] text-slate-500 mt-1 truncate">
-                                Org: {{ porsiRangeSummary.organoleptik.toLocaleString("id-ID") }} • Sampel: {{ porsiRangeSummary.sampel.toLocaleString("id-ID") }} • Buffer: {{ porsiRangeSummary.buffer.toLocaleString("id-ID") }}
+                                Org:
+                                {{
+                                    porsiRangeSummary.organoleptik.toLocaleString(
+                                        "id-ID",
+                                    )
+                                }}
+                                • Sampel:
+                                {{
+                                    porsiRangeSummary.sampel.toLocaleString(
+                                        "id-ID",
+                                    )
+                                }}
+                                • Buffer:
+                                {{
+                                    porsiRangeSummary.buffer.toLocaleString(
+                                        "id-ID",
+                                    )
+                                }}
                             </p>
                         </div>
                     </div>
@@ -814,10 +974,13 @@ async function handleDownloadPdf() {
                     <Sparkles class="h-4 w-4 text-sky-600 shrink-0 mt-0.5" />
                     <div class="space-y-0.5">
                         <p class="font-bold">
-                            Terdapat {{ oversizedStoredPhotos.length }} foto tersimpan yang masih berukuran di atas 100 KB
+                            Terdapat {{ oversizedStoredPhotos.length }} foto
+                            tersimpan yang masih berukuran di atas 100 KB
                         </p>
                         <p class="text-[11px] text-sky-800">
-                            Anda dapat mengompresinya ke ≤ 100 KB per foto agar penyimpanan cloud/lokal lebih hemat tanpa perlu mengunggah ulang secara manual.
+                            Anda dapat mengompresinya ke ≤ 100 KB per foto agar
+                            penyimpanan cloud/lokal lebih hemat tanpa perlu
+                            mengunggah ulang secara manual.
                         </p>
                     </div>
                 </div>
@@ -827,32 +990,52 @@ async function handleDownloadPdf() {
                     :disabled="isCompressingAllStored"
                     class="h-8 px-3.5 rounded-xl text-xs font-bold gap-1.5 shrink-0 cursor-pointer bg-sky-600 hover:bg-sky-700 text-white"
                 >
-                    <Loader2 v-if="isCompressingAllStored" class="h-3.5 w-3.5 animate-spin" />
+                    <Loader2
+                        v-if="isCompressingAllStored"
+                        class="h-3.5 w-3.5 animate-spin"
+                    />
                     <Sparkles v-else class="h-3.5 w-3.5" />
-                    <span>Tinjau &amp; Kompres ({{ oversizedStoredPhotos.length }})</span>
+                    <span
+                        >Tinjau &amp; Kompres ({{
+                            oversizedStoredPhotos.length
+                        }})</span
+                    >
                 </Button>
             </div>
 
             <div
-                v-if="parsedWoEntries.length > 0 && incompletePhotoWos.length > 0"
+                v-if="
+                    parsedWoEntries.length > 0 && incompletePhotoWos.length > 0
+                "
                 class="rounded-xl bg-amber-50 border border-amber-200/90 p-3.5 text-xs text-amber-900 flex items-start gap-2.5"
             >
                 <AlertTriangle class="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                 <div class="space-y-1">
                     <p class="font-bold">
-                        Wajib memenuhi minimal 4 foto dokumentasi (maks. 8 foto) untuk setiap Work Order sebelum mengunduh PDF final (pratinjau tetap tersedia):
+                        Wajib memenuhi minimal 4 foto dokumentasi (maks. 8 foto)
+                        untuk setiap Work Order sebelum mengunduh PDF final
+                        (pratinjau tetap tersedia):
                     </p>
                     <p class="text-[11px] text-amber-800">
                         Masih kurang pada {{ incompletePhotoWos.length }} hari:
                         <span class="font-semibold">
-                            {{ incompletePhotoWos.map(({ wo }) => `${formatTanggalIndo(wo.tanggal_distribusi)} (${(wo.dokumentasi_files || []).length}/4)`).join(", ") }}
+                            {{
+                                incompletePhotoWos
+                                    .map(
+                                        ({ wo }) =>
+                                            `${formatTanggalIndo(wo.tanggal_distribusi)} (${(wo.dokumentasi_files || []).length}/4)`,
+                                    )
+                                    .join(", ")
+                            }}
                         </span>
                     </p>
                 </div>
             </div>
 
             <!-- NAVIGATION TABS -->
-            <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+            <div
+                class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2"
+            >
                 <button
                     type="button"
                     @click="activeTab = 'ringkasan'"
@@ -864,7 +1047,11 @@ async function handleDownloadPdf() {
                     ]"
                 >
                     <Utensils class="h-3.5 w-3.5" />
-                    <span>Data WO &amp; Dokumentasi ({{ parsedWoEntries.length }})</span>
+                    <span
+                        >Data WO &amp; Dokumentasi ({{
+                            parsedWoEntries.length
+                        }})</span
+                    >
                 </button>
 
                 <button
@@ -878,7 +1065,9 @@ async function handleDownloadPdf() {
                     ]"
                 >
                     <AlertTriangle class="h-3.5 w-3.5" />
-                    <span>BAB III: Kendala ({{ kendalaRows.length }} Hari)</span>
+                    <span
+                        >BAB III: Kendala ({{ kendalaRows.length }} Hari)</span
+                    >
                 </button>
 
                 <button
@@ -919,14 +1108,18 @@ async function handleDownloadPdf() {
                     v-if="parsedWoEntries.length === 0"
                     class="rounded-2xl bg-white border border-dashed border-slate-300 p-10 text-center space-y-3"
                 >
-                    <div class="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                    <div
+                        class="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto"
+                    >
                         <FileText class="h-6 w-6" />
                     </div>
                     <h3 class="text-base font-bold text-slate-900">
                         Belum Ada Work Order pada Rentang Tanggal Ini
                     </h3>
                     <p class="text-xs text-slate-500 max-w-md mx-auto">
-                        Silakan ubah periode atau rentang tanggal di atas, atau buat Work Order terlebih dahulu agar rincian menu harian dapat dimuat ke laporan PDF.
+                        Silakan ubah periode atau rentang tanggal di atas, atau
+                        buat Work Order terlebih dahulu agar rincian menu harian
+                        dapat dimuat ke laporan PDF.
                     </p>
                     <Link
                         :href="route('work-order.buat')"
@@ -942,21 +1135,29 @@ async function handleDownloadPdf() {
                     :key="wo.id"
                     class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden"
                 >
-                    <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <div
+                        class="px-4 py-3 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2"
+                    >
                         <div class="flex items-center gap-2.5">
-                            <span class="px-2 py-0.5 rounded-lg bg-blue-600 text-white text-xs font-extrabold">
+                            <span
+                                class="px-2 py-0.5 rounded-lg bg-blue-600 text-white text-xs font-extrabold"
+                            >
                                 #{{ idx + 1 }} • Hari ke-{{ hariKe }}
                             </span>
                             <span class="text-sm font-bold text-slate-900">
                                 {{ formatTanggalIndo(wo.tanggal_distribusi) }}
                             </span>
-                            <span class="text-[11px] font-mono text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                            <span
+                                class="text-[11px] font-mono text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md"
+                            >
                                 {{ wo.nomor_wo }}
                             </span>
                         </div>
 
                         <div class="flex items-center gap-2">
-                            <label class="text-xs font-semibold text-slate-500">Ket:</label>
+                            <label class="text-xs font-semibold text-slate-500"
+                                >Ket:</label
+                            >
                             <input
                                 v-model="woNotesMap[wo.id].ket"
                                 type="text"
@@ -966,42 +1167,97 @@ async function handleDownloadPdf() {
                         </div>
                     </div>
 
-                    <div class="p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                    <div
+                        class="p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
+                    >
                         <!-- Kolom Kiri: Menu & Kandungan Gizi (Normal & Alergi) -->
                         <div class="lg:col-span-7 space-y-2.5">
-                            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">
+                            <div
+                                class="text-xs font-bold uppercase tracking-wider text-slate-400"
+                            >
                                 Menu &amp; Kandungan Gizi
                             </div>
 
                             <!-- Menu Normal -->
-                            <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2">
-                                <div class="flex items-center justify-between gap-2">
-                                    <p class="text-xs font-extrabold text-slate-900">
-                                        {{ wo.nama_menu || parsed.subMenuNormalList.join(", ") }}
+                            <div
+                                class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2"
+                            >
+                                <div
+                                    class="flex items-center justify-between gap-2"
+                                >
+                                    <p
+                                        class="text-xs font-extrabold text-slate-900"
+                                    >
+                                        {{
+                                            wo.nama_menu ||
+                                            parsed.subMenuNormalList.join(", ")
+                                        }}
                                     </p>
-                                    <span class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold shrink-0">
+                                    <span
+                                        class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold shrink-0"
+                                    >
                                         Menu Normal
                                     </span>
                                 </div>
-                                <ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-xs text-slate-700 list-disc list-inside">
-                                    <li v-for="(item, mIdx) in parsed.subMenuNormalList" :key="mIdx">
+                                <ul
+                                    class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-xs text-slate-700 list-disc list-inside"
+                                >
+                                    <li
+                                        v-for="(
+                                            item, mIdx
+                                        ) in parsed.subMenuNormalList"
+                                        :key="mIdx"
+                                    >
                                         {{ item }}
                                     </li>
                                 </ul>
 
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-[11px]">
-                                    <div v-if="parsed.hasNormalPK || !parsed.hasNormalPB" class="rounded-lg bg-white border border-slate-200/70 p-2 space-y-0.5">
-                                        <span class="font-bold text-slate-800 block mb-0.5">Gizi Porsi Kecil</span>
-                                        <div v-for="gf in giziFields" :key="gf.key" class="flex justify-between text-slate-600">
+                                <div
+                                    class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-[11px]"
+                                >
+                                    <div
+                                        v-if="
+                                            parsed.hasNormalPK ||
+                                            !parsed.hasNormalPB
+                                        "
+                                        class="rounded-lg bg-white border border-slate-200/70 p-2 space-y-0.5"
+                                    >
+                                        <span
+                                            class="font-bold text-slate-800 block mb-0.5"
+                                            >Gizi Porsi Kecil</span
+                                        >
+                                        <div
+                                            v-for="gf in giziFields"
+                                            :key="gf.key"
+                                            class="flex justify-between text-slate-600"
+                                        >
                                             <span>{{ gf.label }}</span>
-                                            <span class="font-semibold text-slate-900">{{ parsed.akgPK[gf.key] }} {{ gf.unit }}</span>
+                                            <span
+                                                class="font-semibold text-slate-900"
+                                                >{{ parsed.akgPK[gf.key] }}
+                                                {{ gf.unit }}</span
+                                            >
                                         </div>
                                     </div>
-                                    <div v-if="parsed.hasNormalPB" class="rounded-lg bg-white border border-slate-200/70 p-2 space-y-0.5">
-                                        <span class="font-bold text-slate-800 block mb-0.5">Gizi Porsi Besar</span>
-                                        <div v-for="gf in giziFields" :key="gf.key" class="flex justify-between text-slate-600">
+                                    <div
+                                        v-if="parsed.hasNormalPB"
+                                        class="rounded-lg bg-white border border-slate-200/70 p-2 space-y-0.5"
+                                    >
+                                        <span
+                                            class="font-bold text-slate-800 block mb-0.5"
+                                            >Gizi Porsi Besar</span
+                                        >
+                                        <div
+                                            v-for="gf in giziFields"
+                                            :key="gf.key"
+                                            class="flex justify-between text-slate-600"
+                                        >
                                             <span>{{ gf.label }}</span>
-                                            <span class="font-semibold text-slate-900">{{ parsed.akgPB[gf.key] }} {{ gf.unit }}</span>
+                                            <span
+                                                class="font-semibold text-slate-900"
+                                                >{{ parsed.akgPB[gf.key] }}
+                                                {{ gf.unit }}</span
+                                            >
                                         </div>
                                     </div>
                                 </div>
@@ -1023,13 +1279,24 @@ async function handleDownloadPdf() {
                                     class="rounded-xl bg-rose-50/50 border border-rose-200/80 p-3 space-y-2 flex flex-col justify-between"
                                 >
                                     <div class="space-y-1.5">
-                                        <div class="flex items-center justify-between gap-2">
-                                            <span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-200 text-[10.5px] font-bold">
+                                        <div
+                                            class="flex items-center justify-between gap-2"
+                                        >
+                                            <span
+                                                class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-200 text-[10.5px] font-bold"
+                                            >
                                                 Menu Alergi {{ al.jenis }}
                                             </span>
                                         </div>
-                                        <ul class="text-[11.5px] text-slate-700 space-y-0.5 list-disc list-inside">
-                                            <li v-for="(item, aIdx) in al.menuList" :key="aIdx">
+                                        <ul
+                                            class="text-[11.5px] text-slate-700 space-y-0.5 list-disc list-inside"
+                                        >
+                                            <li
+                                                v-for="(
+                                                    item, aIdx
+                                                ) in al.menuList"
+                                                :key="aIdx"
+                                            >
                                                 {{ item }}
                                             </li>
                                         </ul>
@@ -1038,21 +1305,51 @@ async function handleDownloadPdf() {
                                     <div
                                         :class="[
                                             'grid gap-2 pt-2 border-t border-rose-200/70 text-[11px]',
-                                            al.hasPK && al.hasPB ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1',
+                                            al.hasPK && al.hasPB
+                                                ? 'grid-cols-1 sm:grid-cols-2'
+                                                : 'grid-cols-1',
                                         ]"
                                     >
-                                        <div v-if="al.hasPK" class="rounded-lg bg-white border border-rose-200/70 p-2 space-y-0.5">
-                                            <span class="font-bold text-rose-900 block mb-0.5">Gizi Porsi Kecil</span>
-                                            <div v-for="gf in giziFields" :key="gf.key" class="flex justify-between text-slate-600">
+                                        <div
+                                            v-if="al.hasPK"
+                                            class="rounded-lg bg-white border border-rose-200/70 p-2 space-y-0.5"
+                                        >
+                                            <span
+                                                class="font-bold text-rose-900 block mb-0.5"
+                                                >Gizi Porsi Kecil</span
+                                            >
+                                            <div
+                                                v-for="gf in giziFields"
+                                                :key="gf.key"
+                                                class="flex justify-between text-slate-600"
+                                            >
                                                 <span>{{ gf.label }}</span>
-                                                <span class="font-semibold text-slate-900">{{ al.akgPK[gf.key] }} {{ gf.unit }}</span>
+                                                <span
+                                                    class="font-semibold text-slate-900"
+                                                    >{{ al.akgPK[gf.key] }}
+                                                    {{ gf.unit }}</span
+                                                >
                                             </div>
                                         </div>
-                                        <div v-if="al.hasPB" class="rounded-lg bg-white border border-rose-200/70 p-2 space-y-0.5">
-                                            <span class="font-bold text-rose-900 block mb-0.5">Gizi Porsi Besar</span>
-                                            <div v-for="gf in giziFields" :key="gf.key" class="flex justify-between text-slate-600">
+                                        <div
+                                            v-if="al.hasPB"
+                                            class="rounded-lg bg-white border border-rose-200/70 p-2 space-y-0.5"
+                                        >
+                                            <span
+                                                class="font-bold text-rose-900 block mb-0.5"
+                                                >Gizi Porsi Besar</span
+                                            >
+                                            <div
+                                                v-for="gf in giziFields"
+                                                :key="gf.key"
+                                                class="flex justify-between text-slate-600"
+                                            >
                                                 <span>{{ gf.label }}</span>
-                                                <span class="font-semibold text-slate-900">{{ al.akgPB[gf.key] }} {{ gf.unit }}</span>
+                                                <span
+                                                    class="font-semibold text-slate-900"
+                                                    >{{ al.akgPB[gf.key] }}
+                                                    {{ gf.unit }}</span
+                                                >
                                             </div>
                                         </div>
                                     </div>
@@ -1064,80 +1361,255 @@ async function handleDownloadPdf() {
                         <div class="lg:col-span-5 space-y-3.5">
                             <!-- Distribusi Penerima Manfaat -->
                             <div class="space-y-2">
-                                <div class="text-xs font-bold uppercase tracking-wider text-slate-400">
+                                <div
+                                    class="text-xs font-bold uppercase tracking-wider text-slate-400"
+                                >
                                     Distribusi Penerima Manfaat
                                 </div>
-                                <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3 space-y-2.5 text-xs">
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div
+                                    class="rounded-xl bg-slate-50 border border-slate-200/70 p-3 space-y-2.5 text-xs"
+                                >
+                                    <div
+                                        class="grid grid-cols-1 sm:grid-cols-2 gap-3"
+                                    >
                                         <!-- Detail Porsi Utama -->
                                         <div class="space-y-1">
-                                            <div class="flex justify-between font-bold text-slate-900">
+                                            <div
+                                                class="flex justify-between font-bold text-slate-900"
+                                            >
                                                 <span>Porsi Utama:</span>
-                                                <span class="text-primary">{{ parsed.totalPorsi.toLocaleString("id-ID") }} Porsi</span>
+                                                <span class="text-primary"
+                                                    >{{
+                                                        parsed.totalPorsi.toLocaleString(
+                                                            "id-ID",
+                                                        )
+                                                    }}
+                                                    Porsi</span
+                                                >
                                             </div>
                                             <div
-                                                v-if="parsed.totalPkUtama > 0 || parsed.totalPbUtama > 0"
+                                                v-if="
+                                                    parsed.totalPkUtama > 0 ||
+                                                    parsed.totalPbUtama > 0
+                                                "
                                                 class="flex justify-between text-[10.5px] text-slate-500 pl-1.5"
                                             >
                                                 <span>PK / PB:</span>
-                                                <span class="font-semibold text-slate-700">
-                                                    {{ parsed.totalPkUtama.toLocaleString("id-ID") }} • {{ parsed.totalPbUtama.toLocaleString("id-ID") }}
+                                                <span
+                                                    class="font-semibold text-slate-700"
+                                                >
+                                                    {{
+                                                        parsed.totalPkUtama.toLocaleString(
+                                                            "id-ID",
+                                                        )
+                                                    }}
+                                                    •
+                                                    {{
+                                                        parsed.totalPbUtama.toLocaleString(
+                                                            "id-ID",
+                                                        )
+                                                    }}
                                                 </span>
                                             </div>
-                                            <div class="pl-1.5 space-y-0.5 text-[11px]">
-                                                <div class="flex justify-between text-slate-700">
-                                                    <span>• Sekolah ({{ parsed.sekolahList.length }}):</span>
-                                                    <span class="font-semibold">{{ parsed.totalSekolahPorsi.toLocaleString("id-ID") }}</span>
-                                                </div>
-                                                <p class="text-[10px] text-slate-500 pl-2">
-                                                    S {{ parsed.totalSiswa.toLocaleString("id-ID") }} • G {{ parsed.totalGuru.toLocaleString("id-ID") }} • T {{ parsed.totalTendik.toLocaleString("id-ID") }}
-                                                </p>
-                                                <div class="flex justify-between text-slate-700 pt-0.5">
-                                                    <span>• Posyandu 3B ({{ parsed.posyanduList.length }}):</span>
-                                                    <span class="font-semibold">{{ parsed.totalPosyanduPorsi.toLocaleString("id-ID") }}</span>
+                                            <div
+                                                class="pl-1.5 space-y-0.5 text-[11px]"
+                                            >
+                                                <div
+                                                    class="flex justify-between text-slate-700"
+                                                >
+                                                    <span
+                                                        >• Sekolah ({{
+                                                            parsed.sekolahList
+                                                                .length
+                                                        }}):</span
+                                                    >
+                                                    <span
+                                                        class="font-semibold"
+                                                        >{{
+                                                            parsed.totalSekolahPorsi.toLocaleString(
+                                                                "id-ID",
+                                                            )
+                                                        }}</span
+                                                    >
                                                 </div>
                                                 <p
-                                                    v-if="parsed.posyanduList.length > 0"
                                                     class="text-[10px] text-slate-500 pl-2"
                                                 >
-                                                    Bumil {{ parsed.totalBumil.toLocaleString("id-ID") }} • Busui {{ parsed.totalBusui.toLocaleString("id-ID") }} • Balita {{ parsed.totalBalita.toLocaleString("id-ID") }}
+                                                    S
+                                                    {{
+                                                        parsed.totalSiswa.toLocaleString(
+                                                            "id-ID",
+                                                        )
+                                                    }}
+                                                    • G
+                                                    {{
+                                                        parsed.totalGuru.toLocaleString(
+                                                            "id-ID",
+                                                        )
+                                                    }}
+                                                    • T
+                                                    {{
+                                                        parsed.totalTendik.toLocaleString(
+                                                            "id-ID",
+                                                        )
+                                                    }}
                                                 </p>
                                                 <div
-                                                    v-if="parsed.totalAlergi > 0"
+                                                    class="flex justify-between text-slate-700 pt-0.5"
+                                                >
+                                                    <span
+                                                        >• Posyandu 3B ({{
+                                                            parsed.posyanduList
+                                                                .length
+                                                        }}):</span
+                                                    >
+                                                    <span
+                                                        class="font-semibold"
+                                                        >{{
+                                                            parsed.totalPosyanduPorsi.toLocaleString(
+                                                                "id-ID",
+                                                            )
+                                                        }}</span
+                                                    >
+                                                </div>
+                                                <p
+                                                    v-if="
+                                                        parsed.posyanduList
+                                                            .length > 0
+                                                    "
+                                                    class="text-[10px] text-slate-500 pl-2"
+                                                >
+                                                    Bumil
+                                                    {{
+                                                        parsed.totalBumil.toLocaleString(
+                                                            "id-ID",
+                                                        )
+                                                    }}
+                                                    • Busui
+                                                    {{
+                                                        parsed.totalBusui.toLocaleString(
+                                                            "id-ID",
+                                                        )
+                                                    }}
+                                                    • Balita
+                                                    {{
+                                                        parsed.totalBalita.toLocaleString(
+                                                            "id-ID",
+                                                        )
+                                                    }}
+                                                </p>
+                                                <div
+                                                    v-if="
+                                                        parsed.totalAlergi > 0
+                                                    "
                                                     class="flex justify-between text-rose-700 pt-0.5"
                                                 >
-                                                    <span>• Alergi Khusus:</span>
-                                                    <span class="font-semibold">{{ parsed.totalAlergi.toLocaleString("id-ID") }}</span>
+                                                    <span
+                                                        >• Alergi Khusus:</span
+                                                    >
+                                                    <span
+                                                        class="font-semibold"
+                                                        >{{
+                                                            parsed.totalAlergi.toLocaleString(
+                                                                "id-ID",
+                                                            )
+                                                        }}</span
+                                                    >
                                                 </div>
                                             </div>
                                         </div>
 
                                         <!-- Detail Porsi Tambahan -->
-                                        <div class="space-y-1 sm:border-l sm:border-slate-200/80 sm:pl-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/80">
-                                            <div class="flex justify-between text-amber-800 font-bold">
+                                        <div
+                                            class="space-y-1 sm:border-l sm:border-slate-200/80 sm:pl-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/80"
+                                        >
+                                            <div
+                                                class="flex justify-between text-amber-800 font-bold"
+                                            >
                                                 <span>Porsi Tambahan:</span>
-                                                <span>+{{ parsed.porsiTambahan.total.toLocaleString("id-ID") }} Porsi</span>
+                                                <span
+                                                    >+{{
+                                                        parsed.porsiTambahan.total.toLocaleString(
+                                                            "id-ID",
+                                                        )
+                                                    }}
+                                                    Porsi</span
+                                                >
                                             </div>
-                                            <div class="pl-1.5 space-y-0.5 text-[11px] text-slate-600">
-                                                <div class="flex justify-between">
-                                                    <span>• Uji Organoleptik:</span>
-                                                    <span class="font-semibold text-slate-800">{{ parsed.porsiTambahan.organoleptik.toLocaleString("id-ID") }}</span>
-                                                </div>
-                                                <div class="flex justify-between">
-                                                    <span>• Sampel Makanan:</span>
-                                                    <span class="font-semibold text-slate-800">{{ parsed.porsiTambahan.sampel.toLocaleString("id-ID") }}</span>
-                                                </div>
-                                                <div class="flex justify-between">
-                                                    <span>• Buffer / Cadangan:</span>
-                                                    <span class="font-semibold text-slate-800">{{ parsed.porsiTambahan.buffer.toLocaleString("id-ID") }}</span>
+                                            <div
+                                                class="pl-1.5 space-y-0.5 text-[11px] text-slate-600"
+                                            >
+                                                <div
+                                                    class="flex justify-between"
+                                                >
+                                                    <span
+                                                        >• Uji
+                                                        Organoleptik:</span
+                                                    >
+                                                    <span
+                                                        class="font-semibold text-slate-800"
+                                                        >{{
+                                                            parsed.porsiTambahan.organoleptik.toLocaleString(
+                                                                "id-ID",
+                                                            )
+                                                        }}</span
+                                                    >
                                                 </div>
                                                 <div
-                                                    v-if="parsed.porsiTambahan.totalPk > 0 || parsed.porsiTambahan.totalPb > 0"
+                                                    class="flex justify-between"
+                                                >
+                                                    <span
+                                                        >• Sampel Makanan:</span
+                                                    >
+                                                    <span
+                                                        class="font-semibold text-slate-800"
+                                                        >{{
+                                                            parsed.porsiTambahan.sampel.toLocaleString(
+                                                                "id-ID",
+                                                            )
+                                                        }}</span
+                                                    >
+                                                </div>
+                                                <div
+                                                    class="flex justify-between"
+                                                >
+                                                    <span
+                                                        >• Buffer /
+                                                        Cadangan:</span
+                                                    >
+                                                    <span
+                                                        class="font-semibold text-slate-800"
+                                                        >{{
+                                                            parsed.porsiTambahan.buffer.toLocaleString(
+                                                                "id-ID",
+                                                            )
+                                                        }}</span
+                                                    >
+                                                </div>
+                                                <div
+                                                    v-if="
+                                                        parsed.porsiTambahan
+                                                            .totalPk > 0 ||
+                                                        parsed.porsiTambahan
+                                                            .totalPb > 0
+                                                    "
                                                     class="flex justify-between text-[10.5px] text-slate-500 pt-0.5"
                                                 >
                                                     <span>PK / PB:</span>
-                                                    <span class="font-semibold text-slate-700">
-                                                        {{ parsed.porsiTambahan.totalPk.toLocaleString("id-ID") }} • {{ parsed.porsiTambahan.totalPb.toLocaleString("id-ID") }}
+                                                    <span
+                                                        class="font-semibold text-slate-700"
+                                                    >
+                                                        {{
+                                                            parsed.porsiTambahan.totalPk.toLocaleString(
+                                                                "id-ID",
+                                                            )
+                                                        }}
+                                                        •
+                                                        {{
+                                                            parsed.porsiTambahan.totalPb.toLocaleString(
+                                                                "id-ID",
+                                                            )
+                                                        }}
                                                     </span>
                                                 </div>
                                             </div>
@@ -1145,9 +1617,18 @@ async function handleDownloadPdf() {
                                     </div>
 
                                     <!-- Total Akhir -->
-                                    <div class="flex justify-between items-center font-extrabold text-slate-900 pt-2 border-t border-slate-200/80">
+                                    <div
+                                        class="flex justify-between items-center font-extrabold text-slate-900 pt-2 border-t border-slate-200/80"
+                                    >
                                         <span>Total Porsi Akhir:</span>
-                                        <span class="text-sm text-blue-700">{{ parsed.totalPorsiAkhir.toLocaleString("id-ID") }} Porsi</span>
+                                        <span class="text-sm text-blue-700"
+                                            >{{
+                                                parsed.totalPorsiAkhir.toLocaleString(
+                                                    "id-ID",
+                                                )
+                                            }}
+                                            Porsi</span
+                                        >
                                     </div>
                                 </div>
                             </div>
@@ -1163,21 +1644,30 @@ async function handleDownloadPdf() {
             </div>
 
             <!-- TAB 2: KENDALA & PENANGANAN (BAB III) -->
-            <div v-else-if="activeTab === 'kendala'" class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
-                <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between">
+            <div
+                v-else-if="activeTab === 'kendala'"
+                class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden"
+            >
+                <div
+                    class="px-4 py-3 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between"
+                >
                     <div>
                         <h3 class="text-sm font-bold text-slate-900">
                             BAB III — Permasalahan, Kendala, dan Penanganan
                         </h3>
                         <p class="text-xs text-slate-500">
-                            Status Kegiatan otomatis mendeteksi hari operasional dari Work Order dan dapat diubah menjadi Operasional atau Tidak Operasional beserta alasannya.
+                            Status Kegiatan otomatis mendeteksi hari operasional
+                            dari Work Order dan dapat diubah menjadi Operasional
+                            atau Tidak Operasional beserta alasannya.
                         </p>
                     </div>
                 </div>
 
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs text-left">
-                        <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                        <thead
+                            class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200"
+                        >
                             <tr>
                                 <th class="px-3 py-2.5 text-center w-12">No</th>
                                 <th class="px-3 py-2.5 w-48">Hari / Tanggal</th>
@@ -1192,10 +1682,14 @@ async function handleDownloadPdf() {
                                 :key="row.tanggal"
                                 class="hover:bg-slate-50/60"
                             >
-                                <td class="px-3 py-2 text-center font-semibold text-slate-500">
+                                <td
+                                    class="px-3 py-2 text-center font-semibold text-slate-500"
+                                >
                                     {{ idx + 1 }}
                                 </td>
-                                <td class="px-3 py-2 font-semibold text-slate-900">
+                                <td
+                                    class="px-3 py-2 font-semibold text-slate-900"
+                                >
                                     {{ formatTanggalIndo(row.tanggal) }}
                                 </td>
                                 <td class="px-3 py-2">
@@ -1209,8 +1703,12 @@ async function handleDownloadPdf() {
                                                     : 'bg-slate-100 text-slate-700 border-slate-300',
                                             ]"
                                         >
-                                            <option value="operasional">Operasional</option>
-                                            <option value="tidak_operasional">Tidak Operasional</option>
+                                            <option value="operasional">
+                                                Operasional
+                                            </option>
+                                            <option value="tidak_operasional">
+                                                Tidak Operasional
+                                            </option>
                                         </select>
                                         <div
                                             v-if="!row.isOperasional"
@@ -1222,8 +1720,14 @@ async function handleDownloadPdf() {
                                                 placeholder="Alasan tidak operasional (mis. Libur)"
                                                 class="w-full h-7 px-2 text-[11px] bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-primary/30"
                                             />
-                                            <p class="text-[10px] text-slate-500 truncate">
-                                                Tampil: <strong class="text-slate-700">{{ row.kegiatan }}</strong>
+                                            <p
+                                                class="text-[10px] text-slate-500 truncate"
+                                            >
+                                                Tampil:
+                                                <strong
+                                                    class="text-slate-700"
+                                                    >{{ row.kegiatan }}</strong
+                                                >
                                             </p>
                                         </div>
                                     </div>
@@ -1249,14 +1753,20 @@ async function handleDownloadPdf() {
             </div>
 
             <!-- TAB 3: NASKAH BAB I - IV -->
-            <div v-else-if="activeTab === 'naskah'" class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs p-5 space-y-5">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div
+                v-else-if="activeTab === 'naskah'"
+                class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs p-5 space-y-5"
+            >
+                <div
+                    class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3"
+                >
                     <div>
                         <h3 class="text-sm font-bold text-slate-900">
                             Penyesuaian Naskah Laporan (BAB I, BAB II, BAB IV)
                         </h3>
                         <p class="text-xs text-slate-500">
-                            Teks awal sudah disesuaikan dengan format standar Laporan Mingguan BGN.
+                            Teks awal sudah disesuaikan dengan format standar
+                            Laporan Mingguan BGN.
                         </p>
                     </div>
                     <Button
@@ -1273,7 +1783,8 @@ async function handleDownloadPdf() {
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div class="space-y-1.5 lg:col-span-2">
                         <label class="text-xs font-bold text-slate-700">
-                            BAB I a. Latar Belakang (pisahkan paragraf dengan baris kosong)
+                            BAB I a. Latar Belakang (pisahkan paragraf dengan
+                            baris kosong)
                         </label>
                         <textarea
                             v-model="latarBelakangInput"
@@ -1340,11 +1851,18 @@ async function handleDownloadPdf() {
             </div>
 
             <!-- TAB 4: PRATINJAU PDF -->
-            <div v-else-if="activeTab === 'preview'" class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs p-4 space-y-3">
+            <div
+                v-else-if="activeTab === 'preview'"
+                class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs p-4 space-y-3"
+            >
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700">
+                    <div
+                        class="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700"
+                    >
                         <Sparkles class="h-4 w-4 text-primary" />
-                        <span>{{ pdfFilename || "Pratinjau Dokumen PDF" }}</span>
+                        <span>{{
+                            pdfFilename || "Pratinjau Dokumen PDF"
+                        }}</span>
                         <span
                             v-if="!isAllPhotosFulfilled"
                             class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-700"
@@ -1356,7 +1874,11 @@ async function handleDownloadPdf() {
                         type="button"
                         @click="handleDownloadPdf"
                         :disabled="isGeneratingPdf || !isAllPhotosFulfilled"
-                        :title="!isAllPhotosFulfilled ? 'Lengkapi minimal 4 foto per Work Order untuk mengunduh PDF final' : 'Unduh PDF'"
+                        :title="
+                            !isAllPhotosFulfilled
+                                ? 'Lengkapi minimal 4 foto per Work Order untuk mengunduh PDF final'
+                                : 'Unduh PDF'
+                        "
                         class="h-9 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <Download class="h-3.5 w-3.5" />
@@ -1364,9 +1886,14 @@ async function handleDownloadPdf() {
                     </Button>
                 </div>
 
-                <div v-if="isGeneratingPdf" class="h-[680px] flex flex-col items-center justify-center gap-2 text-slate-500">
+                <div
+                    v-if="isGeneratingPdf"
+                    class="h-[680px] flex flex-col items-center justify-center gap-2 text-slate-500"
+                >
                     <Loader2 class="h-8 w-8 animate-spin text-primary" />
-                    <span class="text-xs font-semibold">Menyusun dokumen PDF Laporan Mingguan...</span>
+                    <span class="text-xs font-semibold"
+                        >Menyusun dokumen PDF Laporan Mingguan...</span
+                    >
                 </div>
 
                 <iframe
@@ -1381,22 +1908,43 @@ async function handleDownloadPdf() {
         <!-- MODAL KOMPRESI MASSAL FOTO TERSIMPAN (> 100 KB) LINTAS WORK ORDER -->
         <Teleport to="body">
             <div
-                v-if="storedCompressionModal && oversizedStoredPhotos.length > 0"
+                v-if="
+                    storedCompressionModal && oversizedStoredPhotos.length > 0
+                "
                 class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
-                @click.self="!isCompressingAllStored && (storedCompressionModal = false)"
+                @click.self="
+                    !isCompressingAllStored && (storedCompressionModal = false)
+                "
             >
-                <div class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
-                    <div class="px-5 py-4 bg-sky-50/90 border-b border-sky-200/80 flex items-start justify-between gap-3">
+                <div
+                    class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+                >
+                    <div
+                        class="px-5 py-4 bg-sky-50/90 border-b border-sky-200/80 flex items-start justify-between gap-3"
+                    >
                         <div class="flex items-start gap-2.5">
-                            <div class="h-9 w-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                            <div
+                                class="h-9 w-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0"
+                            >
                                 <Sparkles class="h-5 w-5" />
                             </div>
                             <div>
-                                <h3 class="text-sm font-extrabold text-slate-900">
+                                <h3
+                                    class="text-sm font-extrabold text-slate-900"
+                                >
                                     Kompres Foto Tersimpan (&gt; 100 KB)
                                 </h3>
                                 <p class="text-[11px] text-slate-600 mt-0.5">
-                                    Ditemukan <strong>{{ oversizedStoredPhotos.length }} foto</strong> yang sudah tersimpan namun ukurannya masih melebihi 100 KB. Kompres dan ganti ke versi ≤ 100 KB?
+                                    Ditemukan
+                                    <strong
+                                        >{{
+                                            oversizedStoredPhotos.length
+                                        }}
+                                        foto</strong
+                                    >
+                                    yang sudah tersimpan namun ukurannya masih
+                                    melebihi 100 KB. Kompres dan ganti ke versi
+                                    ≤ 100 KB?
                                 </p>
                             </div>
                         </div>
@@ -1418,43 +1966,77 @@ async function handleDownloadPdf() {
                                 class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                             >
                                 <div class="min-w-0">
-                                    <p class="font-semibold text-slate-800 truncate">{{ foto.original_name }}</p>
-                                    <p class="text-[10px] text-slate-500">{{ formatTanggalIndo(wo.tanggal_distribusi) }}</p>
+                                    <p
+                                        class="font-semibold text-slate-800 truncate"
+                                    >
+                                        {{ foto.original_name }}
+                                    </p>
+                                    <p class="text-[10px] text-slate-500">
+                                        {{
+                                            formatTanggalIndo(
+                                                wo.tanggal_distribusi,
+                                            )
+                                        }}
+                                    </p>
                                 </div>
-                                <span class="shrink-0 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold">
+                                <span
+                                    class="shrink-0 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold"
+                                >
                                     {{ formatFileSize(foto.size_bytes) }}
                                 </span>
                             </div>
                         </div>
 
                         <p class="text-[11px] text-slate-500 leading-relaxed">
-                            Sistem akan mengompresi masing-masing foto ke ≤ 100 KB dan otomatis mengganti berkas lama di penyimpanan sehingga kuota ruang tetap hemat.
+                            Sistem akan mengompresi masing-masing foto ke ≤ 100
+                            KB dan otomatis mengganti berkas lama di penyimpanan
+                            sehingga kuota ruang tetap hemat.
                         </p>
 
                         <div
-                            v-if="isCompressingAllStored && batchCompressProgress"
+                            v-if="
+                                isCompressingAllStored && batchCompressProgress
+                            "
                             class="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2.5 space-y-1.5 text-sky-950"
                         >
-                            <div class="flex items-center justify-between gap-2 text-[11px] font-bold">
+                            <div
+                                class="flex items-center justify-between gap-2 text-[11px] font-bold"
+                            >
                                 <span class="truncate">
-                                    Mengompres &amp; menyimpan ({{ batchCompressProgress.current }}/{{ batchCompressProgress.total }})
+                                    Mengompres &amp; menyimpan ({{
+                                        batchCompressProgress.current
+                                    }}/{{ batchCompressProgress.total }})
                                 </span>
-                                <span class="tabular-nums shrink-0">{{ batchCompressProgress.percent }}%</span>
+                                <span class="tabular-nums shrink-0"
+                                    >{{ batchCompressProgress.percent }}%</span
+                                >
                             </div>
-                            <div class="h-1.5 w-full rounded-full bg-white overflow-hidden">
+                            <div
+                                class="h-1.5 w-full rounded-full bg-white overflow-hidden"
+                            >
                                 <div
                                     class="h-full bg-sky-600 transition-all duration-200 rounded-full"
-                                    :style="{ width: `${batchCompressProgress.percent}%` }"
+                                    :style="{
+                                        width: `${batchCompressProgress.percent}%`,
+                                    }"
                                 ></div>
                             </div>
-                            <div class="flex items-center justify-between gap-2 text-[10px] text-sky-800">
-                                <span class="truncate">{{ batchCompressProgress.fileName }}</span>
-                                <span class="shrink-0 font-semibold">{{ batchCompressProgress.etaText }}</span>
+                            <div
+                                class="flex items-center justify-between gap-2 text-[10px] text-sky-800"
+                            >
+                                <span class="truncate">{{
+                                    batchCompressProgress.fileName
+                                }}</span>
+                                <span class="shrink-0 font-semibold">{{
+                                    batchCompressProgress.etaText
+                                }}</span>
                             </div>
                         </div>
                     </div>
 
-                    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
+                    <div
+                        class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2"
+                    >
                         <Button
                             type="button"
                             variant="outline"
@@ -1470,9 +2052,16 @@ async function handleDownloadPdf() {
                             :disabled="isCompressingAllStored"
                             class="h-9 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer bg-sky-600 hover:bg-sky-700 text-white"
                         >
-                            <Loader2 v-if="isCompressingAllStored" class="h-3.5 w-3.5 animate-spin" />
+                            <Loader2
+                                v-if="isCompressingAllStored"
+                                class="h-3.5 w-3.5 animate-spin"
+                            />
                             <Sparkles v-else class="h-3.5 w-3.5" />
-                            <span>{{ isCompressingAllStored ? "Mengompres & Menyimpan..." : `Kompres Semua (${oversizedStoredPhotos.length})` }}</span>
+                            <span>{{
+                                isCompressingAllStored
+                                    ? "Mengompres & Menyimpan..."
+                                    : `Kompres Semua (${oversizedStoredPhotos.length})`
+                            }}</span>
                         </Button>
                     </div>
                 </div>
