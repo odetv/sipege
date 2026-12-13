@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { router } from "@inertiajs/vue3";
 import axios from "axios";
 import Badge from "@/Components/ui/Badge.vue";
@@ -48,6 +48,24 @@ function openPhotoPreview() {
     if (!displayedPhotoUrl.value || isUploading.value || isDeleting.value) return;
     previewModalOpen.value = true;
 }
+
+function closePhotoPreview() {
+    previewModalOpen.value = false;
+}
+
+function handleGlobalKeydown(e) {
+    if (e.key === "Escape" && previewModalOpen.value) {
+        closePhotoPreview();
+    }
+}
+
+onMounted(() => {
+    window.addEventListener("keydown", handleGlobalKeydown);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener("keydown", handleGlobalKeydown);
+});
 
 function triggerPickFile() {
     if (isUploading.value || isDeleting.value || !props.unitSppg) return;
@@ -318,61 +336,78 @@ async function removeUnitPhoto() {
         @confirm="submitCroppedPhoto"
     />
 
-    <!-- Lightbox Pratinjau Foto Unit SPPG -->
+    <!-- Lightbox Pratinjau Foto Unit SPPG (Gaya Dokumentasi Laporan) -->
     <Teleport to="body">
         <div
             v-if="previewModalOpen && displayedPhotoUrl"
-            @click.self="previewModalOpen = false"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-xs animate-in fade-in duration-150"
+            class="fixed inset-0 z-50 flex flex-col bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150"
+            @click.self="closePhotoPreview"
         >
-            <div class="relative w-full max-w-3xl rounded-2xl bg-slate-900 border border-white/15 shadow-2xl overflow-hidden">
-                <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+            <!-- Bar Atas -->
+            <div
+                class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 bg-slate-900/70 border-b border-white/10 text-white"
+            >
+                <div class="min-w-0 flex items-center gap-3">
+                    <span
+                        class="px-2.5 py-1 rounded-lg bg-blue-600 text-xs font-extrabold tracking-wide shrink-0"
+                    >
+                        {{ unitSppg?.id_sppg || "SPPG" }}
+                    </span>
                     <div class="min-w-0">
-                        <h3 class="text-sm font-bold text-white truncate">
+                        <p class="text-xs sm:text-sm font-bold truncate">
                             {{ unitSppg?.nama || "Foto Unit SPPG" }}
-                        </h3>
-                        <p class="text-[11px] text-slate-400">
-                            Pratinjau Foto Unit SPPG
                         </p>
-                    </div>
-                    <div class="flex items-center gap-2 shrink-0">
-                        <button
-                            type="button"
-                            @click="triggerPickFile"
-                            :disabled="isUploading || isDeleting"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                            <Camera class="h-3.5 w-3.5" />
-                            <span>Ubah Foto</span>
-                        </button>
-                        <button
-                            type="button"
-                            @click="removeUnitPhoto"
-                            :disabled="isUploading || isDeleting"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                            <Loader2 v-if="isDeleting" class="h-3.5 w-3.5 animate-spin" />
-                            <Trash2 v-else class="h-3.5 w-3.5" />
-                            <span>Hapus</span>
-                        </button>
-                        <button
-                            type="button"
-                            @click="previewModalOpen = false"
-                            class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                            title="Tutup"
-                        >
-                            <X class="h-4 w-4" />
-                        </button>
+                        <p class="text-[11px] text-slate-300 truncate">
+                            Foto Profil Unit SPPG
+                            <template v-if="unitSppg?.kode_sppg">
+                                &bull; {{ unitSppg.kode_sppg }}
+                            </template>
+                        </p>
                     </div>
                 </div>
 
-                <div class="bg-black flex items-center justify-center p-2 sm:p-4">
-                    <img
-                        :src="displayedPhotoUrl"
-                        :alt="unitSppg?.nama || 'Foto Unit SPPG'"
-                        class="w-full max-h-[75vh] object-contain rounded-lg"
-                    />
+                <div class="flex items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        @click="triggerPickFile"
+                        :disabled="isUploading || isDeleting"
+                        class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        <Loader2 v-if="isUploading" class="h-3.5 w-3.5 animate-spin" />
+                        <Camera v-else class="h-3.5 w-3.5" />
+                        <span>Ubah Foto</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="removeUnitPhoto"
+                        :disabled="isUploading || isDeleting"
+                        class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        <Loader2 v-if="isDeleting" class="h-3.5 w-3.5 animate-spin" />
+                        <Trash2 v-else class="h-3.5 w-3.5" />
+                        <span>Hapus</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="closePhotoPreview"
+                        class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+                        title="Tutup Pratinjau (Esc)"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
                 </div>
+            </div>
+
+            <!-- Area Foto Mengambang -->
+            <div
+                class="relative flex-1 flex items-center justify-center p-4 sm:p-8 min-h-0"
+                @click.self="closePhotoPreview"
+            >
+                <img
+                    :src="displayedPhotoUrl"
+                    :alt="unitSppg?.nama || 'Foto Unit SPPG'"
+                    class="max-h-full max-w-full object-contain rounded-xl shadow-2xl border border-white/10 select-none"
+                />
             </div>
         </div>
     </Teleport>
