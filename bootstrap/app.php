@@ -23,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'subscription.active' => \App\Http\Middleware\EnsureSubscriptionAndProfileCompleted::class,
             'admin' => \App\Http\Middleware\EnsureUserIsAdministrator::class,
             'superadmin' => \App\Http\Middleware\EnsureUserIsSuperAdmin::class,
+            'role' => \App\Http\Middleware\EnsureHasRole::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

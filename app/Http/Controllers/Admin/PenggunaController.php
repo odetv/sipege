@@ -229,7 +229,20 @@ class PenggunaController extends Controller
             }
         }
 
+        $privFields = [];
+        if (isset($validated['role'])) {
+            $privFields['role'] = $validated['role'];
+            unset($validated['role']);
+        }
+        if (isset($validated['status_pembayaran'])) {
+            $privFields['status_pembayaran'] = $validated['status_pembayaran'];
+            unset($validated['status_pembayaran']);
+        }
+
         $user->update($validated);
+        if (!empty($privFields)) {
+            $user->forceFill($privFields)->save();
+        }
 
         return back()->with('success', "Status dan role pengguna {$user->nama} ({$user->email}) berhasil diperbarui.");
     }

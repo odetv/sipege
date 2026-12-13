@@ -804,9 +804,11 @@ class GiziController extends Controller
     /**
      * Hapus Work Order.
      */
-    public function destroyWorkOrder($id): RedirectResponse
+    public function destroyWorkOrder(Request $request, $id): RedirectResponse
     {
-        $query = WorkOrder::query();
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+        $query = WorkOrder::when(!$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1));
         $idStr = (string) $id;
         if (is_numeric($idStr)) {
             $query->where('id', (int) $idStr);

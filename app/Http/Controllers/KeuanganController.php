@@ -116,7 +116,7 @@ class KeuanganController extends Controller
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
 
-        if ($unitSppg && $rab->unit_sppg_id !== $unitSppg->id) {
+        if (!$user->isSuperAdmin() && (!$unitSppg || (int) $rab->unit_sppg_id !== (int) $unitSppg->id)) {
             abort(403, 'Akses tidak diizinkan.');
         }
 
@@ -337,7 +337,8 @@ class KeuanganController extends Controller
             $supplierId = $validated['supplier_id'] ?? null;
             $vendorName = $validated['vendor'] ?? null;
             if (!empty($supplierId)) {
-                $sup = Supplier::find($supplierId);
+                $sup = Supplier::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+                    ->find($supplierId);
                 if ($sup) {
                     $vendorName = $sup->nama_usaha;
                 }
@@ -465,7 +466,10 @@ class KeuanganController extends Controller
      */
     public function updateTransaksi(Request $request, $id): RedirectResponse
     {
-        $trx = TransaksiKeuangan::findOrFail($id);
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+        $trx = TransaksiKeuangan::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+            ->findOrFail($id);
 
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -520,7 +524,8 @@ class KeuanganController extends Controller
             $supplierId = $validated['supplier_id'] ?? null;
             $vendorName = $validated['vendor'] ?? $trx->vendor;
             if (!empty($supplierId)) {
-                $sup = Supplier::find($supplierId);
+                $sup = Supplier::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+                    ->find($supplierId);
                 if ($sup) {
                     $vendorName = $sup->nama_usaha;
                 }
@@ -553,7 +558,10 @@ class KeuanganController extends Controller
      */
     public function destroyTransaksi(Request $request, $id): RedirectResponse
     {
-        $trx = TransaksiKeuangan::findOrFail($id);
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+        $trx = TransaksiKeuangan::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+            ->findOrFail($id);
         $trx->delete();
 
         return back()->with('success', 'Transaksi berhasil dihapus.');
@@ -568,7 +576,10 @@ class KeuanganController extends Controller
             'status' => ['required', 'string', 'in:Disetujui,Ditunda,Ditolak,Dibatalkan'],
         ]);
 
-        $trx = TransaksiKeuangan::findOrFail($id);
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+        $trx = TransaksiKeuangan::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+            ->findOrFail($id);
         $trx->update([
             'status' => $validated['status'],
         ]);
@@ -889,12 +900,16 @@ class KeuanganController extends Controller
     public function verifikasiPo(Request $request, $id): RedirectResponse
     {
         $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+        $poQuery = PurchaseOrder::with(['items', 'workOrder'])
+            ->when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1));
+
         $po = is_numeric($id)
-            ? PurchaseOrder::with(['items', 'workOrder'])->find($id)
-            : PurchaseOrder::with(['items', 'workOrder'])->where('nomor_po', $id)->first();
+            ? (clone $poQuery)->find($id)
+            : (clone $poQuery)->where('nomor_po', $id)->first();
 
         if (!$po) {
-            $po = PurchaseOrder::with(['items', 'workOrder'])->where('nomor_po', $id)->firstOrFail();
+            $po = $poQuery->where('nomor_po', $id)->firstOrFail();
         }
 
         $validated = $request->validate([
@@ -1019,12 +1034,17 @@ class KeuanganController extends Controller
      */
     public function updatePoSupplier(Request $request, $id): RedirectResponse
     {
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+        $poQuery = PurchaseOrder::with('items')
+            ->when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1));
+
         $po = is_numeric($id)
-            ? PurchaseOrder::with('items')->find($id)
-            : PurchaseOrder::with('items')->where('nomor_po', $id)->first();
+            ? (clone $poQuery)->find($id)
+            : (clone $poQuery)->where('nomor_po', $id)->first();
 
         if (!$po) {
-            $po = PurchaseOrder::with('items')->where('nomor_po', $id)->firstOrFail();
+            $po = $poQuery->where('nomor_po', $id)->firstOrFail();
         }
 
         $isSelesaiKeTransaksi = $request->boolean('selesai_ke_transaksi') || $request->input('status_po') === 'Selesai';
@@ -1072,7 +1092,8 @@ class KeuanganController extends Controller
 
         $vendorName = $validated['vendor'] ?? null;
         if (!empty($defaultSupplierId)) {
-            $supplier = Supplier::find($defaultSupplierId);
+            $supplier = Supplier::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+                ->find($defaultSupplierId);
             if ($supplier) {
                 $vendorName = $supplier->nama_usaha;
             }

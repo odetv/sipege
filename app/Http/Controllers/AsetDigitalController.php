@@ -109,13 +109,17 @@ class AsetDigitalController extends Controller
         }
 
         $mimeType = File::mimeType($path);
-
-        return response()->file($path, [
+        $headers = [
             'Content-Type' => $mimeType,
             'Content-Disposition' => 'inline; filename="' . $cleanFilename . '"',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'public, max-age=86400',
-        ]);
+        ];
+        if (str_contains(strtolower((string) $mimeType), 'svg')) {
+            $headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'";
+        }
+
+        return response()->file($path, $headers);
     }
 
     /**

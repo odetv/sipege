@@ -49,13 +49,15 @@ class RegisteredUserController extends Controller
             'nama' => $request->nama,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-            'role' => User::ROLE_GUEST,
-            'status_pembayaran' => 'belum_bayar',
             'status_onboarding' => 'belum_mulai',
             'paket_langganan' => User::PAKET_BASIC,
             'nominal_langganan' => 100000,
             'siklus_langganan' => User::SIKLUS_BULANAN,
         ]);
+        $user->forceFill([
+            'role' => User::ROLE_GUEST,
+            'status_pembayaran' => 'belum_bayar',
+        ])->save();
 
         event(new Registered($user));
 

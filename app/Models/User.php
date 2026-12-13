@@ -95,11 +95,55 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * The attributes that aren't mass assignable.
+     * Daftar kolom yang boleh diisi melalui mass assignment.
+     * Kolom hak akses (role, status_pembayaran, email_verified_at, remember_token)
+     * sengaja dikecualikan dan hanya diubah lewat forceFill() pada jalur terotorisasi.
      *
-     * @var array<string>|bool
+     * @var list<string>
      */
-    protected $guarded = ['id'];
+    protected $fillable = [
+        'nik',
+        'nip',
+        'nama',
+        'gelar_depan',
+        'gelar_belakang',
+        'agama',
+        'jenis_kelamin',
+        'tempat_lahir',
+        'tanggal_lahir',
+        'jenjang_pendidikan',
+        'bidang_pendidikan',
+        'status_kawin',
+        'provinsi_ktp',
+        'kabupaten_ktp',
+        'kecamatan_ktp',
+        'desa_kelurahan_ktp',
+        'kode_pos_ktp',
+        'alamat_lengkap_ktp',
+        'provinsi_domisili',
+        'kabupaten_domisili',
+        'kecamatan_domisili',
+        'desa_kelurahan_domisili',
+        'kode_pos_domisili',
+        'alamat_lengkap_domisili',
+        'latitude_domisili',
+        'longitude_domisili',
+        'telepon',
+        'email',
+        'password',
+        'photo',
+        'unit_sppg_id',
+        'status_onboarding',
+        'tgl_pembayaran',
+        'tgl_berakhir_langganan',
+        'bukti_pembayaran',
+        'catatan_pembayaran',
+        'paket_sewa',
+        'nominal_sewa',
+        'paket_langganan',
+        'nominal_langganan',
+        'siklus_langganan',
+    ];
 
     /**
      * The accessors to append to the model's array form.

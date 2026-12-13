@@ -21,6 +21,10 @@ class PeriodeController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
+        if (!$user?->isSuperAdmin() && (!$unitId || (int) $periode->unit_sppg_id !== (int) $unitId)) {
+            abort(403, 'Anda tidak memiliki izin mengubah periode milik Unit SPPG lain.');
+        }
+
         $periodesQuery = Periode::query();
         if ($unitId) {
             $periodesQuery->where('unit_sppg_id', $unitId);
@@ -83,6 +87,10 @@ class PeriodeController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
+        if (!$user?->isSuperAdmin() && (!$unitId || (int) $periode->unit_sppg_id !== (int) $unitId)) {
+            abort(403, 'Anda tidak memiliki izin mengubah periode milik Unit SPPG lain.');
+        }
+
         $validated = $request->validate([
             'tanggal_mulai'     => 'required|date',
             'tanggal_selesai'   => 'required|date|after_or_equal:tanggal_mulai',
@@ -127,6 +135,10 @@ class PeriodeController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
+        if (!$user?->isSuperAdmin() && (!$unitId || (int) $periode->unit_sppg_id !== (int) $unitId)) {
+            abort(403, 'Anda tidak memiliki izin mengubah periode milik Unit SPPG lain.');
+        }
+
         $validated = $request->validate([
             'tanggal_mulai'     => 'required|date',
             'tanggal_selesai'   => 'required|date|after_or_equal:tanggal_mulai',
@@ -160,8 +172,15 @@ class PeriodeController extends Controller
     /**
      * Hapus periode.
      */
-    public function destroy(Periode $periode): RedirectResponse
+    public function destroy(Request $request, Periode $periode): RedirectResponse
     {
+        $user = $request->user();
+        $unitId = $user?->getCachedUnitSppg()?->id;
+
+        if (!$user?->isSuperAdmin() && (!$unitId || (int) $periode->unit_sppg_id !== (int) $unitId)) {
+            abort(403, 'Anda tidak memiliki izin menghapus periode milik Unit SPPG lain.');
+        }
+
         $nomor = $periode->nomor_periode;
         $periode->delete();
 
@@ -193,6 +212,10 @@ class PeriodeController extends Controller
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
+
+        if (!$user?->isSuperAdmin() && (!$unitId || (int) $periode->unit_sppg_id !== (int) $unitId)) {
+            abort(403, 'Anda tidak memiliki izin mengubah periode milik Unit SPPG lain.');
+        }
 
         $nomorPeriode = (int) $validated['nomor_periode'];
         $tglMulai = Carbon::parse($validated['tanggal_mulai']);
@@ -258,8 +281,15 @@ class PeriodeController extends Controller
     /**
      * Toggle cepat visibilitas periode di list/dropdown aplikasi.
      */
-    public function toggleVisibility(Periode $periode): RedirectResponse
+    public function toggleVisibility(Request $request, Periode $periode): RedirectResponse
     {
+        $user = $request->user();
+        $unitId = $user?->getCachedUnitSppg()?->id;
+
+        if (!$user?->isSuperAdmin() && (!$unitId || (int) $periode->unit_sppg_id !== (int) $unitId)) {
+            abort(403, 'Anda tidak memiliki izin mengubah visibilitas periode milik Unit SPPG lain.');
+        }
+
         $newStatus = !$periode->tampilkan_di_list;
         $periode->update(['tampilkan_di_list' => $newStatus]);
 

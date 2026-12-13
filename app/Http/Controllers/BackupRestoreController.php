@@ -120,7 +120,7 @@ class BackupRestoreController extends Controller
         $unit = $user?->getCachedUnitSppg();
         $isSuperAdmin = $user?->isSuperAdmin() ?? false;
 
-        if (!$isSuperAdmin && $file->unit_sppg_id && (int) $file->unit_sppg_id !== (int) $unit?->id) {
+        if (!$isSuperAdmin && (!$unit || (int) $file->unit_sppg_id !== (int) $unit->id)) {
             return response()->json(['success' => false, 'message' => 'Arsip bukan milik unit Anda.'], 403);
         }
 
@@ -183,6 +183,10 @@ class BackupRestoreController extends Controller
      */
     public function updateSchedule(Request $request): JsonResponse
     {
+        if (!$request->user()?->isSuperAdmin()) {
+            return response()->json(['success' => false, 'message' => 'Hanya Superadmin yang dapat mengubah jadwal backup global.'], 403);
+        }
+
         $validated = $request->validate([
             'auto_backup' => 'required|boolean',
             'frekuensi' => 'required|string|in:harian,mingguan,bulanan',
@@ -210,7 +214,7 @@ class BackupRestoreController extends Controller
         $user = $request->user();
         $unit = $user?->getCachedUnitSppg();
 
-        if (!$user?->isSuperAdmin() && $file->unit_sppg_id && (int) $file->unit_sppg_id !== (int) $unit?->id) {
+        if (!$user?->isSuperAdmin() && (!$unit || (int) $file->unit_sppg_id !== (int) $unit->id)) {
             return response()->json(['success' => false, 'message' => 'Tidak diizinkan menghapus arsip ini.'], 403);
         }
 

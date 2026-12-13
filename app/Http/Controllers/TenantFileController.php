@@ -176,7 +176,7 @@ class TenantFileController extends Controller
 
     private function authorizeRead(Request $request, TenantFile $file): void
     {
-        if ($file->visibility === 'public' || $file->unit_sppg_id === null) {
+        if ($file->visibility === 'public') {
             return;
         }
 

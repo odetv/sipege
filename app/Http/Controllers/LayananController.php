@@ -46,7 +46,9 @@ class LayananController extends Controller
             $savedConfigs[$cfg->provider] = [
                 'id' => $cfg->id,
                 'provider' => $cfg->provider,
-                'api_key' => $cfg->api_key,
+                'api_key' => '',
+                'api_key_masked' => self::maskSecret($cfg->api_key),
+                'has_api_key' => !empty($cfg->api_key),
                 'model' => $cfg->model,
                 'is_active' => (bool) $cfg->is_active,
                 'status_koneksi' => $cfg->status_koneksi,
@@ -58,7 +60,7 @@ class LayananController extends Controller
 
         $activeProvider = 'gemini';
         foreach ($savedConfigs as $p => $c) {
-            if (!empty($c['is_active']) && !empty($c['api_key'])) {
+            if (!empty($c['is_active']) && !empty($c['has_api_key'])) {
                 $activeProvider = $p;
                 break;
             }
@@ -140,8 +142,8 @@ class LayananController extends Controller
             'host' => env('DB_HOST', 'aws-0-ap-southeast-1.pooler.supabase.com'),
             'port' => (int) env('DB_PORT', 6543),
             'database' => env('DB_DATABASE', 'postgres'),
-            'username' => env('DB_USERNAME', 'postgres.xgmcjadwhlphedfkoehu'),
-            'password' => env('DB_PASSWORD', 'Plenger@BGN!27'),
+            'username' => env('DB_USERNAME', ''),
+            'password' => env('DB_PASSWORD', ''),
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ];
 
@@ -185,6 +187,16 @@ class LayananController extends Controller
         $diskPercent = $totalBytes > 0 ? round(min(100, ($diskUsedBytes / $totalBytes) * 100), 1) : 0;
         $connPercent = $dbMaxConn > 0 ? round(min(100, ($dbActiveConn / $dbMaxConn) * 100), 1) : 0;
 
+        $safeCloudConfig = $cloudConfig;
+        $safeCloudConfig['has_password'] = !empty($cloudConfig['password']);
+        $safeCloudConfig['password_masked'] = self::maskSecret($cloudConfig['password'] ?? '');
+        $safeCloudConfig['password'] = '';
+
+        $safeLocalConfig = $localConfig;
+        $safeLocalConfig['has_password'] = !empty($localConfig['password']);
+        $safeLocalConfig['password_masked'] = self::maskSecret($localConfig['password'] ?? '');
+        $safeLocalConfig['password'] = '';
+
         $databaseInfo = [
             'driver' => $dbDefault,
             'driver_label' => $driverLabel,
@@ -197,10 +209,10 @@ class LayananController extends Controller
             'version' => $dbVersion,
             'tables_count' => $dbTablesCount,
             'sslmode' => $dbConfig['sslmode'] ?? 'prefer',
-            // Konfigurasi 2 target (Lokal & Cloud)
+            // Konfigurasi 2 target (Lokal & Cloud) - password tidak dikirim plaintext ke client
             'active_target' => $activeTarget,
-            'cloud' => $cloudConfig,
-            'local' => $localConfig,
+            'cloud' => $safeCloudConfig,
+            'local' => $safeLocalConfig,
             'quota' => [
                 'used_bytes' => $dbSizeBytes,
                 'used_formatted' => TenantFile::formatBytes($dbSizeBytes),
@@ -282,7 +294,9 @@ class LayananController extends Controller
             'r2_config' => [
                 'account_id' => $storageConfig['account_id'] ?? '',
                 'access_key_id' => $storageConfig['access_key_id'] ?? '',
-                'secret_access_key' => $storageConfig['secret_access_key'] ?? '',
+                'secret_access_key' => '',
+                'secret_access_key_masked' => self::maskSecret($storageConfig['secret_access_key'] ?? ''),
+                'has_secret_access_key' => !empty($storageConfig['secret_access_key']),
                 'bucket' => $storageConfig['bucket'] ?? '',
                 'region' => $storageConfig['region'] ?? 'auto',
                 'endpoint' => $storageConfig['endpoint'] ?? '',
@@ -357,7 +371,9 @@ class LayananController extends Controller
                 'port' => (int) ($mailConfig['port'] ?? 587),
                 'encryption' => $mailConfig['encryption'] ?? 'tls',
                 'username' => $mailConfig['username'] ?? '',
-                'password' => $mailConfig['password'] ?? '',
+                'password' => '',
+                'password_masked' => self::maskSecret($mailConfig['password'] ?? ''),
+                'has_password' => !empty($mailConfig['password']),
                 'from_address' => $mailConfig['from_address'] ?? '',
                 'from_name' => $mailConfig['from_name'] ?? 'SIPEGE SPPG',
             ],
@@ -402,6 +418,8 @@ class LayananController extends Controller
         ]);
 
         $driver = $validated['driver'];
+        $existingStorage = PengaturanLayanan::getKategori('storage');
+        $storedR2Secret = (string) ($existingStorage?->konfigurasi['secret_access_key'] ?? '');
         $accountId = trim((string) ($validated['account_id'] ?? ''));
         $endpoint = trim((string) ($validated['endpoint'] ?? ''));
         if (empty($endpoint) && !empty($accountId)) {
@@ -411,7 +429,7 @@ class LayananController extends Controller
         $configData = [
             'account_id' => $accountId,
             'access_key_id' => trim((string) ($validated['access_key_id'] ?? '')),
-            'secret_access_key' => trim((string) ($validated['secret_access_key'] ?? '')),
+            'secret_access_key' => self::resolveIncomingSecret($validated['secret_access_key'] ?? '', $storedR2Secret),
             'bucket' => trim((string) ($validated['bucket'] ?? '')),
             'region' => trim((string) ($validated['region'] ?? 'auto')) ?: 'auto',
             'endpoint' => $endpoint,
@@ -451,9 +469,11 @@ class LayananController extends Controller
         $driver = $request->input('driver', 'local');
 
         if ($driver === 'cloud') {
+            $existingStorage = PengaturanLayanan::getKategori('storage');
+            $storedR2Secret = (string) ($existingStorage?->konfigurasi['secret_access_key'] ?? '');
             $accountId = trim((string) $request->input('account_id', ''));
             $accessKeyId = trim((string) $request->input('access_key_id', ''));
-            $secretAccessKey = trim((string) $request->input('secret_access_key', ''));
+            $secretAccessKey = self::resolveIncomingSecret($request->input('secret_access_key', ''), $storedR2Secret);
             $bucket = trim((string) $request->input('bucket', ''));
             $region = trim((string) $request->input('region', 'auto')) ?: 'auto';
             $endpoint = trim((string) $request->input('endpoint', ''));
@@ -613,12 +633,13 @@ class LayananController extends Controller
 
         $driver = $validated['driver'];
         $existingMail = PengaturanLayanan::getKategori('mail');
+        $storedMailPass = (string) ($existingMail?->konfigurasi['password'] ?? '');
         $configData = [
             'host' => trim((string) ($validated['host'] ?? 'smtp.gmail.com')) ?: 'smtp.gmail.com',
             'port' => (int) ($validated['port'] ?? 587),
             'encryption' => trim((string) ($validated['encryption'] ?? 'tls')) ?: 'tls',
             'username' => trim((string) ($validated['username'] ?? '')),
-            'password' => trim((string) ($validated['password'] ?? '')),
+            'password' => self::resolveIncomingSecret($validated['password'] ?? '', $storedMailPass),
             'from_address' => trim((string) ($validated['from_address'] ?? '')) ?: trim((string) ($validated['username'] ?? '')),
             'from_name' => trim((string) ($validated['from_name'] ?? 'SIPEGE SPPG')) ?: 'SIPEGE SPPG',
             'templates' => $request->input('templates', MailConfigService::getDefaultTemplates()),
@@ -722,11 +743,13 @@ class LayananController extends Controller
         $driver = $request->input('driver', 'smtp');
 
         if ($driver === 'smtp') {
+            $existingMail = PengaturanLayanan::getKategori('mail');
+            $storedMailPass = (string) ($existingMail?->konfigurasi['password'] ?? '');
             $host = trim((string) $request->input('host', 'smtp.gmail.com')) ?: 'smtp.gmail.com';
             $port = (int) $request->input('port', 587);
             $encryption = trim((string) $request->input('encryption', 'tls')) ?: 'tls';
             $username = trim((string) $request->input('username', ''));
-            $password = trim((string) $request->input('password', ''));
+            $password = self::resolveIncomingSecret($request->input('password', ''), $storedMailPass);
             $fromAddress = trim((string) $request->input('from_address', '')) ?: $username;
             $fromName = trim((string) $request->input('from_name', 'SIPEGE SPPG')) ?: 'SIPEGE SPPG';
             $sendRealEmail = (bool) $request->input('send_real_email', false);
@@ -862,6 +885,10 @@ class LayananController extends Controller
 
         $provider = strtolower(trim($validated['provider']));
         $isActive = (bool) $validated['is_active'];
+        $existingApi = PengaturanApi::where('unit_sppg_id', $unitId)
+            ->where('provider', $provider)
+            ->first();
+        $resolvedApiKey = self::resolveIncomingSecret($validated['api_key'] ?? '', $existingApi?->api_key);
 
         if ($isActive) {
             PengaturanApi::where('provider', '!=', $provider)
@@ -869,7 +896,7 @@ class LayananController extends Controller
         }
 
         $updateData = [
-            'api_key' => trim($validated['api_key'] ?? ''),
+            'api_key' => $resolvedApiKey,
             'model' => trim($validated['model'] ?? 'auto'),
             'is_active' => $isActive,
         ];
@@ -904,7 +931,10 @@ class LayananController extends Controller
         $unitId = $unitSppg?->id;
 
         $provider = strtolower(trim((string) $request->input('provider', 'gemini')));
-        $apiKey = trim((string) $request->input('api_key', ''));
+        $existingApi = PengaturanApi::where('unit_sppg_id', $unitId)
+            ->where('provider', $provider)
+            ->first();
+        $apiKey = self::resolveIncomingSecret($request->input('api_key', ''), $existingApi?->api_key);
         $selectedModel = trim((string) $request->input('model', ''));
 
         if (empty($apiKey)) {
@@ -969,8 +999,12 @@ class LayananController extends Controller
         $cloudConfig = $validated['cloud'];
         $localConfig = $validated['local'];
 
-        // 1. Simpan salinan konfigurasi lokal dan cloud ke storage file JSON
         $dbConfigFile = storage_path('app/database_config.json');
+        $prevDbConfig = file_exists($dbConfigFile) ? (json_decode(file_get_contents($dbConfigFile), true) ?: []) : [];
+        $cloudConfig['password'] = self::resolveIncomingSecret($cloudConfig['password'] ?? '', $prevDbConfig['cloud']['password'] ?? env('DB_PASSWORD', ''));
+        $localConfig['password'] = self::resolveIncomingSecret($localConfig['password'] ?? '', $prevDbConfig['local']['password'] ?? '');
+
+        // 1. Simpan salinan konfigurasi lokal dan cloud ke storage file JSON
         @file_put_contents($dbConfigFile, json_encode([
             'active_target' => $activeTarget,
             'cloud' => $cloudConfig,
@@ -1031,7 +1065,13 @@ class LayananController extends Controller
             $port = (int) $request->input('port', $driver === 'pgsql' ? 5432 : 3306);
             $database = trim((string) $request->input('database', 'postgres'));
             $username = trim((string) $request->input('username', ''));
-            $password = (string) $request->input('password', '');
+            $dbConfigFile = storage_path('app/database_config.json');
+            $prevDbConfig = file_exists($dbConfigFile) ? (json_decode(file_get_contents($dbConfigFile), true) ?: []) : [];
+            $isLocalHost = in_array(strtolower($host), ['127.0.0.1', 'localhost', '::1', 'db']);
+            $storedDbPass = $isLocalHost
+                ? ($prevDbConfig['local']['password'] ?? '')
+                : ($prevDbConfig['cloud']['password'] ?? env('DB_PASSWORD', ''));
+            $password = self::resolveIncomingSecret($request->input('password', ''), $storedDbPass);
             $sslmode = trim((string) $request->input('sslmode', 'prefer'));
 
             try {
@@ -1121,6 +1161,27 @@ class LayananController extends Controller
                 'tested_at' => now()->format('d/m/Y H:i:s'),
             ], 500);
         }
+    }
+
+    private static function maskSecret(?string $value): string
+    {
+        $val = trim((string) $value);
+        if ($val === '') {
+            return '';
+        }
+        if (strlen($val) >= 10) {
+            return substr($val, 0, 4) . '••••••••' . substr($val, -4);
+        }
+        return '••••••••';
+    }
+
+    private static function resolveIncomingSecret(?string $incoming, ?string $stored): string
+    {
+        $clean = trim((string) $incoming);
+        if ($clean === '' || str_contains($clean, '••••')) {
+            return (string) ($stored ?? '');
+        }
+        return $clean;
     }
 
     /**

@@ -119,8 +119,8 @@ const formDatabase = useForm({
         host: props.databaseInfo?.cloud?.host || "aws-0-ap-southeast-1.pooler.supabase.com",
         port: props.databaseInfo?.cloud?.port || 6543,
         database: props.databaseInfo?.cloud?.database || "postgres",
-        username: props.databaseInfo?.cloud?.username || "postgres.xgmcjadwhlphedfkoehu",
-        password: props.databaseInfo?.cloud?.password || "Plenger@BGN!27",
+        username: props.databaseInfo?.cloud?.username || "",
+        password: "",
         sslmode: props.databaseInfo?.cloud?.sslmode || "prefer",
     },
     local: {
@@ -463,7 +463,7 @@ function syncFormWithProvider(providerId) {
 
 const isAiActiveAndConnected = computed(() => {
     return Object.values(props.savedConfigs).some(
-        (cfg) => cfg.is_active && cfg.api_key && cfg.status_koneksi === "terhubung"
+        (cfg) => cfg.is_active && (cfg.has_api_key || cfg.api_key) && cfg.status_koneksi === "terhubung"
     );
 });
 
@@ -482,7 +482,7 @@ const isMailActiveAndConnected = computed(() => {
 });
 
 const activeConfigSummary = computed(() => {
-    const activeEntry = Object.values(props.savedConfigs).find((c) => c.is_active && c.api_key);
+    const activeEntry = Object.values(props.savedConfigs).find((c) => c.is_active && (c.has_api_key || c.api_key));
     if (!activeEntry) {
         return {
             platformName: "Google Gemini (Bawaan)",
@@ -522,7 +522,8 @@ watch(
 );
 
 async function runTestAiConnection(isManual = true) {
-    if (!formAi.api_key || formAi.api_key.trim().length < 6) {
+    const hasSavedKey = Boolean(props.savedConfigs[formAi.provider]?.has_api_key);
+    if ((!formAi.api_key || formAi.api_key.trim().length < 6) && !hasSavedKey) {
         if (isManual) {
             alert("Harap masukkan API Key terlebih dahulu untuk diuji.");
         }
@@ -2445,7 +2446,7 @@ onMounted(() => {
                             <input
                                 v-model="formAi.api_key"
                                 :type="showApiKey ? 'text' : 'password'"
-                                :placeholder="selectedProviderMeta.key_placeholder"
+                                :placeholder="savedConfigs[selectedProviderId]?.has_api_key ? `Tersimpan (${savedConfigs[selectedProviderId].api_key_masked}) — kosongkan jika tidak diubah` : selectedProviderMeta.key_placeholder"
                                 class="w-full pl-3 pr-20 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono"
                             />
                             <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -2554,7 +2555,7 @@ onMounted(() => {
                         <button
                             type="button"
                             @click="runTestAiConnection(true)"
-                            :disabled="isAiTesting || !formAi.api_key"
+                            :disabled="isAiTesting || (!formAi.api_key && !savedConfigs[selectedProviderId]?.has_api_key)"
                             class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors cursor-pointer disabled:opacity-40"
                         >
                             <Loader2 v-if="isAiTesting" class="h-3.5 w-3.5 animate-spin" />

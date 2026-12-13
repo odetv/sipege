@@ -49,6 +49,8 @@ Route::middleware('auth')->group(function () {
         ->name('verification.send');
 
     Route::post('email/simulate-verify', function (\Illuminate\Http\Request $request) {
+        abort_unless(app()->isLocal(), 403, 'Simulasi verifikasi email hanya tersedia pada lingkungan pengembangan lokal.');
+
         $user = $request->user();
         if ($user && !$user->hasVerifiedEmail()) {
             $user->markEmailAsVerified();

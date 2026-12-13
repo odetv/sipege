@@ -848,6 +848,7 @@ async function urlToJpegDataUrl(url) {
 export async function generateLaporanMingguanPdf({
     startDate,
     endDate,
+    periodeNomor = null,
     unitSppg,
     kopConfig,
     kelompokList = [],
@@ -2089,18 +2090,17 @@ export async function generateLaporanMingguanPdf({
                 if (dataUrl) loadedPhotos.push(dataUrl);
             }
 
-            // Ideal 4 foto (2x2), maksimal 8 foto (2x3 atau 2x4)
-            const slotCount =
-                loadedPhotos.length > 4
-                    ? Math.min(8, Math.ceil(loadedPhotos.length / 2) * 2)
-                    : 4;
-            const totalRows = Math.ceil(slotCount / 2);
+            const slotCount = Math.min(8, loadedPhotos.length);
+            const totalRows = slotCount > 0 ? Math.ceil(slotCount / 2) : 0;
 
             const cellW = 78;
             const cellH = 47;
             const gapX = 4;
             const gapY = 3.5;
-            const gridHeight = totalRows * cellH + Math.max(0, totalRows - 1) * gapY;
+            const gridHeight =
+                slotCount > 0
+                    ? totalRows * cellH + Math.max(0, totalRows - 1) * gapY
+                    : 6;
             const blockHeight = 12 + gridHeight;
 
             if (y + blockHeight > maxY) {
@@ -2117,34 +2117,29 @@ export async function generateLaporanMingguanPdf({
             );
             y += 4;
 
-            for (let slot = 0; slot < slotCount; slot++) {
-                const col = slot % 2;
-                const row = Math.floor(slot / 2);
-                const xPos = marginX + col * (cellW + gapX);
-                const yPos = y + row * (cellH + gapY);
+            if (slotCount === 0) {
+                doc.setFont("times", "italic");
+                doc.setFontSize(9.5);
+                doc.setTextColor(100, 116, 139);
+                doc.text(
+                    "Belum ada foto dokumentasi yang diunggah.",
+                    marginX + 12,
+                    y + 2,
+                );
+                doc.setTextColor(0, 0, 0);
+            } else {
+                for (let slot = 0; slot < slotCount; slot++) {
+                    const col = slot % 2;
+                    const row = Math.floor(slot / 2);
+                    const xPos = marginX + col * (cellW + gapX);
+                    const yPos = y + row * (cellH + gapY);
 
-                const imgData = loadedPhotos[slot];
-                if (imgData) {
+                    const imgData = loadedPhotos[slot];
                     const fmt = imgData.startsWith("data:image/png") ? "PNG" : "JPEG";
                     doc.addImage(imgData, fmt, xPos, yPos, cellW, cellH);
                     doc.setDrawColor(100, 116, 139);
                     doc.setLineWidth(0.2);
                     doc.rect(xPos, yPos, cellW, cellH);
-                } else {
-                    doc.setDrawColor(203, 213, 225);
-                    doc.setFillColor(248, 250, 252);
-                    doc.setLineWidth(0.2);
-                    doc.rect(xPos, yPos, cellW, cellH, "FD");
-                    doc.setFont("times", "italic");
-                    doc.setFontSize(8.5);
-                    doc.setTextColor(148, 163, 184);
-                    doc.text(
-                        `Foto Dokumentasi ${slot + 1}`,
-                        xPos + cellW / 2,
-                        yPos + cellH / 2 + 1,
-                        { align: "center" },
-                    );
-                    doc.setTextColor(0, 0, 0);
                 }
             }
 
@@ -2229,9 +2224,11 @@ export async function generateLaporanMingguanPdf({
 
     writeIndentedParagraph(penutupText, y, 12, 6);
 
-    const safeStart = String(startDate || "").replace(/[^0-9-]/g, "");
-    const safeEnd = String(endDate || "").replace(/[^0-9-]/g, "");
-    const filename = `Laporan_Mingguan_MBG_${safeStart}_sd_${safeEnd}.pdf`;
+    const rangeLabel = formatRentangPeriode(startDate, endDate);
+    const rawName = periodeNomor
+        ? `Laporan Mingguan Periode ${periodeNomor} (${rangeLabel}).pdf`
+        : `Laporan Mingguan (${rangeLabel}).pdf`;
+    const filename = rawName.replace(/[\\/:*?"<>|]/g, "-");
 
     const blob = doc.output("blob");
     const blobUrl = URL.createObjectURL(blob);

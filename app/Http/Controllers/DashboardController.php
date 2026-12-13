@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\UnitSppg;
+use App\Services\TenantFileService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -340,5 +343,110 @@ class DashboardController extends Controller
         \Illuminate\Support\Facades\Cache::forget("unit_sppg_user_{$user->id}");
 
         return redirect()->route('dashboard')->with('success', 'Data Unit SPPG berhasil diperbarui.');
+    }
+
+    /**
+     * Unggah dan perbarui Foto Unit SPPG (hasil crop 4:3) ke penyimpanan aktif (Cloudflare R2 / Lokal).
+     */
+    public function uploadUnitPhoto(Request $request, TenantFileService $fileService): JsonResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data Unit SPPG tidak ditemukan.',
+            ], 404);
+        }
+
+        $request->validate([
+            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], [
+            'photo.required' => 'Berkas foto Unit SPPG wajib dipilih.',
+            'photo.image' => 'Berkas harus berupa gambar yang valid.',
+            'photo.mimes' => 'Format foto harus JPG, JPEG, PNG, atau WebP.',
+            'photo.max' => 'Ukuran foto hasil crop maksimal 2 MB.',
+        ]);
+
+        try {
+            $oldPhotos = $unitSppg->filesByCategory('unit_sppg_photo')->get();
+            foreach ($oldPhotos as $old) {
+                $fileService->deleteFile($old);
+            }
+
+            $uploaded = $request->file('photo');
+            $ext = strtolower($uploaded->getClientOriginalExtension() ?: 'jpg');
+            $slugUnit = $unitSppg->id_sppg ?: ('unit_' . $unitSppg->id);
+            $customFilename = "foto_unit_sppg_{$slugUnit}_" . time() . ".{$ext}";
+
+            $record = $fileService->storeUploadedFile(
+                $uploaded,
+                'unit_sppg_photo',
+                [
+                    'unit_sppg_id' => $unitSppg->id,
+                    'uploaded_by' => $user->id,
+                    'visibility' => 'private',
+                    'fileable' => $unitSppg,
+                    'optimize_image' => false,
+                    'date_partition' => false,
+                    'custom_filename' => $customFilename,
+                ]
+            );
+
+            $unitSppg->update([
+                'photo' => $record->stream_url,
+            ]);
+
+            $this->clearUnitSppgCaches($unitSppg, $user->id);
+
+            return response()->json([
+                'success' => true,
+                'photo_url' => $record->stream_url,
+                'message' => 'Foto Unit SPPG (rasio 4:3) berhasil diperbarui.',
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * Hapus Foto Unit SPPG dari penyimpanan.
+     */
+    public function deleteUnitPhoto(Request $request, TenantFileService $fileService): JsonResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data Unit SPPG tidak ditemukan.',
+            ], 404);
+        }
+
+        $oldPhotos = $unitSppg->filesByCategory('unit_sppg_photo')->get();
+        foreach ($oldPhotos as $old) {
+            $fileService->deleteFile($old);
+        }
+
+        $unitSppg->update(['photo' => null]);
+        $this->clearUnitSppgCaches($unitSppg, $user->id);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Foto Unit SPPG berhasil dihapus.',
+        ]);
+    }
+
+    private function clearUnitSppgCaches(UnitSppg $unitSppg, int $currentUserId): void
+    {
+        Cache::forget("unit_sppg_user_{$currentUserId}");
+        foreach ($unitSppg->users()->pluck('id') as $uid) {
+            Cache::forget("unit_sppg_user_{$uid}");
+        }
     }
 }

@@ -154,6 +154,8 @@ class PaketLanggananController extends Controller
      */
     public function simulasiBayar(Request $request): RedirectResponse
     {
+        abort_unless(app()->isLocal(), 403, 'Simulasi pembayaran hanya tersedia pada lingkungan pengembangan lokal.');
+
         $user = $request->user();
         $isFree = $user->paket_langganan === User::PAKET_FREE;
 
@@ -168,13 +170,15 @@ class PaketLanggananController extends Controller
         };
 
         $user->update([
-            'role' => User::ROLE_MEMBER, // Ketika sudah membayar/disetujui baru dapat akses role member!
-            'status_pembayaran' => 'lunas',
             'tgl_pembayaran' => now(),
             'tgl_berakhir_langganan' => $expiry,
             'status_onboarding' => 'menunggu_data',
             'catatan_pembayaran' => $catatan,
         ]);
+        $user->forceFill([
+            'role' => User::ROLE_MEMBER,
+            'status_pembayaran' => 'lunas',
+        ])->save();
 
         $msg = $isFree
             ? 'Paket Free 3 Hari Anda telah disetujui admin! Role Anda kini adalah Member Aktif. Silakan lanjutkan inisialisasi data profil dan unit SPPG.'

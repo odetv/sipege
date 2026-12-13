@@ -135,6 +135,19 @@ export function getKopBorderStyle(gayaGaris = 'ganda_kedinasan', isForWord = fal
  * Mendukung mode 'print', 'word', 'preview'
  * DENGAN JAMINAN TULISAN TIDAK TER-WRAP (SINGLE LINE CLEAN)
  */
+function escapeKopHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function isSafeRasterDataUrl(url) {
+    return typeof url === 'string' && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(url.trim());
+}
+
 export function generateKopHtml(customConfig = null, options = {}) {
     const config = customConfig || getActiveKopConfig();
     const {
@@ -146,10 +159,10 @@ export function generateKopHtml(customConfig = null, options = {}) {
         compact = false,
     } = options;
 
-    const instansi1 = (config.nama_instansi_1 || 'SPPG BULELENG SUKASADA TEGALLINGGAH').toUpperCase();
-    const instansi2 = (config.nama_instansi_2 || 'YAYASAN PESANTREN MIFTAHUL ULUM').toUpperCase();
-    const namaUnit = (config.nama_unit || '').toUpperCase();
-    const alamat = config.alamat_lengkap || '';
+    const instansi1 = escapeKopHtml((config.nama_instansi_1 || 'SPPG BULELENG SUKASADA TEGALLINGGAH').toUpperCase());
+    const instansi2 = escapeKopHtml((config.nama_instansi_2 || 'YAYASAN PESANTREN MIFTAHUL ULUM').toUpperCase());
+    const namaUnit = escapeKopHtml((config.nama_unit || '').toUpperCase());
+    const alamat = escapeKopHtml(config.alamat_lengkap || '');
 
     // Cek apakah nama unit perlu ditampilkan sebagai baris tambahan
     const showUnitLine = Boolean(
@@ -161,15 +174,15 @@ export function generateKopHtml(customConfig = null, options = {}) {
 
     // Format kontak baris 4 (E-mail dan kontak lain jika diisi)
     const contactParts = [];
-    if (config.telepon) contactParts.push(`Telp: ${config.telepon}`);
-    if (config.whatsapp) contactParts.push(`WA: ${config.whatsapp}`);
-    if (config.email) contactParts.push(`E-mail: ${config.email}`);
-    if (config.website) contactParts.push(`Web: ${config.website}`);
+    if (config.telepon) contactParts.push(`Telp: ${escapeKopHtml(config.telepon)}`);
+    if (config.whatsapp) contactParts.push(`WA: ${escapeKopHtml(config.whatsapp)}`);
+    if (config.email) contactParts.push(`E-mail: ${escapeKopHtml(config.email)}`);
+    if (config.website) contactParts.push(`Web: ${escapeKopHtml(config.website)}`);
 
-    const kontakStr = contactParts.length > 0 ? contactParts.join(' | ') : (config.email ? `E-mail: ${config.email}` : '');
+    const kontakStr = contactParts.length > 0 ? contactParts.join(' | ') : (config.email ? `E-mail: ${escapeKopHtml(config.email)}` : '');
 
-    const logoKiriUrl = (config.logo_kiri_url && config.logo_kiri_url.startsWith('data:image')) ? config.logo_kiri_url : LOGO_BGN_BASE64;
-    const logoKananUrl = (config.logo_kanan_url && config.logo_kanan_url.startsWith('data:image')) ? config.logo_kanan_url : LOGO_YAYASAN_BASE64;
+    const logoKiriUrl = isSafeRasterDataUrl(config.logo_kiri_url) ? config.logo_kiri_url : LOGO_BGN_BASE64;
+    const logoKananUrl = isSafeRasterDataUrl(config.logo_kanan_url) ? config.logo_kanan_url : LOGO_YAYASAN_BASE64;
     const layout = config.layout_logo || 'dual';
     const hasRightLogo = layout === 'dual' && Boolean(logoKananUrl);
 

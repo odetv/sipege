@@ -378,7 +378,8 @@ class KeamananController extends Controller
         // Cari nama petugas jika petugas_id dipilih
         $petugasNama = $validated['petugas_nama'] ?? null;
         if (!empty($validated['petugas_id'])) {
-            $p = Petugas::find($validated['petugas_id']);
+            $p = Petugas::when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId))
+                ->find($validated['petugas_id']);
             if ($p) {
                 $petugasNama = $p->nama;
             }
@@ -441,7 +442,8 @@ class KeamananController extends Controller
 
             $detPetugasNama = $d['petugas_nama'] ?? $petugasNama;
             if (!empty($d['petugas_id'])) {
-                $dp = Petugas::find($d['petugas_id']);
+                $dp = Petugas::when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId))
+                    ->find($d['petugas_id']);
                 if ($dp) $detPetugasNama = $dp->nama;
             }
 
@@ -458,7 +460,9 @@ class KeamananController extends Controller
             ];
 
             if (!empty($d['id'])) {
-                MutasiKeamananDetail::where('id', $d['id'])->update($detailData);
+                MutasiKeamananDetail::where('id', $d['id'])
+                    ->when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasi', fn($mq) => $mq->where('unit_sppg_id', $unitId)))
+                    ->update($detailData);
             } else {
                 $targetMutasiId = (!empty($d['is_next_day']) && $mutasi2) ? $mutasi2->id : $mutasi1->id;
                 MutasiKeamananDetail::create(array_merge($detailData, [
@@ -496,7 +500,9 @@ class KeamananController extends Controller
             'lokasi_nama' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $petugas = !empty($validated['petugas_id']) ? Petugas::find($validated['petugas_id']) : null;
+        $petugas = !empty($validated['petugas_id'])
+            ? Petugas::when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId))->find($validated['petugas_id'])
+            : null;
         $petugasNama = $petugas?->nama ?? 'Petugas Keamanan';
 
         $targetDate = $validated['tanggal'];
@@ -598,7 +604,8 @@ class KeamananController extends Controller
             'waktu_sampai_tujuan' => ['nullable', 'string', 'max:20'],
         ]);
 
-        $petugas = Petugas::findOrFail($validated['petugas_id']);
+        $petugas = Petugas::when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId))
+            ->findOrFail($validated['petugas_id']);
 
         // Pastikan induk mutasi keamanan ada
         $mutasi = MutasiKeamanan::firstOrCreate(
@@ -651,7 +658,10 @@ class KeamananController extends Controller
      */
     public function updateIzinKembali(Request $request, $id): RedirectResponse
     {
-        $izin = MutasiKeamananIzin::findOrFail($id);
+        $user = $request->user();
+        $unitId = $user?->getCachedUnitSppg()?->id;
+        $izin = MutasiKeamananIzin::when(!$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasiKeamanan', fn($mq) => $mq->where('unit_sppg_id', $unitId ?: -1)))
+            ->findOrFail($id);
 
         $validated = $request->validate([
             'tanggal_kembali' => ['required', 'date'],
@@ -696,7 +706,10 @@ class KeamananController extends Controller
      */
     public function updateIzin(Request $request, $id): RedirectResponse
     {
-        $izin = MutasiKeamananIzin::findOrFail($id);
+        $user = $request->user();
+        $unitId = $user?->getCachedUnitSppg()?->id;
+        $izin = MutasiKeamananIzin::when(!$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasiKeamanan', fn($mq) => $mq->where('unit_sppg_id', $unitId ?: -1)))
+            ->findOrFail($id);
 
         $validated = $request->validate([
             'petugas_id' => ['required', 'exists:petugas,id'],
@@ -716,7 +729,8 @@ class KeamananController extends Controller
             'laporan_kegiatan' => ['nullable', 'string'],
         ]);
 
-        $petugas = Petugas::findOrFail($validated['petugas_id']);
+        $petugas = Petugas::when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId))
+            ->findOrFail($validated['petugas_id']);
 
         $durasiKeluar = $izin->durasi_keluar_menit;
         if ($validated['status'] === 'Sudah Kembali' && !empty($validated['waktu_kembali'])) {
@@ -755,9 +769,12 @@ class KeamananController extends Controller
     /**
      * Hapus Data Izin Keluar
      */
-    public function destroyIzin($id): RedirectResponse
+    public function destroyIzin(Request $request, $id): RedirectResponse
     {
-        $izin = MutasiKeamananIzin::findOrFail($id);
+        $user = $request->user();
+        $unitId = $user?->getCachedUnitSppg()?->id;
+        $izin = MutasiKeamananIzin::when(!$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasiKeamanan', fn($mq) => $mq->where('unit_sppg_id', $unitId ?: -1)))
+            ->findOrFail($id);
         $nama = $izin->petugas_nama;
         $izin->delete();
 
@@ -769,7 +786,10 @@ class KeamananController extends Controller
      */
     public function updateSerahTerima(Request $request, $id): RedirectResponse
     {
-        $serahTerima = MutasiKeamananSerahTerima::findOrFail($id);
+        $user = $request->user();
+        $unitId = $user?->getCachedUnitSppg()?->id;
+        $serahTerima = MutasiKeamananSerahTerima::when(!$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasi', fn($mq) => $mq->where('unit_sppg_id', $unitId ?: -1)))
+            ->findOrFail($id);
 
         $validated = $request->validate([
             'petugas_id' => ['required', 'exists:petugas,id'],
@@ -781,7 +801,8 @@ class KeamananController extends Controller
             'longitude' => ['nullable', 'numeric'],
         ]);
 
-        $petugas = Petugas::findOrFail($validated['petugas_id']);
+        $petugas = Petugas::when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId))
+            ->findOrFail($validated['petugas_id']);
 
         $serahTerima->update([
             'petugas_id' => $petugas->id,
@@ -800,9 +821,12 @@ class KeamananController extends Controller
     /**
      * Hapus Data Serah Terima Jaga Keamanan
      */
-    public function destroySerahTerima($id): RedirectResponse
+    public function destroySerahTerima(Request $request, $id): RedirectResponse
     {
-        $serahTerima = MutasiKeamananSerahTerima::findOrFail($id);
+        $user = $request->user();
+        $unitId = $user?->getCachedUnitSppg()?->id;
+        $serahTerima = MutasiKeamananSerahTerima::when(!$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasi', fn($mq) => $mq->where('unit_sppg_id', $unitId ?: -1)))
+            ->findOrFail($id);
         $nama = $serahTerima->petugas_nama ?: 'Petugas';
         $serahTerima->delete();
 
@@ -812,9 +836,12 @@ class KeamananController extends Controller
     /**
      * Hapus 1 Log Detail Jam
      */
-    public function destroyDetail($id): RedirectResponse
+    public function destroyDetail(Request $request, $id): RedirectResponse
     {
-        $detail = MutasiKeamananDetail::findOrFail($id);
+        $user = $request->user();
+        $unitId = $user?->getCachedUnitSppg()?->id;
+        $detail = MutasiKeamananDetail::when(!$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasi', fn($mq) => $mq->where('unit_sppg_id', $unitId ?: -1)))
+            ->findOrFail($id);
         $jam = $detail->jam;
         $detail->delete();
 
@@ -824,9 +851,12 @@ class KeamananController extends Controller
     /**
      * Hapus Seluruh Mutasi Tanggal Tersebut
      */
-    public function destroy($id): RedirectResponse
+    public function destroy(Request $request, $id): RedirectResponse
     {
-        $mutasi = MutasiKeamanan::findOrFail($id);
+        $user = $request->user();
+        $unitId = $user?->getCachedUnitSppg()?->id;
+        $mutasi = MutasiKeamanan::when(!$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId ?: -1))
+            ->findOrFail($id);
         $tgl = $mutasi->tanggal->format('d/m/Y');
         $mutasi->delete();
 
@@ -983,7 +1013,7 @@ class KeamananController extends Controller
             'data_pengecekan.catatan_tambahan.required' => 'Catatan Tambahan wajib diisi.',
         ]);
 
-        $petugas = Petugas::findOrFail($validated['petugas_id']);
+        $petugas = Petugas::where('unit_sppg_id', $unitId)->findOrFail($validated['petugas_id']);
 
         $dataPengecekan = $request->input('data_pengecekan', []);
         $cuaca = $dataPengecekan['cuaca'] ?? 'Cerah';
@@ -1126,7 +1156,7 @@ class KeamananController extends Controller
             return back()->withErrors(['latitude' => 'Titik Lokasi Pengecekan Terakhir (koordinat GPS) wajib diambil.']);
         }
 
-        $petugas = Petugas::findOrFail($validated['petugas_id']);
+        $petugas = Petugas::where('unit_sppg_id', $unitId)->findOrFail($validated['petugas_id']);
         $now = Carbon::now('Asia/Makassar');
         $tanggal = $now->toDateString();
         $waktu = $now->format('H.i') . ' WITA';
@@ -1199,7 +1229,7 @@ class KeamananController extends Controller
             'longitude.required' => 'Titik Lokasi Pengecekan Terakhir (koordinat GPS) wajib diambil.',
         ]);
 
-        $petugas = Petugas::findOrFail($validated['petugas_id']);
+        $petugas = Petugas::where('unit_sppg_id', $unitId)->findOrFail($validated['petugas_id']);
         $petugasNama = $petugas->nama;
         $lokasiNama = !empty($validated['lokasi_nama']) ? trim($validated['lokasi_nama']) : 'Sedang di Luar Pos SPPG';
 
@@ -1276,7 +1306,9 @@ class KeamananController extends Controller
             return redirect()->route('keamanan.public-form', ['token' => $token]);
         }
 
-        $izin = MutasiKeamananIzin::where('id', $id)->firstOrFail();
+        $izin = MutasiKeamananIzin::where('id', $id)
+            ->whereHas('mutasiKeamanan', fn($q) => $q->where('unit_sppg_id', $unitSppg->id))
+            ->firstOrFail();
 
         $validated = $request->validate([
             'lokasi_kembali' => ['required', 'string', 'max:255'],
@@ -1345,7 +1377,7 @@ class KeamananController extends Controller
             'longitude.required' => 'Titik Lokasi Pengecekan Terakhir (koordinat GPS) wajib diambil.',
         ]);
 
-        $petugas = Petugas::findOrFail($validated['petugas_id']);
+        $petugas = Petugas::where('unit_sppg_id', $unitId)->findOrFail($validated['petugas_id']);
         $petugasNama = $petugas->nama;
 
         $now = Carbon::now('Asia/Makassar');
@@ -1456,7 +1488,7 @@ class KeamananController extends Controller
             'longitude.required' => 'Titik Lokasi Serah Terima (koordinat GPS) wajib diambil.',
         ]);
 
-        $petugas = Petugas::findOrFail($validated['petugas_id']);
+        $petugas = Petugas::where('unit_sppg_id', $unitId)->findOrFail($validated['petugas_id']);
 
         $now = Carbon::now('Asia/Makassar');
         $tanggal = $now->toDateString();

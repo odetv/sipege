@@ -544,9 +544,14 @@ async function buildPdfResult({ requireCompletePhotos = true } = {}) {
         .map((p) => p.trim())
         .filter(Boolean);
 
+    const matchedPeriode =
+        (allPeriodes.value || []).find((p) => String(p.id) === String(filterPeriodeId.value)) ||
+        findMatchingPeriode(props.startDate, props.endDate);
+
     return await generateLaporanMingguanPdf({
         startDate: props.startDate,
         endDate: props.endDate,
+        periodeNomor: matchedPeriode?.nomor_periode ?? null,
         unitSppg: props.unitSppg,
         kopConfig: props.kopConfig,
         kelompokList: props.kelompokList,

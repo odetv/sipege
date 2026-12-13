@@ -40,7 +40,7 @@ Route::get('/files/{uuid}/stream', [TenantFileController::class, 'stream'])->nam
 Route::get('/files/{uuid}/download', [TenantFileController::class, 'download'])->name('files.download');
 
 // API Proxy Wilayah Indonesia (cahyadsn/wilayah via wilayah.id / fallback)
-Route::prefix('api/wilayah')->group(function () {
+Route::prefix('api/wilayah')->middleware('throttle:60,1')->group(function () {
     Route::get('/provinces', [WilayahController::class, 'provinces']);
     Route::get('/regencies/{provinceCode}', [WilayahController::class, 'regencies']);
     Route::get('/districts/{regencyCode}', [WilayahController::class, 'districts']);
@@ -48,7 +48,7 @@ Route::prefix('api/wilayah')->group(function () {
 });
 
 // Link Mandiri Formulir Input Petugas Keamanan (Akses Cepat Smartphone Tanpa Login Ala Google Form)
-Route::prefix('lapor-keamanan')->name('keamanan.public-')->group(function () {
+Route::prefix('lapor-keamanan')->middleware('throttle:60,1')->name('keamanan.public-')->group(function () {
     Route::get('/{token}', [KeamananController::class, 'publicForm'])->name('form');
     Route::post('/{token}/jam', [KeamananController::class, 'publicStoreJam'])->name('store-jam');
     Route::post('/{token}/izin', [KeamananController::class, 'publicStoreIzin'])->name('store-izin');
@@ -59,7 +59,9 @@ Route::prefix('lapor-keamanan')->name('keamanan.public-')->group(function () {
 });
 
 // Link Khusus Monitoring Keamanan Realtime (Tampilan Data Terkini Masing-Masing Petugas)
-Route::get('/monitoring-keamanan/{token}', [KeamananController::class, 'publicMonitoring'])->name('keamanan.public-monitoring');
+Route::get('/monitoring-keamanan/{token}', [KeamananController::class, 'publicMonitoring'])
+    ->middleware('throttle:60,1')
+    ->name('keamanan.public-monitoring');
 
 // Alur Pendaftaran Bertahap: Paket Langganan & Onboarding Pengisian Data
 Route::middleware(['auth'])->group(function () {
@@ -88,6 +90,8 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::put('/dashboard/user-profile', [DashboardController::class, 'updateUserProfile'])->name('dashboard.user.update');
     Route::put('/dashboard/unit-sppg', [DashboardController::class, 'updateUnitSppg'])->name('dashboard.unit.update');
+    Route::post('/dashboard/unit-sppg/photo', [DashboardController::class, 'uploadUnitPhoto'])->name('dashboard.unit.photo.upload');
+    Route::delete('/dashboard/unit-sppg/photo', [DashboardController::class, 'deleteUnitPhoto'])->name('dashboard.unit.photo.delete');
 
     // Kelompok Penerima Manfaat (Daftar KPM, Kategori KPM, Rekap Distribusi, Pembayaran Insentif)
     Route::prefix('penerima-manfaat')->name('penerima-manfaat.')->group(function () {
@@ -113,7 +117,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     Route::resource('penerima-manfaat', KelompokPenerimaManfaatController::class);
 
     // Work Order SPPG (Menu Khusus Buat WO & Manajemen WO)
-    Route::prefix('work-order')->name('work-order.')->group(function () {
+    Route::prefix('work-order')->middleware('role:superadmin,administrator,member,staf_gizi')->name('work-order.')->group(function () {
         Route::get('/', [WorkOrderController::class, 'index'])->name('index');
         Route::get('/buat', [WorkOrderController::class, 'perencanaan'])->name('buat');
         Route::get('/buat-wo', [WorkOrderController::class, 'perencanaan'])->name('buat-wo');
@@ -137,7 +141,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // Gizi SPPG (dengan sub-menu Database Pangan, Analisa PM, Daftar Menu, Buat Menu)
-    Route::prefix('gizi')->name('gizi.')->group(function () {
+    Route::prefix('gizi')->middleware('role:superadmin,administrator,member,staf_gizi')->name('gizi.')->group(function () {
         Route::get('/', [GiziController::class, 'index'])->name('index');
         Route::get('/database-pangan', [GiziController::class, 'databasePangan'])->name('database-pangan');
         Route::get('/tkpi', [GiziController::class, 'databasePangan'])->name('tkpi');
@@ -172,7 +176,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // Kas & Bank SPPG (Rekening Bank, Saldo Awal, Saldo Harian, Kas Kecil)
-    Route::prefix('kas-bank')->name('kas-bank.')->group(function () {
+    Route::prefix('kas-bank')->middleware('role:superadmin,administrator,member,staf_keuangan')->name('kas-bank.')->group(function () {
         Route::get('/', [KasBankController::class, 'rekeningBank'])->name('index');
         Route::get('/rekening-bank', [KasBankController::class, 'rekeningBank'])->name('rekening-bank');
         Route::post('/rekening-bank', [KasBankController::class, 'storeRekening'])->name('rekening-bank.store');
@@ -190,7 +194,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // Keuangan SPPG (Sub-menu Lengkap)
-    Route::prefix('keuangan')->name('keuangan.')->group(function () {
+    Route::prefix('keuangan')->middleware('role:superadmin,administrator,member,staf_keuangan')->name('keuangan.')->group(function () {
         Route::get('/', [KeuanganController::class, 'persetujuan'])->name('index');
         Route::get('/persetujuan', [KeuanganController::class, 'persetujuan'])->name('persetujuan');
         Route::get('/rab', [KeuanganController::class, 'rab'])->name('rab');

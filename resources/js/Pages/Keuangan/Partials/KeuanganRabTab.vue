@@ -996,9 +996,18 @@ function isBantuItemCustomized(item) {
     return Number(item.harga_pokok) !== Number(autoVal);
 }
 
+function escapeConfirmHtml(val) {
+    return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
 function requestHapusBarisBantu(idx) {
     const item = form.value.rincian_operasional_bantu[idx];
-    const nama = item?.nama || `Baris ke-${idx + 1}`;
+    const nama = escapeConfirmHtml(item?.nama || `Baris ke-${idx + 1}`);
     openConfirmModal({
         title: "Hapus Rincian Pengeluaran",
         message: `Apakah Anda yakin ingin menghapus "${nama}" dari Tabel Rincian Pengeluaran Operasional? Tindakan ini tidak dapat dibatalkan.`,
@@ -1012,7 +1021,7 @@ function requestHapusBarisBantu(idx) {
 
 function requestApplyAutoSingleBantu(idx) {
     const item = form.value.rincian_operasional_bantu[idx];
-    const nama = item?.nama || `Baris ke-${idx + 1}`;
+    const nama = escapeConfirmHtml(item?.nama || `Baris ke-${idx + 1}`);
     const autoVal = getAutoValueForBantuItem(item.no, props.autoOperasional);
     const formattedVal =
         autoVal !== null && autoVal !== undefined

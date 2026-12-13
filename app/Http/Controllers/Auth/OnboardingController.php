@@ -160,10 +160,10 @@ class OnboardingController extends Controller
             );
 
             // Tautkan unit_sppg_id ke user pemilik dan upgrade role menjadi administrator (Tenant Admin)
-            $user->update([
+            $user->forceFill([
                 'unit_sppg_id' => $unit->id,
                 'role' => $user->isSuperAdmin() ? User::ROLE_SUPERADMIN : User::ROLE_ADMINISTRATOR,
-            ]);
+            ])->save();
 
             // Seed Kategori KPM standar BGN untuk unit SPPG baru jika belum ada
             if (\App\Models\KategoriKpm::where('unit_sppg_id', $unit->id)->count() === 0) {

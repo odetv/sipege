@@ -73,15 +73,25 @@ class TenantFileService
 
             $targetPath = TenantPathResolver::tenantPath($category, $uniqueName, $unitId, $datePartition);
 
-            $stream = fopen($realPath, 'rb');
-            try {
-                $ok = Storage::disk($disk)->put($targetPath, $stream, [
+            if ($extension === 'svg' && $realPath && is_file($realPath)) {
+                $svgRaw = (string) @file_get_contents($realPath);
+                $sanitizedSvg = self::sanitizeSvgContent($svgRaw);
+                $sizeBytes = strlen($sanitizedSvg);
+                $ok = Storage::disk($disk)->put($targetPath, $sanitizedSvg, [
                     'visibility' => $visibility,
-                    'ContentType' => $mimeType,
+                    'ContentType' => 'image/svg+xml',
                 ]);
-            } finally {
-                if (is_resource($stream)) {
-                    fclose($stream);
+            } else {
+                $stream = fopen($realPath, 'rb');
+                try {
+                    $ok = Storage::disk($disk)->put($targetPath, $stream, [
+                        'visibility' => $visibility,
+                        'ContentType' => $mimeType,
+                    ]);
+                } finally {
+                    if (is_resource($stream)) {
+                        fclose($stream);
+                    }
                 }
             }
 
@@ -211,8 +221,21 @@ class TenantFileService
         }
 
         $safeName = str_replace('"', '', $file->original_name ?: basename($file->path));
-        $disposition = ($download ? 'attachment' : 'inline') . '; filename="' . $safeName . '"';
+        $isSvg = strtolower((string) $file->extension) === 'svg' || str_contains((string) $file->mime_type, 'svg');
+        $disposition = (($download || $isSvg) ? 'attachment' : 'inline') . '; filename="' . $safeName . '"';
         $mimeType = $file->mime_type ?: 'application/octet-stream';
+
+        $headers = [
+            'Content-Type' => $mimeType,
+            'Content-Disposition' => $disposition,
+            'Content-Length' => (string) ($file->size_bytes ?: $storage->size($file->path)),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => $file->visibility === 'public' ? 'public, max-age=86400' : 'private, max-age=3600',
+        ];
+
+        if ($isSvg) {
+            $headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'";
+        }
 
         return response()->stream(function () use ($storage, $file) {
             $stream = $storage->readStream($file->path);
@@ -226,13 +249,16 @@ class TenantFileService
             if (is_resource($stream)) {
                 fclose($stream);
             }
-        }, 200, [
-            'Content-Type' => $mimeType,
-            'Content-Disposition' => $disposition,
-            'Content-Length' => (string) ($file->size_bytes ?: $storage->size($file->path)),
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => $file->visibility === 'public' ? 'public, max-age=86400' : 'private, max-age=3600',
-        ]);
+        }, 200, $headers);
+    }
+
+    private static function sanitizeSvgContent(string $svg): string
+    {
+        $clean = preg_replace('/<script\b[^>]*>(.*?)<\/script>/is', '', $svg) ?? $svg;
+        $clean = preg_replace('/<foreignObject\b[^>]*>(.*?)<\/foreignObject>/is', '', $clean) ?? $clean;
+        $clean = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean) ?? $clean;
+        $clean = preg_replace('/(?:href|xlink:href)\s*=\s*(?:"javascript:[^"]*"|\'javascript:[^\']*\')/i', '', $clean) ?? $clean;
+        return $clean;
     }
 
     /**
