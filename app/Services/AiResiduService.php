@@ -6,6 +6,7 @@ use App\Models\PengaturanApi;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -27,6 +28,13 @@ class AiResiduService
             'help_text' => 'Dapatkan Google Gemini API Key gratis di Google AI Studio.',
             'base_url' => 'https://generativelanguage.googleapis.com/v1beta',
             'api_type' => 'gemini',
+            'limits' => [
+                'rpm' => 15,
+                'rpd' => 1500,
+                'tpm' => 1000000,
+                'context_window' => '1M token',
+                'tier_label' => 'Google AI Studio Free Tier',
+            ],
         ],
         'openai' => [
             'id' => 'openai',
@@ -39,6 +47,13 @@ class AiResiduService
             'help_text' => 'Dapatkan OpenAI API Key di dashboard OpenAI Platform.',
             'base_url' => 'https://api.openai.com/v1',
             'api_type' => 'openai',
+            'limits' => [
+                'rpm' => 500,
+                'rpd' => 10000,
+                'tpm' => 200000,
+                'context_window' => '128K token',
+                'tier_label' => 'OpenAI Tier 1',
+            ],
         ],
         'groq' => [
             'id' => 'groq',
@@ -51,6 +66,13 @@ class AiResiduService
             'help_text' => 'Dapatkan Groq API Key gratis dengan latensi super cepat di Groq Console.',
             'base_url' => 'https://api.groq.com/openai/v1',
             'api_type' => 'openai',
+            'limits' => [
+                'rpm' => 30,
+                'rpd' => 14400,
+                'tpm' => 6000,
+                'context_window' => '128K token',
+                'tier_label' => 'Groq Free Developer Tier',
+            ],
         ],
         'deepseek' => [
             'id' => 'deepseek',
@@ -63,6 +85,13 @@ class AiResiduService
             'help_text' => 'Dapatkan DeepSeek API Key di platform DeepSeek.',
             'base_url' => 'https://api.deepseek.com',
             'api_type' => 'openai',
+            'limits' => [
+                'rpm' => 60,
+                'rpd' => 10000,
+                'tpm' => 500000,
+                'context_window' => '64K token',
+                'tier_label' => 'DeepSeek Standard API',
+            ],
         ],
         'anthropic' => [
             'id' => 'anthropic',
@@ -75,6 +104,13 @@ class AiResiduService
             'help_text' => 'Dapatkan Claude API Key di Anthropic Console.',
             'base_url' => 'https://api.anthropic.com/v1',
             'api_type' => 'anthropic',
+            'limits' => [
+                'rpm' => 50,
+                'rpd' => 5000,
+                'tpm' => 50000,
+                'context_window' => '200K token',
+                'tier_label' => 'Anthropic Tier 1',
+            ],
         ],
         'openrouter' => [
             'id' => 'openrouter',
@@ -87,6 +123,13 @@ class AiResiduService
             'help_text' => 'Dapatkan OpenRouter API Key untuk akses ke puluhan model open source & komersial.',
             'base_url' => 'https://openrouter.ai/api/v1',
             'api_type' => 'openai',
+            'limits' => [
+                'rpm' => 20,
+                'rpd' => 200,
+                'tpm' => 250000,
+                'context_window' => '128K token',
+                'tier_label' => 'OpenRouter Free Models Tier',
+            ],
         ],
         'mistral' => [
             'id' => 'mistral',
@@ -99,6 +142,13 @@ class AiResiduService
             'help_text' => 'Dapatkan Mistral API Key di konsol Mistral La Plateforme.',
             'base_url' => 'https://api.mistral.ai/v1',
             'api_type' => 'openai',
+            'limits' => [
+                'rpm' => 60,
+                'rpd' => 5000,
+                'tpm' => 500000,
+                'context_window' => '32K token',
+                'tier_label' => 'Mistral Experiment Tier',
+            ],
         ],
     ];
 
@@ -643,12 +693,121 @@ Format Output WAJIB berupa JSON array murni tanpa markdown, contoh:
 EOT;
 
         if ($provider === 'gemini') {
-            return $this->callGeminiApiWithMeta($prompt, $apiKey, $model, $systemInstruction);
+            $result = $this->callGeminiApiWithMeta($prompt, $apiKey, $model, $systemInstruction);
         } elseif ($provider === 'anthropic') {
-            return $this->callAnthropicApiWithMeta($prompt, $apiKey, $model, $systemInstruction);
+            $result = $this->callAnthropicApiWithMeta($prompt, $apiKey, $model, $systemInstruction);
         } else {
-            return $this->callOpenAiCompatibleApiWithMeta($provider, $prompt, $apiKey, $model, $systemInstruction);
+            $result = $this->callOpenAiCompatibleApiWithMeta($provider, $prompt, $apiKey, $model, $systemInstruction);
         }
+
+        $this->recordUsage($config, $result['tokens'] ?? []);
+
+        return $result;
+    }
+
+    /**
+     * Catat pemakaian request & token AI secara persisten ke PengaturanApi
+     */
+    protected function recordUsage(PengaturanApi $config, array $tokens): void
+    {
+        try {
+            $today = Carbon::today()->format('Y-m-d');
+            $week = Carbon::now()->format('o-\WW');
+            $month = Carbon::now()->format('Y-m');
+            $totalTokens = (int) ($tokens['total_tokens'] ?? 0);
+
+            $extra = (array) ($config->extra_config ?? []);
+            $usage = (array) ($extra['usage'] ?? []);
+
+            $dailyRequests = (($usage['daily_date'] ?? '') === $today) ? (int) ($usage['daily_requests'] ?? 0) : 0;
+            $dailyTokens = (($usage['daily_date'] ?? '') === $today) ? (int) ($usage['daily_tokens'] ?? 0) : 0;
+            $weeklyRequests = (($usage['weekly_week'] ?? '') === $week) ? (int) ($usage['weekly_requests'] ?? 0) : 0;
+            $weeklyTokens = (($usage['weekly_week'] ?? '') === $week) ? (int) ($usage['weekly_tokens'] ?? 0) : 0;
+            $monthlyRequests = (($usage['monthly_month'] ?? '') === $month) ? (int) ($usage['monthly_requests'] ?? 0) : 0;
+            $monthlyTokens = (($usage['monthly_month'] ?? '') === $month) ? (int) ($usage['monthly_tokens'] ?? 0) : 0;
+
+            $extra['usage'] = [
+                'daily_date' => $today,
+                'daily_requests' => $dailyRequests + 1,
+                'daily_tokens' => $dailyTokens + $totalTokens,
+                'weekly_week' => $week,
+                'weekly_requests' => $weeklyRequests + 1,
+                'weekly_tokens' => $weeklyTokens + $totalTokens,
+                'monthly_month' => $month,
+                'monthly_requests' => $monthlyRequests + 1,
+                'monthly_tokens' => $monthlyTokens + $totalTokens,
+                'total_requests' => (int) ($usage['total_requests'] ?? 0) + 1,
+                'total_tokens' => (int) ($usage['total_tokens'] ?? 0) + $totalTokens,
+                'last_used_at' => now()->toIso8601String(),
+            ];
+
+            $config->extra_config = $extra;
+            $config->save();
+
+            // Counter live RPM (menit berjalan) via cache selama 90 detik
+            $rpmKey = 'ai_rpm:' . strtolower($config->provider) . ':' . now()->format('YmdHi');
+            Cache::put($rpmKey, ((int) Cache::get($rpmKey, 0)) + 1, 90);
+
+            $tpmKey = 'ai_tpm:' . strtolower($config->provider) . ':' . now()->format('YmdHi');
+            Cache::put($tpmKey, ((int) Cache::get($tpmKey, 0)) + $totalTokens, 90);
+        } catch (\Throwable $e) {
+            Log::warning("Gagal mencatat metrik pemakaian AI: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Ringkasan pemakaian, limit, dan persentase untuk sebuah provider AI
+     */
+    public static function getUsageStatsForProvider(string $provider, ?PengaturanApi $config = null): array
+    {
+        $key = strtolower(trim($provider));
+        $provMeta = self::PROVIDERS[$key] ?? self::PROVIDERS['gemini'];
+        $limits = $provMeta['limits'] ?? ['rpm' => 15, 'rpd' => 1500, 'tpm' => 1000000, 'context_window' => '-', 'tier_label' => 'Standar API'];
+
+        $today = Carbon::today()->format('Y-m-d');
+        $week = Carbon::now()->format('o-\WW');
+        $month = Carbon::now()->format('Y-m');
+        $usage = (array) ($config?->extra_config['usage'] ?? []);
+
+        $dailyReq = (($usage['daily_date'] ?? '') === $today) ? (int) ($usage['daily_requests'] ?? 0) : 0;
+        $dailyTokens = (($usage['daily_date'] ?? '') === $today) ? (int) ($usage['daily_tokens'] ?? 0) : 0;
+        $weeklyReq = (($usage['weekly_week'] ?? '') === $week) ? (int) ($usage['weekly_requests'] ?? 0) : 0;
+        $weeklyTokens = (($usage['weekly_week'] ?? '') === $week) ? (int) ($usage['weekly_tokens'] ?? 0) : 0;
+        $monthlyReq = (($usage['monthly_month'] ?? '') === $month) ? (int) ($usage['monthly_requests'] ?? 0) : 0;
+        $monthlyTokens = (($usage['monthly_month'] ?? '') === $month) ? (int) ($usage['monthly_tokens'] ?? 0) : 0;
+        $totalReq = (int) ($usage['total_requests'] ?? 0);
+        $totalTokens = (int) ($usage['total_tokens'] ?? 0);
+
+        $minute = now()->format('YmdHi');
+        $rpmCurrent = (int) Cache::get("ai_rpm:{$key}:{$minute}", 0);
+        $tpmCurrent = (int) Cache::get("ai_tpm:{$key}:{$minute}", 0);
+
+        $rpdLimit = (int) ($limits['rpd'] ?? 1500);
+        $rpmLimit = (int) ($limits['rpm'] ?? 15);
+        $tpmLimit = (int) ($limits['tpm'] ?? 1000000);
+
+        return [
+            'tier_label' => $limits['tier_label'] ?? 'Standar API',
+            'context_window' => $limits['context_window'] ?? '-',
+            'rpm_used' => $rpmCurrent,
+            'rpm_limit' => $rpmLimit,
+            'rpm_percent' => $rpmLimit > 0 ? round(min(100, ($rpmCurrent / $rpmLimit) * 100), 1) : 0,
+            'rpd_used' => $dailyReq,
+            'rpd_limit' => $rpdLimit,
+            'rpd_remaining' => max(0, $rpdLimit - $dailyReq),
+            'rpd_percent' => $rpdLimit > 0 ? round(min(100, ($dailyReq / $rpdLimit) * 100), 2) : 0,
+            'tpm_used' => $tpmCurrent,
+            'tpm_limit' => $tpmLimit,
+            'tpm_percent' => $tpmLimit > 0 ? round(min(100, ($tpmCurrent / $tpmLimit) * 100), 2) : 0,
+            'daily_tokens' => $dailyTokens,
+            'weekly_requests' => $weeklyReq,
+            'weekly_tokens' => $weeklyTokens,
+            'monthly_requests' => $monthlyReq,
+            'monthly_tokens' => $monthlyTokens,
+            'total_requests' => $totalReq,
+            'total_tokens' => $totalTokens,
+            'last_used_at' => !empty($usage['last_used_at']) ? Carbon::parse($usage['last_used_at'])->format('d/m/Y H:i') : null,
+        ];
     }
 
     /**

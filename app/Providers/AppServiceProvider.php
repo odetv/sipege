@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -27,6 +29,10 @@ class AppServiceProvider extends ServiceProvider
 
         MailConfigService::applyConfig();
         StorageConfigService::applyConfig();
+
+        Event::listen(MessageSent::class, function () {
+            MailConfigService::recordSentEmail(config('mail.default', 'log'));
+        });
 
         if (
             request()->header('x-forwarded-proto') === 'https' ||

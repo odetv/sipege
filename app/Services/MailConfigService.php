@@ -107,5 +107,100 @@ class MailConfigService
         }
         return $text;
     }
+
+    /**
+     * Catat pengiriman email harian, bulanan, dan total ke konfigurasi mail
+     */
+    public static function recordSentEmail(string $driver = 'smtp', int $count = 1): void
+    {
+        try {
+            $setting = PengaturanLayanan::firstOrCreate(
+                ['kategori' => 'mail'],
+                ['driver' => $driver, 'konfigurasi' => [], 'is_active' => true]
+            );
+
+            $konfig = (array) ($setting->konfigurasi ?? []);
+            $usage = (array) ($konfig['usage'] ?? []);
+            $today = now()->format('Y-m-d');
+            $week = now()->format('o-\WW');
+            $month = now()->format('Y-m');
+
+            $dailySent = (($usage['daily_date'] ?? '') === $today) ? (int) ($usage['daily_sent'] ?? 0) : 0;
+            $weeklySent = (($usage['weekly_week'] ?? '') === $week) ? (int) ($usage['weekly_sent'] ?? 0) : 0;
+            $monthlySent = (($usage['monthly_month'] ?? '') === $month) ? (int) ($usage['monthly_sent'] ?? 0) : 0;
+
+            $konfig['usage'] = [
+                'daily_date' => $today,
+                'daily_sent' => $dailySent + $count,
+                'weekly_week' => $week,
+                'weekly_sent' => $weeklySent + $count,
+                'monthly_month' => $month,
+                'monthly_sent' => $monthlySent + $count,
+                'total_sent' => (int) ($usage['total_sent'] ?? 0) + $count,
+                'last_sent_at' => now()->toIso8601String(),
+            ];
+
+            $setting->konfigurasi = $konfig;
+            $setting->save();
+        } catch (\Throwable $e) {
+            Log::warning("Gagal mencatat metrik pengiriman email: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Ringkasan pemakaian, batas kuota, dan persentase layanan Email
+     */
+    public static function getUsageSummary(?PengaturanLayanan $mailSetting = null): array
+    {
+        $setting = $mailSetting ?? PengaturanLayanan::getKategori('mail');
+        $driver = $setting?->driver ?? 'log';
+        $konfig = (array) ($setting?->konfigurasi ?? []);
+        $usage = (array) ($konfig['usage'] ?? []);
+
+        $today = now()->format('Y-m-d');
+        $week = now()->format('o-\WW');
+        $month = now()->format('Y-m');
+
+        $dailySent = (($usage['daily_date'] ?? '') === $today) ? (int) ($usage['daily_sent'] ?? 0) : 0;
+        $weeklySent = (($usage['weekly_week'] ?? '') === $week) ? (int) ($usage['weekly_sent'] ?? 0) : 0;
+        $monthlySent = (($usage['monthly_month'] ?? '') === $month) ? (int) ($usage['monthly_sent'] ?? 0) : 0;
+        $totalSent = (int) ($usage['total_sent'] ?? 0);
+
+        $emailAddress = strtolower(trim((string) ($konfig['username'] ?? $konfig['from_address'] ?? '')));
+        $isConsumerGmail = empty($emailAddress)
+            || str_ends_with($emailAddress, '@gmail.com')
+            || str_ends_with($emailAddress, '@googlemail.com');
+
+        if ($driver === 'smtp') {
+            $dailyLimit = $isConsumerGmail ? 500 : 2000;
+            $limitSource = $isConsumerGmail ? 'Gmail SMTP Gratis (500/hari)' : 'Google Workspace SMTP (2.000/hari)';
+            $isUnlimited = false;
+        } else {
+            // Mode Log tetap dibandingkan dengan kuota simulasi 500/hari sebagai referensi visual atau tanpa batas nyata
+            $dailyLimit = null;
+            $limitSource = 'Mode Simulasi Log Lokal (Tanpa Kuota Eksternal)';
+            $isUnlimited = true;
+        }
+
+        $percent = (!$isUnlimited && $dailyLimit > 0)
+            ? round(min(100, ($dailySent / $dailyLimit) * 100), 2)
+            : 0;
+
+        return [
+            'driver' => $driver,
+            'is_unlimited' => $isUnlimited,
+            'daily_used' => $dailySent,
+            'daily_limit' => $dailyLimit,
+            'daily_remaining' => (!$isUnlimited && $dailyLimit !== null) ? max(0, $dailyLimit - $dailySent) : null,
+            'daily_percent' => $percent,
+            'weekly_used' => $weeklySent,
+            'monthly_used' => $monthlySent,
+            'total_sent' => $totalSent,
+            'max_attachment_mb' => 25,
+            'limit_period' => $isUnlimited ? 'Tanpa Batas' : 'Reset Harian (24 Jam)',
+            'limit_source' => $limitSource,
+            'last_sent_at' => !empty($usage['last_sent_at']) ? \Carbon\Carbon::parse($usage['last_sent_at'])->format('d/m/Y H:i') : null,
+        ];
+    }
 }
 

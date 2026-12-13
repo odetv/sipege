@@ -20,6 +20,7 @@ import {
     MIN_PHOTO_COUNT,
     MAX_PHOTO_COUNT,
     formatFileSize,
+    formatEtaText,
     compressImageFile,
     compressAndReplaceStoredPhoto,
 } from "@/Services/imageCompressionHelper";
@@ -54,8 +55,37 @@ const compressingStoredUuid = ref(null);
 const isCompressingAllStored = ref(false);
 const storedCompressionModal = ref(false);
 const previewIndex = ref(null);
+const operationProgress = ref(null);
+
+function setOperationProgress({
+    tone = "blue",
+    phase,
+    current,
+    total,
+    fileName = "",
+    ratio = 0,
+    startedAt = null,
+}) {
+    const clampedRatio = Math.max(0, Math.min(1, Number(ratio || 0)));
+    operationProgress.value = {
+        tone,
+        phase,
+        current,
+        total,
+        fileName,
+        percent: Math.round(clampedRatio * 100),
+        etaText: formatEtaText(startedAt, clampedRatio),
+    };
+}
 
 const files = computed(() => props.workOrder?.dokumentasi_files || []);
+const isPanelBusy = computed(
+    () =>
+        isUploading.value ||
+        isCompressing.value ||
+        isDeletingAll.value ||
+        isCompressingAllStored.value,
+);
 const oversizedStoredFiles = computed(() =>
     files.value.filter((f) => Number(f.size_bytes || 0) > MAX_PHOTO_SIZE_BYTES),
 );
@@ -74,14 +104,27 @@ async function executeUploadFiles(filesToSend, compressionSummaries = []) {
     isUploading.value = true;
     localError.value = "";
     let uploadedCount = 0;
+    const total = filesToSend.length;
+    const startedAt = Date.now();
 
     try {
-        for (const file of filesToSend) {
+        for (let idx = 0; idx < total; idx++) {
+            const file = filesToSend[idx];
             if (file.size > MAX_PHOTO_SIZE_BYTES) {
                 throw new Error(
                     `Ukuran foto "${file.name}" (${formatFileSize(file.size)}) melebihi batas maksimal 100 KB.`,
                 );
             }
+
+            setOperationProgress({
+                tone: "blue",
+                phase: "Mengunggah foto",
+                current: idx + 1,
+                total,
+                fileName: file.name,
+                ratio: idx / total,
+                startedAt,
+            });
 
             const formData = new FormData();
             formData.append("file", file);
@@ -91,6 +134,20 @@ async function executeUploadFiles(filesToSend, compressionSummaries = []) {
                 formData,
                 {
                     headers: { "Content-Type": "multipart/form-data" },
+                    onUploadProgress: (progressEvent) => {
+                        const fileFraction = progressEvent.total
+                            ? Math.min(0.95, progressEvent.loaded / progressEvent.total)
+                            : 0.45;
+                        setOperationProgress({
+                            tone: "blue",
+                            phase: "Mengunggah foto",
+                            current: idx + 1,
+                            total,
+                            fileName: file.name,
+                            ratio: (idx + fileFraction) / total,
+                            startedAt,
+                        });
+                    },
                 },
             );
 
@@ -105,6 +162,16 @@ async function executeUploadFiles(filesToSend, compressionSummaries = []) {
             }
             props.workOrder.dokumentasi_files.push(json.file);
             uploadedCount++;
+
+            setOperationProgress({
+                tone: "blue",
+                phase: "Mengunggah foto",
+                current: idx + 1,
+                total,
+                fileName: file.name,
+                ratio: (idx + 1) / total,
+                startedAt,
+            });
         }
 
         if (compressionSummaries.length > 0) {
@@ -120,6 +187,7 @@ async function executeUploadFiles(filesToSend, compressionSummaries = []) {
             "Gagal mengunggah foto.";
     } finally {
         isUploading.value = false;
+        operationProgress.value = null;
     }
 }
 
@@ -175,25 +243,48 @@ async function confirmCompressAndUpload() {
     localError.value = "";
     localSuccess.value = "";
 
+    const totalCompress = promptData.oversizedFiles.length;
+    const startedAt = Date.now();
+
     try {
         const compressedFiles = [];
         const summaries = [];
-        for (const rawFile of promptData.oversizedFiles) {
+        for (let idx = 0; idx < totalCompress; idx++) {
+            const rawFile = promptData.oversizedFiles[idx];
+            setOperationProgress({
+                tone: "amber",
+                phase: "Mengompres foto ke ≤ 100 KB",
+                current: idx + 1,
+                total: totalCompress,
+                fileName: rawFile.name,
+                ratio: (idx + 0.25) / totalCompress,
+                startedAt,
+            });
             const res = await compressImageFile(rawFile, MAX_PHOTO_SIZE_BYTES);
             compressedFiles.push(res.file);
             summaries.push(
                 `${rawFile.name} (${formatFileSize(res.originalSize)} → ${formatFileSize(res.finalSize)})`,
             );
+            setOperationProgress({
+                tone: "amber",
+                phase: "Mengompres foto ke ≤ 100 KB",
+                current: idx + 1,
+                total: totalCompress,
+                fileName: rawFile.name,
+                ratio: (idx + 1) / totalCompress,
+                startedAt,
+            });
         }
 
         const allReadyFiles = [...promptData.validFiles, ...compressedFiles];
         compressionPrompt.value = null;
+        isCompressing.value = false;
 
         await executeUploadFiles(allReadyFiles, summaries);
     } catch (err) {
         localError.value = err?.message || "Gagal mengompresi foto.";
         compressionPrompt.value = null;
-    } finally {
+        operationProgress.value = null;
         isCompressing.value = false;
     }
 }
@@ -244,13 +335,25 @@ async function handleCompressAllStored() {
     localSuccess.value = "";
 
     const targets = [...oversizedStoredFiles.value];
+    const total = targets.length;
+    const startedAt = Date.now();
     let totalBefore = 0;
     let totalAfter = 0;
     let successCount = 0;
 
     try {
-        for (const foto of targets) {
+        for (let idx = 0; idx < total; idx++) {
+            const foto = targets[idx];
             compressingStoredUuid.value = foto.uuid;
+            setOperationProgress({
+                tone: "sky",
+                phase: "Mengompres & mengganti foto tersimpan",
+                current: idx + 1,
+                total,
+                fileName: foto.original_name,
+                ratio: (idx + 0.25) / total,
+                startedAt,
+            });
             const res = await compressAndReplaceStoredPhoto(
                 props.workOrder,
                 foto,
@@ -259,6 +362,15 @@ async function handleCompressAllStored() {
             totalBefore += res.originalSize;
             totalAfter += res.finalSize;
             successCount++;
+            setOperationProgress({
+                tone: "sky",
+                phase: "Mengompres & mengganti foto tersimpan",
+                current: idx + 1,
+                total,
+                fileName: foto.original_name,
+                ratio: (idx + 1) / total,
+                startedAt,
+            });
         }
         storedCompressionModal.value = false;
         localSuccess.value = `${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} → ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`;
@@ -271,10 +383,15 @@ async function handleCompressAllStored() {
     } finally {
         compressingStoredUuid.value = null;
         isCompressingAllStored.value = false;
+        operationProgress.value = null;
     }
 }
 
 async function handleFileInputChange(event) {
+    if (isPanelBusy.value) {
+        if (event.target) event.target.value = "";
+        return;
+    }
     const selected = event.target?.files;
     if (selected?.length) {
         await processRawFiles(selected);
@@ -283,12 +400,12 @@ async function handleFileInputChange(event) {
 }
 
 function handleDragEnter() {
-    if (files.value.length >= MAX_PHOTO_COUNT) return;
+    if (isPanelBusy.value || files.value.length >= MAX_PHOTO_COUNT) return;
     isDraggingOver.value = true;
 }
 
 function handleDragOver() {
-    if (files.value.length >= MAX_PHOTO_COUNT) return;
+    if (isPanelBusy.value || files.value.length >= MAX_PHOTO_COUNT) return;
     if (!isDraggingOver.value) isDraggingOver.value = true;
 }
 
@@ -300,6 +417,7 @@ function handleDragLeave(event) {
 
 async function handleDrop(event) {
     isDraggingOver.value = false;
+    if (isPanelBusy.value || files.value.length >= MAX_PHOTO_COUNT) return;
     const dropped = event.dataTransfer?.files;
     if (dropped?.length) {
         await processRawFiles(dropped);
@@ -340,20 +458,53 @@ async function handleDeletePhoto(uuid) {
 
 async function handleDeleteAllPhotos() {
     if (isDeletingAll.value || files.value.length === 0 || !props.workOrder) return;
+    const targets = [...files.value];
+    confirmDeleteAllModal.value = false;
     isDeletingAll.value = true;
     localError.value = "";
     localSuccess.value = "";
+
+    const total = targets.length;
+    const startedAt = Date.now();
+    let removedCount = 0;
+
     try {
-        const { data: json } = await window.axios.delete(
-            route("laporan.mingguan.dokumentasi.destroy-all", props.workOrder.id),
-        );
-        if (!json?.success) {
-            throw new Error(json?.message || "Gagal menghapus semua foto.");
+        for (let idx = 0; idx < total; idx++) {
+            const foto = targets[idx];
+            deletingFileUuid.value = foto.uuid;
+            setOperationProgress({
+                tone: "rose",
+                phase: "Menghapus foto",
+                current: idx + 1,
+                total,
+                fileName: foto.original_name,
+                ratio: (idx + 0.25) / total,
+                startedAt,
+            });
+
+            const { data: json } = await window.axios.delete(
+                route("laporan.mingguan.dokumentasi.destroy", foto.uuid),
+            );
+            if (!json?.success) {
+                throw new Error(json?.message || `Gagal menghapus foto "${foto.original_name}".`);
+            }
+
+            props.workOrder.dokumentasi_files = files.value.filter(
+                (f) => f.uuid !== foto.uuid,
+            );
+            removedCount++;
+            setOperationProgress({
+                tone: "rose",
+                phase: "Menghapus foto",
+                current: idx + 1,
+                total,
+                fileName: foto.original_name,
+                ratio: (idx + 1) / total,
+                startedAt,
+            });
         }
-        const removedCount = Number(json.deleted_count ?? files.value.length);
-        props.workOrder.dokumentasi_files = [];
+
         previewIndex.value = null;
-        confirmDeleteAllModal.value = false;
         localSuccess.value = `${removedCount} foto dokumentasi berhasil dihapus.`;
         notifyFilesChanged();
     } catch (err) {
@@ -361,9 +512,11 @@ async function handleDeleteAllPhotos() {
             err?.response?.data?.message ||
             err?.message ||
             "Gagal menghapus semua foto.";
-        confirmDeleteAllModal.value = false;
+        notifyFilesChanged();
     } finally {
+        deletingFileUuid.value = null;
         isDeletingAll.value = false;
+        operationProgress.value = null;
     }
 }
 
@@ -433,9 +586,9 @@ onUnmounted(() => {
                     v-if="files.length > 0"
                     type="button"
                     @click="confirmDeleteAllModal = true"
-                    :disabled="isDeletingAll || isUploading"
+                    :disabled="isPanelBusy"
                     title="Hapus semua foto dokumentasi Work Order ini"
-                    class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition-colors cursor-pointer disabled:bg-slate-100 disabled:text-slate-400 disabled:border-slate-200 disabled:cursor-not-allowed"
                 >
                     <Loader2 v-if="isDeletingAll" class="h-3 w-3 animate-spin" />
                     <Trash2 v-else class="h-3 w-3" />
@@ -443,26 +596,29 @@ onUnmounted(() => {
                 </button>
 
                 <label
+                    :aria-disabled="isPanelBusy || files.length >= MAX_PHOTO_COUNT"
                     :class="[
                         'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors shrink-0',
-                        files.length >= MAX_PHOTO_COUNT
-                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                        isPanelBusy || files.length >= MAX_PHOTO_COUNT
+                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-75'
                             : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200 cursor-pointer',
                     ]"
                 >
-                    <Loader2 v-if="isUploading" class="h-3 w-3 animate-spin" />
+                    <Loader2 v-if="isUploading || isCompressing" class="h-3 w-3 animate-spin" />
                     <Upload v-else class="h-3 w-3" />
                     <span>{{
-                        files.length >= MAX_PHOTO_COUNT
-                            ? `Maksimal ${MAX_PHOTO_COUNT}`
-                            : "Pilih Foto"
+                        isUploading || isCompressing
+                            ? "Mengunggah..."
+                            : files.length >= MAX_PHOTO_COUNT
+                              ? `Maksimal ${MAX_PHOTO_COUNT}`
+                              : "Pilih Foto"
                     }}</span>
                     <input
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
                         multiple
                         class="hidden"
-                        :disabled="isUploading || files.length >= MAX_PHOTO_COUNT"
+                        :disabled="isPanelBusy || files.length >= MAX_PHOTO_COUNT"
                         @change="handleFileInputChange"
                     />
                 </label>
@@ -502,6 +658,52 @@ onUnmounted(() => {
             >
                 <X class="h-3 w-3" />
             </button>
+        </div>
+
+        <!-- Indikator Proses & Estimasi (Upload / Kompres / Hapus Semua) -->
+        <div
+            v-if="operationProgress"
+            :class="[
+                'rounded-xl border px-3 py-2.5 space-y-1.5',
+                operationProgress.tone === 'rose'
+                    ? 'bg-rose-50 border-rose-200 text-rose-900'
+                    : operationProgress.tone === 'amber'
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : operationProgress.tone === 'sky'
+                        ? 'bg-sky-50 border-sky-200 text-sky-900'
+                        : 'bg-blue-50 border-blue-200 text-blue-950',
+            ]"
+        >
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+                <div class="flex items-center gap-1.5 min-w-0 font-bold">
+                    <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
+                    <span class="truncate">
+                        {{ operationProgress.phase }} ({{ operationProgress.current }}/{{ operationProgress.total }})
+                    </span>
+                </div>
+                <span class="font-extrabold tabular-nums shrink-0">
+                    {{ operationProgress.percent }}%
+                </span>
+            </div>
+            <div class="h-1.5 w-full rounded-full bg-white/80 overflow-hidden border border-black/5">
+                <div
+                    :class="[
+                        'h-full transition-all duration-200 rounded-full',
+                        operationProgress.tone === 'rose'
+                            ? 'bg-rose-600'
+                            : operationProgress.tone === 'amber'
+                              ? 'bg-amber-500'
+                              : operationProgress.tone === 'sky'
+                                ? 'bg-sky-600'
+                                : 'bg-blue-600',
+                    ]"
+                    :style="{ width: `${operationProgress.percent}%` }"
+                ></div>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-[10px] opacity-80">
+                <span class="truncate">{{ operationProgress.fileName }}</span>
+                <span class="shrink-0 font-semibold">{{ operationProgress.etaText }}</span>
+            </div>
         </div>
 
         <!-- Penawaran Kompresi Foto Tersimpan (> 100 KB) untuk WO ini -->
@@ -595,11 +797,11 @@ onUnmounted(() => {
                         type="button"
                         @click.stop="handleCompressSingleStored(foto)"
                         :disabled="
-                            compressingStoredUuid === foto.uuid ||
-                            isCompressingAllStored
+                            isPanelBusy ||
+                            compressingStoredUuid === foto.uuid
                         "
                         title="Kompres foto ke ≤ 100 KB"
-                        class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-sky-600/95 hover:bg-sky-700 text-white text-[9px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-xs disabled:opacity-60"
+                        class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-sky-600/95 hover:bg-sky-700 text-white text-[9px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <Loader2
                             v-if="compressingStoredUuid === foto.uuid"
@@ -611,9 +813,9 @@ onUnmounted(() => {
                     <button
                         type="button"
                         @click.stop="handleDeletePhoto(foto.uuid)"
-                        :disabled="deletingFileUuid === foto.uuid"
+                        :disabled="isPanelBusy || deletingFileUuid === foto.uuid"
                         title="Hapus Foto"
-                        class="absolute top-1 right-1 h-6 w-6 rounded-md bg-rose-600/90 hover:bg-rose-700 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        class="absolute top-1 right-1 h-6 w-6 rounded-md bg-rose-600/90 hover:bg-rose-700 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                         <Trash2 class="h-3 w-3" />
                     </button>
@@ -622,24 +824,29 @@ onUnmounted(() => {
 
             <label
                 v-if="files.length < MAX_PHOTO_COUNT"
+                :aria-disabled="isPanelBusy"
                 :class="[
-                    'flex flex-col items-center justify-center py-2.5 px-3 rounded-lg text-center transition-colors cursor-pointer',
-                    isDraggingOver
-                        ? 'text-blue-700'
-                        : 'text-slate-500 hover:text-blue-700 hover:bg-white/80',
+                    'flex flex-col items-center justify-center py-2.5 px-3 rounded-lg text-center transition-colors',
+                    isPanelBusy
+                        ? 'text-slate-400 cursor-not-allowed opacity-70'
+                        : isDraggingOver
+                          ? 'text-blue-700 cursor-pointer'
+                          : 'text-slate-500 hover:text-blue-700 hover:bg-white/80 cursor-pointer',
                 ]"
             >
                 <div class="flex items-center gap-1.5 text-[11px] font-semibold">
                     <Loader2
-                        v-if="isUploading"
+                        v-if="isUploading || isCompressing"
                         class="h-3.5 w-3.5 animate-spin text-blue-600"
                     />
                     <ImageIcon v-else class="h-3.5 w-3.5 text-slate-400" />
                     <span>
                         {{
-                            isDraggingOver
-                                ? "Lepaskan foto di sini untuk mengunggah..."
-                                : "Tarik & lepas foto ke sini atau klik untuk unggah"
+                            isUploading || isCompressing
+                                ? "Sedang memproses unggahan foto..."
+                                : isDraggingOver
+                                  ? "Lepaskan foto di sini untuk mengunggah..."
+                                  : "Tarik & lepas foto ke sini atau klik untuk unggah"
                         }}
                     </span>
                 </div>
@@ -651,7 +858,7 @@ onUnmounted(() => {
                     accept="image/png,image/jpeg,image/webp"
                     multiple
                     class="hidden"
-                    :disabled="isUploading"
+                    :disabled="isPanelBusy"
                     @change="handleFileInputChange"
                 />
             </label>
@@ -734,6 +941,28 @@ onUnmounted(() => {
                             berada di bawah <strong>100 KB</strong>, lalu
                             langsung mengunggah versi terkompresinya.
                         </p>
+
+                        <div
+                            v-if="isCompressing && operationProgress"
+                            class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 space-y-1.5 text-amber-950"
+                        >
+                            <div class="flex items-center justify-between gap-2 text-[11px] font-bold">
+                                <span class="truncate">
+                                    {{ operationProgress.phase }} ({{ operationProgress.current }}/{{ operationProgress.total }})
+                                </span>
+                                <span class="tabular-nums shrink-0">{{ operationProgress.percent }}%</span>
+                            </div>
+                            <div class="h-1.5 w-full rounded-full bg-white overflow-hidden">
+                                <div
+                                    class="h-full bg-amber-500 transition-all duration-200 rounded-full"
+                                    :style="{ width: `${operationProgress.percent}%` }"
+                                ></div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 text-[10px] text-amber-800">
+                                <span class="truncate">{{ operationProgress.fileName }}</span>
+                                <span class="shrink-0 font-semibold">{{ operationProgress.etaText }}</span>
+                            </div>
+                        </div>
                     </div>
 
                     <div
@@ -851,6 +1080,28 @@ onUnmounted(() => {
                                 >
                                     {{ formatFileSize(foto.size_bytes) }}
                                 </span>
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="isCompressingAllStored && operationProgress"
+                            class="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2.5 space-y-1.5 text-sky-950"
+                        >
+                            <div class="flex items-center justify-between gap-2 text-[11px] font-bold">
+                                <span class="truncate">
+                                    {{ operationProgress.phase }} ({{ operationProgress.current }}/{{ operationProgress.total }})
+                                </span>
+                                <span class="tabular-nums shrink-0">{{ operationProgress.percent }}%</span>
+                            </div>
+                            <div class="h-1.5 w-full rounded-full bg-white overflow-hidden">
+                                <div
+                                    class="h-full bg-sky-600 transition-all duration-200 rounded-full"
+                                    :style="{ width: `${operationProgress.percent}%` }"
+                                ></div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 text-[10px] text-sky-800">
+                                <span class="truncate">{{ operationProgress.fileName }}</span>
+                                <span class="shrink-0 font-semibold">{{ operationProgress.etaText }}</span>
                             </div>
                         </div>
                     </div>

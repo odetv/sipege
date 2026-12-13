@@ -48,6 +48,7 @@ import {
     Palette,
     FileText,
 } from "lucide-vue-next";
+import ServiceLimitCard from "@/Components/Layanan/ServiceLimitCard.vue";
 
 const props = defineProps({
     databaseInfo: {
@@ -67,6 +68,10 @@ const props = defineProps({
         default: () => [],
     },
     savedConfigs: {
+        type: Object,
+        default: () => ({}),
+    },
+    aiUsageByProvider: {
         type: Object,
         default: () => ({}),
     },
@@ -591,6 +596,191 @@ function submitFormAi() {
     });
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// RINGKASAN LIMIT, TERPAKAI & PERSENTASE PER LAYANAN
+// ═══════════════════════════════════════════════════════════════════════════
+function fmtNum(val) {
+    return Number(val ?? 0).toLocaleString("id-ID");
+}
+
+const databaseQuotaMetrics = computed(() => {
+    const q = props.databaseInfo?.quota || {};
+    const list = [
+        {
+            label: "Penyimpanan Database",
+            periodBadge: "Kapasitas Total (Permanen)",
+            usedLabel: q.used_formatted || "0 B",
+            limitLabel: q.limit_formatted || "500 MB",
+            remainingLabel: `Sisa ${q.remaining_formatted || "0 B"}`,
+            percent: Number(q.percent ?? 0),
+            subtext: `${q.limit_source || "Batas penyimpanan RDBMS"} • Khusus tabel data (file di Cloudflare R2)`,
+        },
+        {
+            label: "Koneksi Database Aktif",
+            periodBadge: "Real-time / Saat Ini",
+            usedLabel: `${fmtNum(q.connections_active)} koneksi`,
+            limitLabel: q.connections_max ? `${fmtNum(q.connections_max)} maks` : "Tidak tersedia",
+            remainingLabel: q.connections_max
+                ? `Sisa ${fmtNum(Math.max(0, q.connections_max - (q.connections_active || 0)))}`
+                : "",
+            percent: Number(q.connections_percent ?? 0),
+            subtext: `Latency ping: ${liveDbLatency.value} ms • ${props.databaseInfo?.tables_count || 0} tabel • Batas koneksi bersamaan`,
+        },
+    ];
+
+    if (q.disk_total_formatted && q.disk_total_formatted !== "0 B") {
+        list.push({
+            label: "Kapasitas Disk Server",
+            periodBadge: "Kapasitas Total (Permanen)",
+            usedLabel: q.disk_used_formatted || "0 B",
+            limitLabel: q.disk_total_formatted || "0 B",
+            remainingLabel: props.storageInfo?.free_space_gb != null ? `Sisa ${props.storageInfo.free_space_gb} GB` : "",
+            percent: Number(q.disk_percent ?? 0),
+            subtext: "Partisi disk host (tidak reset harian/mingguan/bulanan)",
+        });
+    }
+
+    return list;
+});
+
+const storageQuotaMetrics = computed(() => {
+    const q = props.storageInfo?.quota || {};
+    const r2 = q.cloud_r2 || {};
+    const local = q.local_disk || {};
+    const unit = q.unit_quota;
+    const isCloud = formStorage.driver === "cloud";
+    const bucketName = q.cloud_bucket_name || formStorage.bucket || "sipege-bucket";
+
+    const list = isCloud
+        ? [
+              {
+                  label: `Cloudflare R2 (${bucketName})`,
+                  periodBadge: "Siklus Bulanan (Free Tier)",
+                  usedLabel: r2.used_formatted || "0 B",
+                  limitLabel: `${r2.limit_formatted || "10 GB"}/bln`,
+                  remainingLabel: `Sisa ${r2.remaining_formatted || "10 GB"}`,
+                  percent: Number(r2.percent ?? 0),
+                  subtext: `${fmtNum(r2.files_count)} berkas aktif (foto WO, lampiran & file migrasi) • Bukan Supabase`,
+              },
+              {
+                  label: "Disk Server Lokal",
+                  periodBadge: "Kapasitas Total (Permanen)",
+                  usedLabel: local.used_formatted || "0 B",
+                  limitLabel: local.limit_formatted || "0 B",
+                  remainingLabel: `Sisa ${local.remaining_formatted || "0 B"}`,
+                  percent: Number(local.percent ?? 0),
+                  subtext: `Berkas lokal tersisa: ${local.app_files_formatted || "0 B"} (${fmtNum(local.app_files_count)} file)`,
+              },
+          ]
+        : [
+              {
+                  label: "Kapasitas Disk Server Lokal",
+                  periodBadge: "Kapasitas Total (Permanen)",
+                  usedLabel: local.used_formatted || "0 B",
+                  limitLabel: local.limit_formatted || "0 B",
+                  remainingLabel: `Sisa ${local.remaining_formatted || "0 B"}`,
+                  percent: Number(local.percent ?? 0),
+                  subtext: `Berkas terkelola: ${local.app_files_formatted || "0 B"} (${fmtNum(local.app_files_count)} file) • Tidak reset periodik`,
+              },
+              {
+                  label: `Cloudflare R2 (${bucketName})`,
+                  periodBadge: "Siklus Bulanan (Free Tier)",
+                  usedLabel: r2.used_formatted || "0 B",
+                  limitLabel: `${r2.limit_formatted || "10 GB"}/bln`,
+                  remainingLabel: `Sisa ${r2.remaining_formatted || "10 GB"}`,
+                  percent: Number(r2.percent ?? 0),
+                  subtext: `${fmtNum(r2.files_count)} berkas di Cloudflare R2 (eksternal dari Supabase)`,
+              },
+          ];
+
+    if (unit) {
+        list.push({
+            label: "Kuota Unit SPPG Aktif",
+            periodBadge: "Total Akumulasi Paket",
+            usedLabel: unit.used_formatted || "0 B",
+            limitLabel: unit.quota_formatted || "5 GB",
+            remainingLabel: `${fmtNum(unit.total_files)} berkas`,
+            percent: Number(unit.usage_percent ?? 0),
+            subtext: "Total pemakaian berkas unit SPPG pada Cloudflare R2 / Lokal",
+        });
+    }
+
+    return list;
+});
+
+const mailQuotaMetrics = computed(() => {
+    const q = props.mailInfo?.quota || {};
+    const isSmtp = formMail.driver === "smtp";
+    const limitVal = isSmtp ? (q.daily_limit || 500) : null;
+    const isUnlimited = !isSmtp;
+    const pct = !isUnlimited && limitVal > 0 ? Math.min(100, Number((((q.daily_used || 0) / limitVal) * 100).toFixed(2))) : 0;
+
+    return [
+        {
+            label: isSmtp ? "Kuota Email Harian" : "Email Hari Ini (Log)",
+            periodBadge: isUnlimited ? "Tanpa Batas" : "Reset Harian (24 Jam)",
+            usedLabel: `${fmtNum(q.daily_used)} email`,
+            limitLabel: isUnlimited ? "Tanpa Batas" : `${fmtNum(limitVal)}/hari`,
+            remainingLabel: isUnlimited
+                ? "Simulasi Log"
+                : `Sisa ${fmtNum(Math.max(0, limitVal - (q.daily_used || 0)))} email`,
+            percent: pct,
+            unlimited: isUnlimited,
+            subtext: q.last_sent_at ? `Terakhir kirim: ${q.last_sent_at} • Kuota Gmail reset tiap 24 jam` : "Kuota Gmail berlaku harian (reset per 24 jam)",
+        },
+        {
+            label: "Rekap Mingguan, Bulanan & Total",
+            periodBadge: "Harian / Mingguan / Bulanan",
+            usedLabel: `Mg ${fmtNum(q.weekly_used)} • Bln ${fmtNum(q.monthly_used)}`,
+            limitLabel: `${fmtNum(q.total_sent)} total`,
+            remainingLabel: `Lampiran maks ${q.max_attachment_mb || 25} MB`,
+            percent: !isUnlimited && limitVal > 0 ? Math.min(100, Number((((q.monthly_used || 0) / (limitVal * 30)) * 100).toFixed(2))) : 0,
+            unlimited: isUnlimited,
+            subtext: isSmtp
+                ? (limitVal === 2000 ? "Google Workspace SMTP (maks 2.000/hari, ~60.000/bln)" : "Gmail SMTP Gratis (maks 500/hari, tanpa batas mingguan/bulanan terpisah)")
+                : "Mode Simulasi Log Lokal (Tanpa Kuota Eksternal)",
+        },
+    ];
+});
+
+const selectedAiProviderObj = computed(() => {
+    return props.supportedProviders.find((p) => p.id === selectedProviderId.value) || props.supportedProviders[0] || {};
+});
+
+const aiQuotaMetrics = computed(() => {
+    const pid = selectedProviderId.value || "gemini";
+    const usage = props.aiUsageByProvider?.[pid] || props.savedConfigs?.[pid]?.usage || {};
+    return [
+        {
+            label: `Request Harian (${selectedAiProviderObj.value?.name || pid.toUpperCase()})`,
+            periodBadge: "Reset Harian (24 Jam)",
+            usedLabel: `${fmtNum(usage.rpd_used)} req`,
+            limitLabel: `${fmtNum(usage.rpd_limit || 1500)}/hari`,
+            remainingLabel: `Sisa ${fmtNum(usage.rpd_remaining ?? 1500)}`,
+            percent: Number(usage.rpd_percent ?? 0),
+            subtext: `Minggu ini: ${fmtNum(usage.weekly_requests)} • Bulan ini: ${fmtNum(usage.monthly_requests)} • Total: ${fmtNum(usage.total_requests)} req`,
+        },
+        {
+            label: "Rate Limit Per Menit (RPM)",
+            periodBadge: "Reset Per Menit (60 Detik)",
+            usedLabel: `${fmtNum(usage.rpm_used)} rpm`,
+            limitLabel: `${fmtNum(usage.rpm_limit || 15)}/mnt`,
+            remainingLabel: `Sisa ${fmtNum(Math.max(0, (usage.rpm_limit || 15) - (usage.rpm_used || 0)))} rpm`,
+            percent: Number(usage.rpm_percent ?? 0),
+            subtext: usage.last_used_at ? `Terakhir dipakai: ${usage.last_used_at}` : "Limit kecepatan request per 60 detik",
+        },
+        {
+            label: "Pemakaian Token / Menit (TPM)",
+            periodBadge: "Reset Per Menit (60 Detik)",
+            usedLabel: `${fmtNum(usage.tpm_used)} tpm`,
+            limitLabel: `${fmtNum(usage.tpm_limit || 1000000)}/mnt`,
+            remainingLabel: `Konteks ${usage.context_window || "-"}`,
+            percent: Number(usage.tpm_percent ?? 0),
+            subtext: `Hari ini: ${fmtNum(usage.daily_tokens)} • Minggu: ${fmtNum(usage.weekly_tokens)} • Bulan: ${fmtNum(usage.monthly_tokens)} token`,
+        },
+    ];
+});
+
 onMounted(() => {
     syncFormWithProvider(selectedProviderId.value);
 });
@@ -805,6 +995,13 @@ onMounted(() => {
                         </p>
                     </div>
                 </div>
+
+                <!-- PILIH TARGET DATABASE (Lokal vs Cloud) -->
+                <ServiceLimitCard
+                    title="Limit & Pemakaian Layanan Database"
+                    :badge="databaseInfo.quota?.limit_source || databaseInfo.driver_label"
+                    :metrics="databaseQuotaMetrics"
+                />
 
                 <!-- PILIH TARGET DATABASE (Lokal vs Cloud) -->
                 <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full">
@@ -1103,6 +1300,12 @@ onMounted(() => {
             <!-- CONTENT TAB 2: STORAGE (Lokal vs Cloudflare R2)                  -->
             <!-- ═══════════════════════════════════════════════════════════════ -->
             <div v-if="activeTab === 'storage'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full">
+                <ServiceLimitCard
+                    title="Limit & Pemakaian Layanan Storage (File & Migrasi)"
+                    :badge="formStorage.driver === 'cloud' ? 'Cloudflare R2 • Siklus Bulanan (10 GB Free Tier)' : 'Disk Server Lokal • Kapasitas Total'"
+                    :metrics="storageQuotaMetrics"
+                />
+
                 <!-- PILIH MODE STORAGE (Lokal vs Cloudflare R2) - Rata Penuh Kiri-Kanan -->
                 <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full">
                     <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">
@@ -1493,6 +1696,12 @@ onMounted(() => {
             <!-- CONTENT TAB 3: MAIL (Google SMTP vs Simulasi Log)                -->
             <!-- ═══════════════════════════════════════════════════════════════ -->
             <div v-if="activeTab === 'mail'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full">
+                <ServiceLimitCard
+                    title="Limit & Pemakaian Layanan Mail"
+                    :badge="formMail.driver === 'smtp' ? (mailInfo.quota?.daily_limit === 2000 ? 'Google Workspace SMTP (2.000/hari)' : 'Gmail SMTP Gratis (500/hari)') : 'Mode Simulasi Log Lokal'"
+                    :metrics="mailQuotaMetrics"
+                />
+
                 <!-- PILIH MODE MAIL (Google SMTP vs Simulasi Log) -->
                 <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full">
                     <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">
@@ -2157,6 +2366,12 @@ onMounted(() => {
                         </p>
                     </div>
                 </div>
+
+                <ServiceLimitCard
+                    :title="`Limit & Pemakaian AI (${selectedAiProviderObj.name || 'Platform AI'})`"
+                    :badge="aiUsageByProvider?.[selectedProviderId]?.tier_label || 'Standar API'"
+                    :metrics="aiQuotaMetrics"
+                />
 
                 <!-- TAB SELECTOR PLATFORM AI (Rata Kiri Kanan Penuh, Tanpa Ada yang Berdiri Sendiri) -->
                 <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full">

@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\PengaturanApi;
 use App\Models\PengaturanLayanan;
+use App\Models\TenantFile;
 use App\Models\UnitSppg;
 use App\Services\AiResiduService;
+use App\Services\MailConfigService;
 use App\Services\StorageConfigService;
 use App\Services\TenantFileService;
 use Exception;
@@ -38,7 +40,9 @@ class LayananController extends Controller
         $savedConfigs = [];
 
         $allApiConfigs = PengaturanApi::all();
+        $apiConfigsByProvider = [];
         foreach ($allApiConfigs as $cfg) {
+            $apiConfigsByProvider[$cfg->provider] = $cfg;
             $savedConfigs[$cfg->provider] = [
                 'id' => $cfg->id,
                 'provider' => $cfg->provider,
@@ -48,6 +52,7 @@ class LayananController extends Controller
                 'status_koneksi' => $cfg->status_koneksi,
                 'last_tested_at' => $cfg->last_tested_at?->format('d/m/Y H:i'),
                 'pesan_koneksi' => $cfg->pesan_koneksi,
+                'usage' => AiResiduService::getUsageStatsForProvider($cfg->provider, $cfg),
             ];
         }
 
@@ -59,6 +64,12 @@ class LayananController extends Controller
             }
         }
 
+        $aiUsageByProvider = [];
+        foreach ($supportedProviders as $sp) {
+            $pid = $sp['id'];
+            $aiUsageByProvider[$pid] = AiResiduService::getUsageStatsForProvider($pid, $apiConfigsByProvider[$pid] ?? null);
+        }
+
         // ── 2. Data Layanan Database ────────────────────────────────
         $dbDefault = config('database.default', 'pgsql');
         $dbConfig = config("database.connections.{$dbDefault}", []);
@@ -67,6 +78,9 @@ class LayananController extends Controller
         $dbLatency = 0;
         $dbVersion = 'Unknown';
         $dbTablesCount = 0;
+        $dbSizeBytes = 0;
+        $dbActiveConn = 0;
+        $dbMaxConn = 0;
 
         try {
             $start = microtime(true);
@@ -78,13 +92,29 @@ class LayananController extends Controller
                 $dbVersion = $v[0]->version ?? 'PostgreSQL';
                 $tables = DB::select("SELECT count(*) as total FROM information_schema.tables WHERE table_schema = 'public'");
                 $dbTablesCount = (int) ($tables[0]->total ?? 0);
+                $sizeRes = DB::select("SELECT pg_database_size(current_database()) AS db_bytes");
+                $dbSizeBytes = (int) ($sizeRes[0]->db_bytes ?? 0);
+                $connRes = DB::select("SELECT count(*) AS active_conn FROM pg_stat_activity WHERE datname = current_database()");
+                $dbActiveConn = (int) ($connRes[0]->active_conn ?? 0);
+                $maxConnRes = DB::select("SHOW max_connections");
+                $dbMaxConn = (int) ($maxConnRes[0]->max_connections ?? 100);
             } elseif ($dbDefault === 'mysql') {
                 $v = DB::select("SELECT VERSION() as version");
                 $dbVersion = $v[0]->version ?? 'MySQL';
                 $tables = DB::select("SELECT count(*) as total FROM information_schema.tables WHERE table_schema = DATABASE()");
                 $dbTablesCount = (int) ($tables[0]->total ?? 0);
+                $sizeRes = DB::select("SELECT COALESCE(SUM(data_length + index_length), 0) AS db_bytes FROM information_schema.TABLES WHERE table_schema = DATABASE()");
+                $dbSizeBytes = (int) ($sizeRes[0]->db_bytes ?? 0);
+                $connRes = DB::select("SHOW STATUS LIKE 'Threads_connected'");
+                $dbActiveConn = (int) ($connRes[0]->Value ?? 0);
+                $maxConnRes = DB::select("SHOW VARIABLES LIKE 'max_connections'");
+                $dbMaxConn = (int) ($maxConnRes[0]->Value ?? 151);
             } else {
                 $dbVersion = 'SQLite / Lainnya';
+                $sqlitePath = $dbConfig['database'] ?? null;
+                if ($sqlitePath && file_exists($sqlitePath)) {
+                    $dbSizeBytes = (int) @filesize($sqlitePath);
+                }
             }
         } catch (\Throwable $e) {
             $dbStatus = 'gagal';
@@ -139,6 +169,22 @@ class LayananController extends Controller
             ? 'PostgreSQL (Supabase Cloud)'
             : ($dbDefault === 'pgsql' ? 'PostgreSQL (Server Lokal)' : strtoupper($dbDefault) . ' (Server Lokal)');
 
+        $freeBytes = (int) (@disk_free_space(storage_path()) ?: 0);
+        $totalBytes = (int) (@disk_total_space(storage_path()) ?: 0);
+        $diskUsedBytes = max(0, $totalBytes - $freeBytes);
+
+        // Supabase Cloud Free Tier limit: 500 MB (524.288.000 bytes / 500 MiB)
+        $cloudDbLimitMb = (int) ($cloudConfig['quota_limit_mb'] ?? 500);
+        $cloudDbLimitBytes = max(1, $cloudDbLimitMb) * 1024 * 1024;
+        $localDbLimitMb = isset($localConfig['quota_limit_mb']) ? (int) $localConfig['quota_limit_mb'] : 0;
+        $localDbLimitBytes = $localDbLimitMb > 0 ? ($localDbLimitMb * 1024 * 1024) : ($totalBytes > 0 ? $totalBytes : 10 * 1024 * 1024 * 1024);
+
+        $activeDbLimitBytes = $activeTarget === 'cloud' ? $cloudDbLimitBytes : $localDbLimitBytes;
+        $dbRemainingBytes = max(0, $activeDbLimitBytes - $dbSizeBytes);
+        $dbPercent = $activeDbLimitBytes > 0 ? round(min(100, ($dbSizeBytes / $activeDbLimitBytes) * 100), 2) : 0;
+        $diskPercent = $totalBytes > 0 ? round(min(100, ($diskUsedBytes / $totalBytes) * 100), 1) : 0;
+        $connPercent = $dbMaxConn > 0 ? round(min(100, ($dbActiveConn / $dbMaxConn) * 100), 1) : 0;
+
         $databaseInfo = [
             'driver' => $dbDefault,
             'driver_label' => $driverLabel,
@@ -155,6 +201,24 @@ class LayananController extends Controller
             'active_target' => $activeTarget,
             'cloud' => $cloudConfig,
             'local' => $localConfig,
+            'quota' => [
+                'used_bytes' => $dbSizeBytes,
+                'used_formatted' => TenantFile::formatBytes($dbSizeBytes),
+                'limit_bytes' => $activeDbLimitBytes,
+                'limit_formatted' => TenantFile::formatBytes($activeDbLimitBytes),
+                'remaining_bytes' => $dbRemainingBytes,
+                'remaining_formatted' => TenantFile::formatBytes($dbRemainingBytes),
+                'percent' => $dbPercent,
+                'limit_source' => $activeTarget === 'cloud'
+                    ? "Supabase Free Tier ({$cloudDbLimitMb} MB)"
+                    : ($localDbLimitMb > 0 ? "Limit Konfigurasi Lokal ({$localDbLimitMb} MB)" : 'Kapasitas Partisi Disk Server Lokal'),
+                'connections_active' => $dbActiveConn,
+                'connections_max' => $dbMaxConn,
+                'connections_percent' => $connPercent,
+                'disk_used_formatted' => TenantFile::formatBytes($diskUsedBytes),
+                'disk_total_formatted' => TenantFile::formatBytes($totalBytes),
+                'disk_percent' => $diskPercent,
+            ],
         ];
 
         // ── 3. Data Layanan Storage (Global Database Setting) ───────
@@ -175,10 +239,43 @@ class LayananController extends Controller
         $symlinkTarget = public_path('storage');
         $isSymlinkLinked = file_exists($symlinkTarget);
 
-        $freeBytes = @disk_free_space(storage_path());
-        $totalBytes = @disk_total_space(storage_path());
         $freeGb = $freeBytes ? round($freeBytes / (1024 * 1024 * 1024), 2) : null;
         $totalGb = $totalBytes ? round($totalBytes / (1024 * 1024 * 1024), 2) : null;
+
+        // Statistik pemakaian berkas tenant dari tabel tenant_files
+        // Saat driver Storage = cloud (Cloudflare R2), disk tenant_private/tenant_public/backups otomatis diarahkan ke bucket R2.
+        $r2Disks = $storageDriver === 'cloud'
+            ? ['r2', 'cloud', 's3', 'tenant_private', 'tenant_public', 'backups']
+            : ['r2', 'cloud', 's3'];
+        $localDisks = $storageDriver === 'cloud'
+            ? ['local', 'public']
+            : ['local', 'public', 'tenant_private', 'tenant_public', 'backups'];
+
+        $r2Stats = TenantFile::query()
+            ->whereIn('disk', $r2Disks)
+            ->selectRaw('COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')
+            ->first();
+        $localFileStats = TenantFile::query()
+            ->whereIn('disk', $localDisks)
+            ->selectRaw('COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')
+            ->first();
+
+        $r2UsedBytes = (int) ($r2Stats->total_bytes ?? 0);
+        $r2FilesCount = (int) ($r2Stats->total_files ?? 0);
+        $localFilesUsedBytes = (int) ($localFileStats->total_bytes ?? 0);
+        $localFilesCount = (int) ($localFileStats->total_files ?? 0);
+
+        $r2LimitGb = (float) ($storageConfig['quota_limit_gb'] ?? 10);
+        $r2LimitBytes = (int) round(max(1, $r2LimitGb) * 1024 * 1024 * 1024);
+        $r2RemainingBytes = max(0, $r2LimitBytes - $r2UsedBytes);
+        $r2Percent = $r2LimitBytes > 0 ? round(min(100, ($r2UsedBytes / $r2LimitBytes) * 100), 2) : 0;
+
+        $unitStorageSummary = $unitSppg ? app(TenantFileService::class)->getStorageUsageSummary($unitSppg->id) : null;
+
+        $storageUsedBytes = $storageDriver === 'cloud' ? $r2UsedBytes : $diskUsedBytes;
+        $storageLimitBytes = $storageDriver === 'cloud' ? $r2LimitBytes : $totalBytes;
+        $storageRemainingBytes = max(0, $storageLimitBytes - $storageUsedBytes);
+        $storagePercent = $storageDriver === 'cloud' ? $r2Percent : $diskPercent;
 
         $storageInfo = [
             'active_driver' => $storageDriver, // 'local' atau 'cloud' (Cloudflare R2)
@@ -207,6 +304,37 @@ class LayananController extends Controller
             'memory_limit' => ini_get('memory_limit'),
             'free_space_gb' => $freeGb,
             'total_space_gb' => $totalGb,
+            'quota' => [
+                'used_bytes' => $storageUsedBytes,
+                'used_formatted' => TenantFile::formatBytes($storageUsedBytes),
+                'limit_bytes' => $storageLimitBytes,
+                'limit_formatted' => TenantFile::formatBytes($storageLimitBytes),
+                'remaining_formatted' => TenantFile::formatBytes($storageRemainingBytes),
+                'percent' => $storagePercent,
+                'limit_source' => $storageDriver === 'cloud'
+                    ? "Cloudflare R2 Free Tier ({$r2LimitGb} GB/bulan) • Berkas & Migrasi di R2 (Bukan Supabase)"
+                    : 'Kapasitas Hard Disk Server Lokal',
+                'cloud_bucket_name' => $storageConfig['bucket'] ?? 'sipege-bucket',
+                'cloud_r2' => [
+                    'used_bytes' => $r2UsedBytes,
+                    'used_formatted' => TenantFile::formatBytes($r2UsedBytes),
+                    'limit_formatted' => TenantFile::formatBytes($r2LimitBytes),
+                    'remaining_formatted' => TenantFile::formatBytes($r2RemainingBytes),
+                    'percent' => $r2Percent,
+                    'files_count' => $r2FilesCount,
+                ],
+                'local_disk' => [
+                    'used_bytes' => $diskUsedBytes,
+                    'used_formatted' => TenantFile::formatBytes($diskUsedBytes),
+                    'limit_formatted' => TenantFile::formatBytes($totalBytes),
+                    'remaining_formatted' => TenantFile::formatBytes($freeBytes),
+                    'percent' => $diskPercent,
+                    'app_files_bytes' => $localFilesUsedBytes,
+                    'app_files_formatted' => TenantFile::formatBytes($localFilesUsedBytes),
+                    'app_files_count' => $localFilesCount,
+                ],
+                'unit_quota' => $unitStorageSummary,
+            ],
         ];
 
         // ── 4. Data Layanan Mail (Global Database Setting) ──────────
@@ -236,9 +364,10 @@ class LayananController extends Controller
             'status_koneksi' => $dbMail?->status_koneksi ?? 'belum_dites',
             'pesan_koneksi' => $dbMail?->pesan_koneksi ?? null,
             'last_tested_at' => $dbMail?->last_tested_at?->format('d/m/Y H:i'),
-            'templates' => \App\Services\MailConfigService::getTemplates(),
+            'templates' => MailConfigService::getTemplates(),
             // Fallback config env
             'queue_connection' => config('queue.default', 'sync'),
+            'quota' => MailConfigService::getUsageSummary($dbMail),
         ];
 
         return Inertia::render('Pengaturan/Layanan/Index', [
@@ -247,6 +376,7 @@ class LayananController extends Controller
             'mailInfo' => $mailInfo,
             'supportedProviders' => $supportedProviders,
             'savedConfigs' => $savedConfigs,
+            'aiUsageByProvider' => $aiUsageByProvider,
             'defaultActiveProvider' => $activeProvider,
             'unitSppg' => $unitSppg,
             'initialTab' => $request->query('tab', 'database'),
@@ -482,6 +612,7 @@ class LayananController extends Controller
         ]);
 
         $driver = $validated['driver'];
+        $existingMail = PengaturanLayanan::getKategori('mail');
         $configData = [
             'host' => trim((string) ($validated['host'] ?? 'smtp.gmail.com')) ?: 'smtp.gmail.com',
             'port' => (int) ($validated['port'] ?? 587),
@@ -490,8 +621,11 @@ class LayananController extends Controller
             'password' => trim((string) ($validated['password'] ?? '')),
             'from_address' => trim((string) ($validated['from_address'] ?? '')) ?: trim((string) ($validated['username'] ?? '')),
             'from_name' => trim((string) ($validated['from_name'] ?? 'SIPEGE SPPG')) ?: 'SIPEGE SPPG',
-            'templates' => $request->input('templates', \App\Services\MailConfigService::getDefaultTemplates()),
+            'templates' => $request->input('templates', MailConfigService::getDefaultTemplates()),
         ];
+        if (!empty($existingMail?->konfigurasi['usage'])) {
+            $configData['usage'] = $existingMail->konfigurasi['usage'];
+        }
 
         $updateData = [
             'driver' => $driver,
@@ -626,6 +760,7 @@ class LayananController extends Controller
 
                     $mailer->send($email);
                     $transport->stop();
+                    MailConfigService::recordSentEmail('smtp');
 
                     $msg = "Autentikasi Google SMTP ({$username}) sukses dan email uji berhasil terkirim ke {$username} (Latency: {$latency} ms)!";
                 } else {

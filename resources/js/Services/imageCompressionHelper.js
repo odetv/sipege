@@ -10,6 +10,26 @@ export function formatFileSize(bytes) {
     return `${Math.max(1, Math.round(b / 1024))} KB`;
 }
 
+export function formatEtaText(startedAtMs, completedRatio) {
+    if (!startedAtMs || completedRatio <= 0.02) {
+        return "Menghitung estimasi...";
+    }
+    const elapsedMs = Math.max(150, Date.now() - startedAtMs);
+    const totalEstimatedMs = elapsedMs / completedRatio;
+    const remainingSec = Math.max(
+        1,
+        Math.ceil((totalEstimatedMs - elapsedMs) / 1000),
+    );
+    if (remainingSec < 60) {
+        return `Estimasi ±${remainingSec} detik lagi`;
+    }
+    const mins = Math.floor(remainingSec / 60);
+    const secs = remainingSec % 60;
+    return secs > 0
+        ? `Estimasi ±${mins} mnt ${secs} dtk lagi`
+        : `Estimasi ±${mins} menit lagi`;
+}
+
 function loadImageFromFile(file) {
     return new Promise((resolve, reject) => {
         const url = URL.createObjectURL(file);

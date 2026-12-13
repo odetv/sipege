@@ -34,6 +34,7 @@ import {
 import {
     MAX_PHOTO_SIZE_BYTES,
     formatFileSize,
+    formatEtaText,
     compressAndReplaceStoredPhoto,
 } from "@/Services/imageCompressionHelper";
 
@@ -424,6 +425,7 @@ const uploadError = ref("");
 const uploadSuccess = ref("");
 const isCompressingAllStored = ref(false);
 const storedCompressionModal = ref(false);
+const batchCompressProgress = ref(null);
 
 const incompletePhotoWos = computed(() => {
     return parsedWoEntries.value.filter(
@@ -454,12 +456,22 @@ async function handleCompressAllStoredPhotos() {
     uploadSuccess.value = "";
 
     const targets = [...oversizedStoredPhotos.value];
+    const total = targets.length;
+    const startedAt = Date.now();
     let totalBefore = 0;
     let totalAfter = 0;
     let successCount = 0;
 
     try {
-        for (const { wo, foto } of targets) {
+        for (let idx = 0; idx < total; idx++) {
+            const { wo, foto } = targets[idx];
+            batchCompressProgress.value = {
+                current: idx + 1,
+                total,
+                fileName: foto.original_name,
+                percent: Math.round(((idx + 0.25) / total) * 100),
+                etaText: formatEtaText(startedAt, idx / total),
+            };
             const res = await compressAndReplaceStoredPhoto(
                 wo,
                 foto,
@@ -468,6 +480,13 @@ async function handleCompressAllStoredPhotos() {
             totalBefore += res.originalSize;
             totalAfter += res.finalSize;
             successCount++;
+            batchCompressProgress.value = {
+                current: idx + 1,
+                total,
+                fileName: foto.original_name,
+                percent: Math.round(((idx + 1) / total) * 100),
+                etaText: formatEtaText(startedAt, (idx + 1) / total),
+            };
         }
         storedCompressionModal.value = false;
         uploadSuccess.value = `${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} → ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`;
@@ -478,6 +497,7 @@ async function handleCompressAllStoredPhotos() {
             "Sebagian foto gagal dikompresi.";
     } finally {
         isCompressingAllStored.value = false;
+        batchCompressProgress.value = null;
     }
 }
 
@@ -1405,6 +1425,28 @@ async function handleDownloadPdf() {
                         <p class="text-[11px] text-slate-500 leading-relaxed">
                             Sistem akan mengompresi masing-masing foto ke ≤ 100 KB dan otomatis mengganti berkas lama di penyimpanan sehingga kuota ruang tetap hemat.
                         </p>
+
+                        <div
+                            v-if="isCompressingAllStored && batchCompressProgress"
+                            class="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2.5 space-y-1.5 text-sky-950"
+                        >
+                            <div class="flex items-center justify-between gap-2 text-[11px] font-bold">
+                                <span class="truncate">
+                                    Mengompres &amp; menyimpan ({{ batchCompressProgress.current }}/{{ batchCompressProgress.total }})
+                                </span>
+                                <span class="tabular-nums shrink-0">{{ batchCompressProgress.percent }}%</span>
+                            </div>
+                            <div class="h-1.5 w-full rounded-full bg-white overflow-hidden">
+                                <div
+                                    class="h-full bg-sky-600 transition-all duration-200 rounded-full"
+                                    :style="{ width: `${batchCompressProgress.percent}%` }"
+                                ></div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 text-[10px] text-sky-800">
+                                <span class="truncate">{{ batchCompressProgress.fileName }}</span>
+                                <span class="shrink-0 font-semibold">{{ batchCompressProgress.etaText }}</span>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
