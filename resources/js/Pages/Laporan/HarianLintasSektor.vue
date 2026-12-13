@@ -25,9 +25,13 @@ import {
     RotateCcw,
     ShieldAlert,
     PlusCircle,
+    Image as ImageIcon,
+    X,
+    Loader2,
 } from "lucide-vue-next";
 import Button from "@/Components/ui/Button.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
+import WoDokumentasiPanel from "@/Components/Laporan/WoDokumentasiPanel.vue";
 
 const props = defineProps({
     unitSppg: {
@@ -1446,11 +1450,231 @@ async function copyToClipboard() {
     }
 }
 
-// Kirim ke WhatsApp
-function shareToWhatsApp() {
+// Kirim ke WhatsApp (Narasi + Foto Dokumentasi bila tersedia)
+const waShareModalOpen = ref(false);
+const waSelectedUuids = ref([]);
+const isPreparingWaShare = ref(false);
+const waShareStatus = ref("");
+const waShareError = ref("");
+const copiedPhotoUuid = ref(null);
+const copyingPhotoUuid = ref(null);
+
+const canNativeShareFiles = computed(
+    () =>
+        typeof navigator !== "undefined" &&
+        typeof navigator.canShare === "function" &&
+        typeof navigator.share === "function",
+);
+const waAvailablePhotos = computed(
+    () => localDokumentasiWorkOrder.value?.dokumentasi_files || [],
+);
+const waSelectedPhotos = computed(() =>
+    waAvailablePhotos.value.filter((f) => waSelectedUuids.value.includes(f.uuid)),
+);
+
+function openWhatsAppTextOnly() {
     const textEncoded = encodeURIComponent(activeNarasiText.value);
     const waUrl = `https://api.whatsapp.com/send?text=${textEncoded}`;
     window.open(waUrl, "_blank");
+}
+
+function shareToWhatsApp() {
+    waShareStatus.value = "";
+    waShareError.value = "";
+
+    if (waAvailablePhotos.value.length === 0) {
+        openWhatsAppTextOnly();
+        return;
+    }
+
+    waSelectedUuids.value = waAvailablePhotos.value.map((f) => f.uuid);
+    waShareModalOpen.value = true;
+}
+
+function toggleWaPhotoSelection(uuid) {
+    const idx = waSelectedUuids.value.indexOf(uuid);
+    if (idx === -1) {
+        waSelectedUuids.value.push(uuid);
+    } else {
+        waSelectedUuids.value.splice(idx, 1);
+    }
+}
+
+function selectAllWaPhotos() {
+    waSelectedUuids.value = waAvailablePhotos.value.map((f) => f.uuid);
+}
+
+function clearAllWaPhotos() {
+    waSelectedUuids.value = [];
+}
+
+async function fetchSelectedPhotoFiles() {
+    const fileObjects = [];
+    for (let idx = 0; idx < waSelectedPhotos.value.length; idx++) {
+        const foto = waSelectedPhotos.value[idx];
+        const res = await fetch(foto.stream_url, { credentials: "same-origin" });
+        if (!res.ok) {
+            throw new Error(`Gagal memuat foto "${foto.original_name}".`);
+        }
+        const blob = await res.blob();
+        const ext = (foto.original_name?.split(".").pop() || "jpg").toLowerCase();
+        const prefix = String(idx + 1).padStart(2, "0");
+        const safeName = foto.original_name || `dokumentasi_${prefix}.${ext}`;
+        fileObjects.push(
+            new File([blob], safeName, {
+                type: blob.type || foto.mime_type || "image/jpeg",
+            }),
+        );
+    }
+    return fileObjects;
+}
+
+async function shareViaWebShare() {
+    if (isPreparingWaShare.value) return;
+    if (waSelectedPhotos.value.length === 0) {
+        openWhatsAppTextOnly();
+        return;
+    }
+
+    isPreparingWaShare.value = true;
+    waShareError.value = "";
+    waShareStatus.value = "";
+
+    try {
+        await copyToClipboard();
+        const fileObjects = await fetchSelectedPhotoFiles();
+        if (
+            canNativeShareFiles.value &&
+            navigator.canShare({ files: fileObjects, text: activeNarasiText.value })
+        ) {
+            await navigator.share({
+                files: fileObjects,
+                text: activeNarasiText.value,
+                title: `Laporan Harian MBG ${formatTanggalIndo(props.selectedDate)}`,
+            });
+            waShareStatus.value =
+                "Narasi dan foto dokumentasi berhasil dibagikan.";
+            return;
+        }
+        waShareError.value =
+            "Browser desktop ini belum mendukung lampiran berkas langsung via menu Share OS. Gunakan tombol 'Unduh Foto & Buka WhatsApp' atau 'Salin Foto'.";
+    } catch (err) {
+        if (err?.name !== "AbortError") {
+            waShareError.value =
+                err?.message || "Gagal membagikan teks dan foto via Share OS.";
+        }
+    } finally {
+        isPreparingWaShare.value = false;
+    }
+}
+
+async function downloadPhotosAndOpenWhatsApp() {
+    if (isPreparingWaShare.value) return;
+    if (waSelectedPhotos.value.length === 0) {
+        openWhatsAppTextOnly();
+        return;
+    }
+
+    isPreparingWaShare.value = true;
+    waShareError.value = "";
+    waShareStatus.value = "";
+
+    try {
+        await copyToClipboard();
+
+        for (let idx = 0; idx < waSelectedPhotos.value.length; idx++) {
+            const foto = waSelectedPhotos.value[idx];
+            const res = await fetch(foto.stream_url, {
+                credentials: "same-origin",
+            });
+            if (!res.ok) continue;
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            const prefix = String(idx + 1).padStart(2, "0");
+            a.href = url;
+            a.download = `${prefix}_${foto.original_name || "dokumentasi.jpg"}`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            if (idx < waSelectedPhotos.value.length - 1) {
+                await new Promise((r) => setTimeout(r, 150));
+            }
+        }
+
+        openWhatsAppTextOnly();
+        waShareStatus.value = `Narasi sudah otomatis terisi di WhatsApp (dan disalin ke clipboard), serta ${waSelectedPhotos.value.length} foto diunduh. Tinggal seret/lampirkan foto tersebut di chat WhatsApp!`;
+    } catch (err) {
+        waShareError.value =
+            err?.message || "Gagal menyiapkan foto untuk WhatsApp.";
+    } finally {
+        isPreparingWaShare.value = false;
+    }
+}
+
+async function copySinglePhotoToClipboard(foto) {
+    if (copyingPhotoUuid.value) return;
+    copyingPhotoUuid.value = foto.uuid;
+    waShareError.value = "";
+    try {
+        if (
+            typeof navigator === "undefined" ||
+            !navigator.clipboard?.write ||
+            typeof ClipboardItem === "undefined"
+        ) {
+            throw new Error(
+                "Browser Anda tidak mendukung salin gambar langsung ke clipboard.",
+            );
+        }
+        const res = await fetch(foto.stream_url, { credentials: "same-origin" });
+        if (!res.ok) {
+            throw new Error(`Gagal memuat foto "${foto.original_name}".`);
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const img = await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => {
+                URL.revokeObjectURL(url);
+                resolve(image);
+            };
+            image.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error("Gagal memproses gambar untuk clipboard."));
+            };
+            image.src = url;
+        });
+
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+
+        const pngBlob = await new Promise((resolve) =>
+            canvas.toBlob((b) => resolve(b), "image/png"),
+        );
+        if (!pngBlob) {
+            throw new Error("Gagal mengonversi gambar ke format clipboard.");
+        }
+
+        await navigator.clipboard.write([
+            new ClipboardItem({ "image/png": pngBlob }),
+        ]);
+        copiedPhotoUuid.value = foto.uuid;
+        waShareStatus.value = `Gambar "${foto.original_name}" disalin! Buka chat WhatsApp lalu tekan Ctrl+V untuk menempelkannya.`;
+        setTimeout(() => {
+            if (copiedPhotoUuid.value === foto.uuid) {
+                copiedPhotoUuid.value = null;
+            }
+        }, 2500);
+    } catch (err) {
+        waShareError.value =
+            err?.message || "Gagal menyalin gambar ke clipboard.";
+    } finally {
+        copyingPhotoUuid.value = null;
+    }
 }
 
 // Unduh Teks Berkas .txt
@@ -1661,13 +1885,37 @@ function handleSelectDate(date) {
 
 // Tab Mode Tampilan: Narasi vs Visual Cards
 const activeTab = ref("narasi");
+
+// Work Order lokal untuk sinkronisasi upload/hapus/kompres dokumentasi foto <-> Laporan Mingguan
+const localDokumentasiWorkOrder = ref(null);
+watch(
+    () => props.workOrder,
+    (val) => {
+        localDokumentasiWorkOrder.value = val
+            ? {
+                  ...val,
+                  dokumentasi_files: Array.isArray(val.dokumentasi_files)
+                      ? [...val.dokumentasi_files]
+                      : [],
+              }
+            : null;
+    },
+    { immediate: true, deep: true },
+);
+
+function scrollToDokumentasiSection() {
+    const el = document.getElementById("harian-dokumentasi-section");
+    if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+}
 </script>
 
 <template>
     <AppLayout title="Laporan Harian">
         <Head title="Laporan Harian - SIPEGE" />
 
-        <div class="space-y-6 pb-12 max-w-7xl mx-auto">
+        <div class="space-y-6 pb-8">
             <!-- HERO HEADER BANNER (SELARAS DENGAN RANCANG MENU MBG) -->
             <div
                 class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 p-5 sm:p-6 text-white shadow-sm border border-slate-800"
@@ -1848,6 +2096,17 @@ const activeTab = ref("narasi");
                         <Eye class="w-4 h-4" />
                         <span>Pratinjau Visual</span>
                     </button>
+                    <button
+                        v-if="localDokumentasiWorkOrder"
+                        type="button"
+                        @click="scrollToDokumentasiSection"
+                        class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200/80"
+                    >
+                        <ImageIcon class="w-4 h-4" />
+                        <span>
+                            Dokumentasi ({{ (localDokumentasiWorkOrder.dokumentasi_files || []).length }}/8)
+                        </span>
+                    </button>
                 </div>
 
                 <!-- Tombol Edit / Reset Teks saat di tab Narasi -->
@@ -1897,8 +2156,17 @@ const activeTab = ref("narasi");
                 </div>
             </div>
 
-            <!-- VIEW 1: TEKS NARASI SIAP SALIN (UTAMA) -->
-            <div v-if="activeTab === 'narasi'" class="space-y-4">
+            <!-- KONTEN UTAMA (FULL WIDTH) + DOKUMENTASI FOTO DI SAMPING KANAN -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div
+                    :class="
+                        localDokumentasiWorkOrder
+                            ? 'lg:col-span-7 min-w-0'
+                            : 'lg:col-span-12 min-w-0'
+                    "
+                >
+                    <!-- VIEW 1: TEKS NARASI SIAP SALIN (UTAMA) -->
+                    <div v-if="activeTab === 'narasi'" class="space-y-4">
                 <div
                     class="relative bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden"
                 >
@@ -1945,17 +2213,17 @@ const activeTab = ref("narasi");
                     </div>
 
                     <!-- Area Teks Narasi -->
-                    <div class="p-4 sm:p-6 lg:p-7">
+                    <div class="p-4 sm:p-5">
                         <textarea
                             v-if="isEditing"
                             v-model="customNarasiText"
-                            rows="28"
+                            rows="22"
                             class="w-full font-mono text-xs sm:text-sm text-slate-800 p-4 rounded-2xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary leading-relaxed bg-slate-50/50"
                             placeholder="Sesuaikan narasi di sini..."
                         ></textarea>
                         <div
                             v-else
-                            class="relative bg-slate-50/80 text-slate-800 p-5 sm:p-7 rounded-2xl font-mono text-xs sm:text-sm leading-relaxed overflow-x-auto whitespace-pre-wrap selection:bg-primary/20 selection:text-slate-900 shadow-2xs border border-slate-200"
+                            class="relative max-h-[580px] overflow-y-auto bg-slate-50/80 text-slate-800 p-4 sm:p-6 rounded-2xl font-mono text-xs sm:text-sm leading-relaxed overflow-x-auto whitespace-pre-wrap selection:bg-primary/20 selection:text-slate-900 shadow-2xs border border-slate-200"
                         >
                             {{ activeNarasiText }}
                         </div>
@@ -2823,6 +3091,221 @@ const activeTab = ref("narasi");
                     </p>
                 </div>
             </div>
+                </div>
+
+                <!-- KARTU DOKUMENTASI KEGIATAN WORK ORDER DI SAMPING KANAN (TERKONEKSI KE LAPORAN MINGGUAN) -->
+                <div
+                    v-if="localDokumentasiWorkOrder"
+                    id="harian-dokumentasi-section"
+                    class="lg:col-span-5 lg:sticky lg:top-3 bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden"
+                >
+                    <div class="px-4 sm:px-5 py-3.5 bg-slate-50/80 border-b border-slate-200 flex items-center gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                            <ImageIcon class="w-4 h-4" />
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-xs sm:text-sm font-black text-slate-900 uppercase tracking-wider">
+                                Dokumentasi Kegiatan
+                            </h3>
+                            <p class="text-[11px] text-slate-500 truncate">
+                                Sinkron otomatis dengan <strong>Laporan Mingguan</strong> •
+                                <span class="font-mono font-semibold text-slate-700">{{ localDokumentasiWorkOrder.nomor_wo }}</span>
+                            </p>
+                        </div>
+                    </div>
+                    <div class="p-4">
+                        <WoDokumentasiPanel
+                            :work-order="localDokumentasiWorkOrder"
+                            grid-cols-class="grid-cols-2 sm:grid-cols-4 lg:grid-cols-3"
+                        />
+                    </div>
+                </div>
+            </div>
         </div>
+
+        <!-- MODAL KIRIM LAPORAN (NARASI + FOTO DOKUMENTASI) KE WHATSAPP -->
+        <Teleport to="body">
+            <div
+                v-if="waShareModalOpen"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+                @click.self="!isPreparingWaShare && (waShareModalOpen = false)"
+            >
+                <div class="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+                    <div class="px-5 py-4 bg-emerald-50/90 border-b border-emerald-200/80 flex items-start justify-between gap-3 shrink-0">
+                        <div class="flex items-start gap-2.5">
+                            <div class="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                                <Send class="h-4 w-4" />
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-900">
+                                    Kirim Laporan &amp; Dokumentasi ke WhatsApp
+                                </h3>
+                                <p class="text-[11px] text-slate-600 mt-0.5">
+                                    Pilih foto dokumentasi yang ingin dikirim bersama narasi laporan harian.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="waShareModalOpen = false"
+                            :disabled="isPreparingWaShare"
+                            class="text-slate-400 hover:text-slate-700 cursor-pointer disabled:opacity-50"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+
+                    <div class="p-5 space-y-4 overflow-y-auto">
+                        <div
+                            v-if="waShareStatus"
+                            class="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 flex items-start gap-2"
+                        >
+                            <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>{{ waShareStatus }}</span>
+                        </div>
+
+                        <div
+                            v-if="waShareError"
+                            class="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700 flex items-start gap-2"
+                        >
+                            <AlertCircle class="h-4 w-4 shrink-0 mt-0.5" />
+                            <span>{{ waShareError }}</span>
+                        </div>
+
+                        <!-- Pilihan Foto Dokumentasi -->
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-slate-800">
+                                    Pilih Foto Dokumentasi ({{ waSelectedPhotos.length }}/{{ waAvailablePhotos.length }} dipilih)
+                                </span>
+                                <div class="flex items-center gap-2 text-[11px] font-bold">
+                                    <button
+                                        type="button"
+                                        @click="selectAllWaPhotos"
+                                        class="text-blue-600 hover:underline cursor-pointer"
+                                    >
+                                        Pilih Semua
+                                    </button>
+                                    <span class="text-slate-300">•</span>
+                                    <button
+                                        type="button"
+                                        @click="clearAllWaPhotos"
+                                        class="text-slate-500 hover:underline cursor-pointer"
+                                    >
+                                        Kosongkan
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                <div
+                                    v-for="foto in waAvailablePhotos"
+                                    :key="foto.uuid"
+                                    @click="toggleWaPhotoSelection(foto.uuid)"
+                                    :class="[
+                                        'relative aspect-[4/3] rounded-xl overflow-hidden border-2 cursor-pointer transition-all group',
+                                        waSelectedUuids.includes(foto.uuid)
+                                            ? 'border-emerald-500 ring-2 ring-emerald-500/25'
+                                            : 'border-slate-200 opacity-65 hover:opacity-100',
+                                    ]"
+                                >
+                                    <img
+                                        :src="foto.stream_url"
+                                        :alt="foto.original_name"
+                                        class="w-full h-full object-cover"
+                                    />
+                                    <span
+                                        :class="[
+                                            'absolute top-1.5 left-1.5 h-5 w-5 rounded-md flex items-center justify-center text-white text-[10px] font-bold shadow-xs',
+                                            waSelectedUuids.includes(foto.uuid)
+                                                ? 'bg-emerald-600'
+                                                : 'bg-slate-900/55 border border-white/40',
+                                        ]"
+                                    >
+                                        <Check v-if="waSelectedUuids.includes(foto.uuid)" class="h-3 w-3" />
+                                    </span>
+
+                                    <button
+                                        type="button"
+                                        @click.stop="copySinglePhotoToClipboard(foto)"
+                                        :disabled="copyingPhotoUuid === foto.uuid"
+                                        title="Salin gambar untuk Ctrl+V di chat WhatsApp"
+                                        class="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-slate-900/80 hover:bg-slate-900 text-white text-[9.5px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-xs"
+                                    >
+                                        <Loader2 v-if="copyingPhotoUuid === foto.uuid" class="h-2.5 w-2.5 animate-spin" />
+                                        <Check v-else-if="copiedPhotoUuid === foto.uuid" class="h-2.5 w-2.5 text-emerald-400" />
+                                        <Copy v-else class="h-2.5 w-2.5" />
+                                        <span>{{ copiedPhotoUuid === foto.uuid ? "Tersalin" : "Salin Foto" }}</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Pratinjau Singkat Narasi -->
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-slate-800">
+                                    Pratinjau Narasi ({{ activeNarasiText.length }} karakter)
+                                </span>
+                                <button
+                                    type="button"
+                                    @click="copyToClipboard"
+                                    class="text-[11px] font-bold text-primary hover:underline cursor-pointer inline-flex items-center gap-1"
+                                >
+                                    <Check v-if="isCopied" class="h-3 w-3 text-emerald-600" />
+                                    <Copy v-else class="h-3 w-3" />
+                                    <span>{{ isCopied ? "Narasi Tersalin!" : "Salin Narasi" }}</span>
+                                </button>
+                            </div>
+                            <pre class="max-h-32 overflow-y-auto rounded-xl bg-slate-50 border border-slate-200 p-3 font-mono text-[11px] text-slate-700 whitespace-pre-wrap">{{ activeNarasiText }}</pre>
+                        </div>
+
+                        <p class="text-[11px] text-slate-500 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
+                            <strong>Tips:</strong> Pada HP Android/iOS, tombol <strong>Bagikan Langsung</strong> mengirim teks &amp; foto sekaligus ke aplikasi WhatsApp. Pada Laptop/Desktop, gunakan <strong>Unduh Foto &amp; Buka WhatsApp</strong> (narasi otomatis terisi di WhatsApp, lalu tinggal lampirkan foto yang terunduh) atau klik <strong>Salin Foto</strong> lalu tekan <kbd class="px-1 py-0.5 bg-white border border-slate-300 rounded text-[10px]">Ctrl+V</kbd> di chat WhatsApp.
+                        </p>
+                    </div>
+
+                    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2 shrink-0">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            @click="openWhatsAppTextOnly"
+                            :disabled="isPreparingWaShare"
+                            class="h-9 px-3.5 rounded-xl text-xs font-bold cursor-pointer"
+                        >
+                            Kirim Teks Saja
+                        </Button>
+                        <Button
+                            v-if="canNativeShareFiles && waSelectedPhotos.length > 0"
+                            type="button"
+                            variant="outline"
+                            @click="shareViaWebShare"
+                            :disabled="isPreparingWaShare"
+                            class="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5 cursor-pointer border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                        >
+                            <Loader2 v-if="isPreparingWaShare" class="h-3.5 w-3.5 animate-spin" />
+                            <Share2 v-else class="h-3.5 w-3.5" />
+                            <span>Bagikan Langsung (Teks + Foto)</span>
+                        </Button>
+                        <Button
+                            type="button"
+                            @click="downloadPhotosAndOpenWhatsApp"
+                            :disabled="isPreparingWaShare"
+                            class="h-9 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
+                        >
+                            <Loader2 v-if="isPreparingWaShare" class="h-3.5 w-3.5 animate-spin" />
+                            <Send v-else class="h-3.5 w-3.5" />
+                            <span>
+                                {{
+                                    waSelectedPhotos.length > 0
+                                        ? `Unduh ${waSelectedPhotos.length} Foto & Buka WhatsApp`
+                                        : "Buka WhatsApp"
+                                }}
+                            </span>
+                        </Button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </AppLayout>
 </template>

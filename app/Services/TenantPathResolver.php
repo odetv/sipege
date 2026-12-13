@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\UnitSppg;
 use App\Traits\BelongsToTenant;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -9,9 +10,17 @@ use Illuminate\Support\Str;
 class TenantPathResolver
 {
     /**
+     * Cache per-request untuk pemetaan unit_sppg.id -> id_sppg.
+     *
+     * @var array<int, string>
+     */
+    private static array $unitIdSppgCache = [];
+    /**
      * Peta kategori ke subfolder terstandar di dalam direktori tenant.
      */
     private const TENANT_CATEGORY_FOLDERS = [
+        'profil_unit' => 'profil/unit',
+        'profil_avatar' => 'profil/avatar',
         'kop_logo' => 'aset/kop',
         'aset_logo' => 'aset/logo',
         'aset_denah' => 'aset/denah',
@@ -21,6 +30,9 @@ class TenantPathResolver
         'petunjuk_sop' => 'petunjuk/sop',
         'petunjuk_juknis' => 'petunjuk/juknis',
         'petunjuk_pedoman' => 'petunjuk/pedoman',
+        'wo_dokumentasi' => 'operasional/work-order/dokumentasi',
+        'laporan_harian' => 'operasional/laporan/harian',
+        'laporan_mingguan' => 'operasional/laporan/mingguan',
         'bukti_keuangan' => 'operasional/keuangan',
         'bukti_po' => 'operasional/po',
         'bukti_residu' => 'operasional/residu',
@@ -46,12 +58,40 @@ class TenantPathResolver
     }
 
     /**
-     * Prefix root folder untuk tenant tertentu.
+     * Resolve kode ID SPPG (mis. QQCV0LUG) berdasarkan unit_sppg.id, fallback ke unit_{id}.
+     */
+    public static function resolveIdSppg(?int $unitSppgId = null): ?string
+    {
+        $resolved = self::resolveUnitId($unitSppgId);
+        if (!$resolved) {
+            return null;
+        }
+
+        if (array_key_exists($resolved, self::$unitIdSppgCache)) {
+            return self::$unitIdSppgCache[$resolved];
+        }
+
+        try {
+            $unit = UnitSppg::find($resolved, ['id', 'id_sppg']);
+            $code = $unit && !empty($unit->id_sppg)
+                ? strtoupper(preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $unit->id_sppg))
+                : null;
+        } catch (\Throwable $e) {
+            $code = null;
+        }
+
+        self::$unitIdSppgCache[$resolved] = $code ?: "unit_{$resolved}";
+
+        return self::$unitIdSppgCache[$resolved];
+    }
+
+    /**
+     * Prefix root folder untuk tenant tertentu menggunakan ID SPPG.
      */
     public static function tenantRoot(?int $unitSppgId = null): string
     {
-        $resolved = self::resolveUnitId($unitSppgId);
-        return $resolved ? "tenants/unit_{$resolved}" : 'tenants/shared';
+        $folder = self::resolveIdSppg($unitSppgId);
+        return $folder ? "tenants/{$folder}" : 'tenants/shared';
     }
 
     /**

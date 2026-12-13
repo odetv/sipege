@@ -316,6 +316,12 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/laporan-harian', [LaporanController::class, 'harianLintasSektor'])->name('laporan-harian');
         Route::get('/harian', [LaporanController::class, 'harianLintasSektor'])->name('harian');
         Route::get('/harian-lintas-sektor', [LaporanController::class, 'harianLintasSektor'])->name('harian-lintas-sektor');
+        Route::get('/laporan-mingguan', [LaporanController::class, 'laporanMingguan'])->name('laporan-mingguan');
+        Route::get('/mingguan', [LaporanController::class, 'laporanMingguan'])->name('mingguan');
+        Route::post('/laporan-mingguan/dokumentasi/{workOrder}', [LaporanController::class, 'uploadDokumentasi'])->name('mingguan.dokumentasi.upload');
+        Route::post('/laporan-mingguan/dokumentasi/{uuid}/replace-compressed', [LaporanController::class, 'replaceCompressedDokumentasi'])->name('mingguan.dokumentasi.replace-compressed');
+        Route::delete('/laporan-mingguan/dokumentasi/work-order/{workOrder}', [LaporanController::class, 'destroyAllDokumentasi'])->name('mingguan.dokumentasi.destroy-all');
+        Route::delete('/laporan-mingguan/dokumentasi/{uuid}', [LaporanController::class, 'destroyDokumentasi'])->name('mingguan.dokumentasi.destroy');
     });
 
     // Periode Operasional SPPG

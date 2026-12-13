@@ -1544,6 +1544,21 @@ function closeMobile() {
                             <ClipboardList class="h-3.5 w-3.5 shrink-0" />
                             <span class="truncate">Laporan Harian</span>
                         </Link>
+
+                        <!-- Sub-menu 2: Laporan Mingguan -->
+                        <Link
+                            :href="route('laporan.laporan-mingguan')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan.laporan-mingguan*') ||
+                                route().current('laporan.mingguan*')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <CalendarRange class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Laporan Mingguan</span>
+                        </Link>
                     </div>
                 </div>
 

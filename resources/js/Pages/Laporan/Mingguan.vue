@@ -1,0 +1,1435 @@
+<script setup>
+import { ref, computed, watch, onUnmounted } from "vue";
+import { Head, Link, router, usePage } from "@inertiajs/vue3";
+import AppLayout from "@/Layouts/AppLayout.vue";
+import Button from "@/Components/ui/Button.vue";
+import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
+import WoDokumentasiPanel from "@/Components/Laporan/WoDokumentasiPanel.vue";
+import {
+    FileText,
+    Download,
+    Eye,
+    CalendarRange,
+    CalendarDays,
+    Users,
+    School,
+    Utensils,
+    AlertTriangle,
+    RotateCcw,
+    Loader2,
+    CheckCircle2,
+    BookOpen,
+    Sparkles,
+    PlusCircle,
+    X,
+} from "lucide-vue-next";
+import {
+    formatTanggalIndo,
+    formatRentangPeriode,
+    getCalendarDatesInRange,
+    buildSasaranSummary,
+    parseWorkOrderForWeekly,
+    generateLaporanMingguanPdf,
+} from "@/Services/exportLaporanMingguanHelper";
+import {
+    MAX_PHOTO_SIZE_BYTES,
+    formatFileSize,
+    compressAndReplaceStoredPhoto,
+} from "@/Services/imageCompressionHelper";
+
+const props = defineProps({
+    unitSppg: {
+        type: Object,
+        default: () => ({}),
+    },
+    kopConfig: {
+        type: Object,
+        default: () => ({}),
+    },
+    kepalaSppg: {
+        type: String,
+        default: "",
+    },
+    startDate: {
+        type: String,
+        default: "",
+    },
+    endDate: {
+        type: String,
+        default: "",
+    },
+    todayDate: {
+        type: String,
+        default: "",
+    },
+    baseHariKe: {
+        type: Number,
+        default: 1,
+    },
+    workOrders: {
+        type: Array,
+        default: () => [],
+    },
+    calendarWorkOrders: {
+        type: Array,
+        default: () => [],
+    },
+    kelompokList: {
+        type: Array,
+        default: () => [],
+    },
+});
+
+const page = usePage();
+const allPeriodes = computed(() => page?.props?.periodes || []);
+
+// =========================================================================
+// FILTER RENTANG TANGGAL (PERIODE / RENTANG KUSTOM)
+// =========================================================================
+function findMatchingPeriode(startStr, endStr) {
+    if (!startStr || !endStr) return null;
+    return (
+        (allPeriodes.value || []).find((p) => {
+            const ps = String(p.tanggal_mulai || "").substring(0, 10);
+            const pe = String(p.tanggal_selesai || "").substring(0, 10);
+            return ps === startStr && pe === endStr;
+        }) || null
+    );
+}
+
+const initialMatchedPeriode = findMatchingPeriode(props.startDate, props.endDate);
+const filterStartDate = ref(props.startDate || "");
+const filterEndDate = ref(props.endDate || "");
+const filterMode = ref(initialMatchedPeriode ? "periode" : "rentang");
+const filterPeriodeId = ref(
+    initialMatchedPeriode ? String(initialMatchedPeriode.id) : "",
+);
+const filterIsAllTime = ref(false);
+
+watch(
+    () => [props.startDate, props.endDate],
+    ([newStart, newEnd]) => {
+        if (newStart) filterStartDate.value = newStart;
+        if (newEnd) filterEndDate.value = newEnd;
+        const matched = findMatchingPeriode(newStart, newEnd);
+        if (matched) {
+            filterMode.value = "periode";
+            filterPeriodeId.value = String(matched.id);
+        } else {
+            filterMode.value = "rentang";
+        }
+    },
+);
+
+function navigateToRange(s, e) {
+    if (!s || !e) return;
+    if (s === props.startDate && e === props.endDate) return;
+    router.get(
+        route("laporan.laporan-mingguan"),
+        { start_date: s, end_date: e },
+        { preserveState: true, preserveScroll: true },
+    );
+}
+
+function onDateFilterChange(filter) {
+    if (!filter) return;
+    if (filter.isAllTime) {
+        const list = props.calendarWorkOrders || [];
+        if (list.length > 0) {
+            const dates = list.map((w) => w.tanggal).filter(Boolean).sort();
+            if (dates.length > 0) {
+                navigateToRange(dates[0], dates[dates.length - 1]);
+            }
+        }
+        return;
+    }
+
+    const s = filter.start || filter.startDate || "";
+    const e = filter.end || filter.endDate || s;
+    if (s && e) {
+        navigateToRange(s, e);
+    }
+}
+
+// =========================================================================
+// IDENTITAS UNIT & RINGKASAN SASARAN (BAB I)
+// =========================================================================
+const namaSppgDb = computed(() => {
+    return (
+        props.unitSppg?.nama ||
+        props.kopConfig?.nama_unit ||
+        "SPPG Buleleng Sukasada Tegallinggah"
+    );
+});
+
+const kabupatenSppg = computed(() => {
+    return (
+        props.unitSppg?.kabupaten ||
+        props.kopConfig?.kabupaten ||
+        "Buleleng"
+    );
+});
+
+const periodeText = computed(() =>
+    formatRentangPeriode(props.startDate, props.endDate),
+);
+
+const sasaranSummary = computed(() =>
+    buildSasaranSummary(props.kelompokList, props.unitSppg),
+);
+
+// =========================================================================
+// STATE KUSTOMISASI LAPORAN (HARI KE-, CATATAN WO, KENDALA BAB III, NASKAH)
+// =========================================================================
+const activeTab = ref("ringkasan"); // 'ringkasan' | 'kendala' | 'naskah' | 'preview'
+const mulaiHariKe = ref(Number(props.baseHariKe || 1));
+
+watch(
+    () => props.baseHariKe,
+    (val) => {
+        mulaiHariKe.value = Number(val || 1);
+    },
+);
+
+// Catatan keterangan (kolom Ket pada tabel Menu MBG) per WO id
+const woNotesMap = ref({});
+
+// Daftar WO lokal agar upload/hapus foto bisa langsung update tanpa reload penuh
+const localWorkOrders = ref(JSON.parse(JSON.stringify(props.workOrders || [])));
+watch(
+    () => props.workOrders,
+    (val) => {
+        localWorkOrders.value = JSON.parse(JSON.stringify(val || []));
+    },
+    { deep: true },
+);
+
+watch(
+    localWorkOrders,
+    (list) => {
+        (list || []).forEach((wo) => {
+            if (!woNotesMap.value[wo.id]) {
+                woNotesMap.value[wo.id] = { ket: "Nihil" };
+            }
+        });
+    },
+    { immediate: true, deep: true },
+);
+
+const giziFields = [
+    { key: "energi", label: "Energi", unit: "Kkal" },
+    { key: "protein", label: "Protein", unit: "gr" },
+    { key: "lemak", label: "Lemak", unit: "gr" },
+    { key: "karbohidrat", label: "Karbohidrat", unit: "gr" },
+    { key: "serat", label: "Serat", unit: "gr" },
+];
+
+const parsedWoEntries = computed(() => {
+    return (localWorkOrders.value || []).map((wo, idx) => {
+        const parsed = parseWorkOrderForWeekly(wo);
+        const hariKe = Number(mulaiHariKe.value || 1) + idx;
+        return {
+            wo,
+            parsed,
+            hariKe,
+        };
+    });
+});
+
+const porsiRangeSummary = computed(() => {
+    return parsedWoEntries.value.reduce(
+        (acc, { parsed }) => {
+            acc.pmPokok += Number(parsed?.totalPorsi || 0);
+            acc.sekolahPorsi += Number(parsed?.totalSekolahPorsi || 0);
+            acc.posyanduPorsi += Number(parsed?.totalPosyanduPorsi || 0);
+            acc.pkUtama += Number(parsed?.totalPkUtama || 0);
+            acc.pbUtama += Number(parsed?.totalPbUtama || 0);
+            acc.tambahan += Number(parsed?.porsiTambahan?.total || 0);
+            acc.organoleptik += Number(parsed?.porsiTambahan?.organoleptik || 0);
+            acc.sampel += Number(parsed?.porsiTambahan?.sampel || 0);
+            acc.buffer += Number(parsed?.porsiTambahan?.buffer || 0);
+            acc.totalAkhir += Number(parsed?.totalPorsiAkhir || 0);
+            return acc;
+        },
+        {
+            pmPokok: 0,
+            sekolahPorsi: 0,
+            posyanduPorsi: 0,
+            pkUtama: 0,
+            pbUtama: 0,
+            tambahan: 0,
+            organoleptik: 0,
+            sampel: 0,
+            buffer: 0,
+            totalAkhir: 0,
+        },
+    );
+});
+
+// Kendala & Penanganan (BAB III): seluruh tanggal kalender di rentang terpilih
+const kendalaOverrides = ref({});
+
+watch(
+    () => [props.startDate, props.endDate, localWorkOrders.value],
+    ([s, e]) => {
+        const dates = getCalendarDatesInRange(s, e);
+        const woDatesSet = new Set(
+            (localWorkOrders.value || [])
+                .map((w) => String(w.tanggal_distribusi || "").substring(0, 10))
+                .filter(Boolean),
+        );
+        dates.forEach((tgl) => {
+            if (!kendalaOverrides.value[tgl]) {
+                kendalaOverrides.value[tgl] = {
+                    status: woDatesSet.has(tgl) ? "operasional" : "tidak_operasional",
+                    alasan: "Libur",
+                    permasalahan: "Nihil",
+                    penanganan: "Nihil",
+                };
+            }
+        });
+    },
+    { immediate: true },
+);
+
+const kendalaRows = computed(() => {
+    const dates = getCalendarDatesInRange(props.startDate, props.endDate);
+    const woDatesSet = new Set(
+        (localWorkOrders.value || [])
+            .map((w) => String(w.tanggal_distribusi || "").substring(0, 10))
+            .filter(Boolean),
+    );
+
+    const ensureEntry = (tgl) => {
+        if (!kendalaOverrides.value[tgl]) {
+            kendalaOverrides.value[tgl] = {
+                status: woDatesSet.has(tgl) ? "operasional" : "tidak_operasional",
+                alasan: "Libur",
+                permasalahan: "Nihil",
+                penanganan: "Nihil",
+            };
+        }
+        return kendalaOverrides.value[tgl];
+    };
+
+    return dates.map((tgl) => {
+        const defaultStatus = woDatesSet.has(tgl) ? "operasional" : "tidak_operasional";
+        return {
+            tanggal: tgl,
+            get status() {
+                return kendalaOverrides.value[tgl]?.status ?? defaultStatus;
+            },
+            set status(val) {
+                const entry = ensureEntry(tgl);
+                entry.status = val;
+                if (val === "tidak_operasional" && !String(entry.alasan || "").trim()) {
+                    entry.alasan = "Libur";
+                }
+            },
+            get alasan() {
+                return kendalaOverrides.value[tgl]?.alasan ?? "Libur";
+            },
+            set alasan(val) {
+                const entry = ensureEntry(tgl);
+                entry.alasan = val;
+            },
+            get isOperasional() {
+                return (kendalaOverrides.value[tgl]?.status ?? defaultStatus) === "operasional";
+            },
+            get kegiatan() {
+                const st = kendalaOverrides.value[tgl]?.status ?? defaultStatus;
+                if (st === "operasional") return "Operasional";
+                const reason = String(kendalaOverrides.value[tgl]?.alasan ?? "Libur").trim();
+                return reason ? `Tidak Operasional (${reason})` : "Tidak Operasional";
+            },
+            get permasalahan() {
+                return kendalaOverrides.value[tgl]?.permasalahan ?? "Nihil";
+            },
+            set permasalahan(val) {
+                ensureEntry(tgl).permasalahan = val;
+            },
+            get penanganan() {
+                return kendalaOverrides.value[tgl]?.penanganan ?? "Nihil";
+            },
+            set penanganan(val) {
+                ensureEntry(tgl).penanganan = val;
+            },
+        };
+    });
+});
+
+// Naskah default sesuai contoh-laporan-mingguan.pdf
+const defaultLatarBelakangText = [
+    "Masalah gizi buruk masih menjadi tantangan besar di berbagai daerah, terutama di desa terpencil yang memiliki akses terbatas terhadap makanan bergizi. Kondisi ini dapat berdampak negatif pada kesehatan dan perkembangan anak-anak serta produktivitas masyarakat. Oleh karena itu, diperlukan langkah nyata untuk memberikan akses makanan bergizi kepada masyarakat yang membutuhkan, sekaligus meningkatkan kesadaran akan pentingnya pola makan sehat.",
+    "Indonesia sebagai negara berkembang menghadapi berbagai tantangan di bidang kesehatan masyarakat, salah satunya adalah prevalensi stunting yang tinggi akibat kekurangan gizi kronis. Data dari Kementerian Kesehatan menunjukkan bahwa anak-anak di bawah usia lima tahun di beberapa wilayah mengalami kekurangan gizi, yang berdampak pada tingkat kecerdasan dan daya saing mereka di masa depan. Program intervensi yang terfokus pada penyediaan makanan bergizi menjadi solusi yang mendesak untuk diterapkan.",
+    "Selain itu, kesadaran masyarakat tentang pentingnya pola makan sehat masih rendah. Banyak keluarga, terutama di wilayah pedesaan, belum memahami pentingnya asupan makanan bergizi untuk menunjang kesehatan. Hal ini diperparah oleh keterbatasan ekonomi yang membuat sebagian besar keluarga hanya mampu menyediakan makanan pokok tanpa memikirkan kandungan nutrisinya.",
+    "Program ini dirancang untuk memberikan dampak jangka pendek dan jangka panjang. Dalam jangka pendek, diharapkan masyarakat dapat merasakan manfaat langsung dari makanan bergizi yang disediakan. Dalam jangka panjang, program ini bertujuan untuk meningkatkan kualitas hidup masyarakat melalui edukasi berkelanjutan tentang pentingnya pola makan yang sehat.",
+].join("\n\n");
+
+const defaultTujuanText = [
+    "Memberikan makanan bergizi secara gratis kepada masyarakat yang membutuhkan",
+    "Meningkatkan kesadaran masyarakat akan pentingnya pola makan sehat.",
+    "Meningkatkan akses makanan gizi seimbang masyarakat di lokasi sasaran.",
+].join("\n");
+
+function buildDefaultSasaranIntro() {
+    const s = sasaranSummary.value;
+    const jmlSekolah = s.sekolahList.length;
+    const jmlPosyandu = s.posyanduList.length;
+    const totalSekolah = s.totalSekolah;
+    const totalPosyandu = s.totalPosyandu;
+    const totalAll = s.totalKeseluruhan;
+
+    if (jmlPosyandu > 0) {
+        return `Sasaran program ini adalah ${jmlSekolah} sekolah dari ${s.desaSekolahText} di Kecamatan ${s.kecamatanText} dengan total penerima manfaat sejumlah ${totalSekolah} penerima manfaat satuan pendidikan dan ${jmlPosyandu} posyandu dari ${s.desaPosyanduText} dengan total penerima manfaat sejumlah ${totalPosyandu} penerima manfaat posyandu 3B (Bumil, Busui, dan Balita), sehingga total penerima manfaat keseluruhan sebanyak ${totalAll} penerima manfaat. Sekolah dan posyandu yang dilayani tersebut merupakan yang berada di sekitar SPPG dengan radius 6 km dan jarak tempuh maksimum 30 menit. Adapun kelompok penerima manfaat adalah sebagai berikut:`;
+    }
+    return `Sasaran program ini adalah ${jmlSekolah} sekolah dari ${s.desaSekolahText} di Kecamatan ${s.kecamatanText} dengan total penerima manfaat keseluruhan sebanyak ${totalAll} penerima manfaat. Sekolah yang dilayani tersebut merupakan yang berada di sekitar SPPG dengan radius 6 km dan jarak tempuh maksimum 30 menit. Adapun kelompok penerima manfaat adalah sebagai berikut:`;
+}
+
+function buildDefaultPersiapanIntro() {
+    return `Persiapan program melibatkan koordinasi lintas sektor antara Yayasan, Dinas Terkait Kabupaten ${kabupatenSppg.value}, Fokompincam, dan Mitra BGN.`;
+}
+
+const defaultPersiapanListText = [
+    "Sosialisasi program dengan pihak sekolah",
+    "Penyusunan menu makanan bergizi berdasarkan kebutuhan gizi anak sekolah",
+    "Pengadaan bahan makanan dari supplier lokal",
+    "Pengolahan limbah dapur",
+    "Monitoring terkait mekanisme kerja terhadap relawan SPPG",
+].join("\n");
+
+const defaultPenutupText =
+    "Pemberian makan bergizi di sekolah memberikan dampak positif, diantaranya anak anak yang antusias untuk datang ke sekolah dan juga anak-anak yang mampu maupun yang tidak mampu dapat makanan bergizi yang sama setiap harinya. Semoga program ini menjadi langkah yang baik untuk memperbaiki gizi anak di Indonesia.";
+
+const latarBelakangInput = ref(defaultLatarBelakangText);
+const tujuanInput = ref(defaultTujuanText);
+const sasaranIntroInput = ref(buildDefaultSasaranIntro());
+const persiapanIntroInput = ref(buildDefaultPersiapanIntro());
+const persiapanListInput = ref(defaultPersiapanListText);
+const penutupInput = ref(defaultPenutupText);
+
+function resetNaskahDefault() {
+    latarBelakangInput.value = defaultLatarBelakangText;
+    tujuanInput.value = defaultTujuanText;
+    sasaranIntroInput.value = buildDefaultSasaranIntro();
+    persiapanIntroInput.value = buildDefaultPersiapanIntro();
+    persiapanListInput.value = defaultPersiapanListText;
+    penutupInput.value = defaultPenutupText;
+}
+
+// =========================================================================
+// STATUS KELENGKAPAN & KOMPRESI MASSAL DOKUMENTASI FOTO WORK ORDER
+// =========================================================================
+const uploadError = ref("");
+const uploadSuccess = ref("");
+const isCompressingAllStored = ref(false);
+const storedCompressionModal = ref(false);
+
+const incompletePhotoWos = computed(() => {
+    return parsedWoEntries.value.filter(
+        ({ wo }) => (wo.dokumentasi_files || []).length < 4,
+    );
+});
+
+const isAllPhotosFulfilled = computed(() => {
+    return parsedWoEntries.value.length > 0 && incompletePhotoWos.value.length === 0;
+});
+
+const oversizedStoredPhotos = computed(() => {
+    const list = [];
+    (localWorkOrders.value || []).forEach((wo) => {
+        (wo.dokumentasi_files || []).forEach((foto) => {
+            if (Number(foto.size_bytes || 0) > MAX_PHOTO_SIZE_BYTES) {
+                list.push({ wo, foto });
+            }
+        });
+    });
+    return list;
+});
+
+async function handleCompressAllStoredPhotos() {
+    if (isCompressingAllStored.value || oversizedStoredPhotos.value.length === 0) return;
+    isCompressingAllStored.value = true;
+    uploadError.value = "";
+    uploadSuccess.value = "";
+
+    const targets = [...oversizedStoredPhotos.value];
+    let totalBefore = 0;
+    let totalAfter = 0;
+    let successCount = 0;
+
+    try {
+        for (const { wo, foto } of targets) {
+            const res = await compressAndReplaceStoredPhoto(
+                wo,
+                foto,
+                MAX_PHOTO_SIZE_BYTES,
+            );
+            totalBefore += res.originalSize;
+            totalAfter += res.finalSize;
+            successCount++;
+        }
+        storedCompressionModal.value = false;
+        uploadSuccess.value = `${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} → ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`;
+    } catch (err) {
+        uploadError.value =
+            err?.response?.data?.message ||
+            err?.message ||
+            "Sebagian foto gagal dikompresi.";
+    } finally {
+        isCompressingAllStored.value = false;
+    }
+}
+
+// =========================================================================
+// GENERATE & PRATINJAU PDF
+// =========================================================================
+const isGeneratingPdf = ref(false);
+const pdfPreviewUrl = ref("");
+const pdfFilename = ref("");
+const pdfError = ref("");
+
+function revokePreviewUrl() {
+    if (pdfPreviewUrl.value) {
+        URL.revokeObjectURL(pdfPreviewUrl.value);
+        pdfPreviewUrl.value = "";
+    }
+}
+
+onUnmounted(() => {
+    revokePreviewUrl();
+});
+
+async function buildPdfResult({ requireCompletePhotos = true } = {}) {
+    if (parsedWoEntries.value.length === 0) {
+        throw new Error("Belum ada data Work Order pada rentang tanggal yang dipilih.");
+    }
+    if (requireCompletePhotos && incompletePhotoWos.value.length > 0) {
+        const listTgl = incompletePhotoWos.value
+            .map(({ wo }) => `${formatTanggalIndo(wo.tanggal_distribusi)} (${(wo.dokumentasi_files || []).length}/4)`)
+            .join(", ");
+        throw new Error(`Wajib melengkapi minimal 4 foto dokumentasi pada setiap hari Work Order: ${listTgl}.`);
+    }
+
+    const latarBelakangParagraphs = latarBelakangInput.value
+        .split(/\n\s*\n/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+    const tujuanList = tujuanInput.value
+        .split("\n")
+        .map((t) => t.trim())
+        .filter(Boolean);
+    const persiapanList = persiapanListInput.value
+        .split("\n")
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+    return await generateLaporanMingguanPdf({
+        startDate: props.startDate,
+        endDate: props.endDate,
+        unitSppg: props.unitSppg,
+        kopConfig: props.kopConfig,
+        kelompokList: props.kelompokList,
+        workOrders: localWorkOrders.value,
+        baseHariKe: mulaiHariKe.value,
+        latarBelakangParagraphs,
+        tujuanList,
+        sasaranIntro: sasaranIntroInput.value,
+        persiapanIntro: persiapanIntroInput.value,
+        persiapanList,
+        penutupText: penutupInput.value,
+        woNotesMap: woNotesMap.value,
+        kendalaRows: kendalaRows.value.map((r) => ({
+            tanggal: r.tanggal,
+            kegiatan: r.kegiatan,
+            permasalahan: r.permasalahan,
+            penanganan: r.penanganan,
+        })),
+    });
+}
+
+async function handlePreviewPdf() {
+    isGeneratingPdf.value = true;
+    pdfError.value = "";
+    try {
+        revokePreviewUrl();
+        const result = await buildPdfResult({ requireCompletePhotos: false });
+        pdfPreviewUrl.value = result.blobUrl;
+        pdfFilename.value = result.filename;
+        activeTab.value = "preview";
+    } catch (err) {
+        pdfError.value = err?.message || "Gagal membuat pratinjau PDF.";
+    } finally {
+        isGeneratingPdf.value = false;
+    }
+}
+
+async function handleDownloadPdf() {
+    isGeneratingPdf.value = true;
+    pdfError.value = "";
+    try {
+        const result = await buildPdfResult({ requireCompletePhotos: true });
+        revokePreviewUrl();
+        pdfPreviewUrl.value = result.blobUrl;
+        pdfFilename.value = result.filename;
+        result.save();
+    } catch (err) {
+        pdfError.value = err?.message || "Gagal mengunduh PDF Laporan Mingguan.";
+    } finally {
+        isGeneratingPdf.value = false;
+    }
+}
+</script>
+
+<template>
+    <Head title="Laporan Mingguan" />
+
+    <AppLayout
+        title="Laporan Mingguan"
+        subtitle="Generate Laporan Mingguan PDF Program MBG"
+    >
+        <template #breadcrumbs>
+            <div class="flex items-center gap-2 text-sm text-slate-600">
+                <span class="font-medium text-slate-500">Laporan</span>
+                <span class="text-slate-300">/</span>
+                <span class="font-bold text-slate-900">Laporan Mingguan</span>
+            </div>
+        </template>
+
+        <div class="space-y-6">
+            <!-- HERO HEADER CARD -->
+            <div
+                class="rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 p-5 sm:p-6 text-white shadow-lg border border-slate-800/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+            >
+                <div class="space-y-1.5 min-w-0">
+                    <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-bold">
+                        <CalendarRange class="h-3.5 w-3.5" />
+                        <span>Periode {{ periodeText }}</span>
+                    </div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">
+                        Laporan Mingguan Pelaksanaan MBG
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-300 max-w-2xl">
+                        Otomatis merangkum Sampul, BAB I–IV, daftar penerima manfaat, rincian menu &amp; gizi per Work Order, dokumentasi kegiatan, serta tabel kendala sesuai rentang tanggal.
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        @click="handlePreviewPdf"
+                        :disabled="isGeneratingPdf || parsedWoEntries.length === 0"
+                        :title="parsedWoEntries.length === 0 ? 'Belum ada Work Order pada rentang tanggal ini' : 'Pratinjau PDF'"
+                        class="h-10 px-4 rounded-xl font-bold bg-white/10 hover:bg-white/15 disabled:opacity-50 disabled:cursor-not-allowed text-white border-white/25 cursor-pointer gap-2 backdrop-blur-xs text-xs sm:text-sm"
+                    >
+                        <Loader2 v-if="isGeneratingPdf" class="h-4 w-4 animate-spin" />
+                        <Eye v-else class="h-4 w-4 text-sky-300" />
+                        <span>Pratinjau PDF</span>
+                    </Button>
+
+                    <Button
+                        type="button"
+                        @click="handleDownloadPdf"
+                        :disabled="isGeneratingPdf || !isAllPhotosFulfilled"
+                        :title="!isAllPhotosFulfilled ? 'Wajib minimal 4 foto dokumentasi pada setiap Work Order' : 'Generate & Unduh PDF'"
+                        class="h-10 px-4 rounded-xl font-bold bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-400 hover:to-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white border-0 shadow-md shadow-blue-600/30 cursor-pointer gap-2 text-xs sm:text-sm"
+                    >
+                        <Loader2 v-if="isGeneratingPdf" class="h-4 w-4 animate-spin" />
+                        <Download v-else class="h-4 w-4" />
+                        <span>Generate &amp; Unduh PDF</span>
+                    </Button>
+                </div>
+            </div>
+
+            <!-- FILTER RENTANG TANGGAL & PENGATURAN CEPAT -->
+            <div class="space-y-3">
+                <PeriodDateFilterBar
+                    v-model:startDate="filterStartDate"
+                    v-model:endDate="filterEndDate"
+                    v-model:mode="filterMode"
+                    v-model:periodeId="filterPeriodeId"
+                    v-model:isAllTime="filterIsAllTime"
+                    :auto-init="false"
+                    @change="onDateFilterChange"
+                >
+                    <template #extra>
+                        <div class="flex flex-wrap items-center gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                            <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                                <label
+                                    for="mulai-hari-ke"
+                                    class="text-xs font-semibold text-slate-600 whitespace-nowrap"
+                                >
+                                    Mulai Hari Ke-:
+                                </label>
+                                <input
+                                    id="mulai-hari-ke"
+                                    v-model.number="mulaiHariKe"
+                                    type="number"
+                                    min="1"
+                                    class="w-16 h-7 px-2 text-xs font-bold text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                />
+                            </div>
+                        </div>
+                    </template>
+                </PeriodDateFilterBar>
+
+                <!-- KPI RINGKAS -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="rounded-xl bg-white border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3">
+                        <div class="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                            <CalendarDays class="h-5 w-5" />
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-semibold text-slate-500">Rentang Laporan</p>
+                            <p class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                                {{ periodeText }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl bg-white border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3">
+                        <div class="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                            <Utensils class="h-5 w-5" />
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-semibold text-slate-500">Work Order Terpilih</p>
+                            <p class="text-sm font-extrabold text-slate-900">
+                                {{ parsedWoEntries.length }} Hari Operasional
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        class="rounded-xl bg-white border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3"
+                        :title="`Sasaran aktif: ${sasaranSummary.sekolahList.length} Sekolah & ${sasaranSummary.posyanduList.length} Posyandu`"
+                    >
+                        <div class="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                            <School class="h-5 w-5" />
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-[11px] font-semibold text-slate-500">Total Porsi Utama</p>
+                            <p class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">
+                                {{ porsiRangeSummary.pmPokok.toLocaleString("id-ID") }} Porsi
+                            </p>
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-slate-500">
+                                <span>
+                                    Sekolah: <strong class="text-slate-700">{{ porsiRangeSummary.sekolahPorsi.toLocaleString("id-ID") }}</strong>
+                                </span>
+                                <span class="text-slate-300">•</span>
+                                <span>
+                                    Posyandu: <strong class="text-slate-700">{{ porsiRangeSummary.posyanduPorsi.toLocaleString("id-ID") }}</strong>
+                                </span>
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-0.5 truncate">
+                                PK {{ porsiRangeSummary.pkUtama.toLocaleString("id-ID") }} • PB {{ porsiRangeSummary.pbUtama.toLocaleString("id-ID") }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        class="rounded-xl bg-gradient-to-br from-blue-50/90 via-white to-indigo-50/70 border border-blue-200/90 p-3.5 shadow-2xs flex items-center gap-3"
+                        :title="`Organoleptik: ${porsiRangeSummary.organoleptik.toLocaleString('id-ID')} | Sampel: ${porsiRangeSummary.sampel.toLocaleString('id-ID')} | Buffer: ${porsiRangeSummary.buffer.toLocaleString('id-ID')}`"
+                    >
+                        <div class="h-10 w-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                            <Users class="h-5 w-5" />
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <p class="text-[11px] font-bold text-blue-700">Total Porsi Akhir</p>
+                            <p class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">
+                                {{ porsiRangeSummary.totalAkhir.toLocaleString("id-ID") }} Porsi
+                            </p>
+                            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-white text-slate-700 border border-slate-200 text-[10px] font-bold">
+                                    Porsi Utama: {{ porsiRangeSummary.pmPokok.toLocaleString("id-ID") }}
+                                </span>
+                                <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                    Tambahan: +{{ porsiRangeSummary.tambahan.toLocaleString("id-ID") }}
+                                </span>
+                            </div>
+                            <p class="text-[10px] text-slate-500 mt-1 truncate">
+                                Org: {{ porsiRangeSummary.organoleptik.toLocaleString("id-ID") }} • Sampel: {{ porsiRangeSummary.sampel.toLocaleString("id-ID") }} • Buffer: {{ porsiRangeSummary.buffer.toLocaleString("id-ID") }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ALERTS -->
+            <div
+                v-if="uploadSuccess && !uploadError"
+                class="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs font-semibold text-emerald-800 flex items-center justify-between gap-2"
+            >
+                <div class="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span>{{ uploadSuccess }}</span>
+                </div>
+                <button
+                    type="button"
+                    @click="uploadSuccess = ''"
+                    class="text-emerald-600 hover:text-emerald-800 cursor-pointer shrink-0"
+                >
+                    <X class="h-3.5 w-3.5" />
+                </button>
+            </div>
+
+            <div
+                v-if="pdfError || uploadError"
+                class="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs font-semibold text-rose-700 flex items-center gap-2"
+            >
+                <AlertTriangle class="h-4 w-4 shrink-0" />
+                <span>{{ pdfError || uploadError }}</span>
+            </div>
+
+            <div
+                v-if="oversizedStoredPhotos.length > 0"
+                class="rounded-xl bg-sky-50 border border-sky-200/90 p-3.5 text-xs text-sky-950 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+            >
+                <div class="flex items-start gap-2.5">
+                    <Sparkles class="h-4 w-4 text-sky-600 shrink-0 mt-0.5" />
+                    <div class="space-y-0.5">
+                        <p class="font-bold">
+                            Terdapat {{ oversizedStoredPhotos.length }} foto tersimpan yang masih berukuran di atas 100 KB
+                        </p>
+                        <p class="text-[11px] text-sky-800">
+                            Anda dapat mengompresinya ke ≤ 100 KB per foto agar penyimpanan cloud/lokal lebih hemat tanpa perlu mengunggah ulang secara manual.
+                        </p>
+                    </div>
+                </div>
+                <Button
+                    type="button"
+                    @click="storedCompressionModal = true"
+                    :disabled="isCompressingAllStored"
+                    class="h-8 px-3.5 rounded-xl text-xs font-bold gap-1.5 shrink-0 cursor-pointer bg-sky-600 hover:bg-sky-700 text-white"
+                >
+                    <Loader2 v-if="isCompressingAllStored" class="h-3.5 w-3.5 animate-spin" />
+                    <Sparkles v-else class="h-3.5 w-3.5" />
+                    <span>Tinjau &amp; Kompres ({{ oversizedStoredPhotos.length }})</span>
+                </Button>
+            </div>
+
+            <div
+                v-if="parsedWoEntries.length > 0 && incompletePhotoWos.length > 0"
+                class="rounded-xl bg-amber-50 border border-amber-200/90 p-3.5 text-xs text-amber-900 flex items-start gap-2.5"
+            >
+                <AlertTriangle class="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                <div class="space-y-1">
+                    <p class="font-bold">
+                        Wajib memenuhi minimal 4 foto dokumentasi (maks. 8 foto) untuk setiap Work Order sebelum mengunduh PDF final (pratinjau tetap tersedia):
+                    </p>
+                    <p class="text-[11px] text-amber-800">
+                        Masih kurang pada {{ incompletePhotoWos.length }} hari:
+                        <span class="font-semibold">
+                            {{ incompletePhotoWos.map(({ wo }) => `${formatTanggalIndo(wo.tanggal_distribusi)} (${(wo.dokumentasi_files || []).length}/4)`).join(", ") }}
+                        </span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- NAVIGATION TABS -->
+            <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+                <button
+                    type="button"
+                    @click="activeTab = 'ringkasan'"
+                    :class="[
+                        'px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2',
+                        activeTab === 'ringkasan'
+                            ? 'bg-primary text-white shadow-xs'
+                            : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/80',
+                    ]"
+                >
+                    <Utensils class="h-3.5 w-3.5" />
+                    <span>Data WO &amp; Dokumentasi ({{ parsedWoEntries.length }})</span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="activeTab = 'kendala'"
+                    :class="[
+                        'px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2',
+                        activeTab === 'kendala'
+                            ? 'bg-primary text-white shadow-xs'
+                            : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/80',
+                    ]"
+                >
+                    <AlertTriangle class="h-3.5 w-3.5" />
+                    <span>BAB III: Kendala ({{ kendalaRows.length }} Hari)</span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="activeTab = 'naskah'"
+                    :class="[
+                        'px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2',
+                        activeTab === 'naskah'
+                            ? 'bg-primary text-white shadow-xs'
+                            : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/80',
+                    ]"
+                >
+                    <BookOpen class="h-3.5 w-3.5" />
+                    <span>Naskah BAB I–IV</span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="handlePreviewPdf"
+                    :disabled="isGeneratingPdf || parsedWoEntries.length === 0"
+                    :class="[
+                        'px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2',
+                        parsedWoEntries.length === 0
+                            ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                            : activeTab === 'preview'
+                              ? 'bg-primary text-white shadow-xs cursor-pointer'
+                              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/80 cursor-pointer',
+                    ]"
+                >
+                    <Eye class="h-3.5 w-3.5" />
+                    <span>Pratinjau PDF</span>
+                </button>
+            </div>
+
+            <!-- TAB 1: DATA WO & DOKUMENTASI -->
+            <div v-if="activeTab === 'ringkasan'" class="space-y-4">
+                <div
+                    v-if="parsedWoEntries.length === 0"
+                    class="rounded-2xl bg-white border border-dashed border-slate-300 p-10 text-center space-y-3"
+                >
+                    <div class="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                        <FileText class="h-6 w-6" />
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900">
+                        Belum Ada Work Order pada Rentang Tanggal Ini
+                    </h3>
+                    <p class="text-xs text-slate-500 max-w-md mx-auto">
+                        Silakan ubah periode atau rentang tanggal di atas, atau buat Work Order terlebih dahulu agar rincian menu harian dapat dimuat ke laporan PDF.
+                    </p>
+                    <Link
+                        :href="route('work-order.buat')"
+                        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary/90 transition-colors"
+                    >
+                        <PlusCircle class="h-4 w-4" />
+                        <span>Buat Work Order</span>
+                    </Link>
+                </div>
+
+                <div
+                    v-for="({ wo, parsed, hariKe }, idx) in parsedWoEntries"
+                    :key="wo.id"
+                    class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden"
+                >
+                    <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="px-2 py-0.5 rounded-lg bg-blue-600 text-white text-xs font-extrabold">
+                                #{{ idx + 1 }} • Hari ke-{{ hariKe }}
+                            </span>
+                            <span class="text-sm font-bold text-slate-900">
+                                {{ formatTanggalIndo(wo.tanggal_distribusi) }}
+                            </span>
+                            <span class="text-[11px] font-mono text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                                {{ wo.nomor_wo }}
+                            </span>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs font-semibold text-slate-500">Ket:</label>
+                            <input
+                                v-model="woNotesMap[wo.id].ket"
+                                type="text"
+                                class="w-32 h-8 px-2.5 text-xs font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                placeholder="Nihil"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                        <!-- Kolom Kiri: Menu & Kandungan Gizi (Normal & Alergi) -->
+                        <div class="lg:col-span-7 space-y-2.5">
+                            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">
+                                Menu &amp; Kandungan Gizi
+                            </div>
+
+                            <!-- Menu Normal -->
+                            <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="text-xs font-extrabold text-slate-900">
+                                        {{ wo.nama_menu || parsed.subMenuNormalList.join(", ") }}
+                                    </p>
+                                    <span class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold shrink-0">
+                                        Menu Normal
+                                    </span>
+                                </div>
+                                <ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-xs text-slate-700 list-disc list-inside">
+                                    <li v-for="(item, mIdx) in parsed.subMenuNormalList" :key="mIdx">
+                                        {{ item }}
+                                    </li>
+                                </ul>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-[11px]">
+                                    <div v-if="parsed.hasNormalPK || !parsed.hasNormalPB" class="rounded-lg bg-white border border-slate-200/70 p-2 space-y-0.5">
+                                        <span class="font-bold text-slate-800 block mb-0.5">Gizi Porsi Kecil</span>
+                                        <div v-for="gf in giziFields" :key="gf.key" class="flex justify-between text-slate-600">
+                                            <span>{{ gf.label }}</span>
+                                            <span class="font-semibold text-slate-900">{{ parsed.akgPK[gf.key] }} {{ gf.unit }}</span>
+                                        </div>
+                                    </div>
+                                    <div v-if="parsed.hasNormalPB" class="rounded-lg bg-white border border-slate-200/70 p-2 space-y-0.5">
+                                        <span class="font-bold text-slate-800 block mb-0.5">Gizi Porsi Besar</span>
+                                        <div v-for="gf in giziFields" :key="gf.key" class="flex justify-between text-slate-600">
+                                            <span>{{ gf.label }}</span>
+                                            <span class="font-semibold text-slate-900">{{ parsed.akgPB[gf.key] }} {{ gf.unit }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Menu Alergi Lengkap (Grid 2 Kolom agar ringkas & tidak boros ruang vertikal) -->
+                            <div
+                                v-if="parsed.varianAlergiList.length > 0"
+                                :class="[
+                                    'grid gap-2.5',
+                                    parsed.varianAlergiList.length > 1
+                                        ? 'grid-cols-1 md:grid-cols-2'
+                                        : 'grid-cols-1',
+                                ]"
+                            >
+                                <div
+                                    v-for="al in parsed.varianAlergiList"
+                                    :key="al.jenis"
+                                    class="rounded-xl bg-rose-50/50 border border-rose-200/80 p-3 space-y-2 flex flex-col justify-between"
+                                >
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-200 text-[10.5px] font-bold">
+                                                Menu Alergi {{ al.jenis }}
+                                            </span>
+                                        </div>
+                                        <ul class="text-[11.5px] text-slate-700 space-y-0.5 list-disc list-inside">
+                                            <li v-for="(item, aIdx) in al.menuList" :key="aIdx">
+                                                {{ item }}
+                                            </li>
+                                        </ul>
+                                    </div>
+
+                                    <div
+                                        :class="[
+                                            'grid gap-2 pt-2 border-t border-rose-200/70 text-[11px]',
+                                            al.hasPK && al.hasPB ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1',
+                                        ]"
+                                    >
+                                        <div v-if="al.hasPK" class="rounded-lg bg-white border border-rose-200/70 p-2 space-y-0.5">
+                                            <span class="font-bold text-rose-900 block mb-0.5">Gizi Porsi Kecil</span>
+                                            <div v-for="gf in giziFields" :key="gf.key" class="flex justify-between text-slate-600">
+                                                <span>{{ gf.label }}</span>
+                                                <span class="font-semibold text-slate-900">{{ al.akgPK[gf.key] }} {{ gf.unit }}</span>
+                                            </div>
+                                        </div>
+                                        <div v-if="al.hasPB" class="rounded-lg bg-white border border-rose-200/70 p-2 space-y-0.5">
+                                            <span class="font-bold text-rose-900 block mb-0.5">Gizi Porsi Besar</span>
+                                            <div v-for="gf in giziFields" :key="gf.key" class="flex justify-between text-slate-600">
+                                                <span>{{ gf.label }}</span>
+                                                <span class="font-semibold text-slate-900">{{ al.akgPB[gf.key] }} {{ gf.unit }}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Kolom Kanan: Distribusi Penerima Manfaat & Dokumentasi Foto -->
+                        <div class="lg:col-span-5 space-y-3.5">
+                            <!-- Distribusi Penerima Manfaat -->
+                            <div class="space-y-2">
+                                <div class="text-xs font-bold uppercase tracking-wider text-slate-400">
+                                    Distribusi Penerima Manfaat
+                                </div>
+                                <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3 space-y-2.5 text-xs">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <!-- Detail Porsi Utama -->
+                                        <div class="space-y-1">
+                                            <div class="flex justify-between font-bold text-slate-900">
+                                                <span>Porsi Utama:</span>
+                                                <span class="text-primary">{{ parsed.totalPorsi.toLocaleString("id-ID") }} Porsi</span>
+                                            </div>
+                                            <div
+                                                v-if="parsed.totalPkUtama > 0 || parsed.totalPbUtama > 0"
+                                                class="flex justify-between text-[10.5px] text-slate-500 pl-1.5"
+                                            >
+                                                <span>PK / PB:</span>
+                                                <span class="font-semibold text-slate-700">
+                                                    {{ parsed.totalPkUtama.toLocaleString("id-ID") }} • {{ parsed.totalPbUtama.toLocaleString("id-ID") }}
+                                                </span>
+                                            </div>
+                                            <div class="pl-1.5 space-y-0.5 text-[11px]">
+                                                <div class="flex justify-between text-slate-700">
+                                                    <span>• Sekolah ({{ parsed.sekolahList.length }}):</span>
+                                                    <span class="font-semibold">{{ parsed.totalSekolahPorsi.toLocaleString("id-ID") }}</span>
+                                                </div>
+                                                <p class="text-[10px] text-slate-500 pl-2">
+                                                    S {{ parsed.totalSiswa.toLocaleString("id-ID") }} • G {{ parsed.totalGuru.toLocaleString("id-ID") }} • T {{ parsed.totalTendik.toLocaleString("id-ID") }}
+                                                </p>
+                                                <div class="flex justify-between text-slate-700 pt-0.5">
+                                                    <span>• Posyandu 3B ({{ parsed.posyanduList.length }}):</span>
+                                                    <span class="font-semibold">{{ parsed.totalPosyanduPorsi.toLocaleString("id-ID") }}</span>
+                                                </div>
+                                                <p
+                                                    v-if="parsed.posyanduList.length > 0"
+                                                    class="text-[10px] text-slate-500 pl-2"
+                                                >
+                                                    Bumil {{ parsed.totalBumil.toLocaleString("id-ID") }} • Busui {{ parsed.totalBusui.toLocaleString("id-ID") }} • Balita {{ parsed.totalBalita.toLocaleString("id-ID") }}
+                                                </p>
+                                                <div
+                                                    v-if="parsed.totalAlergi > 0"
+                                                    class="flex justify-between text-rose-700 pt-0.5"
+                                                >
+                                                    <span>• Alergi Khusus:</span>
+                                                    <span class="font-semibold">{{ parsed.totalAlergi.toLocaleString("id-ID") }}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Detail Porsi Tambahan -->
+                                        <div class="space-y-1 sm:border-l sm:border-slate-200/80 sm:pl-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/80">
+                                            <div class="flex justify-between text-amber-800 font-bold">
+                                                <span>Porsi Tambahan:</span>
+                                                <span>+{{ parsed.porsiTambahan.total.toLocaleString("id-ID") }} Porsi</span>
+                                            </div>
+                                            <div class="pl-1.5 space-y-0.5 text-[11px] text-slate-600">
+                                                <div class="flex justify-between">
+                                                    <span>• Uji Organoleptik:</span>
+                                                    <span class="font-semibold text-slate-800">{{ parsed.porsiTambahan.organoleptik.toLocaleString("id-ID") }}</span>
+                                                </div>
+                                                <div class="flex justify-between">
+                                                    <span>• Sampel Makanan:</span>
+                                                    <span class="font-semibold text-slate-800">{{ parsed.porsiTambahan.sampel.toLocaleString("id-ID") }}</span>
+                                                </div>
+                                                <div class="flex justify-between">
+                                                    <span>• Buffer / Cadangan:</span>
+                                                    <span class="font-semibold text-slate-800">{{ parsed.porsiTambahan.buffer.toLocaleString("id-ID") }}</span>
+                                                </div>
+                                                <div
+                                                    v-if="parsed.porsiTambahan.totalPk > 0 || parsed.porsiTambahan.totalPb > 0"
+                                                    class="flex justify-between text-[10.5px] text-slate-500 pt-0.5"
+                                                >
+                                                    <span>PK / PB:</span>
+                                                    <span class="font-semibold text-slate-700">
+                                                        {{ parsed.porsiTambahan.totalPk.toLocaleString("id-ID") }} • {{ parsed.porsiTambahan.totalPb.toLocaleString("id-ID") }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Total Akhir -->
+                                    <div class="flex justify-between items-center font-extrabold text-slate-900 pt-2 border-t border-slate-200/80">
+                                        <span>Total Porsi Akhir:</span>
+                                        <span class="text-sm text-blue-700">{{ parsed.totalPorsiAkhir.toLocaleString("id-ID") }} Porsi</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Foto Dokumentasi Kegiatan (Wajib >= 4, Maks 8, Drag & Drop + Klik Preview) -->
+                            <WoDokumentasiPanel
+                                :work-order="wo"
+                                :show-stored-offer-banner="false"
+                            />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: KENDALA & PENANGANAN (BAB III) -->
+            <div v-else-if="activeTab === 'kendala'" class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
+                <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">
+                            BAB III — Permasalahan, Kendala, dan Penanganan
+                        </h3>
+                        <p class="text-xs text-slate-500">
+                            Status Kegiatan otomatis mendeteksi hari operasional dari Work Order dan dapat diubah menjadi Operasional atau Tidak Operasional beserta alasannya.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                            <tr>
+                                <th class="px-3 py-2.5 text-center w-12">No</th>
+                                <th class="px-3 py-2.5 w-48">Hari / Tanggal</th>
+                                <th class="px-3 py-2.5 w-72">Kegiatan</th>
+                                <th class="px-3 py-2.5">Permasalahan</th>
+                                <th class="px-3 py-2.5">Penanganan</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr
+                                v-for="(row, idx) in kendalaRows"
+                                :key="row.tanggal"
+                                class="hover:bg-slate-50/60"
+                            >
+                                <td class="px-3 py-2 text-center font-semibold text-slate-500">
+                                    {{ idx + 1 }}
+                                </td>
+                                <td class="px-3 py-2 font-semibold text-slate-900">
+                                    {{ formatTanggalIndo(row.tanggal) }}
+                                </td>
+                                <td class="px-3 py-2">
+                                    <div class="space-y-1.5">
+                                        <select
+                                            v-model="row.status"
+                                            :class="[
+                                                'w-full h-8 px-2.5 text-xs font-bold rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer',
+                                                row.isOperasional
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                    : 'bg-slate-100 text-slate-700 border-slate-300',
+                                            ]"
+                                        >
+                                            <option value="operasional">Operasional</option>
+                                            <option value="tidak_operasional">Tidak Operasional</option>
+                                        </select>
+                                        <div
+                                            v-if="!row.isOperasional"
+                                            class="space-y-1"
+                                        >
+                                            <input
+                                                v-model="row.alasan"
+                                                type="text"
+                                                placeholder="Alasan tidak operasional (mis. Libur)"
+                                                class="w-full h-7 px-2 text-[11px] bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                            />
+                                            <p class="text-[10px] text-slate-500 truncate">
+                                                Tampil: <strong class="text-slate-700">{{ row.kegiatan }}</strong>
+                                            </p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-3 py-2">
+                                    <input
+                                        v-model="row.permasalahan"
+                                        type="text"
+                                        class="w-full h-8 px-2.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                    />
+                                </td>
+                                <td class="px-3 py-2">
+                                    <input
+                                        v-model="row.penanganan"
+                                        type="text"
+                                        class="w-full h-8 px-2.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                    />
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 3: NASKAH BAB I - IV -->
+            <div v-else-if="activeTab === 'naskah'" class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs p-5 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">
+                            Penyesuaian Naskah Laporan (BAB I, BAB II, BAB IV)
+                        </h3>
+                        <p class="text-xs text-slate-500">
+                            Teks awal sudah disesuaikan dengan format standar Laporan Mingguan BGN.
+                        </p>
+                    </div>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        @click="resetNaskahDefault"
+                        class="h-8 px-3 text-xs font-semibold gap-1.5 cursor-pointer"
+                    >
+                        <RotateCcw class="h-3.5 w-3.5" />
+                        <span>Reset Default</span>
+                    </Button>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="space-y-1.5 lg:col-span-2">
+                        <label class="text-xs font-bold text-slate-700">
+                            BAB I a. Latar Belakang (pisahkan paragraf dengan baris kosong)
+                        </label>
+                        <textarea
+                            v-model="latarBelakangInput"
+                            rows="7"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        ></textarea>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold text-slate-700">
+                            BAB I b. Tujuan (1 poin per baris)
+                        </label>
+                        <textarea
+                            v-model="tujuanInput"
+                            rows="4"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        ></textarea>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold text-slate-700">
+                            BAB I c. Pengantar Sasaran
+                        </label>
+                        <textarea
+                            v-model="sasaranIntroInput"
+                            rows="4"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        ></textarea>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold text-slate-700">
+                            BAB II a. Pengantar Persiapan
+                        </label>
+                        <textarea
+                            v-model="persiapanIntroInput"
+                            rows="3"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        ></textarea>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold text-slate-700">
+                            BAB II a. Rangkaian Persiapan (1 poin per baris)
+                        </label>
+                        <textarea
+                            v-model="persiapanListInput"
+                            rows="5"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        ></textarea>
+                    </div>
+
+                    <div class="space-y-1.5 lg:col-span-2">
+                        <label class="text-xs font-bold text-slate-700">
+                            BAB IV. Penutup
+                        </label>
+                        <textarea
+                            v-model="penutupInput"
+                            rows="3"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        ></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 4: PRATINJAU PDF -->
+            <div v-else-if="activeTab === 'preview'" class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700">
+                        <Sparkles class="h-4 w-4 text-primary" />
+                        <span>{{ pdfFilename || "Pratinjau Dokumen PDF" }}</span>
+                        <span
+                            v-if="!isAllPhotosFulfilled"
+                            class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-700"
+                        >
+                            Mode Pratinjau • Dokumentasi foto belum lengkap
+                        </span>
+                    </div>
+                    <Button
+                        type="button"
+                        @click="handleDownloadPdf"
+                        :disabled="isGeneratingPdf || !isAllPhotosFulfilled"
+                        :title="!isAllPhotosFulfilled ? 'Lengkapi minimal 4 foto per Work Order untuk mengunduh PDF final' : 'Unduh PDF'"
+                        class="h-9 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        <Download class="h-3.5 w-3.5" />
+                        <span>Unduh PDF</span>
+                    </Button>
+                </div>
+
+                <div v-if="isGeneratingPdf" class="h-[680px] flex flex-col items-center justify-center gap-2 text-slate-500">
+                    <Loader2 class="h-8 w-8 animate-spin text-primary" />
+                    <span class="text-xs font-semibold">Menyusun dokumen PDF Laporan Mingguan...</span>
+                </div>
+
+                <iframe
+                    v-else-if="pdfPreviewUrl"
+                    :src="pdfPreviewUrl"
+                    class="w-full h-[760px] rounded-xl border border-slate-200 bg-slate-100"
+                    title="Pratinjau Laporan Mingguan PDF"
+                ></iframe>
+            </div>
+        </div>
+
+        <!-- MODAL KOMPRESI MASSAL FOTO TERSIMPAN (> 100 KB) LINTAS WORK ORDER -->
+        <Teleport to="body">
+            <div
+                v-if="storedCompressionModal && oversizedStoredPhotos.length > 0"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+                @click.self="!isCompressingAllStored && (storedCompressionModal = false)"
+            >
+                <div class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+                    <div class="px-5 py-4 bg-sky-50/90 border-b border-sky-200/80 flex items-start justify-between gap-3">
+                        <div class="flex items-start gap-2.5">
+                            <div class="h-9 w-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                                <Sparkles class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-900">
+                                    Kompres Foto Tersimpan (&gt; 100 KB)
+                                </h3>
+                                <p class="text-[11px] text-slate-600 mt-0.5">
+                                    Ditemukan <strong>{{ oversizedStoredPhotos.length }} foto</strong> yang sudah tersimpan namun ukurannya masih melebihi 100 KB. Kompres dan ganti ke versi ≤ 100 KB?
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="storedCompressionModal = false"
+                            :disabled="isCompressingAllStored"
+                            class="text-slate-400 hover:text-slate-700 cursor-pointer disabled:opacity-50"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+
+                    <div class="p-5 space-y-3">
+                        <div class="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                            <div
+                                v-for="{ wo, foto } in oversizedStoredPhotos"
+                                :key="foto.uuid"
+                                class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                            >
+                                <div class="min-w-0">
+                                    <p class="font-semibold text-slate-800 truncate">{{ foto.original_name }}</p>
+                                    <p class="text-[10px] text-slate-500">{{ formatTanggalIndo(wo.tanggal_distribusi) }}</p>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold">
+                                    {{ formatFileSize(foto.size_bytes) }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <p class="text-[11px] text-slate-500 leading-relaxed">
+                            Sistem akan mengompresi masing-masing foto ke ≤ 100 KB dan otomatis mengganti berkas lama di penyimpanan sehingga kuota ruang tetap hemat.
+                        </p>
+                    </div>
+
+                    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            @click="storedCompressionModal = false"
+                            :disabled="isCompressingAllStored"
+                            class="h-9 px-3.5 rounded-xl text-xs font-bold cursor-pointer"
+                        >
+                            Nanti Saja
+                        </Button>
+                        <Button
+                            type="button"
+                            @click="handleCompressAllStoredPhotos"
+                            :disabled="isCompressingAllStored"
+                            class="h-9 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer bg-sky-600 hover:bg-sky-700 text-white"
+                        >
+                            <Loader2 v-if="isCompressingAllStored" class="h-3.5 w-3.5 animate-spin" />
+                            <Sparkles v-else class="h-3.5 w-3.5" />
+                            <span>{{ isCompressingAllStored ? "Mengompres & Menyimpan..." : `Kompres Semua (${oversizedStoredPhotos.length})` }}</span>
+                        </Button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+    </AppLayout>
+</template>

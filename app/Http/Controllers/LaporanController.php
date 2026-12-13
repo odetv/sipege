@@ -3,12 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Models\KelompokPenerimaManfaat;
+use App\Models\Periode;
 use App\Models\SettingKopDokumen;
+use App\Models\TenantFile;
 use App\Models\UnitSppg;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderItem;
+use App\Services\TenantFileService;
+use App\Services\TenantPathResolver;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -49,13 +55,19 @@ class LaporanController extends Controller
                 $woDateQuery->where('unit_sppg_id', $unitId);
             }
             $workOrder = $woDateQuery->whereDate('tanggal_distribusi', $selectedDate)
-                ->with(['items', 'kelompoks.kelompok.rincian', 'unitSppg.user'])
+                ->with([
+                    'items',
+                    'kelompoks.kelompok.rincian',
+                    'unitSppg.user',
+                    'files' => fn ($q) => $q->where('category', 'wo_dokumentasi')->orderBy('id', 'asc'),
+                ])
                 ->latest()
                 ->first();
 
             if ($workOrder) {
                 $this->resolveAkgNormalForWo($workOrder);
                 $workOrder->akg_alergi = $this->calculateAkgAlergiForWo($workOrder);
+                $workOrder->setAttribute('dokumentasi_files', $this->formatDokumentasiFiles($workOrder));
             }
         }
 
@@ -84,6 +96,373 @@ class LaporanController extends Controller
             'workOrder' => $workOrder,
             'calendarWorkOrders' => $calendarWorkOrders,
         ]);
+    }
+
+    /**
+     * Tampilkan Halaman Laporan Mingguan (Generate PDF sesuai data WO pada rentang terpilih).
+     */
+    public function laporanMingguan(Request $request): Response
+    {
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+        $unitId = $unitSppg?->id;
+
+        $kopConfig = SettingKopDokumen::getActiveConfig($unitId);
+        $kepalaSppg = $unitSppg?->user?->nama_lengkap ?? $user->nama_lengkap ?? $user->nama;
+
+        $tz = config('app.timezone', 'Asia/Makassar') ?: 'Asia/Makassar';
+        $todayStr = Carbon::now($tz)->format('Y-m-d');
+
+        // Daftar ringkas seluruh WO untuk deteksi rentang & kalender
+        $woQuery = WorkOrder::query();
+        if ($unitId) {
+            $woQuery->where('unit_sppg_id', $unitId);
+        }
+        $allWorkOrders = $woQuery->orderBy('tanggal_distribusi', 'desc')
+            ->get(['id', 'uuid', 'nomor_wo', 'tanggal_distribusi', 'nama_menu', 'status', 'total_pm', 'total_pk', 'total_pb']);
+
+        $calendarWorkOrders = $allWorkOrders->map(function ($item) {
+            $tgl = $item->tanggal_distribusi;
+            $tglStr = is_string($tgl) ? substr($tgl, 0, 10) : ($tgl ? $tgl->format('Y-m-d') : null);
+
+            return [
+                'id' => $item->id,
+                'uuid' => $item->uuid,
+                'nomor_wo' => $item->nomor_wo,
+                'tanggal' => $tglStr,
+                'nama_menu' => $item->nama_menu,
+                'status' => $item->status,
+                'total_pm' => $item->total_pm,
+            ];
+        });
+
+        // Tentukan rentang tanggal default: query -> periode yang memuat hari ini -> periode terbaru -> minggu WO terbaru -> minggu ini
+        $startDate = $request->query('start_date');
+        $endDate = $request->query('end_date');
+
+        if (!$startDate || !$endDate) {
+            $periodes = Periode::getUntukDropdown($unitId);
+            $activePeriode = $periodes->first(function ($p) use ($todayStr) {
+                $s = $p->tanggal_mulai ? $p->tanggal_mulai->format('Y-m-d') : '';
+                $e = $p->tanggal_selesai ? $p->tanggal_selesai->format('Y-m-d') : '';
+                return $s && $e && $todayStr >= $s && $todayStr <= $e;
+            });
+
+            // Jika periode aktif belum punya WO, cari periode yang memiliki WO terbaru
+            $targetPeriode = $activePeriode;
+            if ($targetPeriode) {
+                $pStart = $targetPeriode->tanggal_mulai->format('Y-m-d');
+                $pEnd = $targetPeriode->tanggal_selesai->format('Y-m-d');
+                $hasWoInActive = $calendarWorkOrders->contains(fn ($w) => $w['tanggal'] && $w['tanggal'] >= $pStart && $w['tanggal'] <= $pEnd);
+                if (!$hasWoInActive && $calendarWorkOrders->isNotEmpty()) {
+                    $latestWoDate = $calendarWorkOrders->first()['tanggal'];
+                    $periodeWithLatestWo = $periodes->first(function ($p) use ($latestWoDate) {
+                        $s = $p->tanggal_mulai ? $p->tanggal_mulai->format('Y-m-d') : '';
+                        $e = $p->tanggal_selesai ? $p->tanggal_selesai->format('Y-m-d') : '';
+                        return $s && $e && $latestWoDate >= $s && $latestWoDate <= $e;
+                    });
+                    if ($periodeWithLatestWo) {
+                        $targetPeriode = $periodeWithLatestWo;
+                    }
+                }
+            } elseif ($calendarWorkOrders->isNotEmpty()) {
+                $latestWoDate = $calendarWorkOrders->first()['tanggal'];
+                $targetPeriode = $periodes->first(function ($p) use ($latestWoDate) {
+                    $s = $p->tanggal_mulai ? $p->tanggal_mulai->format('Y-m-d') : '';
+                    $e = $p->tanggal_selesai ? $p->tanggal_selesai->format('Y-m-d') : '';
+                    return $s && $e && $latestWoDate >= $s && $latestWoDate <= $e;
+                }) ?: $periodes->first();
+            }
+
+            if ($targetPeriode) {
+                $startDate = $startDate ?: $targetPeriode->tanggal_mulai->format('Y-m-d');
+                $endDate = $endDate ?: $targetPeriode->tanggal_selesai->format('Y-m-d');
+            } elseif ($calendarWorkOrders->isNotEmpty()) {
+                $latestDate = Carbon::parse($calendarWorkOrders->first()['tanggal']);
+                $startDate = $startDate ?: $latestDate->copy()->startOfWeek(Carbon::MONDAY)->format('Y-m-d');
+                $endDate = $endDate ?: $latestDate->copy()->endOfWeek(Carbon::SUNDAY)->format('Y-m-d');
+            } else {
+                $now = Carbon::now($tz);
+                $startDate = $startDate ?: $now->copy()->startOfWeek(Carbon::MONDAY)->format('Y-m-d');
+                $endDate = $endDate ?: $now->copy()->endOfWeek(Carbon::SUNDAY)->format('Y-m-d');
+            }
+        }
+
+        if ($startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+
+        // Ambil seluruh WO lengkap di rentang terpilih (urut kronologis ascending)
+        $rangeQuery = WorkOrder::query();
+        if ($unitId) {
+            $rangeQuery->where('unit_sppg_id', $unitId);
+        }
+        $workOrdersInRange = $rangeQuery
+            ->whereDate('tanggal_distribusi', '>=', $startDate)
+            ->whereDate('tanggal_distribusi', '<=', $endDate)
+            ->with([
+                'items',
+                'kelompoks.kelompok.rincian',
+                'files' => fn ($q) => $q->where('category', 'wo_dokumentasi')->orderBy('id', 'asc'),
+            ])
+            ->orderBy('tanggal_distribusi', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        // Hitung nomor Hari Ke- awal berdasarkan jumlah WO sebelum startDate (+1)
+        $priorQuery = WorkOrder::query();
+        if ($unitId) {
+            $priorQuery->where('unit_sppg_id', $unitId);
+        }
+        $priorWoCount = $priorQuery->whereDate('tanggal_distribusi', '<', $startDate)
+            ->distinct('tanggal_distribusi')
+            ->count('tanggal_distribusi');
+        $baseHariKe = (int) $priorWoCount + 1;
+
+        $workOrdersFormatted = $workOrdersInRange->map(function (WorkOrder $wo) {
+            $this->resolveAkgNormalForWo($wo);
+            $wo->akg_alergi = $this->calculateAkgAlergiForWo($wo);
+
+            $data = $wo->toArray();
+            $data['tanggal_distribusi'] = is_string($wo->tanggal_distribusi)
+                ? substr($wo->tanggal_distribusi, 0, 10)
+                : ($wo->tanggal_distribusi ? $wo->tanggal_distribusi->format('Y-m-d') : null);
+            $data['dokumentasi_files'] = $this->formatDokumentasiFiles($wo);
+
+            return $data;
+        })->values();
+
+        $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitId);
+
+        return Inertia::render('Laporan/Mingguan', [
+            'unitSppg' => $unitSppg,
+            'kopConfig' => $kopConfig,
+            'kepalaSppg' => $kepalaSppg,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'todayDate' => $todayStr,
+            'baseHariKe' => $baseHariKe,
+            'workOrders' => $workOrdersFormatted,
+            'calendarWorkOrders' => $calendarWorkOrders,
+            'kelompokList' => $kelompokList,
+        ]);
+    }
+
+    /**
+     * Unggah foto dokumentasi kegiatan untuk Work Order tertentu.
+     */
+    public function uploadDokumentasi(Request $request, WorkOrder $workOrder, TenantFileService $fileService): JsonResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+
+        if ($unitSppg && (int) $workOrder->unit_sppg_id !== (int) $unitSppg->id && !$user->isSuperAdmin()) {
+            abort(403, 'Anda tidak memiliki akses ke Work Order ini.');
+        }
+
+        $request->validate(
+            [
+                'file' => 'required|image|mimes:jpg,jpeg,png,webp|max:100',
+            ],
+            [
+                'file.max' => 'Ukuran setiap foto dokumentasi maksimal 100 KB. Silakan kompres foto terlebih dahulu sebelum mengunggah.',
+            ]
+        );
+
+        $existingCount = $workOrder->filesByCategory('wo_dokumentasi')->count();
+        if ($existingCount >= 8) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Maksimal 8 foto dokumentasi per Work Order telah tercapai.',
+            ], 422);
+        }
+
+        try {
+            $uploadedFile = $request->file('file');
+            $ext = strtolower($uploadedFile->getClientOriginalExtension() ?: 'jpg');
+            $customFilename = $this->buildDokumentasiFilename(
+                $workOrder,
+                $uploadedFile->getClientOriginalName() ?: 'foto',
+                $ext
+            );
+
+            $record = $fileService->storeUploadedFile(
+                $uploadedFile,
+                'wo_dokumentasi',
+                [
+                    'unit_sppg_id' => $workOrder->unit_sppg_id,
+                    'uploaded_by' => $user->id,
+                    'visibility' => 'private',
+                    'fileable' => $workOrder,
+                    'optimize_image' => false,
+                    'date_partition' => true,
+                    'custom_filename' => $customFilename,
+                ]
+            );
+
+            return response()->json([
+                'success' => true,
+                'file' => $this->formatSingleDokumentasiFile($record),
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * Ganti foto dokumentasi yang sudah tersimpan dengan versi terkompresi (<= 100 KB).
+     */
+    public function replaceCompressedDokumentasi(Request $request, string $uuid, TenantFileService $fileService): JsonResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+
+        $oldFile = TenantFile::where('uuid', $uuid)
+            ->where('category', 'wo_dokumentasi')
+            ->firstOrFail();
+
+        if ($unitSppg && (int) $oldFile->unit_sppg_id !== (int) $unitSppg->id && !$user->isSuperAdmin()) {
+            abort(403, 'Anda tidak memiliki akses untuk memperbarui berkas ini.');
+        }
+
+        $request->validate(
+            [
+                'file' => 'required|image|mimes:jpg,jpeg,png,webp|max:100',
+            ],
+            [
+                'file.max' => 'Ukuran hasil kompresi foto harus maksimal 100 KB.',
+            ]
+        );
+
+        try {
+            $uploadedFile = $request->file('file');
+            $workOrder = $oldFile->fileable_id ? WorkOrder::find($oldFile->fileable_id) : null;
+            $ext = strtolower($uploadedFile->getClientOriginalExtension() ?: 'jpg');
+            $customFilename = $this->buildDokumentasiFilename(
+                $workOrder,
+                $oldFile->original_name ?: $uploadedFile->getClientOriginalName() ?: 'foto',
+                $ext
+            );
+
+            $record = $fileService->storeUploadedFile(
+                $uploadedFile,
+                'wo_dokumentasi',
+                [
+                    'unit_sppg_id' => $oldFile->unit_sppg_id,
+                    'uploaded_by' => $user->id,
+                    'visibility' => 'private',
+                    'fileable_type' => $oldFile->fileable_type,
+                    'fileable_id' => $oldFile->fileable_id,
+                    'optimize_image' => false,
+                    'skip_quota' => true,
+                    'date_partition' => true,
+                    'custom_filename' => $customFilename,
+                ]
+            );
+
+            $fileService->deleteFile($oldFile);
+
+            return response()->json([
+                'success' => true,
+                'replaced_uuid' => $uuid,
+                'file' => $this->formatSingleDokumentasiFile($record),
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    /**
+     * Hapus foto dokumentasi kegiatan Work Order.
+     */
+    public function destroyDokumentasi(Request $request, string $uuid, TenantFileService $fileService): JsonResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+
+        $file = TenantFile::where('uuid', $uuid)
+            ->where('category', 'wo_dokumentasi')
+            ->firstOrFail();
+
+        if ($unitSppg && (int) $file->unit_sppg_id !== (int) $unitSppg->id && !$user->isSuperAdmin()) {
+            abort(403, 'Anda tidak memiliki akses untuk menghapus berkas ini.');
+        }
+
+        $fileService->deleteFile($file);
+
+        return response()->json([
+            'success' => true,
+        ]);
+    }
+
+    /**
+     * Hapus seluruh foto dokumentasi kegiatan pada satu Work Order.
+     */
+    public function destroyAllDokumentasi(Request $request, WorkOrder $workOrder, TenantFileService $fileService): JsonResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+
+        if ($unitSppg && (int) $workOrder->unit_sppg_id !== (int) $unitSppg->id && !$user->isSuperAdmin()) {
+            abort(403, 'Anda tidak memiliki akses untuk menghapus berkas Work Order ini.');
+        }
+
+        $files = $workOrder->filesByCategory('wo_dokumentasi')->get();
+        $deletedCount = 0;
+
+        foreach ($files as $file) {
+            $fileService->deleteFile($file);
+            $deletedCount++;
+        }
+
+        return response()->json([
+            'success' => true,
+            'deleted_count' => $deletedCount,
+        ]);
+    }
+
+    private function formatSingleDokumentasiFile(TenantFile $file): array
+    {
+        return [
+            'uuid' => $file->uuid,
+            'original_name' => $file->original_name,
+            'mime_type' => $file->mime_type,
+            'size_bytes' => (int) $file->size_bytes,
+            'size_formatted' => $file->size_formatted,
+            'stream_url' => route('files.stream', $file->uuid),
+        ];
+    }
+
+    private function formatDokumentasiFiles(WorkOrder $wo): array
+    {
+        return $wo->files
+            ->map(fn (TenantFile $file) => $this->formatSingleDokumentasiFile($file))
+            ->values()
+            ->all();
+    }
+
+    private function buildDokumentasiFilename(?WorkOrder $workOrder, string $fallbackName, string $ext): string
+    {
+        $woDate = $workOrder
+            ? (is_string($workOrder->tanggal_distribusi)
+                ? substr($workOrder->tanggal_distribusi, 0, 10)
+                : ($workOrder->tanggal_distribusi ? $workOrder->tanggal_distribusi->format('Y-m-d') : date('Y-m-d')))
+            : date('Y-m-d');
+        $woNomor = $workOrder
+            ? strtoupper(TenantPathResolver::sanitizeSegment((string) ($workOrder->nomor_wo ?: ('wo-' . $workOrder->id))))
+            : 'WO';
+        $origStem = pathinfo(
+            TenantPathResolver::sanitizeFilename($fallbackName),
+            PATHINFO_FILENAME
+        );
+
+        return "{$woDate}_{$woNomor}_{$origStem}_" . Str::lower(Str::random(8)) . ".{$ext}";
     }
 
     /**
