@@ -139,6 +139,14 @@ const props = defineProps({
         type: String,
         default: null,
     },
+    returnTo: {
+        type: String,
+        default: null,
+    },
+    returnTanggal: {
+        type: String,
+        default: null,
+    },
     stats: {
         type: Object,
         default: () => ({}),
@@ -4093,6 +4101,54 @@ function handleBeforeUnload(e) {
     }
 }
 
+const currentWoPage = usePage();
+
+function getQueryParam(name) {
+    try {
+        const searchStr =
+            typeof window !== "undefined"
+                ? window.location.search
+                : (currentWoPage?.url || "").split("?")[1] || "";
+        return new URLSearchParams(searchStr).get(name) || "";
+    } catch {
+        return "";
+    }
+}
+
+const isFromLaporanHarian = computed(() => {
+    void currentWoPage?.url;
+    return (
+        props.returnTo === "laporan-harian" ||
+        getQueryParam("from") === "laporan-harian"
+    );
+});
+
+const returnTanggalParam = computed(() => {
+    void currentWoPage?.url;
+    return props.returnTanggal || getQueryParam("return_tanggal") || "";
+});
+
+function getTargetReturnTanggal() {
+    const t = String(
+        tanggalRencana.value ||
+            props.activeWorkOrder?.tanggal_distribusi ||
+            returnTanggalParam.value ||
+            "",
+    ).substring(0, 10);
+    return t || undefined;
+}
+
+function getBackDestinationUrl() {
+    if (isFromLaporanHarian.value) {
+        const tanggal = getTargetReturnTanggal();
+        return route(
+            "laporan.harian-lintas-sektor",
+            tanggal ? { tanggal } : {},
+        );
+    }
+    return "/gizi/daftar-menu";
+}
+
 function handleConfirmLeave() {
     showLeaveConfirmModal.value = false;
     isNavigationConfirmed.value = true;
@@ -4107,8 +4163,7 @@ function handleConfirmLeave() {
         }
 
         if (nav.type === "history_back") {
-            // Navigasi ke halaman sebelum rancang-menu via Inertia
-            router.visit("/gizi/daftar-menu");
+            router.visit(getBackDestinationUrl());
             return;
         }
 
@@ -4124,7 +4179,7 @@ function handleConfirmLeave() {
         }
     }
 
-    router.visit("/gizi/daftar-menu");
+    router.visit(getBackDestinationUrl());
 }
 
 function handleCancelLeave() {
@@ -4133,11 +4188,13 @@ function handleCancelLeave() {
 }
 
 function handleNavigasiKembali() {
+    const dest = getBackDestinationUrl();
     if (isFormDirty.value) {
-        pendingNavigation.value = { url: "/gizi/daftar-menu", method: "get" };
+        pendingNavigation.value = { url: dest, method: "get" };
         showLeaveConfirmModal.value = true;
     } else {
-        router.visit("/gizi/daftar-menu");
+        isNavigationConfirmed.value = true;
+        router.visit(dest);
     }
 }
 
@@ -5329,7 +5386,17 @@ function simpanDraftStep3() {
     }
     isSubmitting.value = true;
     statusPengajuanWo.value = "Draft";
-    const payload = getPayload("Draft", 3);
+    const payload = {
+        ...getPayload("Draft", 3),
+        ...(isFromLaporanHarian.value
+            ? {
+                  return_to: "laporan-harian",
+                  return_tanggal: getTargetReturnTanggal(),
+                  tetap_di_halaman: true,
+                  tab_tujuan: "catatan_resep",
+              }
+            : {}),
+    };
 
     router.post("/gizi/work-order", payload, {
         preserveScroll: true,
@@ -7857,7 +7924,17 @@ function simpanDraftStep1() {
     if (!validateStep1()) return;
     isSubmitting.value = true;
     statusPengajuanWo.value = "Draft";
-    const payload = getPayload("Draft", 1);
+    const payload = {
+        ...getPayload("Draft", 1),
+        ...(isFromLaporanHarian.value
+            ? {
+                  return_to: "laporan-harian",
+                  return_tanggal: getTargetReturnTanggal(),
+                  tetap_di_halaman: true,
+                  tab_tujuan: "work_order",
+              }
+            : {}),
+    };
 
     router.post("/gizi/work-order", payload, {
         preserveScroll: true,
@@ -7883,7 +7960,17 @@ function simpanDraftStep2() {
     if (!validateStep2()) return;
     isSubmitting.value = true;
     statusPengajuanWo.value = "Draft";
-    const payload = getPayload("Draft", 2);
+    const payload = {
+        ...getPayload("Draft", 2),
+        ...(isFromLaporanHarian.value
+            ? {
+                  return_to: "laporan-harian",
+                  return_tanggal: getTargetReturnTanggal(),
+                  tetap_di_halaman: true,
+                  tab_tujuan: "bahan_pangan",
+              }
+            : {}),
+    };
 
     router.post("/gizi/work-order", payload, {
         preserveScroll: true,
@@ -7906,9 +7993,19 @@ function simpanSebagaiDraft() {
         scrollToTopSection();
         return;
     }
+    const wasFromLaporanHarian = isFromLaporanHarian.value;
     isSubmitting.value = true;
     statusPengajuanWo.value = "Draft";
-    const payload = getPayload("Draft", 3);
+    const payload = {
+        ...getPayload("Draft", 3),
+        ...(wasFromLaporanHarian
+            ? {
+                  return_to: "laporan-harian",
+                  return_tanggal: getTargetReturnTanggal(),
+                  tetap_di_halaman: false,
+              }
+            : {}),
+    };
 
     router.post("/gizi/work-order", payload, {
         preserveScroll: true,
@@ -7916,7 +8013,9 @@ function simpanSebagaiDraft() {
             isSubmitting.value = false;
             isNavigationConfirmed.value = true;
             initialFormSnapshot.value = takeFormSnapshot();
-            router.visit("/gizi/daftar-menu");
+            if (!wasFromLaporanHarian) {
+                router.visit(getBackDestinationUrl());
+            }
         },
         onError: () => {
             isSubmitting.value = false;
@@ -7935,9 +8034,19 @@ function ajukanKeKeuangan() {
         scrollToTopSection();
         return;
     }
+    const wasFromLaporanHarian = isFromLaporanHarian.value;
     isSubmitting.value = true;
     statusPengajuanWo.value = "Diajukan ke Keuangan";
-    const payload = getPayload("Diajukan ke Keuangan", 4);
+    const payload = {
+        ...getPayload("Diajukan ke Keuangan", 4),
+        ...(wasFromLaporanHarian
+            ? {
+                  return_to: "laporan-harian",
+                  return_tanggal: getTargetReturnTanggal(),
+                  tetap_di_halaman: false,
+              }
+            : {}),
+    };
 
     router.post("/gizi/work-order", payload, {
         preserveScroll: true,
@@ -7945,7 +8054,9 @@ function ajukanKeKeuangan() {
             isSubmitting.value = false;
             isNavigationConfirmed.value = true;
             initialFormSnapshot.value = takeFormSnapshot();
-            router.visit("/gizi/daftar-menu");
+            if (!wasFromLaporanHarian) {
+                router.visit(getBackDestinationUrl());
+            }
         },
         onError: () => {
             isSubmitting.value = false;
@@ -8738,15 +8849,23 @@ watch(
                     </div>
                 </transition>
 
-                <!-- Tombol Navigasi Keluar / Kembali ke Daftar Menu -->
+                <!-- Tombol Navigasi Keluar / Kembali ke Daftar Menu / Laporan Harian -->
                 <button
                     type="button"
                     @click="handleNavigasiKembali"
                     class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-900 shadow-2xs"
-                    title="Beralih ke Daftar Menu"
+                    :title="
+                        isFromLaporanHarian
+                            ? 'Kembali ke Laporan Harian'
+                            : 'Beralih ke Daftar Menu'
+                    "
                 >
                     <ArrowLeft class="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                    <span>Daftar Menu</span>
+                    <span>{{
+                        isFromLaporanHarian
+                            ? "Kembali ke Laporan Harian"
+                            : "Daftar Menu"
+                    }}</span>
                 </button>
             </div>
         </div>

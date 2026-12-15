@@ -12,24 +12,83 @@ use Inertia\Response;
 class KasBankController extends Controller
 {
     /**
-     * Sub-menu 1: Rekening Bank Unit SPPG.
+     * Halaman tunggal Kas & Bank SPPG (Rekening Bank + Saldo Awal dalam tab).
+     */
+    public function index(Request $request): Response
+    {
+        $requestedTab = $request->query('tab') === 'saldo-awal' ? 'saldo-awal' : 'rekening';
+        return $this->renderUnifiedKasBank($request, $requestedTab);
+    }
+
+    /**
+     * Alias kompatibilitas: Rekening Bank SPPG.
      */
     public function rekeningBank(Request $request): Response
     {
+        return $this->renderUnifiedKasBank($request, 'rekening');
+    }
+
+    /**
+     * Bangun response halaman terpadu Kas & Bank.
+     */
+    private function renderUnifiedKasBank(Request $request, string $activeTab = 'rekening'): Response
+    {
         $user = $request->user();
-        $unitSppg = $user->getCachedUnitSppg();
+        $unitSppg = $user?->getCachedUnitSppg();
 
         $rekeningList = [];
+        $saldoAwal = null;
+
         if ($unitSppg) {
             $rekeningList = RekeningBank::where('unit_sppg_id', $unitSppg->id)
                 ->orderBy('is_utama', 'desc')
                 ->orderBy('created_at', 'desc')
                 ->get();
+
+            $saldoAwal = KeuanganSaldoAwal::where('unit_sppg_id', $unitSppg->id)->first();
         }
 
-        return Inertia::render('KasBank/RekeningBank', [
+        return Inertia::render('KasBank/Index', [
             'unitSppg' => $unitSppg,
             'rekeningList' => $rekeningList,
+            'saldoAwal' => $saldoAwal ? [
+                'id' => $saldoAwal->id,
+                'tanggal' => $saldoAwal->tanggal ? $saldoAwal->tanggal->format('Y-m-d') : null,
+                'nominal' => $saldoAwal->nominal,
+                'keterangan' => $saldoAwal->keterangan,
+                'is_locked' => $saldoAwal->is_locked,
+                'user_name' => $saldoAwal->user ? $saldoAwal->user->name : null,
+                'updated_at' => $saldoAwal->updated_at ? $saldoAwal->updated_at->toISOString() : null,
+            ] : null,
+            'activeTab' => $activeTab,
+        ]);
+    }
+
+    /**
+     * Validasi payload rekening bank (hanya menggunakan Nomor Virtual Account / VA).
+     */
+    private function validateRekeningPayload(Request $request, bool $includeStatus = false): array
+    {
+        $rules = [
+            'jenis_bank' => ['required', 'string', 'max:50'],
+            'nama_bank_lainnya' => ['nullable', 'required_if:jenis_bank,Lainnya', 'string', 'max:100'],
+            'nama_rekening' => ['required', 'string', 'max:255'],
+            'nomor_virtual_account' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50'],
+            'kantor_cabang' => ['required', 'string', 'max:100'],
+            'is_utama' => ['nullable', 'boolean'],
+        ];
+
+        if ($includeStatus) {
+            $rules['status_aktif'] = ['nullable', 'boolean'];
+        }
+
+        return $request->validate($rules, [
+            'jenis_bank.required' => 'Jenis bank wajib dipilih.',
+            'nama_bank_lainnya.required_if' => 'Nama bank lainnya wajib diisi.',
+            'nama_rekening.required' => 'Nama rekening wajib diisi.',
+            'nomor_virtual_account.required' => 'Nomor Virtual Account (VA) wajib diisi.',
+            'nomor_virtual_account.regex' => 'Nomor Virtual Account (VA) hanya boleh berisi angka.',
+            'kantor_cabang.required' => 'Kantor cabang (KCP) wajib diisi.',
         ]);
     }
 
@@ -45,16 +104,7 @@ class KasBankController extends Controller
             return back()->with('error', 'Unit SPPG tidak ditemukan.');
         }
 
-        $validated = $request->validate([
-            'jenis_bank' => ['required', 'string', 'max:50'],
-            'nama_bank_lainnya' => ['nullable', 'string', 'max:100'],
-            'nama_rekening' => ['required', 'string', 'max:255'],
-            'nomor_rekening' => ['required', 'string', 'max:50'],
-            'nomor_virtual_account' => ['nullable', 'string', 'max:50'],
-            'kantor_cabang' => ['nullable', 'string', 'max:100'],
-            'keterangan' => ['nullable', 'string', 'max:500'],
-            'is_utama' => ['nullable', 'boolean'],
-        ]);
+        $validated = $this->validateRekeningPayload($request, false);
 
         $hasExisting = RekeningBank::where('unit_sppg_id', $unitSppg->id)->exists();
         $isUtama = !empty($validated['is_utama']) || !$hasExisting;
@@ -66,13 +116,13 @@ class KasBankController extends Controller
         RekeningBank::create([
             'unit_sppg_id' => $unitSppg->id,
             'user_id' => $user->id,
-            'jenis_bank' => $validated['jenis_bank'],
-            'nama_bank_lainnya' => $validated['nama_bank_lainnya'] ?? null,
-            'nama_rekening' => $validated['nama_rekening'],
-            'nomor_rekening' => $validated['nomor_rekening'],
-            'nomor_virtual_account' => $validated['nomor_virtual_account'] ?? null,
-            'kantor_cabang' => $validated['kantor_cabang'] ?? null,
-            'keterangan' => $validated['keterangan'] ?? null,
+            'jenis_bank' => trim($validated['jenis_bank']),
+            'nama_bank_lainnya' => $validated['jenis_bank'] === 'Lainnya' ? trim((string) ($validated['nama_bank_lainnya'] ?? '')) : null,
+            'nama_rekening' => trim($validated['nama_rekening']),
+            'nomor_rekening' => trim($validated['nomor_virtual_account']),
+            'nomor_virtual_account' => trim($validated['nomor_virtual_account']),
+            'kantor_cabang' => trim($validated['kantor_cabang']),
+            'keterangan' => null,
             'is_utama' => $isUtama,
             'status_aktif' => true,
         ]);
@@ -94,30 +144,20 @@ class KasBankController extends Controller
 
         $rekening = RekeningBank::where('unit_sppg_id', $unitSppg->id)->findOrFail($id);
 
-        $validated = $request->validate([
-            'jenis_bank' => ['required', 'string', 'max:50'],
-            'nama_bank_lainnya' => ['nullable', 'string', 'max:100'],
-            'nama_rekening' => ['required', 'string', 'max:255'],
-            'nomor_rekening' => ['required', 'string', 'max:50'],
-            'nomor_virtual_account' => ['nullable', 'string', 'max:50'],
-            'kantor_cabang' => ['nullable', 'string', 'max:100'],
-            'keterangan' => ['nullable', 'string', 'max:500'],
-            'is_utama' => ['nullable', 'boolean'],
-            'status_aktif' => ['nullable', 'boolean'],
-        ]);
+        $validated = $this->validateRekeningPayload($request, true);
 
         if (!empty($validated['is_utama']) && !$rekening->is_utama) {
             RekeningBank::where('unit_sppg_id', $unitSppg->id)->update(['is_utama' => false]);
         }
 
         $rekening->update([
-            'jenis_bank' => $validated['jenis_bank'],
-            'nama_bank_lainnya' => $validated['nama_bank_lainnya'] ?? null,
-            'nama_rekening' => $validated['nama_rekening'],
-            'nomor_rekening' => $validated['nomor_rekening'],
-            'nomor_virtual_account' => $validated['nomor_virtual_account'] ?? null,
-            'kantor_cabang' => $validated['kantor_cabang'] ?? null,
-            'keterangan' => $validated['keterangan'] ?? null,
+            'jenis_bank' => trim($validated['jenis_bank']),
+            'nama_bank_lainnya' => $validated['jenis_bank'] === 'Lainnya' ? trim((string) ($validated['nama_bank_lainnya'] ?? '')) : null,
+            'nama_rekening' => trim($validated['nama_rekening']),
+            'nomor_rekening' => trim($validated['nomor_virtual_account']),
+            'nomor_virtual_account' => trim($validated['nomor_virtual_account']),
+            'kantor_cabang' => trim($validated['kantor_cabang']),
+            'keterangan' => null,
             'is_utama' => !empty($validated['is_utama']),
             'status_aktif' => $validated['status_aktif'] ?? $rekening->status_aktif,
         ]);
@@ -171,30 +211,11 @@ class KasBankController extends Controller
     }
 
     /**
-     * Sub-menu 2: Saldo Awal Kas / Bank.
+     * Alias kompatibilitas: Saldo Awal Kas / Bank.
      */
     public function saldoAwal(Request $request): Response
     {
-        $user = $request->user();
-        $unitSppg = $user->getCachedUnitSppg();
-
-        $saldoAwal = null;
-        if ($unitSppg) {
-            $saldoAwal = KeuanganSaldoAwal::where('unit_sppg_id', $unitSppg->id)->first();
-        }
-
-        return Inertia::render('KasBank/SaldoAwal', [
-            'unitSppg' => $unitSppg,
-            'saldoAwal' => $saldoAwal ? [
-                'id' => $saldoAwal->id,
-                'tanggal' => $saldoAwal->tanggal ? $saldoAwal->tanggal->format('Y-m-d') : null,
-                'nominal' => $saldoAwal->nominal,
-                'keterangan' => $saldoAwal->keterangan,
-                'is_locked' => $saldoAwal->is_locked,
-                'user_name' => $saldoAwal->user ? $saldoAwal->user->name : null,
-                'updated_at' => $saldoAwal->updated_at ? $saldoAwal->updated_at->toISOString() : null,
-            ] : null,
-        ]);
+        return $this->renderUnifiedKasBank($request, 'saldo-awal');
     }
 }
 

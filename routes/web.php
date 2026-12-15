@@ -190,9 +190,9 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/api/nutrisurvey/data', [GiziController::class, 'getNutrisurveyData'])->name('nutrisurvey.data');
     });
 
-    // Kas & Bank SPPG (Rekening Bank & Saldo Awal)
+    // Kas & Bank SPPG (Menu Tunggal: Rekening Bank & Saldo Awal)
     Route::prefix('kas-bank')->middleware('role:superadmin,administrator,member,staf_keuangan')->name('kas-bank.')->group(function () {
-        Route::get('/', [KasBankController::class, 'rekeningBank'])->name('index');
+        Route::get('/', [KasBankController::class, 'index'])->name('index');
         Route::get('/rekening-bank', [KasBankController::class, 'rekeningBank'])->name('rekening-bank');
         Route::post('/rekening-bank', [KasBankController::class, 'storeRekening'])->name('rekening-bank.store');
         Route::put('/rekening-bank/{id}', [KasBankController::class, 'updateRekening'])->name('rekening-bank.update');

@@ -123,6 +123,12 @@ class GiziController extends Controller
                         if ($request->has('step')) {
                             $params['step'] = $request->query('step');
                         }
+                        if ($request->filled('from')) {
+                            $params['from'] = $request->query('from');
+                        }
+                        if ($request->filled('return_tanggal')) {
+                            $params['return_tanggal'] = $request->query('return_tanggal');
+                        }
                         return redirect()->route('gizi.rancang-menu', $params);
                     }
                 }
@@ -173,7 +179,14 @@ class GiziController extends Controller
                         $targetWo->saveQuietly();
                     }
                     if ($request->query('id') !== $targetWo->uuid) {
-                        return redirect()->route('gizi.rancang-menu-manual', ['id' => $targetWo->uuid]);
+                        $params = ['id' => $targetWo->uuid];
+                        if ($request->filled('from')) {
+                            $params['from'] = $request->query('from');
+                        }
+                        if ($request->filled('return_tanggal')) {
+                            $params['return_tanggal'] = $request->query('return_tanggal');
+                        }
+                        return redirect()->route('gizi.rancang-menu-manual', $params);
                     }
                 }
             }
@@ -692,6 +705,22 @@ class GiziController extends Controller
             ]);
         });
 
+        $returnTanggal = $validated['tanggal_distribusi'] ?? $request->input('return_tanggal');
+        if ($request->input('return_to') === 'laporan-harian') {
+            if ($request->boolean('tetap_di_halaman') || $request->input('tetap_di_halaman')) {
+                return redirect()->route('gizi.rancang-menu', array_filter([
+                    'id' => $workOrder->uuid,
+                    'step' => $request->input('tab_tujuan', 'work_order'),
+                    'from' => 'laporan-harian',
+                    'return_tanggal' => $returnTanggal,
+                ]))->with('success', 'Draft rancangan menu berhasil disimpan.');
+            }
+
+            return redirect()->route('laporan.harian-lintas-sektor', array_filter([
+                'tanggal' => $returnTanggal,
+            ]))->with('success', 'Rancangan menu berhasil diperbarui.');
+        }
+
         if (($validated['metode_wo'] ?? null) === 'manual' || $request->input('metode_wo') === 'manual') {
             return redirect()->route('gizi.rancang-menu-manual')->with('success', 'Work Order Manual (' . $workOrder->nomor_wo . ') berhasil disimpan.');
         }
@@ -1002,6 +1031,8 @@ class GiziController extends Controller
             'selectedFtaFile' => $selectedFta,
             'activeTab' => $activeTab,
             'initialStep' => $step,
+            'returnTo' => $request->query('from'),
+            'returnTanggal' => $request->query('return_tanggal'),
             'workOrdersList' => $workOrders,
             'activeWorkOrder' => $activeWorkOrder,
             'periodes' => $periodes,

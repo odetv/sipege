@@ -4,7 +4,7 @@ import { usePage } from "@inertiajs/vue3";
 import Sidebar from "./Partials/Sidebar.vue";
 import Header from "./Partials/Header.vue";
 import Footer from "./Partials/Footer.vue";
-import PeriodeExpirationModal from "@/Components/PeriodeExpirationModal.vue";
+import SystemWarningsModal from "@/Components/SystemWarningsModal.vue";
 import MissingLogoWarningModal from "@/Components/MissingLogoWarningModal.vue";
 import { syncResolvedLogos } from "@/Services/unitLogoResolver";
 
@@ -129,8 +129,8 @@ defineExpose({
             </div>
         </div>
 
-        <!-- Global Pop Up Modal Periode Mau Habis & Belum Ada Periode Baru -->
-        <PeriodeExpirationModal />
+        <!-- Global Pop Up Modal Pengingat Peringatan Sistem Saat Awal Membuka Web -->
+        <SystemWarningsModal />
 
         <!-- Global Modal Peringatan Slot Logo Wajib Belum Diisi Sebelum Download -->
         <MissingLogoWarningModal />

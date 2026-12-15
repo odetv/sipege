@@ -400,11 +400,23 @@ class WorkOrderController extends Controller
         if ($request->boolean('tetap_di_halaman') || $request->input('tetap_di_halaman')) {
             $tab = $request->input('tab_tujuan', 'perencanaan');
             if ($validated['metode_wo'] === 'manual' || str_contains($request->header('Referer', ''), 'rancang-menu-manual')) {
-                return redirect()->route('gizi.rancang-menu-manual', ['id' => $workOrder->uuid])
+                $manualParams = ['id' => $workOrder->uuid, 'tab' => $tab];
+                if ($request->input('return_to') === 'laporan-harian') {
+                    $manualParams['from'] = 'laporan-harian';
+                    $manualParams['return_tanggal'] = $validated['tanggal_distribusi'] ?? $request->input('return_tanggal');
+                }
+                return redirect()->route('gizi.rancang-menu-manual', $manualParams)
                     ->with('success', 'Work Order (' . $workOrder->nomor_wo . ') berhasil disimpan.');
             }
             return redirect()->route('work-order.buat', ['id' => $workOrder->uuid, 'tab' => $tab])
                 ->with('success', 'Work Order (' . $workOrder->nomor_wo . ') berhasil disimpan.');
+        }
+
+        if ($request->input('return_to') === 'laporan-harian') {
+            $targetTanggal = $validated['tanggal_distribusi'] ?? $request->input('return_tanggal');
+            return redirect()->route('laporan.harian-lintas-sektor', array_filter([
+                'tanggal' => $targetTanggal,
+            ]))->with('success', 'Work Order (' . $workOrder->nomor_wo . ') berhasil diperbarui.');
         }
 
         $msg = $validated['metode_wo'] === 'manual'

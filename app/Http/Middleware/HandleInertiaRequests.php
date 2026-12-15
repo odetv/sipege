@@ -92,6 +92,32 @@ class HandleInertiaRequests extends Middleware
             ],
             'unitSppg' => $unitSppg,
             'resolvedLogos' => fn () => \App\Services\LogoResolverService::resolveAllForUnit($unitId),
+            'kasBankStatus' => function () use ($user, $unitId) {
+                if (!$user || !$unitId) {
+                    return [
+                        'has_rekening' => true,
+                        'missing_rekening' => false,
+                        'rekening_count' => 0,
+                    ];
+                }
+
+                $count = \App\Models\RekeningBank::where('unit_sppg_id', $unitId)
+                    ->where('status_aktif', true)
+                    ->where(function ($q) {
+                        $q->where(function ($q2) {
+                            $q2->whereNotNull('nomor_virtual_account')->where('nomor_virtual_account', '!=', '');
+                        })->orWhere(function ($q2) {
+                            $q2->whereNotNull('nomor_rekening')->where('nomor_rekening', '!=', '');
+                        });
+                    })
+                    ->count();
+
+                return [
+                    'has_rekening' => $count > 0,
+                    'missing_rekening' => $count === 0,
+                    'rekening_count' => $count,
+                ];
+            },
             'periodes' => fn () => $user ? \App\Models\Periode::getUntukDropdown($unitId)->map(function ($p) {
                 return [
                     'id'                => $p->id,
@@ -104,6 +130,66 @@ class HandleInertiaRequests extends Middleware
                 ];
             }) : [],
             'periodeAlert' => fn () => $user ? $this->getPeriodeExpirationAlert($unitId) : null,
+            'laporanHarianWarning' => fn () => $user ? $this->getLaporanHarianDokumentasiWarning($unitId) : null,
+        ];
+    }
+
+    /**
+     * Hitung jumlah tanggal WO di periode aktif saat ini (hingga hari ini)
+     * yang dokumentasi fotonya belum diisi (0) atau belum lengkap (< 4 foto).
+     */
+    protected function getLaporanHarianDokumentasiWarning(?int $unitId = null): ?array
+    {
+        if (!$unitId) {
+            return null;
+        }
+
+        $tz = config('app.timezone', 'Asia/Makassar') ?: 'Asia/Makassar';
+        $todayStr = \Illuminate\Support\Carbon::now($tz)->format('Y-m-d');
+
+        $periodes = \App\Models\Periode::getUntukDropdown($unitId);
+        $activePeriode = $periodes->first(function ($p) use ($todayStr) {
+            $s = $p->tanggal_mulai?->format('Y-m-d');
+            $e = $p->tanggal_selesai?->format('Y-m-d');
+            return $s && $e && $todayStr >= $s && $todayStr <= $e;
+        });
+
+        if (!$activePeriode) {
+            return [
+                'incomplete_count' => 0,
+                'empty_count' => 0,
+                'partial_count' => 0,
+                'periode_nomor' => null,
+            ];
+        }
+
+        $startStr = $activePeriode->tanggal_mulai->format('Y-m-d');
+        $endStr = min($todayStr, $activePeriode->tanggal_selesai->format('Y-m-d'));
+
+        $wos = \App\Models\WorkOrder::where('unit_sppg_id', $unitId)
+            ->whereDate('tanggal_distribusi', '>=', $startStr)
+            ->whereDate('tanggal_distribusi', '<=', $endStr)
+            ->withCount(['files as dokumentasi_count' => fn ($q) => $q->where('category', 'wo_dokumentasi')])
+            ->get(['id', 'tanggal_distribusi']);
+
+        $emptyCount = 0;
+        $partialCount = 0;
+        foreach ($wos as $wo) {
+            $cnt = (int) ($wo->dokumentasi_count ?? 0);
+            if ($cnt === 0) {
+                $emptyCount++;
+            } elseif ($cnt < 4) {
+                $partialCount++;
+            }
+        }
+
+        return [
+            'incomplete_count' => $emptyCount + $partialCount,
+            'empty_count' => $emptyCount,
+            'partial_count' => $partialCount,
+            'periode_nomor' => $activePeriode->nomor_periode,
+            'tanggal_mulai' => $startStr,
+            'tanggal_selesai' => $activePeriode->tanggal_selesai->format('Y-m-d'),
         ];
     }
 

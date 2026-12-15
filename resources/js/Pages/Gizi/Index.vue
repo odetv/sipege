@@ -54,6 +54,14 @@ const props = defineProps({
         type: String,
         default: null,
     },
+    returnTo: {
+        type: String,
+        default: null,
+    },
+    returnTanggal: {
+        type: String,
+        default: null,
+    },
     workOrdersList: {
         type: Array,
         default: () => [],
@@ -226,6 +234,8 @@ const pageTitle = computed(() => {
                 :selected-fta="activeFtaFile"
                 :stats="stats"
                 :initial-step="initialStep"
+                :return-to="returnTo"
+                :return-tanggal="returnTanggal"
                 :work-orders-list="workOrdersList"
                 :active-work-order="activeWorkOrder"
                 :periodes="periodes"
@@ -242,6 +252,8 @@ const pageTitle = computed(() => {
                 :kelompok-list="kelompokList"
                 :work-orders-list="workOrdersList"
                 :active-work-order="activeWorkOrder"
+                :return-to="returnTo"
+                :return-tanggal="returnTanggal"
                 :tkpi-list="activeTkpiList"
                 :tkpi-datasets="tkpiDatasets"
                 :periodes="periodes"

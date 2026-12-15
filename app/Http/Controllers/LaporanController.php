@@ -36,12 +36,15 @@ class LaporanController extends Controller
         // Kepala SPPG (dari user pemilik unit atau user aktif)
         $kepalaSppg = $unitSppg?->user?->nama_lengkap ?? $user->nama_lengkap ?? $user->nama;
 
-        // Seluruh WO untuk kalender dan dropdown
+        // Seluruh WO untuk kalender dan dropdown (disertai jumlah foto dokumentasi)
         $woQuery = WorkOrder::query();
         if ($unitId) {
             $woQuery->where('unit_sppg_id', $unitId);
         }
-        $allWorkOrders = $woQuery->orderBy('tanggal_distribusi', 'desc')->get(['id', 'uuid', 'nomor_wo', 'tanggal_distribusi', 'nama_menu', 'status', 'total_pm', 'total_pk', 'total_pb']);
+        $allWorkOrders = $woQuery
+            ->withCount(['files as dokumentasi_count' => fn ($q) => $q->where('category', 'wo_dokumentasi')])
+            ->orderBy('tanggal_distribusi', 'desc')
+            ->get(['id', 'uuid', 'nomor_wo', 'tanggal_distribusi', 'nama_menu', 'status', 'total_pm', 'total_pk', 'total_pb']);
 
         // Tentukan tanggal yang dipilih (default: hari ini di timezone SPPG, atau parameter query ?tanggal=...)
         $tz = config('app.timezone', 'Asia/Makassar') ?: 'Asia/Makassar';
@@ -89,6 +92,7 @@ class LaporanController extends Controller
                 'nama_menu' => $item->nama_menu,
                 'status' => $item->status,
                 'total_pm' => $item->total_pm,
+                'dokumentasi_count' => (int) ($item->dokumentasi_count ?? 0),
             ];
         });
 
@@ -139,6 +143,7 @@ class LaporanController extends Controller
                 'nama_menu' => $item->nama_menu,
                 'status' => $item->status,
                 'total_pm' => $item->total_pm,
+                'dokumentasi_count' => (int) ($item->dokumentasi_count ?? 0),
             ];
         });
 

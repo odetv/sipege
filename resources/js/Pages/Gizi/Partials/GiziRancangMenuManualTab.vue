@@ -101,6 +101,14 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    returnTo: {
+        type: String,
+        default: null,
+    },
+    returnTanggal: {
+        type: String,
+        default: null,
+    },
     tkpiList: {
         type: Array,
         default: () => [],
@@ -119,6 +127,67 @@ const props = defineProps({
     },
 });
 
+
+const currentManualPage = usePage();
+
+function getManualQueryParam(name) {
+    try {
+        const searchStr =
+            typeof window !== "undefined"
+                ? window.location.search
+                : (currentManualPage?.url || "").split("?")[1] || "";
+        return new URLSearchParams(searchStr).get(name) || "";
+    } catch {
+        return "";
+    }
+}
+
+const isFromLaporanHarian = computed(() => {
+    void currentManualPage?.url;
+    return (
+        props.returnTo === "laporan-harian" ||
+        getManualQueryParam("from") === "laporan-harian"
+    );
+});
+
+const returnTanggalParam = computed(() => {
+    void currentManualPage?.url;
+    return props.returnTanggal || getManualQueryParam("return_tanggal") || "";
+});
+
+function getTargetManualReturnTanggal() {
+    const t = String(
+        tanggalRencana.value ||
+            currentWo.value?.tanggal_distribusi ||
+            props.editWorkOrder?.tanggal_distribusi ||
+            returnTanggalParam.value ||
+            "",
+    ).substring(0, 10);
+    return t || undefined;
+}
+
+function getManualBackDestinationUrl() {
+    if (isFromLaporanHarian.value) {
+        const tanggal = getTargetManualReturnTanggal();
+        return route(
+            "laporan.harian-lintas-sektor",
+            tanggal ? { tanggal } : {},
+        );
+    }
+    return null;
+}
+
+function handleKembaliKeLaporanHarianManual() {
+    const dest = getManualBackDestinationUrl();
+    if (!dest) return;
+    if (isFormDirty.value) {
+        pendingNavigation.value = { url: dest, method: "get" };
+        showLeaveConfirmModal.value = true;
+    } else {
+        isNavigationConfirmed.value = true;
+        router.visit(dest);
+    }
+}
 
 const currentTab = ref(props.activeTab || "perencanaan");
 
@@ -2551,6 +2620,7 @@ function handleSavePerencanaan(lanjutKeRancangMenu = false) {
         return;
     }
 
+    const wasFromLaporanHarian = isFromLaporanHarian.value;
     isSubmitting.value = true;
 
     const cleanSubMenus = subMenuKeys.value.map((k) =>
@@ -2582,8 +2652,14 @@ function handleSavePerencanaan(lanjutKeRancangMenu = false) {
         lanjut_ke_rancang_menu:
             metodeWo.value === "manual" ? false : lanjutKeRancangMenu,
         step: lanjutKeRancangMenu ? "work_order" : null,
-        tetap_di_halaman: true,
+        tetap_di_halaman: isFromLaporanHarian.value ? false : true,
         tab_tujuan: activeManualTab.value,
+        ...(isFromLaporanHarian.value
+            ? {
+                  return_to: "laporan-harian",
+                  return_tanggal: getTargetManualReturnTanggal(),
+              }
+            : {}),
         akg_pk: akgPk.value,
         akg_pb: akgPb.value,
         akg_alergi: filteredAkgAlergiPayload.value,
@@ -2627,6 +2703,9 @@ function handleSavePerencanaan(lanjutKeRancangMenu = false) {
                     ? "Perencanaan Produksi WO Manual berhasil disimpan!"
                     : "Perencanaan Produksi Work Order berhasil disimpan!",
             );
+            if (wasFromLaporanHarian) {
+                return;
+            }
             if (metodeWo.value === "manual") {
                 router.visit(route("gizi.rancang-menu-manual"));
             } else if (!lanjutKeRancangMenu) {
@@ -2779,6 +2858,12 @@ function handleSavePerencanaanManualAndOpenFormula() {
         lanjut_ke_rancang_menu: false,
         tetap_di_halaman: true,
         tab_tujuan: "formula",
+        ...(isFromLaporanHarian.value
+            ? {
+                  return_to: "laporan-harian",
+                  return_tanggal: getTargetManualReturnTanggal(),
+              }
+            : {}),
         akg_pk: akgPk.value,
         akg_pb: akgPb.value,
         akg_alergi: filteredAkgAlergiPayload.value,
@@ -2835,6 +2920,7 @@ function handleSavePerencanaanManualComplete() {
         return;
     }
 
+    const wasFromLaporanHarian = isFromLaporanHarian.value;
     isSubmitting.value = true;
 
     const cleanSubMenus = subMenuKeys.value.map((k) =>
@@ -2866,6 +2952,12 @@ function handleSavePerencanaanManualComplete() {
         lanjut_ke_rancang_menu: false,
         tetap_di_halaman: false,
         tab_tujuan: "perencanaan",
+        ...(isFromLaporanHarian.value
+            ? {
+                  return_to: "laporan-harian",
+                  return_tanggal: getTargetManualReturnTanggal(),
+              }
+            : {}),
         akg_pk: akgPk.value,
         akg_pb: akgPb.value,
         akg_alergi: filteredAkgAlergiPayload.value,
@@ -2902,6 +2994,9 @@ function handleSavePerencanaanManualComplete() {
                 initialFormSnapshot.value = takeFormSnapshot();
             });
             triggerSubmitSuccess("Work Order berhasil disimpan!");
+            if (wasFromLaporanHarian) {
+                return;
+            }
             router.visit(route("gizi.rancang-menu-manual"));
         },
         onError: (err) => {
@@ -3513,7 +3608,9 @@ function handleConfirmLeave() {
         }
 
         if (nav.type === "history_back") {
-            router.visit(route("work-order.daftar"));
+            router.visit(
+                getManualBackDestinationUrl() || route("work-order.daftar"),
+            );
             return;
         }
 
@@ -3529,7 +3626,7 @@ function handleConfirmLeave() {
         }
     }
 
-    router.visit(route("work-order.daftar"));
+    router.visit(getManualBackDestinationUrl() || route("work-order.daftar"));
 }
 
 function handleCancelLeave() {
@@ -3854,15 +3951,28 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    @click="handleGantiWorkOrder"
-                    class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                    title="Pilih Work Order lain untuk dirancang"
-                >
-                    <RotateCcw class="h-3.5 w-3.5 text-slate-500" />
-                    <span>Ganti Work Order</span>
-                </button>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button
+                        v-if="isFromLaporanHarian"
+                        type="button"
+                        @click="handleKembaliKeLaporanHarianManual"
+                        class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                        title="Kembali ke halaman Laporan Harian"
+                    >
+                        <ChevronLeft class="h-3.5 w-3.5" />
+                        <span>Kembali ke Laporan Harian</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="handleGantiWorkOrder"
+                        class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                        title="Pilih Work Order lain untuk dirancang"
+                    >
+                        <RotateCcw class="h-3.5 w-3.5 text-slate-500" />
+                        <span>Ganti Work Order</span>
+                    </button>
+                </div>
             </div>
 
             <!-- Tab Navigasi Mode Manual: Perencanaan Produksi & Formula Makanan -->

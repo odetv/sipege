@@ -18,11 +18,12 @@ import {
     Utensils,
     CheckCircle2,
     AlertCircle,
+    AlertTriangle,
     Info,
     Send,
     Edit3,
     Eye,
-    RotateCcw,
+    ExternalLink,
     ShieldAlert,
     PlusCircle,
     Image as ImageIcon,
@@ -32,6 +33,7 @@ import {
 import Button from "@/Components/ui/Button.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
 import WoDokumentasiPanel from "@/Components/Laporan/WoDokumentasiPanel.vue";
+import { MIN_PHOTO_COUNT } from "@/Services/imageCompressionHelper";
 
 const props = defineProps({
     unitSppg: {
@@ -1402,25 +1404,64 @@ const defaultNarasiText = computed(() => {
     return lines.join("\n");
 });
 
-// Mode Edit Teks Manual
-const isEditing = ref(false);
-const customNarasiText = ref("");
+// Narasi laporan selalu mengikuti data Work Order tanggal terpilih (edit melalui Rancang Menu)
+const activeNarasiText = computed(() => defaultNarasiText.value);
 
-const activeNarasiText = computed(() => {
-    if (isEditing.value || customNarasiText.value) {
-        return customNarasiText.value;
+function openWorkOrderInRancangMenu() {
+    const wo = props.workOrder;
+    const woDate = wo?.tanggal_distribusi
+        ? String(wo.tanggal_distribusi).substring(0, 10)
+        : "";
+    const targetDate = woDate || props.selectedDate || "";
+
+    if (!wo) {
+        if (props.selectedDate) {
+            router.visit(
+                route("gizi.rancang-menu", {
+                    tanggal: props.selectedDate,
+                    from: "laporan-harian",
+                    return_tanggal: props.selectedDate,
+                }),
+            );
+        } else {
+            router.visit(route("gizi.rancang-menu"));
+        }
+        return;
     }
-    return defaultNarasiText.value;
-});
 
-function handleStartEdit() {
-    customNarasiText.value = activeNarasiText.value;
-    isEditing.value = true;
-}
+    const targetId = wo.uuid || wo.id;
+    let isManual = wo.metode_wo === "manual";
+    if (!isManual && wo.catatan) {
+        try {
+            const parsedCatatan =
+                typeof wo.catatan === "string"
+                    ? JSON.parse(wo.catatan)
+                    : wo.catatan;
+            if (parsedCatatan?.metode_wo === "manual") {
+                isManual = true;
+            }
+        } catch {}
+    }
 
-function handleResetEdit() {
-    customNarasiText.value = "";
-    isEditing.value = false;
+    if (isManual) {
+        router.visit(
+            route("gizi.rancang-menu-manual", {
+                id: targetId,
+                from: "laporan-harian",
+                return_tanggal: targetDate,
+            }),
+        );
+        return;
+    }
+
+    router.visit(
+        route("gizi.rancang-menu", {
+            id: targetId,
+            step: "work_order",
+            from: "laporan-harian",
+            return_tanggal: targetDate,
+        }),
+    );
 }
 
 // Fitur Salin ke Clipboard
@@ -1903,6 +1944,126 @@ watch(
     { immediate: true, deep: true },
 );
 
+const currentDokumentasiCount = computed(() => {
+    if (!localDokumentasiWorkOrder.value) return 0;
+    return Array.isArray(localDokumentasiWorkOrder.value.dokumentasi_files)
+        ? localDokumentasiWorkOrder.value.dokumentasi_files.length
+        : 0;
+});
+
+function getWoDokumentasiCount(cWo) {
+    if (!cWo) return 0;
+    if (
+        localDokumentasiWorkOrder.value &&
+        Number(localDokumentasiWorkOrder.value.id) === Number(cWo.id)
+    ) {
+        return currentDokumentasiCount.value;
+    }
+    return Number(cWo.dokumentasi_count ?? 0);
+}
+
+function getDokumentasiStatusText(cWo) {
+    const cnt = getWoDokumentasiCount(cWo);
+    if (cnt === 0) return `⚠ Belum Isi (0/${MIN_PHOTO_COUNT})`;
+    if (cnt < MIN_PHOTO_COUNT) return `⚠ Kurang (${cnt}/${MIN_PHOTO_COUNT})`;
+    return `✓ Lengkap (${cnt}/8)`;
+}
+
+const showAllIncompleteDates = ref(false);
+const showAllPeriodsIncomplete = ref(false);
+
+const currentActivePeriode = computed(() => {
+    const today = props.todayDate || "";
+    const list = allPeriodes.value || [];
+    if (today) {
+        const matchedToday = list.find((p) => {
+            const s = String(p.tanggal_mulai || "").substring(0, 10);
+            const e = String(p.tanggal_selesai || "").substring(0, 10);
+            return s && e && today >= s && today <= e;
+        });
+        if (matchedToday) return matchedToday;
+    }
+    return list.find((p) => p.status === "aktif") || null;
+});
+
+function isDateInActivePeriode(dateStr) {
+    const p = currentActivePeriode.value;
+    if (!p || !dateStr) return false;
+    const s = String(p.tanggal_mulai || "").substring(0, 10);
+    const e = String(p.tanggal_selesai || "").substring(0, 10);
+    return s && e && dateStr >= s && dateStr <= e;
+}
+
+// Daftar seluruh tanggal WO hingga hari ini (atau tanggal terpilih) yang dokumentasinya masih 0 atau < MIN_PHOTO_COUNT
+const allIncompleteDokumentasiWos = computed(() => {
+    const cutoff = props.todayDate || props.selectedDate || "";
+    return (props.calendarWorkOrders || [])
+        .filter((cWo) => {
+            if (!cWo?.tanggal) return false;
+            if (cutoff && cWo.tanggal > cutoff && cWo.tanggal !== props.selectedDate) {
+                return false;
+            }
+            return getWoDokumentasiCount(cWo) < MIN_PHOTO_COUNT;
+        })
+        .map((cWo) => {
+            const count = getWoDokumentasiCount(cWo);
+            return {
+                ...cWo,
+                count,
+                status: count === 0 ? "kosong" : "kurang",
+                inActivePeriode: isDateInActivePeriode(cWo.tanggal),
+            };
+        });
+});
+
+const activePeriodeIncompleteWos = computed(() => {
+    if (!currentActivePeriode.value) return [];
+    return allIncompleteDokumentasiWos.value.filter((w) => w.inActivePeriode);
+});
+
+const pastPeriodIncompleteWos = computed(() => {
+    if (!currentActivePeriode.value) return allIncompleteDokumentasiWos.value;
+    return allIncompleteDokumentasiWos.value.filter((w) => !w.inActivePeriode);
+});
+
+const displayedIncompleteWos = computed(() => {
+    if (showAllPeriodsIncomplete.value) {
+        return allIncompleteDokumentasiWos.value;
+    }
+    return activePeriodeIncompleteWos.value;
+});
+
+const emptyDokumentasiCount = computed(
+    () => displayedIncompleteWos.value.filter((w) => w.status === "kosong").length,
+);
+const partialDokumentasiCount = computed(
+    () => displayedIncompleteWos.value.filter((w) => w.status === "kurang").length,
+);
+const visibleIncompleteDokumentasiWos = computed(() => {
+    if (showAllIncompleteDates.value) return displayedIncompleteWos.value;
+    return displayedIncompleteWos.value.slice(0, 6);
+});
+
+function handleDokumentasiFilesChanged() {
+    router.reload({
+        only: ["laporanHarianWarning", "calendarWorkOrders"],
+        preserveState: true,
+        preserveScroll: true,
+    });
+}
+
+const selectedDateDokumentasiWarning = computed(() => {
+    if (!localDokumentasiWorkOrder.value) return null;
+    const count = currentDokumentasiCount.value;
+    if (count >= MIN_PHOTO_COUNT) return null;
+    return {
+        status: count === 0 ? "kosong" : "kurang",
+        count,
+        min: MIN_PHOTO_COUNT,
+        missing: Math.max(0, MIN_PHOTO_COUNT - count),
+    };
+});
+
 function scrollToDokumentasiSection() {
     const el = document.getElementById("harian-dokumentasi-section");
     if (el) {
@@ -2052,7 +2213,7 @@ function scrollToDokumentasiSection() {
                             >
                                 {{ formatTanggalIndo(cWo.tanggal) }} — {{ cWo.nama_menu }} ({{
                                     cWo.total_pm
-                                }} Porsi)
+                                }} Porsi) [{{ getDokumentasiStatusText(cWo) }}]
                             </option>
                         </select>
                     </div>
@@ -2100,38 +2261,248 @@ function scrollToDokumentasiSection() {
                         v-if="localDokumentasiWorkOrder"
                         type="button"
                         @click="scrollToDokumentasiSection"
-                        class="px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200/80"
+                        :class="[
+                            'px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 border',
+                            currentDokumentasiCount === 0
+                                ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300'
+                                : currentDokumentasiCount < MIN_PHOTO_COUNT
+                                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300',
+                        ]"
                     >
-                        <ImageIcon class="w-4 h-4" />
+                        <AlertTriangle
+                            v-if="currentDokumentasiCount < MIN_PHOTO_COUNT"
+                            class="w-4 h-4 shrink-0"
+                        />
+                        <CheckCircle2 v-else class="w-4 h-4 shrink-0" />
                         <span>
-                            Dokumentasi ({{ (localDokumentasiWorkOrder.dokumentasi_files || []).length }}/8)
+                            Dokumentasi ({{ currentDokumentasiCount }}/8{{
+                                currentDokumentasiCount === 0
+                                    ? " • Belum Isi"
+                                    : currentDokumentasiCount < MIN_PHOTO_COUNT
+                                      ? " • Kurang"
+                                      : ""
+                            }})
                         </span>
                     </button>
                 </div>
 
-                <!-- Tombol Edit / Reset Teks saat di tab Narasi -->
+                <!-- Arahkan Edit Data ke Rancang Menu sesuai WO tanggal terpilih -->
+                <div class="flex items-center gap-2">
+                    <button
+                        type="button"
+                        @click="openWorkOrderInRancangMenu"
+                        :title="
+                            workOrder
+                                ? `Edit data Work Order (${workOrder.nomor_wo}) di Rancang Menu`
+                                : `Buat rancangan menu untuk tanggal ${formatTanggalIndo(selectedDate)}`
+                        "
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer"
+                    >
+                        <Edit3 class="w-3.5 h-3.5 shrink-0" />
+                        <span>{{
+                            workOrder
+                                ? "Edit via Rancang Menu"
+                                : "Buat di Rancang Menu"
+                        }}</span>
+                        <ExternalLink class="w-3 h-3 opacity-75 shrink-0" />
+                    </button>
+                </div>
+            </div>
+
+            <!-- ALERT PERINGATAN DOKUMENTASI FOTO BELUM DIISI / BELUM LENGKAP -->
+            <div
+                v-if="
+                    selectedDateDokumentasiWarning ||
+                    allIncompleteDokumentasiWos.length > 0
+                "
+                class="space-y-3"
+            >
+                <!-- Peringatan khusus tanggal yang sedang dibuka -->
                 <div
-                    v-if="activeTab === 'narasi'"
-                    class="flex items-center gap-2"
+                    v-if="selectedDateDokumentasiWarning"
+                    :class="[
+                        'p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs',
+                        selectedDateDokumentasiWarning.status === 'kosong'
+                            ? 'bg-rose-50 border-rose-200 text-rose-900'
+                            : 'bg-amber-50 border-amber-200 text-amber-900',
+                    ]"
                 >
+                    <div class="flex items-start gap-3">
+                        <AlertTriangle
+                            :class="[
+                                'w-5 h-5 shrink-0 mt-0.5',
+                                selectedDateDokumentasiWarning.status === 'kosong'
+                                    ? 'text-rose-600'
+                                    : 'text-amber-600',
+                            ]"
+                        />
+                        <div class="space-y-0.5">
+                            <p class="font-extrabold">
+                                {{
+                                    selectedDateDokumentasiWarning.status ===
+                                    "kosong"
+                                        ? `Dokumentasi Foto Tanggal ${formatTanggalIndo(selectedDate)} Belum Diisi`
+                                        : `Dokumentasi Foto Tanggal ${formatTanggalIndo(selectedDate)} Belum Lengkap`
+                                }}
+                            </p>
+                            <p class="leading-relaxed opacity-90">
+                                Baru tersedia
+                                <strong>{{
+                                    selectedDateDokumentasiWarning.count
+                                }}</strong>
+                                dari minimal
+                                <strong>{{
+                                    selectedDateDokumentasiWarning.min
+                                }}</strong>
+                                foto wajib dokumentasi kegiatan ({{
+                                    selectedDateDokumentasiWarning.status ===
+                                    "kosong"
+                                        ? "wajib unggah minimal 4 foto"
+                                        : `kurang ${selectedDateDokumentasiWarning.missing} foto lagi`
+                                }}).
+                            </p>
+                        </div>
+                    </div>
                     <button
-                        v-if="!isEditing"
                         type="button"
-                        @click="handleStartEdit"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+                        @click="scrollToDokumentasiSection"
+                        :class="[
+                            'w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-xs transition-colors cursor-pointer shrink-0',
+                            selectedDateDokumentasiWarning.status === 'kosong'
+                                ? 'bg-rose-600 hover:bg-rose-700'
+                                : 'bg-amber-600 hover:bg-amber-700',
+                        ]"
                     >
-                        <Edit3 class="w-3.5 h-3.5" />
-                        <span>Sesuaikan Redaksi</span>
+                        <ImageIcon class="w-4 h-4" />
+                        <span>Unggah Foto Sekarang</span>
                     </button>
-                    <button
-                        v-else
-                        type="button"
-                        @click="handleResetEdit"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                </div>
+
+                <!-- Rekap tanggal yang dokumentasinya belum lengkap / belum diisi (default 1 periode aktif, bisa tampilkan semua) -->
+                <div
+                    v-if="allIncompleteDokumentasiWos.length > 0"
+                    :class="[
+                        'p-4 rounded-2xl bg-white border shadow-2xs space-y-2.5 text-xs',
+                        displayedIncompleteWos.length > 0
+                            ? 'border-amber-200/90'
+                            : 'border-slate-200',
+                    ]"
+                >
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2 text-slate-900 font-extrabold">
+                            <span
+                                :class="[
+                                    'w-6 h-6 rounded-lg border flex items-center justify-center shrink-0',
+                                    displayedIncompleteWos.length > 0
+                                        ? 'bg-amber-100 text-amber-700 border-amber-200'
+                                        : 'bg-emerald-100 text-emerald-700 border-emerald-200',
+                                ]"
+                            >
+                                <AlertTriangle
+                                    v-if="displayedIncompleteWos.length > 0"
+                                    class="w-3.5 h-3.5"
+                                />
+                                <CheckCircle2 v-else class="w-3.5 h-3.5" />
+                            </span>
+                            <span v-if="!showAllPeriodsIncomplete">
+                                <template v-if="activePeriodeIncompleteWos.length > 0">
+                                    Perhatian{{
+                                        currentActivePeriode?.nomor_periode
+                                            ? ` (Periode ${currentActivePeriode.nomor_periode} Aktif)`
+                                            : " (Periode Aktif)"
+                                    }}: Terdapat {{ activePeriodeIncompleteWos.length }} Tanggal Dokumentasi Belum Terpenuhi
+                                </template>
+                                <template v-else>
+                                    Dokumentasi{{
+                                        currentActivePeriode?.nomor_periode
+                                            ? ` Periode ${currentActivePeriode.nomor_periode} Aktif`
+                                            : " Periode Aktif"
+                                    }} Sudah Lengkap
+                                </template>
+                            </span>
+                            <span v-else>
+                                Perhatian (Semua Periode): Terdapat {{ allIncompleteDokumentasiWos.length }} Tanggal Dokumentasi Belum Terpenuhi
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
+                            <span
+                                v-if="emptyDokumentasiCount > 0"
+                                class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200"
+                            >
+                                {{ emptyDokumentasiCount }} Belum Isi
+                            </span>
+                            <span
+                                v-if="partialDokumentasiCount > 0"
+                                class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200"
+                            >
+                                {{ partialDokumentasiCount }} Belum Lengkap
+                            </span>
+                            <button
+                                v-if="pastPeriodIncompleteWos.length > 0"
+                                type="button"
+                                @click="
+                                    showAllPeriodsIncomplete = !showAllPeriodsIncomplete;
+                                    showAllIncompleteDates = false;
+                                "
+                                class="px-2.5 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-colors cursor-pointer"
+                            >
+                                {{
+                                    showAllPeriodsIncomplete
+                                        ? `Hanya Periode Aktif (${activePeriodeIncompleteWos.length})`
+                                        : `Tampilkan Semua (+${pastPeriodIncompleteWos.length} Periode Lalu)`
+                                }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="visibleIncompleteDokumentasiWos.length > 0"
+                        class="flex flex-wrap gap-1.5"
                     >
-                        <RotateCcw class="w-3.5 h-3.5" />
-                        <span>Kembalikan Narasi Asli</span>
-                    </button>
+                        <button
+                            v-for="item in visibleIncompleteDokumentasiWos"
+                            :key="item.id"
+                            type="button"
+                            @click="handleSelectDate(item.tanggal)"
+                            :class="[
+                                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer',
+                                item.tanggal === selectedDate
+                                    ? 'ring-2 ring-primary/30'
+                                    : '',
+                                item.status === 'kosong'
+                                    ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200',
+                            ]"
+                            :title="`Buka Laporan Tanggal ${formatTanggalIndo(item.tanggal)} (${item.nama_menu})`"
+                        >
+                            <span>{{ formatTanggalIndo(item.tanggal) }}</span>
+                            <span
+                                :class="[
+                                    'px-1.5 py-0.5 rounded-md text-[10px] font-extrabold',
+                                    item.status === 'kosong'
+                                        ? 'bg-rose-600 text-white'
+                                        : 'bg-amber-600 text-white',
+                                ]"
+                            >
+                                {{ item.count }}/{{ MIN_PHOTO_COUNT }}
+                                {{ item.status === "kosong" ? "Kosong" : "Kurang" }}
+                            </span>
+                        </button>
+
+                        <button
+                            v-if="displayedIncompleteWos.length > 6"
+                            type="button"
+                            @click="showAllIncompleteDates = !showAllIncompleteDates"
+                            class="inline-flex items-center px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer"
+                        >
+                            {{
+                                showAllIncompleteDates
+                                    ? "Tampilkan Lebih Sedikit"
+                                    : `+${displayedIncompleteWos.length - 6} Tanggal Lainnya`
+                            }}
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -2183,12 +2554,6 @@ function scrollToDokumentasiSection() {
                             >
                                 Narasi Siap di Salin
                             </span>
-                            <span
-                                v-if="isEditing"
-                                class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300"
-                            >
-                                Mode Kustom Aktif
-                            </span>
                         </div>
 
                         <div class="flex items-center gap-2">
@@ -2212,17 +2577,9 @@ function scrollToDokumentasiSection() {
                         </div>
                     </div>
 
-                    <!-- Area Teks Narasi -->
+                    <!-- Area Teks Narasi (Read-Only mengikuti WO Rancang Menu) -->
                     <div class="p-4 sm:p-5">
-                        <textarea
-                            v-if="isEditing"
-                            v-model="customNarasiText"
-                            rows="22"
-                            class="w-full font-mono text-xs sm:text-sm text-slate-800 p-4 rounded-2xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary leading-relaxed bg-slate-50/50"
-                            placeholder="Sesuaikan narasi di sini..."
-                        ></textarea>
                         <div
-                            v-else
                             class="relative max-h-[580px] overflow-y-auto bg-slate-50/80 text-slate-800 p-4 sm:p-6 rounded-2xl font-mono text-xs sm:text-sm leading-relaxed overflow-x-auto whitespace-pre-wrap selection:bg-primary/20 selection:text-slate-900 shadow-2xs border border-slate-200"
                         >
                             {{ activeNarasiText }}
@@ -3117,6 +3474,7 @@ function scrollToDokumentasiSection() {
                         <WoDokumentasiPanel
                             :work-order="localDokumentasiWorkOrder"
                             grid-cols-class="grid-cols-2 sm:grid-cols-4 lg:grid-cols-3"
+                            @files-changed="handleDokumentasiFilesChanged"
                         />
                     </div>
                 </div>

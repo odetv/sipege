@@ -64,36 +64,36 @@ function getBarWidth(metric) {
 </script>
 
 <template>
-    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2.5 w-full">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
+    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2.5 w-full min-w-0 overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
                 <div class="p-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 shrink-0">
                     <Gauge class="h-3.5 w-3.5" />
                 </div>
-                <span class="text-xs font-bold text-slate-800 truncate">{{ title }}</span>
+                <span class="text-xs font-bold text-slate-800 break-words leading-snug">{{ title }}</span>
             </div>
             <span
                 v-if="badge"
-                class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 font-semibold shrink-0"
+                class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 font-semibold max-w-full break-words leading-snug"
             >
                 {{ badge }}
             </span>
         </div>
 
-        <div :class="['grid gap-2.5 w-full', gridClass]">
+        <div :class="['grid gap-2.5 w-full min-w-0', gridClass]">
             <div
                 v-for="(metric, idx) in metrics"
                 :key="idx"
-                class="p-2.5 rounded-lg bg-slate-50/70 border border-slate-200/80 space-y-1.5"
+                class="p-2.5 rounded-lg bg-slate-50/70 border border-slate-200/80 space-y-1.5 min-w-0 overflow-hidden"
             >
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-1.5 min-w-0">
-                        <span class="text-[11px] font-bold text-slate-700 truncate">
+                <div class="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+                        <span class="text-[11px] font-bold text-slate-700 break-words leading-tight">
                             {{ metric.label }}
                         </span>
                         <span
                             v-if="metric.periodBadge"
-                            class="text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-semibold shrink-0"
+                            class="text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-semibold max-w-full"
                         >
                             {{ metric.periodBadge }}
                         </span>
@@ -115,8 +115,8 @@ function getBarWidth(metric) {
                     />
                 </div>
 
-                <div class="flex items-center justify-between gap-2 text-[10px] font-medium text-slate-600">
-                    <span class="truncate">
+                <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] font-medium text-slate-600 min-w-0">
+                    <span class="break-words min-w-0">
                         Terpakai: <strong class="text-slate-900 font-mono">{{ metric.usedLabel }}</strong>
                         <span class="mx-1 text-slate-300">•</span>
                         Limit: <strong class="text-slate-900 font-mono">{{ metric.limitLabel }}</strong>
@@ -126,7 +126,7 @@ function getBarWidth(metric) {
                     </span>
                 </div>
 
-                <p v-if="metric.subtext" class="text-[10px] text-slate-500 truncate">
+                <p v-if="metric.subtext" class="text-[10px] text-slate-500 break-words leading-snug">
                     {{ metric.subtext }}
                 </p>
             </div>

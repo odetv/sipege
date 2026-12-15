@@ -792,24 +792,24 @@ onMounted(() => {
 
     <AppLayout title="Layanan - Admin SIPEGE">
         <!-- Kontainer Mengikuti Whitespace Penuh Sesuai Rekap Kehadiran -->
-        <div class="space-y-3.5 sm:space-y-4 w-full">
+        <div class="space-y-3.5 sm:space-y-4 w-full min-w-0 overflow-x-hidden">
             
             <!-- ─── HEADER SECTION (Bersih & Rata Kiri Kanan Tanpa Unit SPPG) ─── -->
-            <div class="flex items-center justify-between p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs w-full">
-                <div class="flex items-center gap-2.5 sm:gap-3">
+            <div class="flex items-start sm:items-center justify-between p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs w-full min-w-0 overflow-hidden">
+                <div class="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                     <div class="p-2 sm:p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-2xs shrink-0">
                         <Server class="h-5 w-5 sm:h-6 sm:w-6" />
                     </div>
-                    <div class="min-w-0">
+                    <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <h1 class="text-base sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
+                            <h1 class="text-base sm:text-xl font-bold text-slate-900 tracking-tight leading-tight break-words">
                                 Layanan Sistem & Integrasi
                             </h1>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
                                 Global Database
                             </span>
                         </div>
-                        <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5 truncate">
+                        <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5 break-words sm:truncate">
                             Kelola konfigurasi layanan terpadu: Database RDBMS, Penyimpanan (Lokal / Cloudflare R2), Mail Server (Google SMTP), dan Kecerdasan Buatan (AI)
                         </p>
                     </div>
@@ -940,29 +940,29 @@ onMounted(() => {
             <!-- ═══════════════════════════════════════════════════════════════ -->
             <!-- CONTENT TAB 1: DATABASE                                         -->
             <!-- ═══════════════════════════════════════════════════════════════ -->
-            <div v-if="activeTab === 'database'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full">
+            <div v-if="activeTab === 'database'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full min-w-0">
                 <!-- KPI Status Database (Rata Penuh 2 Kolom HP & 4 Kolom Desktop) -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 w-full">
-                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Status Koneksi</p>
-                            <Database class="h-3.5 w-3.5 text-emerald-600" />
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 w-full min-w-0">
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Status Koneksi</p>
+                            <Database class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         </div>
-                        <div class="flex items-center gap-2 mt-1">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                            <span class="text-base sm:text-lg font-bold text-slate-900 capitalize">{{ databaseInfo.status }}</span>
+                        <div class="flex items-center gap-2 mt-1 min-w-0">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+                            <span class="text-sm sm:text-lg font-bold text-slate-900 capitalize truncate">{{ databaseInfo.status }}</span>
                         </div>
                         <p class="text-[10px] text-emerald-600 font-semibold mt-0.5 truncate">
                             Koneksi RDBMS aktif & stabil
                         </p>
                     </div>
 
-                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Waktu Respon (Latency)</p>
-                            <Activity class="h-3.5 w-3.5 text-indigo-600" />
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Latency Respon</p>
+                            <Activity class="h-3.5 w-3.5 text-indigo-600 shrink-0" />
                         </div>
-                        <p class="text-base sm:text-lg font-bold text-indigo-600 font-mono mt-1">
+                        <p class="text-sm sm:text-lg font-bold text-indigo-600 font-mono mt-1 truncate">
                             {{ liveDbLatency }} <span class="text-xs font-normal text-slate-500">ms</span>
                         </p>
                         <p class="text-[10px] text-indigo-600 font-medium mt-0.5 truncate">
@@ -970,10 +970,10 @@ onMounted(() => {
                         </p>
                     </div>
 
-                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Engine / Provider</p>
-                            <Server class="h-3.5 w-3.5 text-amber-600" />
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Engine / Provider</p>
+                            <Server class="h-3.5 w-3.5 text-amber-600 shrink-0" />
                         </div>
                         <p class="text-sm sm:text-base font-bold text-slate-900 mt-1 truncate">
                             {{ databaseInfo.driver_label }}
@@ -983,12 +983,12 @@ onMounted(() => {
                         </p>
                     </div>
 
-                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Tabel Terdaftar</p>
-                            <Layers class="h-3.5 w-3.5 text-blue-600" />
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Tabel Terdaftar</p>
+                            <Layers class="h-3.5 w-3.5 text-blue-600 shrink-0" />
                         </div>
-                        <p class="text-base sm:text-lg font-bold text-slate-900 font-mono mt-1">
+                        <p class="text-sm sm:text-lg font-bold text-slate-900 font-mono mt-1 truncate">
                             {{ databaseInfo.tables_count }} <span class="text-xs font-normal text-slate-500">Tabel</span>
                         </p>
                         <p class="text-[10px] text-blue-600 font-medium mt-0.5 truncate">
@@ -1005,18 +1005,18 @@ onMounted(() => {
                 />
 
                 <!-- PILIH TARGET DATABASE (Lokal vs Cloud) -->
-                <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full">
-                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full min-w-0 overflow-hidden">
+                    <span class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1 break-words">
                         PILIH KONEKSI DATABASE (RDBMS TARGET):
                     </span>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full min-w-0">
                         <!-- Opsi 1: Cloud Database (Supabase) -->
                         <button
                             type="button"
                             @click="selectedDbTab = 'cloud'"
                             :class="[
-                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer',
+                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer min-w-0 w-full',
                                 selectedDbTab === 'cloud'
                                     ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950 font-medium ring-1 ring-emerald-600 shadow-2xs'
                                     : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700',
@@ -1026,15 +1026,15 @@ onMounted(() => {
                                 <Cloud class="h-4 w-4" />
                             </div>
                             <div class="min-w-0 flex-1">
-                                <div class="flex items-center justify-between gap-1">
-                                    <span class="text-xs font-bold text-slate-900">Database Cloud (Supabase)</span>
+                                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                    <span class="text-xs font-bold text-slate-900 break-words">Database Cloud (Supabase)</span>
                                     <span
                                         v-if="formDatabase.active_target === 'cloud'"
-                                        class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                        class="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0"
                                     >
                                         AKTIF DIGUNAKAN
                                     </span>
-                                    <span v-else class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-slate-100 text-slate-600">
+                                    <span v-else class="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold bg-slate-100 text-slate-600 shrink-0">
                                         Cloud
                                     </span>
                                 </div>
@@ -1049,7 +1049,7 @@ onMounted(() => {
                             type="button"
                             @click="selectedDbTab = 'local'"
                             :class="[
-                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer',
+                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer min-w-0 w-full',
                                 selectedDbTab === 'local'
                                     ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950 font-medium ring-1 ring-emerald-600 shadow-2xs'
                                     : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700',
@@ -1059,15 +1059,15 @@ onMounted(() => {
                                 <Server class="h-4 w-4" />
                             </div>
                             <div class="min-w-0 flex-1">
-                                <div class="flex items-center justify-between gap-1">
-                                    <span class="text-xs font-bold text-slate-900">Database Lokal (Server / Localhost)</span>
+                                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                    <span class="text-xs font-bold text-slate-900 break-words">Database Lokal (Server / Localhost)</span>
                                     <span
                                         v-if="formDatabase.active_target === 'local'"
-                                        class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                        class="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0"
                                     >
                                         AKTIF DIGUNAKAN
                                     </span>
-                                    <span v-else class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-slate-100 text-slate-600">
+                                    <span v-else class="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold bg-slate-100 text-slate-600 shrink-0">
                                         Lokal
                                     </span>
                                 </div>
@@ -1080,8 +1080,8 @@ onMounted(() => {
                 </div>
 
                 <!-- Kartu Parameter Database & Form Input Langsung -->
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 w-full">
-                    <div class="lg:col-span-2 p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 w-full min-w-0">
+                    <div class="lg:col-span-2 p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5 min-w-0 overflow-hidden">
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                             <div class="flex items-center gap-2">
                                 <component :is="selectedDbTab === 'cloud' ? Cloud : Server" :class="['h-4 w-4', selectedDbTab === 'cloud' ? 'text-amber-600' : 'text-blue-600']" />
@@ -1262,7 +1262,7 @@ onMounted(() => {
                     </div>
 
                     <!-- Panel Informasi Keamanan Database -->
-                    <div class="p-3.5 sm:p-4 rounded-xl bg-slate-900 text-white shadow-2xs space-y-3 flex flex-col justify-between">
+                    <div class="p-3.5 sm:p-4 rounded-xl bg-slate-900 text-white shadow-2xs space-y-3 flex flex-col justify-between min-w-0 overflow-hidden">
                         <div class="space-y-2.5">
                             <div class="flex items-center gap-2 text-emerald-400">
                                 <ShieldCheck class="h-4 w-4" />
@@ -1289,8 +1289,8 @@ onMounted(() => {
                             </div>
                         </div>
 
-                        <div class="pt-3 border-t border-slate-800">
-                            <span class="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 px-2 py-1 rounded block text-center border border-emerald-800/60 truncate">
+                        <div class="pt-3 border-t border-slate-800 min-w-0">
+                            <span class="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 px-2 py-1 rounded block text-center border border-emerald-800/60 break-all">
                                 {{ activeDbConfig.driver }}://{{ activeDbConfig.host }}:{{ activeDbConfig.port }}/{{ activeDbConfig.database }}
                             </span>
                         </div>
@@ -1300,7 +1300,7 @@ onMounted(() => {
             <!-- ═══════════════════════════════════════════════════════════════ -->
             <!-- CONTENT TAB 2: STORAGE (Lokal vs Cloudflare R2)                  -->
             <!-- ═══════════════════════════════════════════════════════════════ -->
-            <div v-if="activeTab === 'storage'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full">
+            <div v-if="activeTab === 'storage'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full min-w-0">
                 <ServiceLimitCard
                     title="Limit & Pemakaian Layanan Storage (File & Migrasi)"
                     :badge="formStorage.driver === 'cloud' ? 'Cloudflare R2 • Siklus Bulanan (10 GB Free Tier)' : 'Disk Server Lokal • Kapasitas Total'"
@@ -1308,18 +1308,18 @@ onMounted(() => {
                 />
 
                 <!-- PILIH MODE STORAGE (Lokal vs Cloudflare R2) - Rata Penuh Kiri-Kanan -->
-                <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full">
-                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full min-w-0 overflow-hidden">
+                    <span class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1 break-words">
                         PILIH METODE PENYIMPANAN BERKAS (STORAGE ENGINE):
                     </span>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full min-w-0">
                         <!-- Opsi 1: Penyimpanan Lokal -->
                         <button
                             type="button"
                             @click="formStorage.driver = 'local'"
                             :class="[
-                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer',
+                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer min-w-0 w-full',
                                 formStorage.driver === 'local'
                                     ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950 font-medium ring-1 ring-emerald-600 shadow-2xs'
                                     : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700',
@@ -1329,9 +1329,9 @@ onMounted(() => {
                                 <HardDrive class="h-4 w-4" />
                             </div>
                             <div class="min-w-0 flex-1">
-                                <div class="flex items-center justify-between gap-1">
-                                    <span class="text-xs font-bold text-slate-900">Penyimpanan Lokal (Server)</span>
-                                    <span class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-slate-100 text-slate-600">Lokal</span>
+                                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                    <span class="text-xs font-bold text-slate-900 break-words">Penyimpanan Lokal (Server)</span>
+                                    <span class="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold bg-slate-100 text-slate-600 shrink-0">Lokal</span>
                                 </div>
                                 <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
                                     Menyimpan foto, kwitansi, dan berkas langsung ke dalam storage hard disk server.
@@ -1344,7 +1344,7 @@ onMounted(() => {
                             type="button"
                             @click="formStorage.driver = 'cloud'"
                             :class="[
-                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer',
+                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer min-w-0 w-full',
                                 formStorage.driver === 'cloud'
                                     ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950 font-medium ring-1 ring-emerald-600 shadow-2xs'
                                     : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700',
@@ -1354,9 +1354,9 @@ onMounted(() => {
                                 <Cloud class="h-4 w-4" />
                             </div>
                             <div class="min-w-0 flex-1">
-                                <div class="flex items-center justify-between gap-1">
-                                    <span class="text-xs font-bold text-slate-900">Cloudflare R2 (Cloud Storage)</span>
-                                    <span class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-amber-100 text-amber-800">S3-Compatible</span>
+                                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                    <span class="text-xs font-bold text-slate-900 break-words">Cloudflare R2 (Cloud Storage)</span>
+                                    <span class="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold bg-amber-100 text-amber-800 shrink-0">S3-Compatible</span>
                                 </div>
                                 <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
                                     Object storage cloud cepat tanpa biaya bandwidth/egress dengan protokol standar S3.
@@ -1367,15 +1367,15 @@ onMounted(() => {
                 </div>
 
                 <!-- ── KONTEN STORAGE CLOUD: FORM VARIABEL CLOUDFLARE R2 ── -->
-                <div v-if="formStorage.driver === 'cloud'" class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5 w-full">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                        <div class="flex items-center gap-2">
-                            <Cloud class="h-4 w-4 text-amber-600" />
-                            <h3 class="font-bold text-xs sm:text-sm text-slate-900">
+                <div v-if="formStorage.driver === 'cloud'" class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5 w-full min-w-0 overflow-hidden">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <Cloud class="h-4 w-4 text-amber-600 shrink-0" />
+                            <h3 class="font-bold text-xs sm:text-sm text-slate-900 break-words">
                                 Konfigurasi Variabel Cloudflare R2
                             </h3>
                         </div>
-                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
                             Global Sistem
                         </span>
                     </div>
@@ -1548,14 +1548,14 @@ onMounted(() => {
                 </div>
 
                 <!-- ── KONTEN STORAGE LOKAL: STATISTIK & UJI DISK LOKAL ── -->
-                <div v-else class="space-y-3 sm:space-y-3.5 w-full">
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 w-full">
-                        <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Driver Penyimpanan</p>
-                                <HardDrive class="h-3.5 w-3.5 text-blue-600" />
+                <div v-else class="space-y-3 sm:space-y-3.5 w-full min-w-0">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 w-full min-w-0">
+                        <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Driver Storage</p>
+                                <HardDrive class="h-3.5 w-3.5 text-blue-600 shrink-0" />
                             </div>
-                            <p class="text-base sm:text-lg font-bold text-slate-900 uppercase font-mono mt-1">
+                            <p class="text-sm sm:text-lg font-bold text-slate-900 uppercase font-mono mt-1 truncate">
                                 {{ storageInfo.default_disk }}
                             </p>
                             <p class="text-[10px] text-blue-600 font-medium mt-0.5 truncate">
@@ -1563,12 +1563,12 @@ onMounted(() => {
                             </p>
                         </div>
 
-                        <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Izin Tulis (Writable)</p>
-                                <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
+                        <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Izin Tulis</p>
+                                <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                             </div>
-                            <p :class="['text-base sm:text-lg font-bold mt-1', storageInfo.is_app_writable ? 'text-emerald-700' : 'text-rose-700']">
+                            <p :class="['text-sm sm:text-lg font-bold mt-1 truncate', storageInfo.is_app_writable ? 'text-emerald-700' : 'text-rose-700']">
                                 {{ storageInfo.is_app_writable ? 'Tersedia' : 'Terkunci' }}
                             </p>
                             <p class="text-[10px] text-emerald-600 font-medium mt-0.5 truncate">
@@ -1576,12 +1576,12 @@ onMounted(() => {
                             </p>
                         </div>
 
-                        <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Batas Unggah</p>
-                                <Sliders class="h-3.5 w-3.5 text-amber-600" />
+                        <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Batas Unggah</p>
+                                <Sliders class="h-3.5 w-3.5 text-amber-600 shrink-0" />
                             </div>
-                            <p class="text-base sm:text-lg font-bold text-slate-900 font-mono mt-1">
+                            <p class="text-sm sm:text-lg font-bold text-slate-900 font-mono mt-1 truncate">
                                 {{ storageInfo.upload_max_filesize }}
                             </p>
                             <p class="text-[10px] text-slate-500 font-medium mt-0.5 truncate">
@@ -1589,12 +1589,12 @@ onMounted(() => {
                             </p>
                         </div>
 
-                        <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                            <div class="flex items-center justify-between">
-                                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Sisa Ruang Bebas</p>
-                                <HardDrive class="h-3.5 w-3.5 text-purple-600" />
+                        <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Sisa Ruang</p>
+                                <HardDrive class="h-3.5 w-3.5 text-purple-600 shrink-0" />
                             </div>
-                            <p class="text-base sm:text-lg font-bold text-purple-700 font-mono mt-1">
+                            <p class="text-sm sm:text-lg font-bold text-purple-700 font-mono mt-1 truncate">
                                 {{ storageInfo.free_space_gb ? `${storageInfo.free_space_gb} GB` : 'Tersedia' }}
                             </p>
                             <p class="text-[10px] text-purple-600 font-medium mt-0.5 truncate">
@@ -1604,44 +1604,44 @@ onMounted(() => {
                     </div>
 
                     <!-- Kartu Detail Direktori & Uji I/O -->
-                    <div class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3 w-full">
-                        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                            <h3 class="font-bold text-xs sm:text-sm text-slate-900 flex items-center gap-2">
-                                <FolderKanban class="h-4 w-4 text-blue-600" />
-                                <span>Status Kesehatan Direktori Storage Lokal</span>
+                    <div class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3 w-full min-w-0 overflow-hidden">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                            <h3 class="font-bold text-xs sm:text-sm text-slate-900 flex items-center gap-2 min-w-0">
+                                <FolderKanban class="h-4 w-4 text-blue-600 shrink-0" />
+                                <span class="break-words">Status Kesehatan Direktori Storage Lokal</span>
                             </h3>
-                            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
                                 Mode Lokal Aktif
                             </span>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs w-full">
-                            <div class="p-2.5 sm:p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between">
-                                <div>
-                                    <p class="font-bold text-slate-800 text-[11px]">storage/app</p>
-                                    <p class="text-[10px] text-slate-500">Arsip data, cadangan, database pangan</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs w-full min-w-0">
+                            <div class="p-2.5 sm:p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between gap-2 min-w-0">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-slate-800 text-[11px] truncate">storage/app</p>
+                                    <p class="text-[10px] text-slate-500 break-words">Arsip data, cadangan, database pangan</p>
                                 </div>
-                                <span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold', storageInfo.is_app_writable ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800']">
+                                <span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0', storageInfo.is_app_writable ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800']">
                                     {{ storageInfo.is_app_writable ? 'Writable' : 'Locked' }}
                                 </span>
                             </div>
 
-                            <div class="p-2.5 sm:p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between">
-                                <div>
-                                    <p class="font-bold text-slate-800 text-[11px]">storage/logs</p>
-                                    <p class="text-[10px] text-slate-500">Log aplikasi, transaksi & AI prompt</p>
+                            <div class="p-2.5 sm:p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between gap-2 min-w-0">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-slate-800 text-[11px] truncate">storage/logs</p>
+                                    <p class="text-[10px] text-slate-500 break-words">Log aplikasi, transaksi & AI prompt</p>
                                 </div>
-                                <span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold', storageInfo.is_logs_writable ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800']">
+                                <span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0', storageInfo.is_logs_writable ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800']">
                                     {{ storageInfo.is_logs_writable ? 'Writable' : 'Locked' }}
                                 </span>
                             </div>
 
-                            <div class="p-2.5 sm:p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between">
-                                <div>
-                                    <p class="font-bold text-slate-800 text-[11px]">storage/framework</p>
-                                    <p class="text-[10px] text-slate-500">Cache sesi, view & struktur internal</p>
+                            <div class="p-2.5 sm:p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between gap-2 min-w-0">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-slate-800 text-[11px] truncate">storage/framework</p>
+                                    <p class="text-[10px] text-slate-500 break-words">Cache sesi, view & struktur internal</p>
                                 </div>
-                                <span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold', storageInfo.is_framework_writable ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800']">
+                                <span :class="['px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0', storageInfo.is_framework_writable ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800']">
                                     {{ storageInfo.is_framework_writable ? 'Writable' : 'Locked' }}
                                 </span>
                             </div>
@@ -1696,7 +1696,7 @@ onMounted(() => {
             <!-- ═══════════════════════════════════════════════════════════════ -->
             <!-- CONTENT TAB 3: MAIL (Google SMTP vs Simulasi Log)                -->
             <!-- ═══════════════════════════════════════════════════════════════ -->
-            <div v-if="activeTab === 'mail'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full">
+            <div v-if="activeTab === 'mail'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full min-w-0">
                 <ServiceLimitCard
                     title="Limit & Pemakaian Layanan Mail"
                     :badge="formMail.driver === 'smtp' ? (mailInfo.quota?.daily_limit === 2000 ? 'Google Workspace SMTP (2.000/hari)' : 'Gmail SMTP Gratis (500/hari)') : 'Mode Simulasi Log Lokal'"
@@ -1704,18 +1704,18 @@ onMounted(() => {
                 />
 
                 <!-- PILIH MODE MAIL (Google SMTP vs Simulasi Log) -->
-                <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full">
-                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full min-w-0 overflow-hidden">
+                    <span class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1 break-words">
                         PILIH LAYANAN PENGIRIMAN EMAIL (MAIL DRIVER):
                     </span>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full min-w-0">
                         <!-- Opsi 1: Google Mail (SMTP Gratis) -->
                         <button
                             type="button"
                             @click="formMail.driver = 'smtp'"
                             :class="[
-                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer',
+                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer min-w-0 w-full',
                                 formMail.driver === 'smtp'
                                     ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950 font-medium ring-1 ring-emerald-600 shadow-2xs'
                                     : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700',
@@ -1725,9 +1725,9 @@ onMounted(() => {
                                 <Mail class="h-4 w-4" />
                             </div>
                             <div class="min-w-0 flex-1">
-                                <div class="flex items-center justify-between gap-1">
-                                    <span class="text-xs font-bold text-slate-900">Google Mail (SMTP Gratis)</span>
-                                    <span class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-emerald-100 text-emerald-800">Gmail SMTP</span>
+                                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                    <span class="text-xs font-bold text-slate-900 break-words">Google Mail (SMTP Gratis)</span>
+                                    <span class="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold bg-emerald-100 text-emerald-800 shrink-0">Gmail SMTP</span>
                                 </div>
                                 <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
                                     Kirim notifikasi email otomatis ke petugas & penerima manfaat menggunakan akun Google/Gmail.
@@ -1740,7 +1740,7 @@ onMounted(() => {
                             type="button"
                             @click="formMail.driver = 'log'"
                             :class="[
-                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer',
+                                'p-3 rounded-lg border text-left transition-all flex items-start gap-3 relative cursor-pointer min-w-0 w-full',
                                 formMail.driver === 'log'
                                     ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950 font-medium ring-1 ring-emerald-600 shadow-2xs'
                                     : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700',
@@ -1750,9 +1750,9 @@ onMounted(() => {
                                 <Terminal class="h-4 w-4" />
                             </div>
                             <div class="min-w-0 flex-1">
-                                <div class="flex items-center justify-between gap-1">
-                                    <span class="text-xs font-bold text-slate-900">Simulasi Lokal (Log Driver)</span>
-                                    <span class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-slate-100 text-slate-600">Simulasi</span>
+                                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                    <span class="text-xs font-bold text-slate-900 break-words">Simulasi Lokal (Log Driver)</span>
+                                    <span class="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold bg-slate-100 text-slate-600 shrink-0">Simulasi</span>
                                 </div>
                                 <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
                                     Email tidak dikirim ke internet, melainkan dicatat ke berkas log server untuk keperluan debugging aman.
@@ -1763,15 +1763,15 @@ onMounted(() => {
                 </div>
 
                 <!-- ── KONTEN GOOGLE MAIL SMTP FORM ── -->
-                <div v-if="formMail.driver === 'smtp'" class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5 w-full">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                        <div class="flex items-center gap-2">
-                            <Mail class="h-4 w-4 text-emerald-600" />
-                            <h3 class="font-bold text-xs sm:text-sm text-slate-900">
+                <div v-if="formMail.driver === 'smtp'" class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5 w-full min-w-0 overflow-hidden">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <Mail class="h-4 w-4 text-emerald-600 shrink-0" />
+                            <h3 class="font-bold text-xs sm:text-sm text-slate-900 break-words">
                                 Konfigurasi Google Mail SMTP (Gratis)
                             </h3>
                         </div>
-                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
                             Global Sistem
                         </span>
                     </div>
@@ -1795,26 +1795,26 @@ onMounted(() => {
                         </div>
 
                         <!-- Port & Enkripsi -->
-                        <div class="grid grid-cols-2 gap-2">
-                            <div class="space-y-1">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
+                            <div class="space-y-1 min-w-0">
                                 <label class="block text-[11px] font-bold text-slate-700">
                                     Port SMTP <span class="text-rose-500">*</span>
                                 </label>
                                 <select
                                     v-model="formMail.port"
-                                    class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono"
+                                    class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono bg-white"
                                 >
                                     <option :value="587">587 (TLS / Rekomendasi)</option>
                                     <option :value="465">465 (SSL)</option>
                                 </select>
                             </div>
-                            <div class="space-y-1">
+                            <div class="space-y-1 min-w-0">
                                 <label class="block text-[11px] font-bold text-slate-700">
                                     Protokol Enkripsi
                                 </label>
                                 <select
                                     v-model="formMail.encryption"
-                                    class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono"
+                                    class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono bg-white"
                                 >
                                     <option value="tls">TLS (STARTTLS)</option>
                                     <option value="ssl">SSL</option>
@@ -1969,15 +1969,15 @@ onMounted(() => {
                 </div>
 
                 <!-- ── KONTEN SIMULASI LOG LOKAL ── -->
-                <div v-else class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5 w-full">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                        <div class="flex items-center gap-2">
-                            <Terminal class="h-4 w-4 text-slate-700" />
-                            <h3 class="font-bold text-xs sm:text-sm text-slate-900">
+                <div v-else class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5 w-full min-w-0 overflow-hidden">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <Terminal class="h-4 w-4 text-slate-700 shrink-0" />
+                            <h3 class="font-bold text-xs sm:text-sm text-slate-900 break-words">
                                 Mode Simulasi Log Lokal (Development & Testing)
                             </h3>
                         </div>
-                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
                             Driver: Log
                         </span>
                     </div>
@@ -2031,58 +2031,58 @@ onMounted(() => {
                 </div>
 
                 <!-- ── KONTEN KUSTOMISASI TEMPLATE & PESAN EMAIL PENGGUNA ── -->
-                <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-4 w-full">
-                    <div class="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
-                        <div class="flex items-center gap-2.5">
+                <div class="p-3.5 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-4 w-full min-w-0 overflow-hidden">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-3 gap-3 min-w-0">
+                        <div class="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                             <div class="h-9 w-9 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
                                 <Palette class="h-4.5 w-4.5" />
                             </div>
-                            <div>
-                                <h3 class="font-bold text-xs sm:text-sm text-slate-900 flex items-center gap-1.5">
+                            <div class="min-w-0 flex-1">
+                                <h3 class="font-bold text-xs sm:text-sm text-slate-900 flex items-center gap-1.5 flex-wrap">
                                     <span>Kustomisasi Format & Isi Pesan Email Pengguna</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-indigo-100 text-indigo-700">HTML Modern</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-indigo-100 text-indigo-700 shrink-0">HTML Modern</span>
                                 </h3>
-                                <p class="text-[11px] text-slate-500">
+                                <p class="text-[11px] text-slate-500 break-words">
                                     Atur subjek, teks pembuka, tombol, dan gaya pesan email resmi yang diterima pengguna saat mendaftar atau lupa sandi.
                                 </p>
                             </div>
                         </div>
 
                         <!-- Segmented Switch Tab Template -->
-                        <div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold">
+                        <div class="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-1 rounded-xl bg-slate-100 border border-slate-200 text-[11px] sm:text-xs font-semibold shrink-0">
                             <button
                                 type="button"
                                 @click="activeTemplateTab = 'verification'"
                                 :class="[
-                                    'px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer',
+                                    'px-2.5 sm:px-3 py-1.5 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer min-w-0',
                                     activeTemplateTab === 'verification'
                                         ? 'bg-white text-indigo-700 shadow-xs font-bold'
                                         : 'text-slate-600 hover:text-slate-900',
                                 ]"
                             >
-                                <MailCheck class="h-3.5 w-3.5" />
-                                <span>Verifikasi Pendaftaran</span>
+                                <MailCheck class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">Verifikasi</span>
                             </button>
                             <button
                                 type="button"
                                 @click="activeTemplateTab = 'reset_password'"
                                 :class="[
-                                    'px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer',
+                                    'px-2.5 sm:px-3 py-1.5 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer min-w-0',
                                     activeTemplateTab === 'reset_password'
                                         ? 'bg-white text-indigo-700 shadow-xs font-bold'
                                         : 'text-slate-600 hover:text-slate-900',
                                 ]"
                             >
-                                <KeyRound class="h-3.5 w-3.5" />
-                                <span>Atur Ulang Kata Sandi</span>
+                                <KeyRound class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">Reset Sandi</span>
                             </button>
                         </div>
                     </div>
 
                     <!-- Layout 2 Kolom: Kiri Editor Form, Kanan Live Pratinjau Tampilan Email -->
-                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
                         <!-- Kolom Kiri: Form Editor Pesan (7 Kolom) -->
-                        <div class="lg:col-span-7 space-y-3.5">
+                        <div class="lg:col-span-7 space-y-3.5 min-w-0 w-full">
                             <!-- Info Tag Variabel -->
                             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/90 text-xs space-y-1.5">
                                 <span class="font-bold text-slate-700 flex items-center gap-1.5 text-[11px]">
@@ -2168,13 +2168,13 @@ onMounted(() => {
                                 ></textarea>
                             </div>
 
-                            <div class="pt-2 flex items-center justify-between">
+                            <div class="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5">
                                 <button
                                     type="button"
                                     @click="resetTemplateToDefault(activeTemplateTab)"
-                                    class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
+                                    class="w-full sm:w-auto justify-center text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1 py-2 sm:py-0 cursor-pointer"
                                 >
-                                    <RotateCcw class="h-3.5 w-3.5" />
+                                    <RotateCcw class="h-3.5 w-3.5 shrink-0" />
                                     <span>Kembalikan Teks ke Standar</span>
                                 </button>
 
@@ -2182,7 +2182,7 @@ onMounted(() => {
                                     type="button"
                                     @click="submitFormMail"
                                     :disabled="formMail.processing"
-                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20 cursor-pointer disabled:opacity-50"
+                                    class="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20 cursor-pointer disabled:opacity-50"
                                 >
                                     <Loader2 v-if="formMail.processing" class="h-3.5 w-3.5 animate-spin" />
                                     <Save v-else class="h-3.5 w-3.5" />
@@ -2192,17 +2192,17 @@ onMounted(() => {
                         </div>
 
                         <!-- Kolom Kanan: Pratinjau Tampilan Email Nyata (5 Kolom) -->
-                        <div class="lg:col-span-5 space-y-3.5 sticky top-4">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                                    <Eye class="h-3.5 w-3.5 text-indigo-600" />
-                                    <span>Pratinjau Tampilan Email Pengguna:</span>
+                        <div class="lg:col-span-5 space-y-3.5 lg:sticky lg:top-4 min-w-0 w-full">
+                            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5 min-w-0">
+                                    <Eye class="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                                    <span class="truncate">Pratinjau Tampilan Email Pengguna:</span>
                                 </span>
-                                <span class="text-[10px] text-slate-400 font-mono">Live HTML Preview</span>
+                                <span class="text-[10px] text-slate-400 font-mono shrink-0">Live HTML Preview</span>
                             </div>
 
                             <!-- Simulated Real HTML Email Card -->
-                            <div class="rounded-2xl border border-slate-200 shadow-md overflow-hidden bg-slate-50 text-slate-800 text-xs">
+                            <div class="rounded-2xl border border-slate-200 shadow-md overflow-hidden bg-slate-50 text-slate-800 text-xs w-full min-w-0">
                                 <!-- Email Top Info Header (Subject & Sender) -->
                                 <div class="bg-slate-100 p-2.5 border-b border-slate-200 text-[10.5px] space-y-0.5 font-mono">
                                     <div class="text-slate-500 truncate"><strong>Dari:</strong> {{ formMail.from_name || 'SIPEGE SPPG' }} &lt;{{ formMail.from_address || formMail.username || 'admin@sppg.id' }}&gt;</div>
@@ -2262,23 +2262,23 @@ onMounted(() => {
                             </div>
 
                             <!-- Box Uji Kirim Pratinjau Email Nyata ke Inbox Admin -->
-                            <div class="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-100 space-y-2">
+                            <div class="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-100 space-y-2 min-w-0">
                                 <span class="text-[11px] font-bold text-indigo-950 flex items-center gap-1.5">
-                                    <Send class="h-3.5 w-3.5 text-indigo-600" />
-                                    <span>Uji Kirim Email Pratinjau Ini ke Inbox:</span>
+                                    <Send class="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                                    <span class="break-words">Uji Kirim Email Pratinjau Ini ke Inbox:</span>
                                 </span>
-                                <div class="flex gap-1.5">
+                                <div class="flex flex-col sm:flex-row gap-1.5 min-w-0">
                                     <input
                                         v-model="previewTargetEmail"
                                         type="email"
                                         placeholder="Ketik email penerima uji..."
-                                        class="flex-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs font-mono text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                        class="w-full min-w-0 sm:flex-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs font-mono text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                                     />
                                     <button
                                         type="button"
                                         @click="runSendTemplatePreview"
                                         :disabled="isSendingTemplatePreview"
-                                        class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs cursor-pointer disabled:opacity-50 shrink-0"
+                                        class="w-full sm:w-auto justify-center px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs cursor-pointer disabled:opacity-50 shrink-0"
                                     >
                                         <Loader2 v-if="isSendingTemplatePreview" class="h-3.5 w-3.5 animate-spin" />
                                         <Send v-else class="h-3.5 w-3.5" />
@@ -2304,15 +2304,15 @@ onMounted(() => {
             <!-- ═══════════════════════════════════════════════════════════════ -->
             <!-- CONTENT TAB 4: AI PLATFORM & API KEY                            -->
             <!-- ═══════════════════════════════════════════════════════════════ -->
-            <div v-if="activeTab === 'ai'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full">
+            <div v-if="activeTab === 'ai'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full min-w-0">
                 <!-- 4 KARTU METRIK KPI RINGKASAN STATUS AI (2 Kolom di HP, 4 Kolom di Desktop) -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 w-full">
-                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Platform AI Aktif</p>
-                            <Bot class="h-3.5 w-3.5 text-emerald-600" />
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 w-full min-w-0">
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Platform AI Aktif</p>
+                            <Bot class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         </div>
-                        <p class="text-base sm:text-lg font-bold text-slate-900 mt-1 truncate">
+                        <p class="text-sm sm:text-lg font-bold text-slate-900 mt-1 truncate">
                             {{ activeConfigSummary.platformName }}
                         </p>
                         <p class="text-[10px] text-emerald-600 font-medium mt-0.5 truncate">
@@ -2320,19 +2320,19 @@ onMounted(() => {
                         </p>
                     </div>
 
-                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Status Koneksi API</p>
-                            <Zap class="h-3.5 w-3.5 text-amber-500" />
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Status Koneksi</p>
+                            <Zap class="h-3.5 w-3.5 text-amber-500 shrink-0" />
                         </div>
-                        <div class="flex items-center gap-1.5 mt-1">
+                        <div class="flex items-center gap-1.5 mt-1 min-w-0">
                             <span
                                 :class="[
-                                    'h-2 w-2 rounded-full',
+                                    'h-2 w-2 rounded-full shrink-0',
                                     isAiActiveAndConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500',
                                 ]"
                             ></span>
-                            <span class="text-base sm:text-lg font-bold text-slate-900">
+                            <span class="text-sm sm:text-lg font-bold text-slate-900 truncate">
                                 {{ isAiActiveAndConnected ? "Terhubung" : "Belum Dites" }}
                             </span>
                         </div>
@@ -2341,10 +2341,10 @@ onMounted(() => {
                         </p>
                     </div>
 
-                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Model LLM Dipilih</p>
-                            <Cpu class="h-3.5 w-3.5 text-indigo-600" />
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Model LLM</p>
+                            <Cpu class="h-3.5 w-3.5 text-indigo-600 shrink-0" />
                         </div>
                         <p class="text-xs sm:text-sm font-bold text-slate-900 truncate font-mono mt-1">
                             {{ activeConfigSummary.activeModel }}
@@ -2354,10 +2354,10 @@ onMounted(() => {
                         </p>
                     </div>
 
-                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                        <div class="flex items-center justify-between">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Verifikasi Terakhir</p>
-                            <Clock class="h-3.5 w-3.5 text-slate-600" />
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Verifikasi Akhir</p>
+                            <Clock class="h-3.5 w-3.5 text-slate-600 shrink-0" />
                         </div>
                         <p class="text-xs sm:text-sm font-bold text-slate-900 mt-1 truncate">
                             {{ activeConfigSummary.lastTested }}
@@ -2375,19 +2375,19 @@ onMounted(() => {
                 />
 
                 <!-- TAB SELECTOR PLATFORM AI (Rata Kiri Kanan Penuh, Tanpa Ada yang Berdiri Sendiri) -->
-                <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full">
-                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                <div class="p-2 sm:p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1.5 w-full min-w-0 overflow-hidden">
+                    <span class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1 break-words">
                         Pilih Penyedia Layanan Kecerdasan Buatan (AI Provider):
                     </span>
 
-                    <div class="flex flex-wrap gap-1.5 w-full">
+                    <div class="flex flex-wrap gap-1.5 w-full min-w-0">
                         <button
                             v-for="prov in supportedProviders"
                             :key="prov.id"
                             type="button"
                             @click="syncFormWithProvider(prov.id)"
                             :class="[
-                                'p-2 sm:p-2.5 rounded-lg border text-center transition-all flex flex-col items-center justify-center gap-0.5 relative cursor-pointer text-xs flex-1 min-w-[calc(50%-0.375rem)] lg:min-w-0',
+                                'p-2 sm:p-2.5 rounded-lg border text-center transition-all flex flex-col items-center justify-center gap-0.5 relative cursor-pointer text-xs flex-1 min-w-[calc(50%-0.375rem)] lg:min-w-0 overflow-hidden',
                                 selectedProviderId === prov.id
                                     ? 'border-emerald-600 bg-emerald-50/70 text-emerald-900 font-bold ring-1 ring-emerald-600 shadow-2xs'
                                     : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700',
@@ -2410,17 +2410,17 @@ onMounted(() => {
                 </div>
 
                 <!-- KARTU FORM KONFIGURASI API KEY -->
-                <form @submit.prevent="submitFormAi" class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5 w-full">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                        <div class="flex items-center gap-2.5">
-                            <div class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100">
+                <form @submit.prevent="submitFormAi" class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5 w-full min-w-0 overflow-hidden">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3 min-w-0">
+                        <div class="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                            <div class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 shrink-0">
                                 <KeyRound class="h-4 w-4" />
                             </div>
-                            <div>
-                                <h3 class="font-bold text-xs sm:text-sm text-slate-900">
+                            <div class="min-w-0 flex-1">
+                                <h3 class="font-bold text-xs sm:text-sm text-slate-900 break-words">
                                     Konfigurasi Token API: {{ selectedProviderMeta.name }}
                                 </h3>
-                                <p class="text-[11px] text-slate-500">
+                                <p class="text-[11px] text-slate-500 break-words">
                                     Token API disimpan di database secara global untuk semua pengguna SIPEGE.
                                 </p>
                             </div>
@@ -2430,10 +2430,10 @@ onMounted(() => {
                             :href="selectedProviderMeta.docs_url"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline shrink-0"
+                            class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline shrink-0 max-w-full break-words"
                         >
                             <span>Dapatkan API Key {{ selectedProviderMeta.name }}</span>
-                            <ExternalLink class="h-3.5 w-3.5" />
+                            <ExternalLink class="h-3.5 w-3.5 shrink-0" />
                         </a>
                     </div>
 
@@ -2467,16 +2467,16 @@ onMounted(() => {
 
                     <!-- Pilihan Model Mode -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                        <div class="space-y-1.5">
+                        <div class="space-y-1.5 min-w-0">
                             <label class="block text-xs font-bold text-slate-700">
                                 Mode Pemilihan Model AI
                             </label>
-                            <div class="grid grid-cols-2 gap-2 text-xs">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs min-w-0">
                                 <button
                                     type="button"
                                     @click="modelMode = 'auto'; formAi.model = 'auto'"
                                     :class="[
-                                        'px-3 py-2 rounded-lg border text-center font-semibold transition-all cursor-pointer',
+                                        'px-3 py-2 rounded-lg border text-center font-semibold transition-all cursor-pointer leading-snug',
                                         modelMode === 'auto'
                                             ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-2xs'
                                             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50',
@@ -2488,7 +2488,7 @@ onMounted(() => {
                                     type="button"
                                     @click="modelMode = 'custom'"
                                     :class="[
-                                        'px-3 py-2 rounded-lg border text-center font-semibold transition-all cursor-pointer',
+                                        'px-3 py-2 rounded-lg border text-center font-semibold transition-all cursor-pointer leading-snug',
                                         modelMode === 'custom'
                                             ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-2xs'
                                             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50',

@@ -95,6 +95,63 @@ class SupplierController extends Controller
     }
 
     /**
+     * Validasi atribut supplier untuk store dan update secara seragam.
+     */
+    private function validateSupplierPayload(Request $request, bool $isUpdate = false): array
+    {
+        $rules = [
+            'is_aktif' => ['nullable', 'boolean'],
+            'jenis_supplier' => ['required', 'string', 'in:KDMP,Koperasi,Bumdes,Bumdesma,UMKM,UD,CV,PT,Lainnya'],
+            'nama_usaha' => ['required', 'string', 'max:255'],
+            'nama_pemilik' => ['nullable', 'string', 'max:255'],
+            'no_telp' => ['nullable', 'string', 'regex:/^[0-9]+$/', 'max:30'],
+            'nib' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50'],
+            'nama_sesuai_nib' => ['required', 'string', 'max:255'],
+            'npwp' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50'],
+            'nama_bank' => ['required', 'string', 'max:100'],
+            'nomor_rekening' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50'],
+            'nama_pemilik_rekening' => ['required', 'string', 'max:255'],
+            'komoditas' => ['nullable', 'array'],
+            'provinsi' => ['nullable', 'string', 'max:100'],
+            'kabupaten' => ['nullable', 'string', 'max:100'],
+            'kecamatan' => ['nullable', 'string', 'max:100'],
+            'kelurahan' => ['nullable', 'string', 'max:100'],
+            'alamat_lengkap' => ['nullable', 'string'],
+            'kode_pos' => ['nullable', 'string', 'regex:/^[0-9]+$/', 'max:10'],
+            'berlaku_mulai' => ['nullable', 'date'],
+            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
+        ];
+
+        if ($isUpdate) {
+            $rules['history_mode'] = ['nullable', 'string', 'in:versioned,typo'];
+        }
+
+        $validated = $request->validate($rules, [
+            'jenis_supplier.required' => 'Jenis supplier wajib dipilih.',
+            'nama_usaha.required' => 'Nama dagang toko / usaha wajib diisi.',
+            'no_telp.regex' => 'No. Telp / WhatsApp hanya boleh berisi angka.',
+            'nib.required' => 'NIB wajib diisi.',
+            'nib.regex' => 'NIB hanya boleh berisi angka.',
+            'nama_sesuai_nib.required' => 'Nama sesuai NIB wajib diisi.',
+            'npwp.required' => 'NPWP wajib diisi.',
+            'npwp.regex' => 'NPWP hanya boleh berisi angka.',
+            'nama_bank.required' => 'Nama bank wajib dipilih atau diisi.',
+            'nomor_rekening.required' => 'Nomor rekening wajib diisi.',
+            'nomor_rekening.regex' => 'Nomor rekening hanya boleh berisi angka.',
+            'nama_pemilik_rekening.required' => 'Nama pemilik rekening wajib diisi.',
+            'kode_pos.regex' => 'Kode pos hanya boleh berisi angka.',
+        ]);
+
+        foreach (['nama_usaha', 'nib', 'nama_sesuai_nib', 'npwp', 'nama_bank', 'nomor_rekening', 'nama_pemilik_rekening'] as $field) {
+            if (isset($validated[$field]) && is_string($validated[$field])) {
+                $validated[$field] = trim($validated[$field]);
+            }
+        }
+
+        return $validated;
+    }
+
+    /**
      * Menyimpan data supplier baru.
      */
     public function store(Request $request): RedirectResponse
@@ -106,22 +163,7 @@ class SupplierController extends Controller
             return back()->with('error', 'Unit SPPG tidak ditemukan.');
         }
 
-        $validated = $request->validate([
-            'is_aktif' => ['nullable', 'boolean'],
-            'jenis_supplier' => ['required', 'string', 'in:KDMP,Koperasi,Bumdes,Bumdesma,UMKM,UD,CV,PT,Lainnya'],
-            'nama_usaha' => ['required', 'string', 'max:255'],
-            'nama_pemilik' => ['nullable', 'string', 'max:255'],
-            'no_telp' => ['nullable', 'string', 'max:30'],
-            'komoditas' => ['nullable', 'array'],
-            'provinsi' => ['nullable', 'string', 'max:100'],
-            'kabupaten' => ['nullable', 'string', 'max:100'],
-            'kecamatan' => ['nullable', 'string', 'max:100'],
-            'kelurahan' => ['nullable', 'string', 'max:100'],
-            'alamat_lengkap' => ['nullable', 'string'],
-            'kode_pos' => ['nullable', 'string', 'max:10'],
-            'berlaku_mulai' => ['nullable', 'date'],
-            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $this->validateSupplierPayload($request, false);
 
         $effectiveDate = MasterHistoryService::normalizeDate($validated['berlaku_mulai'] ?? null);
         $alasan = trim((string) ($validated['alasan_perubahan'] ?? '')) ?: 'Pendaftaran supplier rekanan baru';
@@ -152,23 +194,7 @@ class SupplierController extends Controller
 
         $supplier = Supplier::where('unit_sppg_id', $unitSppg->id)->findOrFail($id);
 
-        $validated = $request->validate([
-            'is_aktif' => ['nullable', 'boolean'],
-            'jenis_supplier' => ['required', 'string', 'in:KDMP,Koperasi,Bumdes,Bumdesma,UMKM,UD,CV,PT,Lainnya'],
-            'nama_usaha' => ['required', 'string', 'max:255'],
-            'nama_pemilik' => ['nullable', 'string', 'max:255'],
-            'no_telp' => ['nullable', 'string', 'max:30'],
-            'komoditas' => ['nullable', 'array'],
-            'provinsi' => ['nullable', 'string', 'max:100'],
-            'kabupaten' => ['nullable', 'string', 'max:100'],
-            'kecamatan' => ['nullable', 'string', 'max:100'],
-            'kelurahan' => ['nullable', 'string', 'max:100'],
-            'alamat_lengkap' => ['nullable', 'string'],
-            'kode_pos' => ['nullable', 'string', 'max:10'],
-            'history_mode' => ['nullable', 'string', 'in:versioned,typo'],
-            'berlaku_mulai' => ['nullable', 'date'],
-            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
-        ]);
+        $validated = $this->validateSupplierPayload($request, true);
 
         $historyMode = $validated['history_mode'] ?? 'versioned';
         $effectiveDate = MasterHistoryService::normalizeDate($validated['berlaku_mulai'] ?? null);

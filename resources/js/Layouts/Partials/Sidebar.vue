@@ -20,6 +20,21 @@ const missingRequiredLogoTooltip = computed(() => {
     const names = missingRequiredLogoSlots.value.map((s) => s.short_label || s.label).join(", ");
     return `${missingRequiredLogoCount.value} logo wajib belum diisi (${names})`;
 });
+const isRekeningBankMissing = computed(() =>
+    Boolean(sidebarPage.props?.kasBankStatus?.missing_rekening),
+);
+const rekeningBankWarningTooltip = computed(() =>
+    isRekeningBankMissing.value ? "Rekening Bank SPPG wajib diisi" : "",
+);
+const laporanHarianIncompleteCount = computed(() =>
+    Number(sidebarPage.props?.laporanHarianWarning?.incomplete_count || 0),
+);
+const laporanHarianWarningTooltip = computed(() => {
+    const info = sidebarPage.props?.laporanHarianWarning;
+    if (!info || !info.incomplete_count) return "";
+    const pLabel = info.periode_nomor ? `Periode ${info.periode_nomor}` : "periode aktif";
+    return `${info.incomplete_count} tanggal pada ${pLabel} belum melengkapi dokumentasi foto (${info.empty_count || 0} belum isi, ${info.partial_count || 0} belum lengkap)`;
+});
 import {
     LayoutDashboard,
     Users,
@@ -395,7 +410,6 @@ function getInitialMenu() {
 function getInitialDataMasterSubMenu() {
     if (isPetugasActive.value) return "petugas";
     if (isPenerimaManfaatActive.value) return "penerima-manfaat";
-    if (isKasBankActive.value) return "kas-bank";
     return null;
 }
 
@@ -418,9 +432,6 @@ const isPetugasExpanded = computed(
 );
 const isPenerimaManfaatExpanded = computed(
     () => activeDataMasterSubMenu.value === "penerima-manfaat",
-);
-const isKasBankExpanded = computed(
-    () => activeDataMasterSubMenu.value === "kas-bank",
 );
 const isGiziExpanded = computed(() => activeExpandedMenu.value === "gizi");
 const isKeuanganExpanded = computed(
@@ -459,8 +470,6 @@ watch(
             activeDataMasterSubMenu.value = "petugas";
         } else if (isPenerimaManfaatActive.value) {
             activeDataMasterSubMenu.value = "penerima-manfaat";
-        } else if (isKasBankActive.value) {
-            activeDataMasterSubMenu.value = "kas-bank";
         } else {
             activeDataMasterSubMenu.value = null;
         }
@@ -497,11 +506,6 @@ function togglePenerimaManfaatMenu() {
         activeDataMasterSubMenu.value === "penerima-manfaat"
             ? null
             : "penerima-manfaat";
-}
-
-function toggleKasBankMenu() {
-    activeDataMasterSubMenu.value =
-        activeDataMasterSubMenu.value === "kas-bank" ? null : "kas-bank";
 }
 
 function toggleSpjMenu() {
@@ -704,7 +708,7 @@ function closeMobile() {
                     <button
                         type="button"
                         @click="toggleDataMasterMenu"
-                        :title="isCollapsed ? 'Data Master' : ''"
+                        :title="rekeningBankWarningTooltip || (isCollapsed ? 'Data Master' : '')"
                         :class="[
                             'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
                             isDataMasterActive
@@ -715,7 +719,16 @@ function closeMobile() {
                                 : 'px-3.5 py-2.5 gap-3',
                         ]"
                     >
-                        <Database class="h-4 w-4 shrink-0" />
+                        <div class="relative shrink-0">
+                            <Database class="h-4 w-4 shrink-0" />
+                            <span
+                                v-if="isRekeningBankMissing"
+                                :class="[
+                                    'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white animate-pulse',
+                                    isCollapsed ? 'hidden lg:inline-block' : 'hidden',
+                                ]"
+                            ></span>
+                        </div>
                         <span
                             :class="[
                                 'flex-1 truncate',
@@ -723,6 +736,17 @@ function closeMobile() {
                             ]"
                             >Data Master</span
                         >
+                        <span
+                            v-if="isRekeningBankMissing && !isDataMasterExpanded"
+                            :title="rekeningBankWarningTooltip"
+                            :class="[
+                                'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0',
+                                isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
+                            ]"
+                        >
+                            <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                            <span>1</span>
+                        </span>
                         <ChevronDown
                             :class="[
                                 'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
@@ -941,61 +965,30 @@ function closeMobile() {
                             <span class="truncate">Periode</span>
                         </Link>
 
-                        <!-- 5. Kas & Bank (Nested Accordion di dalam Data Master) -->
-                        <div class="space-y-0.5">
-                            <button
-                                type="button"
-                                @click="toggleKasBankMenu"
-                                :class="[
-                                    'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left',
-                                    isKasBankActive
-                                        ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                ]"
-                            >
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <Landmark class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Kas & Bank</span>
-                                </div>
-                                <ChevronDown
-                                    :class="[
-                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-400',
-                                        isKasBankExpanded ? 'rotate-180 text-primary' : '',
-                                    ]"
-                                />
-                            </button>
-
-                            <div
-                                v-if="isKasBankExpanded"
-                                class="pl-2 space-y-0.5 border-l-2 border-slate-200/80 ml-3.5 my-0.5 animate-in fade-in duration-150"
-                            >
-                                <Link
-                                    :href="route('kas-bank.rekening-bank')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        route().current('kas-bank.rekening*') || route().current('kas-bank.index')
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <CreditCard class="h-3 w-3 shrink-0" />
-                                    <span class="truncate">Rekening Bank</span>
-                                </Link>
-
-                                <Link
-                                    :href="route('kas-bank.saldo-awal')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        route().current('kas-bank.saldo-awal*')
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Wallet class="h-3 w-3 shrink-0" />
-                                    <span class="truncate">Saldo Awal</span>
-                                </Link>
+                        <!-- 5. Kas & Bank (Menu Tunggal di dalam Data Master) -->
+                        <Link
+                            :href="route('kas-bank.index')"
+                            :title="rekeningBankWarningTooltip || 'Kas & Bank'"
+                            :class="[
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                isKasBankActive
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <div class="flex items-center gap-2 min-w-0">
+                                <Landmark class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">Kas &amp; Bank</span>
                             </div>
-                        </div>
+                            <span
+                                v-if="isRekeningBankMissing"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                :title="rekeningBankWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                <span>Wajib</span>
+                            </span>
+                        </Link>
                     </div>
                 </div>
 
@@ -1455,7 +1448,7 @@ function closeMobile() {
                     <button
                         type="button"
                         @click="toggleLaporanSppgMenu"
-                        :title="isCollapsed ? 'Laporan' : ''"
+                        :title="laporanHarianWarningTooltip || (isCollapsed ? 'Laporan' : '')"
                         :class="[
                             'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
                             isLaporanSppgActive
@@ -1466,7 +1459,16 @@ function closeMobile() {
                                 : 'px-3.5 py-2.5 gap-3',
                         ]"
                     >
-                        <FileText class="h-4 w-4 shrink-0" />
+                        <div class="relative shrink-0">
+                            <FileText class="h-4 w-4 shrink-0" />
+                            <span
+                                v-if="laporanHarianIncompleteCount > 0"
+                                :class="[
+                                    'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white animate-pulse',
+                                    isCollapsed ? 'hidden lg:inline-block' : 'hidden',
+                                ]"
+                            ></span>
+                        </div>
                         <span
                             :class="[
                                 'flex-1 truncate',
@@ -1474,6 +1476,17 @@ function closeMobile() {
                             ]"
                             >Laporan</span
                         >
+                        <span
+                            v-if="laporanHarianIncompleteCount > 0 && !isLaporanSppgExpanded"
+                            :title="laporanHarianWarningTooltip"
+                            :class="[
+                                'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0',
+                                isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
+                            ]"
+                        >
+                            <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                            <span>{{ laporanHarianIncompleteCount }}</span>
+                        </span>
                         <ChevronDown
                             :class="[
                                 'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
@@ -1493,8 +1506,9 @@ function closeMobile() {
                         <!-- Sub-menu 1: Laporan Harian -->
                         <Link
                             :href="route('laporan.laporan-harian')"
+                            :title="laporanHarianWarningTooltip || 'Laporan Harian'"
                             :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
                                 route().current('laporan.laporan-harian') ||
                                 route().current('laporan.harian') ||
                                 route().current('laporan.harian-lintas-sektor') ||
@@ -1503,8 +1517,18 @@ function closeMobile() {
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
-                            <ClipboardList class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Laporan Harian</span>
+                            <div class="flex items-center gap-2 min-w-0">
+                                <ClipboardList class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">Laporan Harian</span>
+                            </div>
+                            <span
+                                v-if="laporanHarianIncompleteCount > 0"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                :title="laporanHarianWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                <span>{{ laporanHarianIncompleteCount }}</span>
+                            </span>
                         </Link>
 
                         <!-- Sub-menu 2: Laporan Mingguan -->

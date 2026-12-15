@@ -203,12 +203,24 @@ const sortedHistories = computed(() => {
                                 <span class="font-bold text-slate-800 block truncate">{{ h.nama_pemilik || "-" }}</span>
                                 <span class="text-[10px] text-slate-500 font-mono">{{ h.no_telp || "-" }}</span>
                             </div>
-                            <div class="bg-slate-50 rounded-lg p-2 border border-slate-100 col-span-2">
+                            <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
+                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Legalitas (NIB / NPWP)</span>
+                                <span class="font-bold text-slate-800 font-mono block truncate">{{ h.nib || "-" }}</span>
+                                <span class="text-[10px] text-slate-600 block truncate">{{ h.nama_sesuai_nib || "-" }}</span>
+                                <span class="text-[10px] text-slate-500 font-mono block truncate">NPWP: {{ h.npwp || "-" }}</span>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
+                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Rekening Bank</span>
+                                <span class="font-bold text-slate-800 block truncate">{{ h.nama_bank || "-" }}</span>
+                                <span class="text-[10px] text-slate-700 font-mono block truncate">{{ h.nomor_rekening || "-" }}</span>
+                                <span class="text-[10px] text-slate-500 block truncate">a.n. {{ h.nama_pemilik_rekening || "-" }}</span>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-2 border border-slate-100 col-span-2 sm:col-span-4">
                                 <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Komoditas & Alamat</span>
                                 <span class="font-semibold text-slate-800 block break-words">
                                     {{ Array.isArray(h.komoditas) && h.komoditas.length > 0 ? h.komoditas.join(", ") : "-" }}
                                 </span>
-                                <span class="text-[10px] text-slate-500 truncate block">{{ h.alamat_lengkap || "-" }}</span>
+                                <span class="text-[10px] text-slate-500 block break-words">{{ h.alamat_lengkap || "-" }}</span>
                             </div>
                         </div>
                     </div>

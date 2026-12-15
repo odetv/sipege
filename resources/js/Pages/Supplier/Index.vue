@@ -164,6 +164,15 @@ const filteredSuppliers = computed(() => {
             (s.nama_usaha && s.nama_usaha.toLowerCase().includes(query)) ||
             (s.nama_pemilik && s.nama_pemilik.toLowerCase().includes(query)) ||
             (s.no_telp && s.no_telp.toLowerCase().includes(query)) ||
+            (s.nib && s.nib.toLowerCase().includes(query)) ||
+            (s.nama_sesuai_nib &&
+                s.nama_sesuai_nib.toLowerCase().includes(query)) ||
+            (s.npwp && s.npwp.toLowerCase().includes(query)) ||
+            (s.nama_bank && s.nama_bank.toLowerCase().includes(query)) ||
+            (s.nomor_rekening &&
+                s.nomor_rekening.toLowerCase().includes(query)) ||
+            (s.nama_pemilik_rekening &&
+                s.nama_pemilik_rekening.toLowerCase().includes(query)) ||
             (s.kabupaten && s.kabupaten.toLowerCase().includes(query)) ||
             (s.kecamatan && s.kecamatan.toLowerCase().includes(query)) ||
             (s.kelurahan && s.kelurahan.toLowerCase().includes(query)) ||
@@ -227,12 +236,32 @@ const komoditasSuggestions = [
     "Packaging / Kotak Makan",
 ];
 
+// ─── Preset Pilihan Bank ──────────────────────────────────────────────────────
+const listOpsiBank = [
+    "BNI",
+    "BRI",
+    "BCA",
+    "Mandiri",
+    "BSI",
+    "BTN",
+    "BPD Bali",
+    "CIMB Niaga",
+    "Danamon",
+    "Permata",
+    "Lainnya",
+];
+const knownBankNames = listOpsiBank.filter((b) => b !== "Lainnya");
+
 // ─── Modal Form State (Tambah / Edit) ─────────────────────────────────────────
 const isModalOpen = ref(false);
 const isEditing = ref(false);
 const editingId = ref(null);
 const currentKomoditasInput = ref("");
 const rawPhone = ref("");
+const selectedBankOption = ref("");
+const customBankName = ref("");
+const clientErrors = ref({});
+const modalBodyRef = ref(null);
 
 const form = useForm({
     is_aktif: true,
@@ -240,6 +269,12 @@ const form = useForm({
     nama_usaha: "",
     nama_pemilik: "",
     no_telp: "",
+    nib: "",
+    nama_sesuai_nib: "",
+    npwp: "",
+    nama_bank: "",
+    nomor_rekening: "",
+    nama_pemilik_rekening: "",
     komoditas: [],
     provinsi: "",
     kabupaten: "",
@@ -252,6 +287,44 @@ const form = useForm({
     alasan_perubahan: "",
 });
 
+function clearFieldError(field) {
+    if (clientErrors.value[field]) {
+        const next = { ...clientErrors.value };
+        delete next[field];
+        clientErrors.value = next;
+    }
+    if (form.errors[field]) {
+        form.clearErrors(field);
+    }
+}
+
+function getFieldError(field) {
+    return clientErrors.value[field] || form.errors[field] || "";
+}
+
+function onSelectBankOptionChange() {
+    if (selectedBankOption.value === "Lainnya") {
+        form.nama_bank = customBankName.value.trim();
+    } else {
+        form.nama_bank = selectedBankOption.value;
+        customBankName.value = "";
+    }
+    clearFieldError("nama_bank");
+}
+
+function onCustomBankInput(e) {
+    customBankName.value = e.target.value;
+    form.nama_bank = customBankName.value.trim();
+    clearFieldError("nama_bank");
+}
+
+function handleNumericFieldInput(field, e) {
+    const cleaned = String(e.target.value || "").replace(/\D/g, "");
+    form[field] = cleaned;
+    e.target.value = cleaned;
+    clearFieldError(field);
+}
+
 // Phone Handler
 function handlePhoneInput(e) {
     let val = e.target.value.replace(/\D/g, "");
@@ -262,7 +335,9 @@ function handlePhoneInput(e) {
         val = val.substring(1);
     }
     rawPhone.value = val;
+    e.target.value = val;
     form.no_telp = val ? `62${val}` : "";
+    clearFieldError("no_telp");
 }
 
 // Inisialisasi Wilayah
@@ -374,8 +449,11 @@ function openCreateModal() {
     editingId.value = null;
     form.reset();
     form.clearErrors();
+    clientErrors.value = {};
     rawPhone.value = "";
     currentKomoditasInput.value = "";
+    selectedBankOption.value = "";
+    customBankName.value = "";
 
     // Default semua field KOSONG 100%
     form.is_aktif = true;
@@ -383,6 +461,12 @@ function openCreateModal() {
     form.nama_usaha = "";
     form.nama_pemilik = "";
     form.no_telp = "";
+    form.nib = "";
+    form.nama_sesuai_nib = "";
+    form.npwp = "";
+    form.nama_bank = "";
+    form.nomor_rekening = "";
+    form.nama_pemilik_rekening = "";
     form.komoditas = [];
     form.provinsi = "";
     form.kabupaten = "";
@@ -410,11 +494,34 @@ async function openEditModal(supplier) {
     isEditing.value = true;
     editingId.value = supplier.id;
     form.clearErrors();
+    clientErrors.value = {};
 
     form.is_aktif = supplier.is_aktif !== false && supplier.is_aktif !== 0;
     form.jenis_supplier = supplier.jenis_supplier || "KDMP";
     form.nama_usaha = supplier.nama_usaha || "";
     form.nama_pemilik = supplier.nama_pemilik || "";
+    form.nib = supplier.nib || "";
+    form.nama_sesuai_nib = supplier.nama_sesuai_nib || "";
+    form.npwp = supplier.npwp || "";
+    form.nomor_rekening = supplier.nomor_rekening || "";
+    form.nama_pemilik_rekening = supplier.nama_pemilik_rekening || "";
+
+    const rawBank = String(supplier.nama_bank || "").trim();
+    const cleanBank = rawBank.replace(/^Bank\s+/i, "").trim();
+    if (!cleanBank) {
+        selectedBankOption.value = "";
+        customBankName.value = "";
+        form.nama_bank = "";
+    } else if (knownBankNames.includes(cleanBank)) {
+        selectedBankOption.value = cleanBank;
+        customBankName.value = "";
+        form.nama_bank = cleanBank;
+    } else {
+        selectedBankOption.value = "Lainnya";
+        customBankName.value = rawBank;
+        form.nama_bank = rawBank;
+    }
+
     form.komoditas = Array.isArray(supplier.komoditas)
         ? [...supplier.komoditas]
         : [];
@@ -492,11 +599,83 @@ function closeModal() {
     isModalOpen.value = false;
     form.reset();
     form.clearErrors();
+    clientErrors.value = {};
     rawPhone.value = "";
+    selectedBankOption.value = "";
+    customBankName.value = "";
+}
+
+function validateRequiredFields() {
+    const errs = {};
+    const digitsOnly = /^\d+$/;
+
+    if (!String(form.jenis_supplier || "").trim()) {
+        errs.jenis_supplier = "Jenis supplier wajib dipilih.";
+    }
+    if (!String(form.nama_usaha || "").trim()) {
+        errs.nama_usaha = "Nama dagang toko / usaha wajib diisi.";
+    }
+    if (rawPhone.value && !digitsOnly.test(String(rawPhone.value).trim())) {
+        errs.no_telp = "No. Telp / WhatsApp hanya boleh berisi angka.";
+    }
+
+    const nibVal = String(form.nib || "").trim();
+    if (!nibVal) {
+        errs.nib = "NIB wajib diisi.";
+    } else if (!digitsOnly.test(nibVal)) {
+        errs.nib = "NIB hanya boleh berisi angka.";
+    }
+
+    if (!String(form.nama_sesuai_nib || "").trim()) {
+        errs.nama_sesuai_nib = "Nama sesuai NIB wajib diisi.";
+    }
+
+    const npwpVal = String(form.npwp || "").trim();
+    if (!npwpVal) {
+        errs.npwp = "NPWP wajib diisi.";
+    } else if (!digitsOnly.test(npwpVal)) {
+        errs.npwp = "NPWP hanya boleh berisi angka.";
+    }
+
+    if (!String(form.nama_bank || "").trim()) {
+        errs.nama_bank =
+            selectedBankOption.value === "Lainnya"
+                ? "Nama bank lainnya wajib diketik."
+                : "Nama bank wajib dipilih.";
+    }
+
+    const rekVal = String(form.nomor_rekening || "").trim();
+    if (!rekVal) {
+        errs.nomor_rekening = "Nomor rekening wajib diisi.";
+    } else if (!digitsOnly.test(rekVal)) {
+        errs.nomor_rekening = "Nomor rekening hanya boleh berisi angka.";
+    }
+
+    if (!String(form.nama_pemilik_rekening || "").trim()) {
+        errs.nama_pemilik_rekening = "Nama pemilik rekening wajib diisi.";
+    }
+
+    const kodePosVal = String(form.kode_pos || "").trim();
+    if (kodePosVal && !digitsOnly.test(kodePosVal)) {
+        errs.kode_pos = "Kode pos hanya boleh berisi angka.";
+    }
+
+    clientErrors.value = errs;
+    return Object.keys(errs).length === 0;
 }
 
 function submitForm() {
     form.no_telp = rawPhone.value ? `62${rawPhone.value}` : "";
+    if (selectedBankOption.value === "Lainnya") {
+        form.nama_bank = customBankName.value.trim();
+    }
+
+    if (!validateRequiredFields()) {
+        if (modalBodyRef.value) {
+            modalBodyRef.value.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        return;
+    }
 
     if (isEditing.value) {
         form.put(route("supplier.update", editingId.value), {
@@ -891,19 +1070,22 @@ onUnmounted(() => {
                                 <th class="py-3.5 px-4 w-12 text-center">
                                     No
                                 </th>
-                                <th class="py-3.5 px-4 min-w-[230px]">
+                                <th class="py-3.5 px-4 min-w-[220px]">
                                     Toko / Usaha &amp; Kontak
                                 </th>
-                                <th class="py-3.5 px-4 w-36">
-                                    Jenis Supplier
+                                <th class="py-3.5 px-4 w-32">
+                                    Jenis
                                 </th>
-                                <th class="py-3.5 px-4 min-w-[210px]">
+                                <th class="py-3.5 px-4 min-w-[230px]">
+                                    Legalitas &amp; Rekening
+                                </th>
+                                <th class="py-3.5 px-4 min-w-[190px]">
                                     Komoditas Bahan Baku
                                 </th>
-                                <th class="py-3.5 px-4 min-w-[220px]">
+                                <th class="py-3.5 px-4 min-w-[200px]">
                                     Alamat &amp; Wilayah
                                 </th>
-                                <th class="py-3.5 px-4 w-44 text-right">
+                                <th class="py-3.5 px-4 w-40 text-right">
                                     Aksi
                                 </th>
                             </tr>
@@ -1020,6 +1202,106 @@ onUnmounted(() => {
                                             ]"
                                         ></span>
                                         {{ sup.jenis_supplier }}
+                                    </span>
+                                </td>
+
+                                <!-- Legalitas & Rekening -->
+                                <td class="py-4 px-4 align-top">
+                                    <div
+                                        v-if="
+                                            sup.nib ||
+                                            sup.npwp ||
+                                            sup.nama_bank ||
+                                            sup.nomor_rekening
+                                        "
+                                        class="space-y-2 text-[11px]"
+                                    >
+                                        <div
+                                            v-if="
+                                                sup.nib ||
+                                                sup.nama_sesuai_nib ||
+                                                sup.npwp
+                                            "
+                                            class="space-y-0.5"
+                                        >
+                                            <div
+                                                v-if="sup.nib"
+                                                class="text-slate-700"
+                                            >
+                                                <span
+                                                    class="text-slate-400 font-semibold"
+                                                    >NIB:</span
+                                                >
+                                                <span
+                                                    class="font-mono font-bold text-slate-800 ml-1"
+                                                    >{{ sup.nib }}</span
+                                                >
+                                            </div>
+                                            <div
+                                                v-if="sup.nama_sesuai_nib"
+                                                class="text-slate-600 font-medium break-words"
+                                            >
+                                                a.n.
+                                                {{ sup.nama_sesuai_nib }}
+                                            </div>
+                                            <div
+                                                v-if="sup.npwp"
+                                                class="text-slate-600"
+                                            >
+                                                <span
+                                                    class="text-slate-400 font-semibold"
+                                                    >NPWP:</span
+                                                >
+                                                <span
+                                                    class="font-mono font-semibold text-slate-700 ml-1"
+                                                    >{{ sup.npwp }}</span
+                                                >
+                                            </div>
+                                        </div>
+
+                                        <div
+                                            v-if="
+                                                sup.nama_bank ||
+                                                sup.nomor_rekening ||
+                                                sup.nama_pemilik_rekening
+                                            "
+                                            class="p-2 rounded-lg bg-slate-50 border border-slate-200/70 space-y-0.5"
+                                        >
+                                            <div
+                                                class="flex items-center gap-1.5 flex-wrap"
+                                            >
+                                                <span
+                                                    v-if="sup.nama_bank"
+                                                    class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-extrabold text-[10px]"
+                                                >
+                                                    {{ sup.nama_bank }}
+                                                </span>
+                                                <span
+                                                    v-if="sup.nomor_rekening"
+                                                    class="font-mono font-bold text-slate-800"
+                                                >
+                                                    {{ sup.nomor_rekening }}
+                                                </span>
+                                            </div>
+                                            <div
+                                                v-if="sup.nama_pemilik_rekening"
+                                                class="text-[10.5px] text-slate-500 break-words"
+                                            >
+                                                Pemilik:
+                                                <span
+                                                    class="font-semibold text-slate-700"
+                                                    >{{
+                                                        sup.nama_pemilik_rekening
+                                                    }}</span
+                                                >
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <span
+                                        v-else
+                                        class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"
+                                    >
+                                        Belum dilengkapi
                                     </span>
                                 </td>
 
@@ -1262,6 +1544,68 @@ onUnmounted(() => {
                             </a>
                         </div>
 
+                        <!-- Legalitas & Rekening (Mobile) -->
+                        <div
+                            v-if="
+                                sup.nib ||
+                                sup.npwp ||
+                                sup.nama_bank ||
+                                sup.nomor_rekening
+                            "
+                            class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1.5 text-[11px]"
+                        >
+                            <div
+                                v-if="sup.nib || sup.npwp"
+                                class="flex flex-wrap gap-x-3 gap-y-0.5 text-slate-700"
+                            >
+                                <span v-if="sup.nib">
+                                    <span class="text-slate-400 font-semibold"
+                                        >NIB:</span
+                                    >
+                                    <span class="font-mono font-bold ml-1">{{
+                                        sup.nib
+                                    }}</span>
+                                </span>
+                                <span v-if="sup.npwp">
+                                    <span class="text-slate-400 font-semibold"
+                                        >NPWP:</span
+                                    >
+                                    <span class="font-mono font-bold ml-1">{{
+                                        sup.npwp
+                                    }}</span>
+                                </span>
+                            </div>
+                            <div
+                                v-if="sup.nama_sesuai_nib"
+                                class="text-slate-600 font-medium break-words"
+                            >
+                                Nama NIB: {{ sup.nama_sesuai_nib }}
+                            </div>
+                            <div
+                                v-if="sup.nama_bank || sup.nomor_rekening"
+                                class="pt-1 border-t border-slate-200/60 flex items-center gap-1.5 flex-wrap"
+                            >
+                                <span
+                                    v-if="sup.nama_bank"
+                                    class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-extrabold text-[10px]"
+                                >
+                                    {{ sup.nama_bank }}
+                                </span>
+                                <span
+                                    v-if="sup.nomor_rekening"
+                                    class="font-mono font-bold text-slate-800"
+                                >
+                                    {{ sup.nomor_rekening }}
+                                </span>
+                                <span
+                                    v-if="sup.nama_pemilik_rekening"
+                                    class="text-slate-500"
+                                >
+                                    (a.n. {{ sup.nama_pemilik_rekening }})
+                                </span>
+                            </div>
+                        </div>
+
                         <!-- Komoditas -->
                         <div
                             v-if="
@@ -1474,8 +1818,31 @@ onUnmounted(() => {
 
                         <!-- Modal Body -->
                         <div
+                            ref="modalBodyRef"
                             class="p-5 sm:p-6 overflow-y-auto space-y-5 bg-slate-50/40 text-xs sm:text-sm"
                         >
+                            <!-- Summary Validation Banner -->
+                            <div
+                                v-if="
+                                    Object.keys(clientErrors).length > 0 ||
+                                    Object.keys(form.errors).length > 0
+                                "
+                                class="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold"
+                            >
+                                <AlertCircle
+                                    class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"
+                                />
+                                <div>
+                                    Lengkapi seluruh field wajib yang bertanda
+                                    <span class="text-rose-600 font-bold"
+                                        >(*)</span
+                                    >
+                                    termasuk data legalitas (NIB, Nama Sesuai
+                                    NIB, NPWP) dan data rekening sebelum
+                                    menyimpan.
+                                </div>
+                            </div>
+
                             <!-- SECTION 1: INFORMASI USAHA & KONTAK -->
                             <div
                                 class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4"
@@ -1503,7 +1870,17 @@ onUnmounted(() => {
                                         </label>
                                         <select
                                             v-model="form.jenis_supplier"
-                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all cursor-pointer"
+                                            @change="
+                                                clearFieldError(
+                                                    'jenis_supplier',
+                                                )
+                                            "
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all cursor-pointer',
+                                                getFieldError('jenis_supplier')
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
                                         >
                                             <option value="" disabled>
                                                 -- Pilih Jenis Supplier --
@@ -1537,10 +1914,14 @@ onUnmounted(() => {
                                             </option>
                                         </select>
                                         <p
-                                            v-if="form.errors.jenis_supplier"
+                                            v-if="
+                                                getFieldError('jenis_supplier')
+                                            "
                                             class="text-[11px] font-medium text-rose-600"
                                         >
-                                            {{ form.errors.jenis_supplier }}
+                                            {{
+                                                getFieldError("jenis_supplier")
+                                            }}
                                         </p>
                                     </div>
 
@@ -1554,15 +1935,23 @@ onUnmounted(() => {
                                         </label>
                                         <input
                                             v-model="form.nama_usaha"
+                                            @input="
+                                                clearFieldError('nama_usaha')
+                                            "
                                             type="text"
                                             placeholder="Contoh: Toko Tani Berkah / KDMP Sukamaju"
-                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                getFieldError('nama_usaha')
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
                                         />
                                         <p
-                                            v-if="form.errors.nama_usaha"
+                                            v-if="getFieldError('nama_usaha')"
                                             class="text-[11px] font-medium text-rose-600"
                                         >
-                                            {{ form.errors.nama_usaha }}
+                                            {{ getFieldError("nama_usaha") }}
                                         </p>
                                     </div>
 
@@ -1606,7 +1995,8 @@ onUnmounted(() => {
                                                 :value="rawPhone"
                                                 @input="handlePhoneInput"
                                                 type="tel"
-                                                placeholder="85738291029 (tanpa 0 atau +62)"
+                                                inputmode="numeric"
+                                                placeholder="85738291029 (hanya angka)"
                                                 class="w-full min-w-0 border-0 bg-transparent py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-0 focus:shadow-none placeholder:text-slate-400"
                                             />
                                         </div>
@@ -1619,16 +2009,16 @@ onUnmounted(() => {
                                             >
                                         </p>
                                         <p
-                                            v-if="form.errors.no_telp"
+                                            v-if="getFieldError('no_telp')"
                                             class="text-[11px] font-medium text-rose-600"
                                         >
-                                            {{ form.errors.no_telp }}
+                                            {{ getFieldError("no_telp") }}
                                         </p>
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- SECTION 2: KOMODITAS BAHAN YANG DISEDIAKAN -->
+                            <!-- SECTION 2: LEGALITAS USAHA (WAJIB) -->
                             <div
                                 class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4"
                             >
@@ -1641,6 +2031,301 @@ onUnmounted(() => {
                                         <span
                                             class="w-5 h-5 rounded-md bg-primary/10 text-primary flex items-center justify-center text-[11px] font-black"
                                             >2</span
+                                        >
+                                        <span>Legalitas &amp; Pajak Usaha</span>
+                                    </div>
+                                    <span
+                                        class="text-[11px] font-bold text-rose-600"
+                                        >Wajib Diisi</span
+                                    >
+                                </div>
+
+                                <div
+                                    class="grid grid-cols-1 md:grid-cols-3 gap-4"
+                                >
+                                    <!-- NIB -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            NIB
+                                            <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            :value="form.nib"
+                                            @input="
+                                                handleNumericFieldInput(
+                                                    'nib',
+                                                    $event,
+                                                )
+                                            "
+                                            type="text"
+                                            inputmode="numeric"
+                                            maxlength="50"
+                                            placeholder="Contoh: 1234567890123 (hanya angka)"
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                getFieldError('nib')
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
+                                        />
+                                        <p
+                                            v-if="getFieldError('nib')"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ getFieldError("nib") }}
+                                        </p>
+                                    </div>
+
+                                    <!-- Nama Sesuai NIB -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            Nama Sesuai NIB
+                                            <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            v-model="form.nama_sesuai_nib"
+                                            @input="
+                                                clearFieldError(
+                                                    'nama_sesuai_nib',
+                                                )
+                                            "
+                                            type="text"
+                                            maxlength="255"
+                                            placeholder="Nama badan usaha / pemilik di NIB"
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                getFieldError('nama_sesuai_nib')
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
+                                        />
+                                        <p
+                                            v-if="
+                                                getFieldError('nama_sesuai_nib')
+                                            "
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{
+                                                getFieldError("nama_sesuai_nib")
+                                            }}
+                                        </p>
+                                    </div>
+
+                                    <!-- NPWP -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            NPWP
+                                            <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            :value="form.npwp"
+                                            @input="
+                                                handleNumericFieldInput(
+                                                    'npwp',
+                                                    $event,
+                                                )
+                                            "
+                                            type="text"
+                                            inputmode="numeric"
+                                            maxlength="50"
+                                            placeholder="Contoh: 0000000000000000 (hanya angka)"
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                getFieldError('npwp')
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
+                                        />
+                                        <p
+                                            v-if="getFieldError('npwp')"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ getFieldError("npwp") }}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SECTION 3: DATA REKENING BANK (WAJIB) -->
+                            <div
+                                class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4"
+                            >
+                                <div
+                                    class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 flex-wrap"
+                                >
+                                    <div
+                                        class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700"
+                                    >
+                                        <span
+                                            class="w-5 h-5 rounded-md bg-primary/10 text-primary flex items-center justify-center text-[11px] font-black"
+                                            >3</span
+                                        >
+                                        <span>Data Rekening Supplier</span>
+                                    </div>
+                                    <span
+                                        class="text-[11px] font-bold text-rose-600"
+                                        >Wajib Diisi</span
+                                    >
+                                </div>
+
+                                <div
+                                    class="grid grid-cols-1 md:grid-cols-3 gap-4"
+                                >
+                                    <!-- Nama Bank -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            Bank
+                                            <span class="text-rose-500">*</span>
+                                        </label>
+                                        <select
+                                            v-model="selectedBankOption"
+                                            @change="onSelectBankOptionChange"
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all cursor-pointer',
+                                                getFieldError('nama_bank')
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
+                                        >
+                                            <option value="" disabled>
+                                                -- Pilih Bank --
+                                            </option>
+                                            <option
+                                                v-for="bank in listOpsiBank"
+                                                :key="bank"
+                                                :value="bank"
+                                            >
+                                                {{ bank }}
+                                            </option>
+                                        </select>
+                                        <div
+                                            v-if="
+                                                selectedBankOption === 'Lainnya'
+                                            "
+                                            class="pt-1"
+                                        >
+                                            <input
+                                                v-model="customBankName"
+                                                @input="onCustomBankInput"
+                                                type="text"
+                                                maxlength="100"
+                                                placeholder="Ketik nama bank lainnya..."
+                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                            />
+                                        </div>
+                                        <p
+                                            v-if="getFieldError('nama_bank')"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ getFieldError("nama_bank") }}
+                                        </p>
+                                    </div>
+
+                                    <!-- Nomor Rekening -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            Nomor Rekening
+                                            <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            :value="form.nomor_rekening"
+                                            @input="
+                                                handleNumericFieldInput(
+                                                    'nomor_rekening',
+                                                    $event,
+                                                )
+                                            "
+                                            type="text"
+                                            inputmode="numeric"
+                                            maxlength="50"
+                                            placeholder="Contoh: 1234567890"
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                getFieldError('nomor_rekening')
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
+                                        />
+                                        <p
+                                            v-if="
+                                                getFieldError('nomor_rekening')
+                                            "
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{
+                                                getFieldError("nomor_rekening")
+                                            }}
+                                        </p>
+                                    </div>
+
+                                    <!-- Nama Pemilik Rekening -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            Nama Pemilik Rekening
+                                            <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            v-model="form.nama_pemilik_rekening"
+                                            @input="
+                                                clearFieldError(
+                                                    'nama_pemilik_rekening',
+                                                )
+                                            "
+                                            type="text"
+                                            maxlength="255"
+                                            placeholder="Sesuai buku tabungan / rekening"
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                getFieldError(
+                                                    'nama_pemilik_rekening',
+                                                )
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
+                                        />
+                                        <p
+                                            v-if="
+                                                getFieldError(
+                                                    'nama_pemilik_rekening',
+                                                )
+                                            "
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{
+                                                getFieldError(
+                                                    "nama_pemilik_rekening",
+                                                )
+                                            }}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SECTION 4: KOMODITAS BAHAN YANG DISEDIAKAN -->
+                            <div
+                                class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4"
+                            >
+                                <div
+                                    class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 flex-wrap"
+                                >
+                                    <div
+                                        class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700"
+                                    >
+                                        <span
+                                            class="w-5 h-5 rounded-md bg-primary/10 text-primary flex items-center justify-center text-[11px] font-black"
+                                            >4</span
                                         >
                                         <span>Komoditas Bahan Baku Supplier</span>
                                     </div>
@@ -1732,7 +2417,7 @@ onUnmounted(() => {
                                 >
                                     <span
                                         class="w-5 h-5 rounded-md bg-primary/10 text-primary flex items-center justify-center text-[11px] font-black"
-                                        >3</span
+                                        >5</span
                                     >
                                     <span>Wilayah Administrasi &amp; Alamat Lengkap</span>
                                 </div>
@@ -1914,11 +2599,30 @@ onUnmounted(() => {
                                             >Kode Pos</label
                                         >
                                         <input
-                                            v-model="form.kode_pos"
+                                            :value="form.kode_pos"
+                                            @input="
+                                                handleNumericFieldInput(
+                                                    'kode_pos',
+                                                    $event,
+                                                )
+                                            "
                                             type="text"
+                                            inputmode="numeric"
+                                            maxlength="10"
                                             placeholder="Contoh: 81119"
-                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                getFieldError('kode_pos')
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
                                         />
+                                        <p
+                                            v-if="getFieldError('kode_pos')"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ getFieldError("kode_pos") }}
+                                        </p>
                                     </div>
                                     <div class="space-y-1.5">
                                         <label
