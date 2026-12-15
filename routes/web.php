@@ -14,6 +14,7 @@ use App\Http\Controllers\KeuanganController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LaporanController;
 use App\Http\Controllers\PeriodeController;
+use App\Http\Controllers\PenerimaanController;
 use App\Http\Controllers\PetugasController;
 use App\Http\Controllers\PetunjukController;
 use App\Http\Controllers\ResiduController;
@@ -62,6 +63,13 @@ Route::prefix('lapor-keamanan')->middleware('throttle:60,1')->name('keamanan.pub
 Route::get('/monitoring-keamanan/{token}', [KeamananController::class, 'publicMonitoring'])
     ->middleware('throttle:60,1')
     ->name('keamanan.public-monitoring');
+
+// Link Mandiri Formulir Input Penerimaan Barang (Akses Cepat Smartphone Tanpa Login)
+Route::prefix('lapor-penerimaan')->name('penerimaan.public-')->group(function () {
+    Route::get('/{token}', [PenerimaanController::class, 'publicForm'])->middleware('throttle:60,1')->name('form');
+    Route::post('/{token}', [PenerimaanController::class, 'publicStore'])->middleware('throttle:60,1')->name('store');
+    Route::get('/{token}/foto/{uuid}', [PenerimaanController::class, 'publicStreamFoto'])->middleware('throttle:180,1')->name('foto-stream');
+});
 
 // Alur Pendaftaran Bertahap: Paket Langganan & Onboarding Pengisian Data
 Route::middleware(['auth'])->group(function () {
@@ -295,6 +303,20 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::post('/bulk-destroy', [ResiduController::class, 'bulkDestroy'])->name('bulk-destroy');
         Route::put('/{id}', [ResiduController::class, 'update'])->name('update');
         Route::delete('/{id}', [ResiduController::class, 'destroy'])->name('destroy');
+    });
+
+    // Menu Penerimaan (Pencatatan Penerimaan Bahan Baku & Barang Operasional)
+    Route::prefix('penerimaan')->middleware('role:superadmin,administrator,member,staf_gizi,staf_keuangan')->name('penerimaan.')->group(function () {
+        Route::get('/', [PenerimaanController::class, 'index'])->name('index');
+        Route::get('/export-tanggal', [PenerimaanController::class, 'byDate'])->name('by-date');
+        Route::post('/regenerate-token', [PenerimaanController::class, 'regenerateToken'])->name('regenerate-token');
+        Route::post('/', [PenerimaanController::class, 'store'])->name('store');
+        Route::put('/{id}', [PenerimaanController::class, 'update'])->name('update');
+        Route::delete('/{id}', [PenerimaanController::class, 'destroy'])->name('destroy');
+        Route::post('/{penerimaan}/foto', [PenerimaanController::class, 'uploadFoto'])->name('foto.upload');
+        Route::post('/foto/{uuid}/replace-compressed', [PenerimaanController::class, 'replaceCompressedFoto'])->name('foto.replace-compressed');
+        Route::delete('/foto/item/{penerimaan}', [PenerimaanController::class, 'destroyAllFoto'])->name('foto.destroy-all');
+        Route::delete('/foto/{uuid}', [PenerimaanController::class, 'destroyFoto'])->name('foto.destroy');
     });
 
     // Menu Keamanan (Laporan Mutasi & Patroli Keamanan)

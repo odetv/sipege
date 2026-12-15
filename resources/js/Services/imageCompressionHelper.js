@@ -115,6 +115,7 @@ export async function compressAndReplaceStoredPhoto(
     wo,
     foto,
     maxBytes = MAX_PHOTO_SIZE_BYTES,
+    replaceRouteName = "laporan.mingguan.dokumentasi.replace-compressed",
 ) {
     const res = await fetch(foto.stream_url, { credentials: "same-origin" });
     if (!res.ok) {
@@ -132,7 +133,7 @@ export async function compressAndReplaceStoredPhoto(
     formData.append("file", compressedResult.file);
 
     const { data: json } = await window.axios.post(
-        route("laporan.mingguan.dokumentasi.replace-compressed", foto.uuid),
+        route(replaceRouteName, foto.uuid),
         formData,
         {
             headers: { "Content-Type": "multipart/form-data" },

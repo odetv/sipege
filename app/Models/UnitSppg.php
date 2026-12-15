@@ -39,6 +39,7 @@ class UnitSppg extends Model
             'longitude' => 'float',
             'old_tokens_keamanan' => 'array',
             'old_tokens_monitoring' => 'array',
+            'old_tokens_penerimaan' => 'array',
         ];
     }
 

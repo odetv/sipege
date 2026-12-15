@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\MutasiKeamanan;
 use App\Models\MutasiKeamananSerahTerima;
+use App\Models\Penerimaan;
 use App\Models\Petugas;
 use App\Models\PurchaseOrder;
 use App\Models\ResiduLimbah;
@@ -24,6 +25,7 @@ class TenantFileController extends Controller
         'transaksi_keuangan' => TransaksiKeuangan::class,
         'purchase_order' => PurchaseOrder::class,
         'residu_limbah' => ResiduLimbah::class,
+        'penerimaan' => Penerimaan::class,
         'mutasi_keamanan' => MutasiKeamanan::class,
         'serah_terima' => MutasiKeamananSerahTerima::class,
         'petugas' => Petugas::class,

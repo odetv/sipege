@@ -1,9 +1,11 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import Button from "@/Components/ui/Button.vue";
+import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
 import {
     Image as ImageIcon,
     Upload,
+    Camera,
     Trash2,
     AlertTriangle,
     Loader2,
@@ -37,6 +39,50 @@ const props = defineProps({
     gridColsClass: {
         type: String,
         default: "grid-cols-2 sm:grid-cols-4",
+    },
+    minPhotos: {
+        type: Number,
+        default: MIN_PHOTO_COUNT,
+    },
+    maxPhotos: {
+        type: Number,
+        default: MAX_PHOTO_COUNT,
+    },
+    enableCamera: {
+        type: Boolean,
+        default: false,
+    },
+    uploadRouteName: {
+        type: String,
+        default: "laporan.mingguan.dokumentasi.upload",
+    },
+    replaceRouteName: {
+        type: String,
+        default: "laporan.mingguan.dokumentasi.replace-compressed",
+    },
+    deleteRouteName: {
+        type: String,
+        default: "laporan.mingguan.dokumentasi.destroy",
+    },
+    itemTitle: {
+        type: String,
+        default: "Dokumentasi",
+    },
+    itemSubtitle: {
+        type: String,
+        default: "Wajib min. 4 foto • Maks. 8 foto • Maks. 100 KB/foto (termasuk foto menu)",
+    },
+    itemCode: {
+        type: String,
+        default: "",
+    },
+    itemDate: {
+        type: String,
+        default: "",
+    },
+    readOnly: {
+        type: Boolean,
+        default: false,
     },
 });
 
@@ -79,6 +125,12 @@ function setOperationProgress({
 }
 
 const files = computed(() => props.workOrder?.dokumentasi_files || []);
+const effectiveMinPhotos = computed(() => Number(props.minPhotos ?? MIN_PHOTO_COUNT));
+const effectiveMaxPhotos = computed(() => Number(props.maxPhotos ?? MAX_PHOTO_COUNT));
+const displayItemCode = computed(() => props.itemCode || props.workOrder?.nomor_wo || "");
+const displayItemDate = computed(() => props.itemDate || props.workOrder?.tanggal_distribusi || "");
+const showCameraModal = ref(false);
+const nativeCameraInputRef = ref(null);
 const isPanelBusy = computed(
     () =>
         isUploading.value ||
@@ -130,7 +182,7 @@ async function executeUploadFiles(filesToSend, compressionSummaries = []) {
             formData.append("file", file);
 
             const { data: json } = await window.axios.post(
-                route("laporan.mingguan.dokumentasi.upload", props.workOrder.id),
+                route(props.uploadRouteName, props.workOrder.id),
                 formData,
                 {
                     headers: { "Content-Type": "multipart/form-data" },
@@ -206,15 +258,15 @@ async function processRawFiles(rawFiles) {
     localError.value = "";
     localSuccess.value = "";
 
-    const remaining = Math.max(0, MAX_PHOTO_COUNT - files.value.length);
+    const remaining = Math.max(0, effectiveMaxPhotos.value - files.value.length);
     if (remaining === 0) {
-        localError.value = `Maksimal ${MAX_PHOTO_COUNT} foto dokumentasi per Work Order sudah tercapai.`;
+        localError.value = `Maksimal ${effectiveMaxPhotos.value} foto sudah tercapai.`;
         return;
     }
 
     const filesToUpload = imageFiles.slice(0, remaining);
     if (imageFiles.length > remaining) {
-        localError.value = `Hanya ${remaining} foto pertama yang diproses karena batas maksimal ${MAX_PHOTO_COUNT} foto per Work Order.`;
+        localError.value = `Hanya ${remaining} foto pertama yang diproses karena batas maksimal ${effectiveMaxPhotos.value} foto.`;
     }
 
     const validFiles = filesToUpload.filter(
@@ -314,6 +366,7 @@ async function handleCompressSingleStored(foto) {
             props.workOrder,
             foto,
             MAX_PHOTO_SIZE_BYTES,
+            props.replaceRouteName,
         );
         localSuccess.value = `Foto "${result.name}" berhasil dikompresi (${formatFileSize(result.originalSize)} → ${formatFileSize(result.finalSize)}) dan disimpan ulang.`;
         notifyFilesChanged();
@@ -358,6 +411,7 @@ async function handleCompressAllStored() {
                 props.workOrder,
                 foto,
                 MAX_PHOTO_SIZE_BYTES,
+                props.replaceRouteName,
             );
             totalBefore += res.originalSize;
             totalAfter += res.finalSize;
@@ -400,12 +454,12 @@ async function handleFileInputChange(event) {
 }
 
 function handleDragEnter() {
-    if (isPanelBusy.value || files.value.length >= MAX_PHOTO_COUNT) return;
+    if (isPanelBusy.value || files.value.length >= effectiveMaxPhotos.value) return;
     isDraggingOver.value = true;
 }
 
 function handleDragOver() {
-    if (isPanelBusy.value || files.value.length >= MAX_PHOTO_COUNT) return;
+    if (isPanelBusy.value || files.value.length >= effectiveMaxPhotos.value) return;
     if (!isDraggingOver.value) isDraggingOver.value = true;
 }
 
@@ -417,10 +471,26 @@ function handleDragLeave(event) {
 
 async function handleDrop(event) {
     isDraggingOver.value = false;
-    if (isPanelBusy.value || files.value.length >= MAX_PHOTO_COUNT) return;
+    if (isPanelBusy.value || files.value.length >= effectiveMaxPhotos.value) return;
     const dropped = event.dataTransfer?.files;
     if (dropped?.length) {
         await processRawFiles(dropped);
+    }
+}
+
+function openCameraCapture() {
+    if (isPanelBusy.value || files.value.length >= effectiveMaxPhotos.value) return;
+    const isCoarsePointer = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches;
+    if (isCoarsePointer || !navigator.mediaDevices?.getUserMedia) {
+        nativeCameraInputRef.value?.click();
+        return;
+    }
+    showCameraModal.value = true;
+}
+
+async function handleCapturedCameraFile(file) {
+    if (file) {
+        await processRawFiles([file]);
     }
 }
 
@@ -430,7 +500,7 @@ async function handleDeletePhoto(uuid) {
     localSuccess.value = "";
     try {
         const { data: json } = await window.axios.delete(
-            route("laporan.mingguan.dokumentasi.destroy", uuid),
+            route(props.deleteRouteName, uuid),
         );
         if (!json?.success) {
             throw new Error(json?.message || "Gagal menghapus foto.");
@@ -483,7 +553,7 @@ async function handleDeleteAllPhotos() {
             });
 
             const { data: json } = await window.axios.delete(
-                route("laporan.mingguan.dokumentasi.destroy", foto.uuid),
+                route(props.deleteRouteName, foto.uuid),
             );
             if (!json?.success) {
                 throw new Error(json?.message || `Gagal menghapus foto "${foto.original_name}".`);
@@ -564,10 +634,10 @@ onUnmounted(() => {
                 <span
                     class="text-xs font-bold uppercase tracking-wider text-slate-400"
                 >
-                    Dokumentasi ({{ files.length }}/{{ MAX_PHOTO_COUNT }})
+                    {{ itemTitle }} ({{ files.length }}/{{ effectiveMaxPhotos }})
                 </span>
                 <span
-                    v-if="files.length >= MIN_PHOTO_COUNT"
+                    v-if="files.length >= effectiveMinPhotos"
                     class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold"
                 >
                     <CheckCircle2 class="h-2.5 w-2.5" />
@@ -577,17 +647,17 @@ onUnmounted(() => {
                     v-else
                     class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold"
                 >
-                    Kurang {{ MIN_PHOTO_COUNT - files.length }} Foto
+                    Kurang {{ effectiveMinPhotos - files.length }} Foto
                 </span>
             </div>
 
-            <div class="flex items-center gap-1.5 shrink-0">
+            <div v-if="!readOnly" class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                 <button
                     v-if="files.length > 0"
                     type="button"
                     @click="confirmDeleteAllModal = true"
                     :disabled="isPanelBusy"
-                    title="Hapus semua foto dokumentasi Work Order ini"
+                    title="Hapus semua foto"
                     class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition-colors cursor-pointer disabled:bg-slate-100 disabled:text-slate-400 disabled:border-slate-200 disabled:cursor-not-allowed"
                 >
                     <Loader2 v-if="isDeletingAll" class="h-3 w-3 animate-spin" />
@@ -595,11 +665,32 @@ onUnmounted(() => {
                     <span>Hapus Semua</span>
                 </button>
 
+                <button
+                    v-if="enableCamera"
+                    type="button"
+                    @click="openCameraCapture"
+                    :disabled="isPanelBusy || files.length >= effectiveMaxPhotos"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition-colors cursor-pointer shrink-0 disabled:bg-slate-100 disabled:text-slate-400 disabled:border-slate-200 disabled:cursor-not-allowed"
+                >
+                    <Camera class="h-3 w-3" />
+                    <span>Foto Langsung</span>
+                </button>
+                <input
+                    v-if="enableCamera"
+                    ref="nativeCameraInputRef"
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    class="hidden"
+                    :disabled="isPanelBusy || files.length >= effectiveMaxPhotos"
+                    @change="handleFileInputChange"
+                />
+
                 <label
-                    :aria-disabled="isPanelBusy || files.length >= MAX_PHOTO_COUNT"
+                    :aria-disabled="isPanelBusy || files.length >= effectiveMaxPhotos"
                     :class="[
                         'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors shrink-0',
-                        isPanelBusy || files.length >= MAX_PHOTO_COUNT
+                        isPanelBusy || files.length >= effectiveMaxPhotos
                             ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-75'
                             : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200 cursor-pointer',
                     ]"
@@ -609,16 +700,18 @@ onUnmounted(() => {
                     <span>{{
                         isUploading || isCompressing
                             ? "Mengunggah..."
-                            : files.length >= MAX_PHOTO_COUNT
-                              ? `Maksimal ${MAX_PHOTO_COUNT}`
-                              : "Pilih Foto"
+                            : files.length >= effectiveMaxPhotos
+                              ? `Maksimal ${effectiveMaxPhotos}`
+                              : enableCamera
+                                ? "Pilih Galeri"
+                                : "Pilih Foto"
                     }}</span>
                     <input
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
                         multiple
                         class="hidden"
-                        :disabled="isPanelBusy || files.length >= MAX_PHOTO_COUNT"
+                        :disabled="isPanelBusy || files.length >= effectiveMaxPhotos"
                         @change="handleFileInputChange"
                     />
                 </label>
@@ -708,7 +801,7 @@ onUnmounted(() => {
 
         <!-- Penawaran Kompresi Foto Tersimpan (> 100 KB) untuk WO ini -->
         <div
-            v-if="showStoredOfferBanner && oversizedStoredFiles.length > 0"
+            v-if="!readOnly && showStoredOfferBanner && oversizedStoredFiles.length > 0"
             class="rounded-xl bg-sky-50 border border-sky-200/90 px-3 py-2.5 text-[11px] text-sky-950 flex flex-wrap items-center justify-between gap-2"
         >
             <div class="flex items-start gap-2 min-w-0">
@@ -736,17 +829,22 @@ onUnmounted(() => {
 
         <!-- Dropzone Drag & Drop + Grid Thumbnail -->
         <div
-            @dragenter.prevent="handleDragEnter"
-            @dragover.prevent="handleDragOver"
-            @dragleave.prevent="handleDragLeave"
-            @drop.prevent="handleDrop"
+            @dragenter.prevent="!readOnly && handleDragEnter($event)"
+            @dragover.prevent="!readOnly && handleDragOver($event)"
+            @dragleave.prevent="!readOnly && handleDragLeave($event)"
+            @drop.prevent="!readOnly && handleDrop($event)"
             :class="[
-                'rounded-xl border-2 border-dashed p-2 transition-all space-y-2',
-                isDraggingOver
-                    ? 'border-blue-500 bg-blue-50/80 ring-2 ring-blue-400/30'
-                    : files.length < MIN_PHOTO_COUNT
-                      ? 'border-amber-300/90 bg-amber-50/30'
-                      : 'border-slate-200 bg-slate-50/50',
+                'rounded-xl p-2.5 transition-all space-y-2',
+                readOnly
+                    ? 'border border-slate-200 bg-slate-50/50'
+                    : [
+                          'border-2 border-dashed',
+                          isDraggingOver
+                              ? 'border-blue-500 bg-blue-50/80 ring-2 ring-blue-400/30'
+                              : files.length < effectiveMinPhotos
+                                ? 'border-amber-300/90 bg-amber-50/30'
+                                : 'border-slate-200 bg-slate-50/50',
+                      ],
             ]"
         >
             <div
@@ -791,9 +889,7 @@ onUnmounted(() => {
                         {{ formatFileSize(foto.size_bytes) }}
                     </span>
                     <button
-                        v-if="
-                            Number(foto.size_bytes || 0) > MAX_PHOTO_SIZE_BYTES
-                        "
+                        v-if="!readOnly && Number(foto.size_bytes || 0) > MAX_PHOTO_SIZE_BYTES"
                         type="button"
                         @click.stop="handleCompressSingleStored(foto)"
                         :disabled="
@@ -811,6 +907,7 @@ onUnmounted(() => {
                         <span>Kompres</span>
                     </button>
                     <button
+                        v-if="!readOnly"
                         type="button"
                         @click.stop="handleDeletePhoto(foto.uuid)"
                         :disabled="isPanelBusy || deletingFileUuid === foto.uuid"
@@ -822,8 +919,21 @@ onUnmounted(() => {
                 </div>
             </div>
 
+            <div
+                v-if="readOnly && files.length === 0"
+                class="py-4 text-center text-xs text-slate-400 italic"
+            >
+                Belum ada foto bukti penerimaan yang diunggah.
+            </div>
+            <p
+                v-else-if="readOnly"
+                class="text-[10.5px] text-slate-400 text-center"
+            >
+                {{ itemSubtitle }}
+            </p>
+
             <label
-                v-if="files.length < MAX_PHOTO_COUNT"
+                v-if="!readOnly && files.length < effectiveMaxPhotos"
                 :aria-disabled="isPanelBusy"
                 :class="[
                     'flex flex-col items-center justify-center py-2.5 px-3 rounded-lg text-center transition-colors',
@@ -851,7 +961,7 @@ onUnmounted(() => {
                     </span>
                 </div>
                 <span class="text-[10px] text-slate-400 mt-0.5">
-                    Wajib min. 4 foto • Maks. 8 foto • Maks. 100 KB/foto (termasuk foto menu)
+                    {{ itemSubtitle }}
                 </span>
                 <input
                     type="file"
@@ -868,7 +978,7 @@ onUnmounted(() => {
         <Teleport to="body">
             <div
                 v-if="compressionPrompt"
-                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+                class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
                 @click.self="cancelCompressionPrompt"
             >
                 <div
@@ -1017,7 +1127,7 @@ onUnmounted(() => {
                 v-if="
                     storedCompressionModal && oversizedStoredFiles.length > 0
                 "
-                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+                class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
                 @click.self="
                     !isCompressingAllStored && (storedCompressionModal = false)
                 "
@@ -1144,7 +1254,8 @@ onUnmounted(() => {
         <Teleport to="body">
             <div
                 v-if="previewIndex !== null && activePreviewFoto"
-                class="fixed inset-0 z-50 flex flex-col bg-slate-950/90 backdrop-blur-sm"
+                data-wo-lightbox="1"
+                class="fixed inset-0 z-[80] flex flex-col bg-slate-950/90 backdrop-blur-sm"
                 @click.self="closePreview"
             >
                 <div
@@ -1163,10 +1274,12 @@ onUnmounted(() => {
                             <p class="text-[11px] text-slate-300">
                                 {{
                                     formatTanggalIndo(
-                                        workOrder.tanggal_distribusi,
+                                        displayItemDate,
                                     )
                                 }}
-                                • {{ workOrder.nomor_wo }}
+                                <template v-if="displayItemCode">
+                                    • {{ displayItemCode }}
+                                </template>
                             </p>
                         </div>
                         <span
@@ -1186,6 +1299,7 @@ onUnmounted(() => {
                     <div class="flex items-center gap-2 shrink-0">
                         <Button
                             v-if="
+                                !readOnly &&
                                 Number(activePreviewFoto.size_bytes || 0) >
                                 MAX_PHOTO_SIZE_BYTES
                             "
@@ -1282,7 +1396,7 @@ onUnmounted(() => {
         <Teleport to="body">
             <div
                 v-if="confirmDeleteAllModal && files.length > 0"
-                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+                class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
                 @click.self="!isDeletingAll && (confirmDeleteAllModal = false)"
             >
                 <div
@@ -1302,9 +1416,14 @@ onUnmounted(() => {
                                     Hapus Semua Foto Dokumentasi?
                                 </h3>
                                 <p class="text-[11px] text-slate-600 mt-0.5">
-                                    Seluruh <strong>{{ files.length }} foto</strong> pada
-                                    <span class="font-mono font-semibold">{{ workOrder.nomor_wo }}</span>
-                                    ({{ formatTanggalIndo(workOrder.tanggal_distribusi) }}) akan dihapus permanen dari penyimpanan dan juga hilang di Laporan Harian maupun Mingguan.
+                                    Seluruh <strong>{{ files.length }} foto</strong>
+                                    <template v-if="displayItemCode">
+                                        pada <span class="font-mono font-semibold">{{ displayItemCode }}</span>
+                                    </template>
+                                    <template v-if="displayItemDate">
+                                        ({{ formatTanggalIndo(displayItemDate) }})
+                                    </template>
+                                    akan dihapus permanen dari penyimpanan.
                                 </p>
                             </div>
                         </div>
@@ -1351,5 +1470,14 @@ onUnmounted(() => {
                 </div>
             </div>
         </Teleport>
+
+        <CameraCaptureModal
+            v-if="enableCamera"
+            :show="showCameraModal"
+            title="Ambil Foto Bukti Penerimaan"
+            @close="showCameraModal = false"
+            @capture="handleCapturedCameraFile"
+            @fallback-file="nativeCameraInputRef?.click()"
+        />
     </div>
 </template>

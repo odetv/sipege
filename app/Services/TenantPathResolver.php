@@ -20,6 +20,7 @@ class TenantPathResolver
      */
     private const TENANT_CATEGORY_FOLDERS = [
         'profil_unit' => 'profil/unit',
+        'unit_sppg_photo' => 'profil/unit',
         'profil_avatar' => 'profil/avatar',
         'kop_logo' => 'aset/kop',
         'aset_logo' => 'aset/logo',
@@ -36,6 +37,7 @@ class TenantPathResolver
         'bukti_keuangan' => 'operasional/keuangan',
         'bukti_po' => 'operasional/po',
         'bukti_residu' => 'operasional/residu',
+        'penerimaan_foto' => 'operasional/penerimaan/foto',
         'keamanan' => 'operasional/keamanan',
         'dokumen_petugas' => 'operasional/petugas',
         'distribusi' => 'operasional/distribusi',
