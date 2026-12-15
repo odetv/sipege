@@ -45,6 +45,8 @@ import {
     Database,
     Palette,
     Ban,
+    ChevronDown,
+    ChevronUp,
 } from "lucide-vue-next";
 import {
     downloadPdfSingleMode,
@@ -56,6 +58,7 @@ import {
     printPdfTemplate02SingleMode,
     getSocialMediaTpl02,
 } from "../labelPdfHelper.js";
+import { confirmLogoWarningIfNeeded } from "@/Services/unitLogoResolver";
 import {
     getRincianBatasMakanList,
     getDefaultBatasMakan,
@@ -378,6 +381,12 @@ const kontakPengaduanBaris2 = ref(defaultSmInit.ig);
 const kontakPengaduanBaris3 = ref(defaultSmInit.tiktok);
 const kontakPengaduanBaris4 = ref(defaultSmInit.fb);
 const isKontakEdited = ref(false);
+const showAreaPerekatSection = ref(false);
+const showKontakPengaduanSection = ref(false);
+const showKustomisasiWarnaSection = ref(false);
+const showSasaranAlergenSection = ref(false);
+const showSasaranKelompokSection = ref(false);
+const showCadanganLabelSection = ref(false);
 
 const syncKontakOtomatis = (sppgName = namaSppg.value) => {
     const sm = getSocialMediaTpl02(sppgName);
@@ -3650,6 +3659,13 @@ async function startDownload(type = null, targetJam = null) {
 
     const itemsToPrint = baseItems;
 
+    const logoSlotKey = selectedTemplateId.value === "template-02" ? "label_template_2" : "label_template_1";
+    const logoDocTitle = selectedTemplateId.value === "template-02"
+        ? "Label Kemasan Makanan (Template 2)"
+        : "Label Kemasan Makanan (Template 1)";
+    const logoConfirmed = await confirmLogoWarningIfNeeded([logoSlotKey], logoDocTitle);
+    if (!logoConfirmed) return;
+
     isDownloading.value = true;
     isDownloadCancelled.value = false;
     downloadType.value = selectedType;
@@ -3773,6 +3789,7 @@ async function startDownload(type = null, targetJam = null) {
             giziData: giziData.value,
             template01Colors: { ...template01Colors.value },
             template02Colors: { ...template02Colors.value },
+            skipLogoConfirm: true,
         };
 
         if (selectedTemplateId.value === "template-02") {
@@ -3880,6 +3897,13 @@ async function startPrintDirect() {
         }
         return;
     }
+    const logoSlotKey = selectedTemplateId.value === "template-02" ? "label_template_2" : "label_template_1";
+    const logoDocTitle = selectedTemplateId.value === "template-02"
+        ? "Cetak Label Kemasan (Template 2)"
+        : "Cetak Label Kemasan (Template 1)";
+    const logoConfirmed = await confirmLogoWarningIfNeeded([logoSlotKey], logoDocTitle);
+    if (!logoConfirmed) return;
+
     isDownloading.value = true;
     isDownloadCancelled.value = false;
     downloadType.value = "print";
@@ -3940,6 +3964,7 @@ async function startPrintDirect() {
             giziData: giziData.value,
             template01Colors: { ...template01Colors.value },
             template02Colors: { ...template02Colors.value },
+            skipLogoConfirm: true,
         };
 
         if (selectedTemplateId.value === "template-02") {
@@ -4389,16 +4414,34 @@ async function startPrintDirect() {
                     <!-- Pengaturan Dimensi & Area Tempel Isolasi (Berlaku untuk Mode Otomatis & Manual) -->
                     <Card className="bg-white border-slate-200/80 shadow-2xs">
                         <CardHeader
-                            className="p-4 pb-2 border-b border-slate-100"
+                            @click="showAreaPerekatSection = !showAreaPerekatSection"
+                            :className="[
+                                'p-4 flex flex-row items-center justify-between gap-2 cursor-pointer select-none hover:bg-slate-50/70 transition-colors',
+                                showAreaPerekatSection ? 'pb-2 border-b border-slate-100' : 'pb-4',
+                            ]"
                         >
                             <CardTitle
-                                class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2"
+                                class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2 flex-wrap"
                             >
                                 <Layers class="h-4 w-4 text-primary" />
                                 <span>Area Perekat Label</span>
+                                <span
+                                    class="text-[10px] font-semibold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full"
+                                >
+                                    {{ tinggiIsolasiCm }} cm
+                                </span>
                             </CardTitle>
+                            <button
+                                type="button"
+                                @click.stop="showAreaPerekatSection = !showAreaPerekatSection"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                            >
+                                <span>{{ showAreaPerekatSection ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                                <ChevronUp v-if="showAreaPerekatSection" class="h-3.5 w-3.5" />
+                                <ChevronDown v-else class="h-3.5 w-3.5" />
+                            </button>
                         </CardHeader>
-                        <CardContent className="p-4 space-y-2.5 text-xs">
+                        <CardContent v-show="showAreaPerekatSection" className="p-4 space-y-2.5 text-xs">
                             <div>
                                 <label class="font-bold text-slate-700 block">
                                     Area Perekat Stiker Kemasan:
@@ -4448,7 +4491,11 @@ async function startPrintDirect() {
                         className="bg-white border-slate-200/80 shadow-2xs animate-in fade-in"
                     >
                         <CardHeader
-                            className="p-4 pb-2 border-b border-slate-100 flex flex-row items-center justify-between gap-2"
+                            @click="showKontakPengaduanSection = !showKontakPengaduanSection"
+                            :className="[
+                                'p-4 flex flex-row items-center justify-between gap-2 cursor-pointer select-none hover:bg-slate-50/70 transition-colors',
+                                showKontakPengaduanSection ? 'pb-2 border-b border-slate-100' : 'pb-4',
+                            ]"
                         >
                             <CardTitle
                                 class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2 flex-wrap"
@@ -4461,17 +4508,29 @@ async function startPrintDirect() {
                                     Template 01 & 02
                                 </span>
                             </CardTitle>
-                            <button
-                                type="button"
-                                @click="syncKontakOtomatis()"
-                                class="px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 hover:text-emerald-700 bg-slate-100 hover:bg-emerald-50 border border-slate-200 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                                title="Kembalikan isi kontak pengaduan ke format standar SPPG"
-                            >
-                                <RotateCcw class="h-3 w-3" />
-                                <span>Reset Default SPPG</span>
-                            </button>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    v-if="showKontakPengaduanSection"
+                                    type="button"
+                                    @click.stop="syncKontakOtomatis()"
+                                    class="px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 hover:text-emerald-700 bg-slate-100 hover:bg-emerald-50 border border-slate-200 transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                                    title="Kembalikan isi kontak pengaduan ke format standar SPPG"
+                                >
+                                    <RotateCcw class="h-3 w-3" />
+                                    <span>Reset Default SPPG</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    @click.stop="showKontakPengaduanSection = !showKontakPengaduanSection"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 transition-all cursor-pointer flex items-center gap-1"
+                                >
+                                    <span>{{ showKontakPengaduanSection ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                                    <ChevronUp v-if="showKontakPengaduanSection" class="h-3.5 w-3.5" />
+                                    <ChevronDown v-else class="h-3.5 w-3.5" />
+                                </button>
+                            </div>
                         </CardHeader>
-                        <CardContent className="p-4 space-y-3 text-xs">
+                        <CardContent v-show="showKontakPengaduanSection" className="p-4 space-y-3 text-xs">
                             <div
                                 class="grid grid-cols-1 sm:grid-cols-2 gap-3"
                             >
@@ -4538,7 +4597,11 @@ async function startPrintDirect() {
                         className="bg-white border-slate-200/80 shadow-2xs animate-in fade-in"
                     >
                         <CardHeader
-                            className="p-4 pb-2 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                            @click="showKustomisasiWarnaSection = !showKustomisasiWarnaSection"
+                            :className="[
+                                'p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 cursor-pointer select-none hover:bg-slate-50/70 transition-colors',
+                                showKustomisasiWarnaSection ? 'pb-2 border-b border-slate-100' : 'pb-4',
+                            ]"
                         >
                             <div>
                                 <CardTitle
@@ -4554,8 +4617,9 @@ async function startPrintDirect() {
                             <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
                                 <!-- Tombol BERIKAN WARNA -->
                                 <button
+                                    v-if="showKustomisasiWarnaSection"
                                     type="button"
-                                    @click="applyPresetWarnaTemplate01"
+                                    @click.stop="applyPresetWarnaTemplate01"
                                     :class="[
                                         'px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-xs',
                                         isTemplate01Colored
@@ -4570,8 +4634,9 @@ async function startPrintDirect() {
 
                                 <!-- Tombol TANPA WARNA (DEFAULT) -->
                                 <button
+                                    v-if="showKustomisasiWarnaSection"
                                     type="button"
-                                    @click="clearAllTemplate01Colors"
+                                    @click.stop="clearAllTemplate01Colors"
                                     :class="[
                                         'px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs',
                                         !isTemplate01Colored
@@ -4583,9 +4648,19 @@ async function startPrintDirect() {
                                     <Ban class="h-3.5 w-3.5" />
                                     <span>Tanpa Warna (Default)</span>
                                 </button>
+
+                                <button
+                                    type="button"
+                                    @click.stop="showKustomisasiWarnaSection = !showKustomisasiWarnaSection"
+                                    class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 transition-all cursor-pointer flex items-center gap-1"
+                                >
+                                    <span>{{ showKustomisasiWarnaSection ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                                    <ChevronUp v-if="showKustomisasiWarnaSection" class="h-3.5 w-3.5" />
+                                    <ChevronDown v-else class="h-3.5 w-3.5" />
+                                </button>
                             </div>
                         </CardHeader>
-                        <CardContent className="p-4 space-y-2 text-xs">
+                        <CardContent v-show="showKustomisasiWarnaSection" className="p-4 space-y-2 text-xs">
                             <div class="grid grid-cols-1 gap-2">
                                 <div
                                     v-for="sec in template01Sections"
@@ -4654,7 +4729,11 @@ async function startPrintDirect() {
                         className="bg-white border-slate-200/80 shadow-2xs animate-in fade-in"
                     >
                         <CardHeader
-                            className="p-4 pb-2 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                            @click="showKustomisasiWarnaSection = !showKustomisasiWarnaSection"
+                            :className="[
+                                'p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 cursor-pointer select-none hover:bg-slate-50/70 transition-colors',
+                                showKustomisasiWarnaSection ? 'pb-2 border-b border-slate-100' : 'pb-4',
+                            ]"
                         >
                             <div>
                                 <CardTitle
@@ -4670,8 +4749,9 @@ async function startPrintDirect() {
                             <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
                                 <!-- Tombol BERIKAN WARNA -->
                                 <button
+                                    v-if="showKustomisasiWarnaSection"
                                     type="button"
-                                    @click="applyPresetWarnaTemplate02"
+                                    @click.stop="applyPresetWarnaTemplate02"
                                     :class="[
                                         'px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-xs',
                                         isTemplate02Colored
@@ -4686,8 +4766,9 @@ async function startPrintDirect() {
 
                                 <!-- Tombol TANPA WARNA (DEFAULT) -->
                                 <button
+                                    v-if="showKustomisasiWarnaSection"
                                     type="button"
-                                    @click="clearAllTemplate02Colors"
+                                    @click.stop="clearAllTemplate02Colors"
                                     :class="[
                                         'px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs',
                                         !isTemplate02Colored
@@ -4699,9 +4780,19 @@ async function startPrintDirect() {
                                     <Ban class="h-3.5 w-3.5" />
                                     <span>Tanpa Warna (Default)</span>
                                 </button>
+
+                                <button
+                                    type="button"
+                                    @click.stop="showKustomisasiWarnaSection = !showKustomisasiWarnaSection"
+                                    class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 transition-all cursor-pointer flex items-center gap-1"
+                                >
+                                    <span>{{ showKustomisasiWarnaSection ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                                    <ChevronUp v-if="showKustomisasiWarnaSection" class="h-3.5 w-3.5" />
+                                    <ChevronDown v-else class="h-3.5 w-3.5" />
+                                </button>
                             </div>
                         </CardHeader>
-                        <CardContent className="p-4 space-y-2 text-xs">
+                        <CardContent v-show="showKustomisasiWarnaSection" className="p-4 space-y-2 text-xs">
                             <div class="grid grid-cols-1 gap-2">
                                 <div
                                     v-for="sec in template02Sections"
@@ -4773,10 +4864,14 @@ async function startPrintDirect() {
                         className="bg-amber-50/40 border-amber-200/80 shadow-2xs"
                     >
                         <CardHeader
-                            className="p-4 pb-2 border-b border-amber-200/60"
+                            @click="showSasaranAlergenSection = !showSasaranAlergenSection"
+                            :className="[
+                                'p-4 cursor-pointer select-none hover:bg-amber-50/70 transition-colors',
+                                showSasaranAlergenSection ? 'pb-2 border-b border-amber-200/60' : 'pb-4',
+                            ]"
                         >
                             <CardTitle
-                                class="text-xs sm:text-sm font-bold text-amber-950 flex items-center justify-between"
+                                class="text-xs sm:text-sm font-bold text-amber-950 flex items-center justify-between gap-2 flex-wrap"
                             >
                                 <div class="flex items-center gap-2">
                                     <ShieldAlert
@@ -4784,18 +4879,29 @@ async function startPrintDirect() {
                                     />
                                     <span>Sasaran Alergen</span>
                                 </div>
-                                <span
-                                    class="text-[11px] font-bold bg-amber-200 text-amber-900 px-2.5 py-0.5 rounded-full border border-amber-300"
-                                >
-                                    {{
-                                        formatPorsiBreakdownText(
-                                            selectedJenisAlergi,
-                                        )
-                                    }}
-                                </span>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <span
+                                        class="text-[11px] font-bold bg-amber-200 text-amber-900 px-2.5 py-0.5 rounded-full border border-amber-300"
+                                    >
+                                        {{
+                                            formatPorsiBreakdownText(
+                                                selectedJenisAlergi,
+                                            )
+                                        }}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        @click.stop="showSasaranAlergenSection = !showSasaranAlergenSection"
+                                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-amber-900 hover:bg-amber-100 bg-white/80 border border-amber-200 transition-all cursor-pointer flex items-center gap-1"
+                                    >
+                                        <span>{{ showSasaranAlergenSection ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                                        <ChevronUp v-if="showSasaranAlergenSection" class="h-3.5 w-3.5" />
+                                        <ChevronDown v-else class="h-3.5 w-3.5" />
+                                    </button>
+                                </div>
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="p-4 space-y-3.5 text-xs">
+                        <CardContent v-show="showSasaranAlergenSection" className="p-4 space-y-3.5 text-xs">
                             <div>
                                 <label
                                     class="font-bold text-amber-900 block mb-1.5"
@@ -5184,7 +5290,11 @@ async function startPrintDirect() {
                     <!-- SASARAN KELOMPOK PENERIMA MANFAAT -->
                     <Card className="bg-white border-slate-200/80 shadow-2xs">
                         <CardHeader
-                            className="p-4 pb-2 border-b border-slate-100 flex flex-row items-center justify-between"
+                            @click="showSasaranKelompokSection = !showSasaranKelompokSection"
+                            :className="[
+                                'p-4 flex flex-row items-center justify-between gap-2 cursor-pointer select-none hover:bg-slate-50/70 transition-colors',
+                                showSasaranKelompokSection ? 'pb-2 border-b border-slate-100' : 'pb-4',
+                            ]"
                         >
                             <CardTitle
                                 class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2"
@@ -5197,18 +5307,32 @@ async function startPrintDirect() {
                                     Terpilih)</span
                                 >
                             </CardTitle>
-                            <label
-                                class="flex items-center gap-1.5 text-xs font-bold text-primary cursor-pointer"
-                            >
-                                <input
-                                    type="checkbox"
-                                    v-model="isAllSelected"
-                                    class="rounded text-primary focus:ring-primary"
-                                />
-                                <span>Pilih Semua</span>
-                            </label>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <label
+                                    v-if="showSasaranKelompokSection"
+                                    @click.stop
+                                    class="flex items-center gap-1.5 text-xs font-bold text-primary cursor-pointer"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        v-model="isAllSelected"
+                                        class="rounded text-primary focus:ring-primary"
+                                    />
+                                    <span>Pilih Semua</span>
+                                </label>
+                                <button
+                                    type="button"
+                                    @click.stop="showSasaranKelompokSection = !showSasaranKelompokSection"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 transition-all cursor-pointer flex items-center gap-1"
+                                >
+                                    <span>{{ showSasaranKelompokSection ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                                    <ChevronUp v-if="showSasaranKelompokSection" class="h-3.5 w-3.5" />
+                                    <ChevronDown v-else class="h-3.5 w-3.5" />
+                                </button>
+                            </div>
                         </CardHeader>
                         <CardContent
+                            v-show="showSasaranKelompokSection"
                             className="p-4 max-h-56 overflow-y-auto space-y-1.5 text-xs"
                         >
                             <div
@@ -5299,17 +5423,21 @@ async function startPrintDirect() {
                     <!-- CARD TAMBAHAN LABEL CADANGAN (ANTISIPASI KERUSAKAN / KEKURANGAN) -->
                     <Card className="bg-white border-slate-200/80 shadow-2xs">
                         <CardHeader
-                            className="p-4 pb-2 border-b border-slate-100 flex flex-row items-center justify-between"
+                            @click="showCadanganLabelSection = !showCadanganLabelSection"
+                            :className="[
+                                'p-4 flex flex-row items-center justify-between gap-2 cursor-pointer select-none hover:bg-slate-50/70 transition-colors',
+                                showCadanganLabelSection ? 'pb-2 border-b border-slate-100' : 'pb-4',
+                            ]"
                         >
                             <CardTitle
                                 class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2"
                             >
-                                <PlusCircle class="h-4 w-4 text-emerald-600" />
+                                <PlusCircle class="h-4 w-4 text-emerald-600 shrink-0" />
                                 <span
                                     >Cadangan Label (Antisipasi Kerusakan)</span
                                 >
                             </CardTitle>
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                                 <span
                                     :class="[
                                         'px-2 py-0.5 rounded-full text-[11px] font-black',
@@ -5321,19 +5449,28 @@ async function startPrintDirect() {
                                     +{{ totalExtraAllBuffers }} Cadangan
                                 </span>
                                 <button
-                                    v-if="totalExtraAllBuffers > 0"
+                                    v-if="showCadanganLabelSection && totalExtraAllBuffers > 0"
                                     type="button"
-                                    @click="resetAllBuffers"
-                                    class="text-[11px] font-bold text-rose-600 hover:text-rose-800 flex items-center gap-1 cursor-pointer"
+                                    @click.stop="resetAllBuffers"
+                                    class="text-[11px] font-bold text-rose-600 hover:text-rose-800 flex items-center gap-1 cursor-pointer px-1.5 py-0.5 rounded hover:bg-rose-50"
                                     title="Reset semua cadangan ke 0"
                                 >
                                     <RotateCcw class="h-3 w-3" />
                                     <span>Reset</span>
                                 </button>
+                                <button
+                                    type="button"
+                                    @click.stop="showCadanganLabelSection = !showCadanganLabelSection"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 transition-all cursor-pointer flex items-center gap-1"
+                                >
+                                    <span>{{ showCadanganLabelSection ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                                    <ChevronUp v-if="showCadanganLabelSection" class="h-3.5 w-3.5" />
+                                    <ChevronDown v-else class="h-3.5 w-3.5" />
+                                </button>
                             </div>
                         </CardHeader>
 
-                        <CardContent className="p-4 space-y-3 text-xs">
+                        <CardContent v-show="showCadanganLabelSection" className="p-4 space-y-3 text-xs">
                             <!-- Quick Action Preset Buttons -->
                             <div
                                 class="p-2 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5"
@@ -6633,7 +6770,12 @@ async function startPrintDirect() {
                                             : "Membuat PDF Lembar A4 (9 Label / Halaman)..."
                             }}
                         </h4>
-                        <p class="text-xs text-slate-500 mt-1 line-clamp-2">
+                        <p
+                            :class="[
+                                'text-xs text-slate-500 mt-1 break-words leading-relaxed',
+                                downloadError ? 'whitespace-normal' : 'line-clamp-2',
+                            ]"
+                        >
                             {{
                                 downloadError
                                     ? downloadError

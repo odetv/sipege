@@ -1276,7 +1276,7 @@ onMounted(() => {
                             <div class="space-y-1.5 text-xs text-slate-300 pt-2 border-t border-slate-800">
                                 <div class="flex items-start gap-1.5">
                                     <Check class="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                                    <span>Pencadangan rutin otomatis via modul Backup & Restore</span>
+                                    <span>Pencadangan rutin otomatis via modul Cadangkan & Pulihkan</span>
                                 </div>
                                 <div class="flex items-start gap-1.5">
                                     <Check class="h-3.5 w-3.5 text-emerald-400 shrink-0 mt-0.5" />

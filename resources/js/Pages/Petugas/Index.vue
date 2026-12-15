@@ -2,6 +2,9 @@
 import { ref, computed, watch } from "vue";
 import { Head, useForm, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import MasterEffectiveDateBox from "@/Components/MasterEffectiveDateBox.vue";
+import MasterHistoryTimelineModal from "@/Components/MasterHistoryTimelineModal.vue";
+import MasterAsOfDateBar from "@/Components/MasterAsOfDateBar.vue";
 import {
     UserCheck,
     Users,
@@ -28,6 +31,7 @@ import {
     CreditCard,
     Copy,
     Lock,
+    History,
 } from "lucide-vue-next";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -36,7 +40,29 @@ const props = defineProps({
     summary: { type: Object, default: () => ({}) },
     daftarJabatan: { type: Array, default: () => [] },
     unitSppg: { type: Object, default: null },
+    asOfDate: { type: String, default: null },
 });
+
+function todayIso() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function handleAsOfDateChange(tgl) {
+    router.get(
+        route("petugas.index"),
+        tgl ? { tanggal: tgl } : {},
+        { preserveState: true, preserveScroll: true }
+    );
+}
+
+const historyModalTarget = ref(null);
+function openHistoryModal(p) {
+    historyModalTarget.value = p;
+}
 
 const page = usePage();
 const flash = computed(() => page.props.flash ?? {});
@@ -368,6 +394,9 @@ const form = useForm({
     iuran_bpjs_tk: null,
     status: "", // hanya Aktif atau Nonaktif
     keterangan: "",
+    history_mode: "versioned",
+    berlaku_mulai: todayIso(),
+    alasan_perubahan: "",
 });
 
 // ─── State Jam Kerja (Hanya 2 Pilihan: Normal & Kustom) ──────────────────────
@@ -748,6 +777,9 @@ function openCreateModal() {
     form.jabatan = "";
     form.status = "";
     form.keterangan = "";
+    form.history_mode = "versioned";
+    form.berlaku_mulai = todayIso();
+    form.alasan_perubahan = "";
 
     tipeJamKerja.value = "normal";
     jamMulai.value = "";
@@ -830,6 +862,9 @@ function openEditModal(p) {
     form.iuran_bpjs_tk = p.iuran_bpjs_tk ?? null;
     form.status = p.status === "Nonaktif" ? "Nonaktif" : (p.status === "Aktif" ? "Aktif" : "");
     form.keterangan = p.keterangan || "";
+    form.history_mode = "versioned";
+    form.berlaku_mulai = todayIso();
+    form.alasan_perubahan = "";
 
     // parsing jam kerja
     parseJamKerjaToInputs(p.jam_kerja);
@@ -969,6 +1004,7 @@ watch(
 
                 <div class="flex items-center gap-2.5 w-full sm:w-auto">
                     <button
+                        v-if="!asOfDate"
                         type="button"
                         @click="openCreateModal"
                         class="inline-flex items-center justify-center gap-2 px-3.5 py-2 w-full sm:w-auto rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
@@ -978,6 +1014,13 @@ watch(
                     </button>
                 </div>
             </div>
+
+            <MasterAsOfDateBar
+                :as-of-date="asOfDate"
+                entity-label="Petugas SPPG"
+                @change="handleAsOfDateChange"
+                @reset="handleAsOfDateChange('')"
+            />
 
             <!-- ─── Flash Alert Notification ──────────────────────────────── -->
             <div
@@ -1375,6 +1418,15 @@ watch(
                                 <td class="px-4 py-3.5 text-center">
                                     <div class="flex items-center justify-center gap-1">
                                         <button
+                                            v-if="!asOfDate"
+                                            type="button"
+                                            @click="openHistoryModal(p)"
+                                            title="Riwayat Perubahan"
+                                            class="p-1.5 rounded-md hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer"
+                                        >
+                                            <History class="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
                                             type="button"
                                             @click="openDetailModal(p)"
                                             title="Lihat Detail Profil"
@@ -1383,6 +1435,7 @@ watch(
                                             <Eye class="h-3.5 w-3.5" />
                                         </button>
                                         <button
+                                            v-if="!asOfDate"
                                             type="button"
                                             @click="openEditModal(p)"
                                             title="Edit Data Petugas"
@@ -1391,16 +1444,16 @@ watch(
                                             <Pencil class="h-3.5 w-3.5" />
                                         </button>
                                         <button
-                                            v-if="!isKepalaSppgPetugas(p)"
+                                            v-if="!asOfDate && !isKepalaSppgPetugas(p)"
                                             type="button"
                                             @click="confirmDelete(p)"
-                                            title="Hapus Petugas"
+                                            title="Arsipkan Petugas"
                                             class="p-1.5 rounded-md hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
                                         >
                                             <Trash2 class="h-3.5 w-3.5" />
                                         </button>
                                         <span
-                                            v-else
+                                            v-else-if="!asOfDate"
                                             title="Petugas Kepala SPPG adalah pemilik utama dan tidak dapat dihapus"
                                             class="p-1.5 rounded-md text-slate-300 cursor-not-allowed inline-flex items-center justify-center"
                                         >
@@ -2141,6 +2194,14 @@ watch(
                             </p>
                         </div>
 
+                        <MasterEffectiveDateBox
+                            :is-editing="isEditing"
+                            v-model:history-mode="form.history_mode"
+                            v-model:berlaku-mulai="form.berlaku_mulai"
+                            v-model:alasan-perubahan="form.alasan_perubahan"
+                            entity-label="petugas"
+                        />
+
                         <!-- Modal Actions -->
                         <div class="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
                             <button
@@ -2396,10 +2457,10 @@ watch(
                         </div>
                         <div>
                             <h3 class="text-sm font-bold text-slate-900">
-                                Hapus Data Petugas?
+                                Arsipkan Data Petugas?
                             </h3>
                             <p class="text-xs text-slate-500 mt-0.5">
-                                Tindakan ini tidak dapat dibatalkan.
+                                Petugas akan dinonaktifkan &amp; diarsipkan. Jejak presensi, gaji, dan dokumen terdahulu tetap utuh.
                             </p>
                         </div>
                     </div>
@@ -2426,11 +2487,20 @@ watch(
                             class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50 transition-colors cursor-pointer"
                         >
                             <Trash2 class="h-4 w-4" />
-                            <span>{{ isDeleting ? "Menghapus..." : "Hapus Permanen" }}</span>
+                            <span>{{ isDeleting ? "Mengarsipkan..." : "Ya, Arsipkan" }}</span>
                         </button>
                     </div>
                 </div>
             </div>
         </Teleport>
+
+        <MasterHistoryTimelineModal
+            :show="Boolean(historyModalTarget)"
+            entity-type="petugas"
+            title="Riwayat Perubahan Petugas SPPG"
+            :subtitle="historyModalTarget?.nama || ''"
+            :histories="historyModalTarget?.histories || []"
+            @close="historyModalTarget = null"
+        />
     </AppLayout>
 </template>

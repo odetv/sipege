@@ -1,6 +1,25 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { Link, usePage } from "@inertiajs/vue3";
+import { getResolvedLogoUrl } from "@/Services/unitLogoResolver";
+
+const sidebarPage = usePage();
+const webLogoSrc = computed(() => {
+    const entry = sidebarPage.props?.resolvedLogos?.web_logo;
+    return (entry?.is_filled && entry?.url) ? entry.url : getResolvedLogoUrl("web_logo");
+});
+const missingRequiredLogoSlots = computed(() => {
+    const map = sidebarPage.props?.resolvedLogos || {};
+    return Object.values(map).filter(
+        (entry) => entry && entry.required_for_export !== false && !entry.is_filled,
+    );
+});
+const missingRequiredLogoCount = computed(() => missingRequiredLogoSlots.value.length);
+const missingRequiredLogoTooltip = computed(() => {
+    if (missingRequiredLogoCount.value === 0) return "";
+    const names = missingRequiredLogoSlots.value.map((s) => s.short_label || s.label).join(", ");
+    return `${missingRequiredLogoCount.value} logo wajib belum diisi (${names})`;
+});
 import {
     LayoutDashboard,
     Users,
@@ -57,6 +76,7 @@ import {
     Scale,
     Calculator,
     PackageCheck,
+    AlertTriangle,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -318,6 +338,14 @@ const isAsetDigitalActive = computed(() => {
     }
 });
 
+const isSupplierActive = computed(() => {
+    try {
+        return route().current("supplier.*");
+    } catch {
+        return false;
+    }
+});
+
 const isPeriodeActive = computed(() => {
     try {
         return route().current("periode.*");
@@ -325,6 +353,15 @@ const isPeriodeActive = computed(() => {
         return false;
     }
 });
+
+const isDataMasterActive = computed(
+    () =>
+        isPetugasActive.value ||
+        isPenerimaManfaatActive.value ||
+        isSupplierActive.value ||
+        isPeriodeActive.value ||
+        isKasBankActive.value,
+);
 
 const isPengaturanActive = computed(() => {
     try {
@@ -347,15 +384,18 @@ const isLaporanSppgActive = computed(() => {
 });
 
 function getInitialMenu() {
-    if (isPetugasActive.value) return "petugas";
-    if (isPenerimaManfaatActive.value) return "penerima-manfaat";
+    if (isDataMasterActive.value) return "data-master";
     if (isGiziActive.value) return "gizi";
     if (isKeuanganActive.value) return "keuangan";
-    if (isKasBankActive.value) return "kas-bank";
     if (isLaporanSppgActive.value) return "laporan-sppg";
-    if (isPetunjukActive.value) return "petunjuk";
-    if (isAsetDigitalActive.value) return "aset-digital";
     if (isPengaturanActive.value) return "pengaturan";
+    return null;
+}
+
+function getInitialDataMasterSubMenu() {
+    if (isPetugasActive.value) return "petugas";
+    if (isPenerimaManfaatActive.value) return "penerima-manfaat";
+    if (isKasBankActive.value) return "kas-bank";
     return null;
 }
 
@@ -367,29 +407,27 @@ function getInitialKeuanganSubMenu() {
 
 // Single source of truth: hanya 1 menu accordion yang terbuka dalam satu waktu
 const activeExpandedMenu = ref(getInitialMenu());
+const activeDataMasterSubMenu = ref(getInitialDataMasterSubMenu());
 const activeKeuanganSubMenu = ref(getInitialKeuanganSubMenu());
 
+const isDataMasterExpanded = computed(
+    () => activeExpandedMenu.value === "data-master",
+);
 const isPetugasExpanded = computed(
-    () => activeExpandedMenu.value === "petugas",
+    () => activeDataMasterSubMenu.value === "petugas",
 );
 const isPenerimaManfaatExpanded = computed(
-    () => activeExpandedMenu.value === "penerima-manfaat",
+    () => activeDataMasterSubMenu.value === "penerima-manfaat",
+);
+const isKasBankExpanded = computed(
+    () => activeDataMasterSubMenu.value === "kas-bank",
 );
 const isGiziExpanded = computed(() => activeExpandedMenu.value === "gizi");
-const isKasBankExpanded = computed(
-    () => activeExpandedMenu.value === "kas-bank",
-);
 const isKeuanganExpanded = computed(
     () => activeExpandedMenu.value === "keuangan",
 );
 const isLaporanSppgExpanded = computed(
     () => activeExpandedMenu.value === "laporan-sppg",
-);
-const isPetunjukExpanded = computed(
-    () => activeExpandedMenu.value === "petunjuk",
-);
-const isAsetDigitalExpanded = computed(
-    () => activeExpandedMenu.value === "aset-digital",
 );
 const isPengaturanExpanded = computed(
     () => activeExpandedMenu.value === "pengaturan",
@@ -403,26 +441,28 @@ const isLaporanExpanded = computed(
 watch(
     () => page.url,
     () => {
-        if (isPetugasActive.value) {
-            activeExpandedMenu.value = "petugas";
-        } else if (isPenerimaManfaatActive.value) {
-            activeExpandedMenu.value = "penerima-manfaat";
+        if (isDataMasterActive.value) {
+            activeExpandedMenu.value = "data-master";
         } else if (isGiziActive.value) {
             activeExpandedMenu.value = "gizi";
         } else if (isKeuanganActive.value) {
             activeExpandedMenu.value = "keuangan";
-        } else if (isKasBankActive.value) {
-            activeExpandedMenu.value = "kas-bank";
         } else if (isLaporanSppgActive.value) {
             activeExpandedMenu.value = "laporan-sppg";
-        } else if (isPetunjukActive.value) {
-            activeExpandedMenu.value = "petunjuk";
-        } else if (isAsetDigitalActive.value) {
-            activeExpandedMenu.value = "aset-digital";
         } else if (isPengaturanActive.value) {
             activeExpandedMenu.value = "pengaturan";
         } else {
             activeExpandedMenu.value = null;
+        }
+
+        if (isPetugasActive.value) {
+            activeDataMasterSubMenu.value = "petugas";
+        } else if (isPenerimaManfaatActive.value) {
+            activeDataMasterSubMenu.value = "penerima-manfaat";
+        } else if (isKasBankActive.value) {
+            activeDataMasterSubMenu.value = "kas-bank";
+        } else {
+            activeDataMasterSubMenu.value = null;
         }
 
         if (isSpjActive.value) {
@@ -439,20 +479,29 @@ watch(
     },
 );
 
-function togglePetugasMenu() {
+function toggleDataMasterMenu() {
     if (props.isCollapsed) {
         emit("update:isCollapsed", false);
     }
     activeExpandedMenu.value =
-        activeExpandedMenu.value === "petugas" ? null : "petugas";
+        activeExpandedMenu.value === "data-master" ? null : "data-master";
+}
+
+function togglePetugasMenu() {
+    activeDataMasterSubMenu.value =
+        activeDataMasterSubMenu.value === "petugas" ? null : "petugas";
 }
 
 function togglePenerimaManfaatMenu() {
-    if (props.isCollapsed) {
-        emit("update:isCollapsed", false);
-    }
-    activeExpandedMenu.value =
-        activeExpandedMenu.value === "penerima-manfaat" ? null : "penerima-manfaat";
+    activeDataMasterSubMenu.value =
+        activeDataMasterSubMenu.value === "penerima-manfaat"
+            ? null
+            : "penerima-manfaat";
+}
+
+function toggleKasBankMenu() {
+    activeDataMasterSubMenu.value =
+        activeDataMasterSubMenu.value === "kas-bank" ? null : "kas-bank";
 }
 
 function toggleSpjMenu() {
@@ -473,14 +522,6 @@ function toggleGiziMenu() {
         activeExpandedMenu.value === "gizi" ? null : "gizi";
 }
 
-function toggleKasBankMenu() {
-    if (props.isCollapsed) {
-        emit("update:isCollapsed", false);
-    }
-    activeExpandedMenu.value =
-        activeExpandedMenu.value === "kas-bank" ? null : "kas-bank";
-}
-
 function toggleKeuanganMenu() {
     if (props.isCollapsed) {
         emit("update:isCollapsed", false);
@@ -496,22 +537,6 @@ function toggleLaporanSppgMenu() {
     }
     activeExpandedMenu.value =
         activeExpandedMenu.value === "laporan-sppg" ? null : "laporan-sppg";
-}
-
-function togglePetunjukMenu() {
-    if (props.isCollapsed) {
-        emit("update:isCollapsed", false);
-    }
-    activeExpandedMenu.value =
-        activeExpandedMenu.value === "petunjuk" ? null : "petunjuk";
-}
-
-function toggleAsetDigitalMenu() {
-    if (props.isCollapsed) {
-        emit("update:isCollapsed", false);
-    }
-    activeExpandedMenu.value =
-        activeExpandedMenu.value === "aset-digital" ? null : "aset-digital";
 }
 
 function togglePengaturanMenu() {
@@ -590,9 +615,10 @@ function closeMobile() {
                     :title="isCollapsed ? 'SIPEGE' : ''"
                 >
                     <img
-                        src="/images/logo/BGN_LOGO_MAIN.png"
+                        :src="webLogoSrc"
                         alt="Logo BGN"
                         class="h-9 w-9 object-contain drop-shadow-sm transition-transform group-hover:scale-105 shrink-0"
+                        onerror="this.src = '/images/logo/BGN_LOGO_MAIN.png'"
                     />
                     <div
                         :class="[
@@ -673,16 +699,15 @@ function closeMobile() {
                     ></div>
                 </Link>
 
-                <!-- 2. Menu Petugas (Accordion with Submenu: Daftar Petugas & Rekap Kehadiran) -->
+                <!-- 2. Menu Data Master (Accordion: Petugas, Penerima Manfaat, Supplier, Periode) -->
                 <div class="space-y-0.5">
-                    <!-- Parent Petugas Button -->
                     <button
                         type="button"
-                        @click="togglePetugasMenu"
-                        :title="isCollapsed ? 'Petugas' : ''"
+                        @click="toggleDataMasterMenu"
+                        :title="isCollapsed ? 'Data Master' : ''"
                         :class="[
                             'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
-                            isPetugasActive
+                            isDataMasterActive
                                 ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
                                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             isCollapsed
@@ -690,245 +715,289 @@ function closeMobile() {
                                 : 'px-3.5 py-2.5 gap-3',
                         ]"
                     >
-                        <UserCheck class="h-4 w-4 shrink-0" />
+                        <Database class="h-4 w-4 shrink-0" />
                         <span
                             :class="[
                                 'flex-1 truncate',
                                 isCollapsed ? 'inline lg:hidden' : 'inline',
                             ]"
-                            >Petugas</span
+                            >Data Master</span
                         >
                         <ChevronDown
                             :class="[
                                 'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
                                 isCollapsed ? 'hidden' : 'block',
-                                isPetugasExpanded ? 'rotate-180 text-primary' : '',
+                                isDataMasterExpanded ? 'rotate-180 text-primary' : '',
                             ]"
                         />
                     </button>
 
-                    <!-- Sub-menu Items: Daftar Petugas & Rekap Kehadiran -->
+                    <!-- Sub-menu Data Master: Petugas, Penerima Manfaat, Supplier, Periode -->
                     <div
-                        v-if="!isCollapsed && isPetugasExpanded"
+                        v-if="!isCollapsed && isDataMasterExpanded"
                         class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
                     >
-                        <!-- Sub-menu 1: Daftar Petugas -->
+                        <!-- 1. Petugas (Nested Accordion) -->
+                        <div class="space-y-0.5">
+                            <button
+                                type="button"
+                                @click="togglePetugasMenu"
+                                :class="[
+                                    'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left',
+                                    isPetugasActive
+                                        ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                ]"
+                            >
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <UserCheck class="h-3.5 w-3.5 shrink-0" />
+                                    <span class="truncate">Petugas</span>
+                                </div>
+                                <ChevronDown
+                                    :class="[
+                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-400',
+                                        isPetugasExpanded ? 'rotate-180 text-primary' : '',
+                                    ]"
+                                />
+                            </button>
+
+                            <div
+                                v-if="isPetugasExpanded"
+                                class="pl-2 space-y-0.5 border-l-2 border-slate-200/80 ml-3.5 my-0.5 animate-in fade-in duration-150"
+                            >
+                                <Link
+                                    :href="route('petugas.index')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        (route().current('petugas.index') || route().current('petugas.*')) &&
+                                        !route().current('petugas.rekap-kehadiran') &&
+                                        !route().current('petugas.kehadiran') &&
+                                        !route().current('petugas.rekap-bonus') &&
+                                        !route().current('petugas.pembayaran-gaji')
+                                            ? 'bg-primary/10 text-primary font-bold'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <Users class="h-3 w-3 shrink-0" />
+                                    <span class="truncate">Daftar Petugas</span>
+                                </Link>
+
+                                <Link
+                                    :href="route('petugas.rekap-kehadiran')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        route().current('petugas.rekap-kehadiran') ||
+                                        route().current('petugas.kehadiran')
+                                            ? 'bg-primary/10 text-primary font-bold'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <CalendarCheck class="h-3 w-3 shrink-0" />
+                                    <span class="truncate">Rekap Kehadiran</span>
+                                </Link>
+
+                                <Link
+                                    :href="route('petugas.rekap-bonus')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        route().current('petugas.rekap-bonus')
+                                            ? 'bg-primary/10 text-primary font-bold'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <Coins class="h-3 w-3 shrink-0" />
+                                    <span class="truncate">Rekap Bonus</span>
+                                </Link>
+
+                                <Link
+                                    :href="route('petugas.pembayaran-gaji')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        route().current('petugas.pembayaran-gaji')
+                                            ? 'bg-primary/10 text-primary font-bold'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <CreditCard class="h-3 w-3 shrink-0" />
+                                    <span class="truncate">Pembayaran Gaji</span>
+                                </Link>
+                            </div>
+                        </div>
+
+                        <!-- 2. Penerima Manfaat (Nested Accordion) -->
+                        <div class="space-y-0.5">
+                            <button
+                                type="button"
+                                @click="togglePenerimaManfaatMenu"
+                                :class="[
+                                    'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left',
+                                    isPenerimaManfaatActive
+                                        ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                ]"
+                            >
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <Users class="h-3.5 w-3.5 shrink-0" />
+                                    <span class="truncate">Penerima Manfaat</span>
+                                </div>
+                                <ChevronDown
+                                    :class="[
+                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-400',
+                                        isPenerimaManfaatExpanded ? 'rotate-180 text-primary' : '',
+                                    ]"
+                                />
+                            </button>
+
+                            <div
+                                v-if="isPenerimaManfaatExpanded"
+                                class="pl-2 space-y-0.5 border-l-2 border-slate-200/80 ml-3.5 my-0.5 animate-in fade-in duration-150"
+                            >
+                                <Link
+                                    :href="route('penerima-manfaat.daftar-kpm')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        (route().current('penerima-manfaat.daftar-kpm') ||
+                                        route().current('penerima-manfaat.daftar-pm') ||
+                                        ((route().current('penerima-manfaat.index') || route().current('penerima-manfaat.*')) &&
+                                        !route().current('penerima-manfaat.rekap-distribusi') &&
+                                        !route().current('penerima-manfaat.pembayaran-insentif*') &&
+                                        !route().current('penerima-manfaat.kategori-kpm*') &&
+                                        !route().current('pengaturan.kategori-kpm.*')))
+                                            ? 'bg-primary/10 text-primary font-bold'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <Users class="h-3 w-3 shrink-0" />
+                                    <span class="truncate">Daftar KPM</span>
+                                </Link>
+
+                                <Link
+                                    :href="route().has('penerima-manfaat.kategori-kpm.index') ? route('penerima-manfaat.kategori-kpm.index') : route('pengaturan.kategori-kpm.index')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        (route().current('penerima-manfaat.kategori-kpm.*') ||
+                                        route().current('pengaturan.kategori-kpm.*'))
+                                            ? 'bg-primary/10 text-primary font-bold'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <Tag class="h-3 w-3 shrink-0" />
+                                    <span class="truncate">Kategori KPM</span>
+                                </Link>
+
+                                <Link
+                                    :href="route('penerima-manfaat.rekap-distribusi')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        route().current('penerima-manfaat.rekap-distribusi')
+                                            ? 'bg-primary/10 text-primary font-bold'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <Truck class="h-3 w-3 shrink-0" />
+                                    <span class="truncate">Rekap Distribusi</span>
+                                </Link>
+
+                                <Link
+                                    :href="route('penerima-manfaat.pembayaran-insentif')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        route().current('penerima-manfaat.pembayaran-insentif*')
+                                            ? 'bg-primary/10 text-primary font-bold'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <Coins class="h-3 w-3 shrink-0" />
+                                    <span class="truncate">Pembayaran Insentif</span>
+                                </Link>
+                            </div>
+                        </div>
+
+                        <!-- 3. Supplier -->
                         <Link
-                            :href="route('petugas.index')"
+                            :href="route('supplier.index')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                (route().current('petugas.index') || route().current('petugas.*')) &&
-                                !route().current('petugas.rekap-kehadiran') &&
-                                !route().current('petugas.kehadiran') &&
-                                !route().current('petugas.rekap-bonus') &&
-                                !route().current('petugas.rekap-bpjs-tk') &&
-                                !route().current('petugas.rekap-asuransi*') &&
-                                !route().current('petugas.pembayaran-gaji')
+                                isSupplierActive
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
-                            <Users class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Daftar Petugas</span>
+                            <Store class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Supplier</span>
                         </Link>
 
-                        <!-- Sub-menu 2: Rekap Kehadiran -->
+                        <!-- 4. Periode -->
                         <Link
-                            :href="route('petugas.rekap-kehadiran')"
+                            :href="route('periode.index')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('petugas.rekap-kehadiran') ||
-                                route().current('petugas.kehadiran')
+                                isPeriodeActive
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
-                            <CalendarCheck class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Rekap Kehadiran</span>
+                            <CalendarRange class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Periode</span>
                         </Link>
 
-                        <!-- Sub-menu 3: Rekap Bonus -->
-                        <Link
-                            :href="route('petugas.rekap-bonus')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('petugas.rekap-bonus')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Coins class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Rekap Bonus</span>
-                        </Link>
+                        <!-- 5. Kas & Bank (Nested Accordion di dalam Data Master) -->
+                        <div class="space-y-0.5">
+                            <button
+                                type="button"
+                                @click="toggleKasBankMenu"
+                                :class="[
+                                    'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left',
+                                    isKasBankActive
+                                        ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                ]"
+                            >
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <Landmark class="h-3.5 w-3.5 shrink-0" />
+                                    <span class="truncate">Kas & Bank</span>
+                                </div>
+                                <ChevronDown
+                                    :class="[
+                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-400',
+                                        isKasBankExpanded ? 'rotate-180 text-primary' : '',
+                                    ]"
+                                />
+                            </button>
 
-                        <!-- Sub-menu 4: Rekap Asuransi -->
-                        <Link
-                            :href="route('petugas.rekap-asuransi')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('petugas.rekap-asuransi*') ||
-                                route().current('petugas.rekap-bpjs-tk*')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Rekap Asuransi</span>
-                        </Link>
+                            <div
+                                v-if="isKasBankExpanded"
+                                class="pl-2 space-y-0.5 border-l-2 border-slate-200/80 ml-3.5 my-0.5 animate-in fade-in duration-150"
+                            >
+                                <Link
+                                    :href="route('kas-bank.rekening-bank')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        route().current('kas-bank.rekening*') || route().current('kas-bank.index')
+                                            ? 'bg-primary/10 text-primary font-bold'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <CreditCard class="h-3 w-3 shrink-0" />
+                                    <span class="truncate">Rekening Bank</span>
+                                </Link>
 
-                        <!-- Sub-menu 5: Pembayaran Gaji (BNI Direct) -->
-                        <Link
-                            :href="route('petugas.pembayaran-gaji')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('petugas.pembayaran-gaji')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <CreditCard class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Pembayaran Gaji</span>
-                        </Link>
+                                <Link
+                                    :href="route('kas-bank.saldo-awal')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        route().current('kas-bank.saldo-awal*')
+                                            ? 'bg-primary/10 text-primary font-bold'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <Wallet class="h-3 w-3 shrink-0" />
+                                    <span class="truncate">Saldo Awal</span>
+                                </Link>
+                            </div>
+                        </div>
                     </div>
                 </div>
-
-
-                <!-- 3. Menu Penerima Manfaat (Accordion with 3 Sub-menus: Daftar KPM, Rekap Distribusi, Pembayaran Insentif) -->
-                <div class="space-y-0.5">
-                    <!-- Parent Penerima Manfaat Button -->
-                    <button
-                        type="button"
-                        @click="togglePenerimaManfaatMenu"
-                        :title="isCollapsed ? 'Penerima Manfaat' : ''"
-                        :class="[
-                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
-                            isPenerimaManfaatActive
-                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            isCollapsed
-                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                                : 'px-3.5 py-2.5 gap-3',
-                        ]"
-                    >
-                        <Users class="h-4 w-4 shrink-0" />
-                        <span
-                            :class="[
-                                'flex-1 truncate',
-                                isCollapsed ? 'inline lg:hidden' : 'inline',
-                            ]"
-                            >Penerima Manfaat</span
-                        >
-                        <ChevronDown
-                            :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
-                                isCollapsed ? 'hidden' : 'block',
-                                isPenerimaManfaatExpanded ? 'rotate-180 text-primary' : '',
-                            ]"
-                        />
-                    </button>
-
-                    <!-- Sub-menu Items: Daftar KPM, Kategori KPM, Rekap Distribusi, Pembayaran Insentif -->
-                    <div
-                        v-if="!isCollapsed && isPenerimaManfaatExpanded"
-                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
-                    >
-                        <!-- Sub-menu 1: Daftar KPM -->
-                        <Link
-                            :href="route('penerima-manfaat.daftar-kpm')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                (route().current('penerima-manfaat.daftar-kpm') ||
-                                route().current('penerima-manfaat.daftar-pm') ||
-                                ((route().current('penerima-manfaat.index') || route().current('penerima-manfaat.*')) &&
-                                !route().current('penerima-manfaat.rekap-distribusi') &&
-                                !route().current('penerima-manfaat.pembayaran-insentif*') &&
-                                !route().current('penerima-manfaat.kategori-kpm*') &&
-                                !route().current('pengaturan.kategori-kpm.*')))
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Users class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Daftar KPM</span>
-                        </Link>
-
-                        <!-- Sub-menu 2: Kategori KPM -->
-                        <Link
-                            :href="route().has('penerima-manfaat.kategori-kpm.index') ? route('penerima-manfaat.kategori-kpm.index') : route('pengaturan.kategori-kpm.index')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                (route().current('penerima-manfaat.kategori-kpm.*') ||
-                                route().current('pengaturan.kategori-kpm.*'))
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Tag class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Kategori KPM</span>
-                        </Link>
-
-                        <!-- Sub-menu 3: Rekap Distribusi -->
-                        <Link
-                            :href="route('penerima-manfaat.rekap-distribusi')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('penerima-manfaat.rekap-distribusi')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Truck class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Rekap Distribusi</span>
-                        </Link>
-
-                        <!-- Sub-menu 4: Pembayaran Insentif -->
-                        <Link
-                            :href="route('penerima-manfaat.pembayaran-insentif')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('penerima-manfaat.pembayaran-insentif*')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Coins class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Pembayaran Insentif</span>
-                        </Link>
-                    </div>
-                </div>
-
-                <!-- 4. Menu Supplier (Rekanan SPPG) -->
-                <Link
-                    :href="route('supplier.index')"
-                    :title="isCollapsed ? 'Supplier' : ''"
-                    :class="[
-                        'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
-                        route().current('supplier.*')
-                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                        isCollapsed
-                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                            : 'px-3.5 py-2.5 gap-3',
-                    ]"
-                >
-                    <Store class="h-4 w-4 shrink-0" />
-                    <span
-                        :class="[
-                            'flex-1 truncate',
-                            isCollapsed ? 'inline lg:hidden' : 'inline',
-                        ]"
-                        >Supplier</span
-                    >
-                    <div
-                        v-if="route().current('supplier.*')"
-                        :class="[
-                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
-                            isCollapsed
-                                ? 'inline-block lg:hidden'
-                                : 'inline-block',
-                        ]"
-                    ></div>
-                </Link>
 
                 <!-- SECTION: OPERASIONAL -->
                 <div :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'">
@@ -1377,159 +1446,10 @@ function closeMobile() {
                             <CreditCard class="h-3.5 w-3.5 shrink-0" />
                             <span class="truncate">Transaksi</span>
                         </Link>
-
-                        <!-- 5. LPDH (Segera Hadir) -->
-                        <Link
-                            :href="route('keuangan.lpdh')"
-                            :class="[
-                                'flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('keuangan.lpdh') ||
-                                (route().current('keuangan.*') && page.props.activeTab === 'lpdh')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <div class="flex items-center gap-2 min-w-0">
-                                <FileText class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">LPDH</span>
-                            </div>
-                            <span class="px-1.5 py-0.2 rounded text-[8.5px] font-bold bg-amber-100 text-amber-800 shrink-0">
-                                Segera
-                            </span>
-                        </Link>
-
-                        <!-- 6. Neraca (Segera Hadir) -->
-                        <Link
-                            :href="route('keuangan.neraca')"
-                            :class="[
-                                'flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('keuangan.neraca') ||
-                                (route().current('keuangan.*') && page.props.activeTab === 'neraca')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <div class="flex items-center gap-2 min-w-0">
-                                <Scale class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Neraca</span>
-                            </div>
-                            <span class="px-1.5 py-0.2 rounded text-[8.5px] font-bold bg-amber-100 text-amber-800 shrink-0">
-                                Segera
-                            </span>
-                        </Link>
                     </div>
                 </div>
 
-                <!-- 5. Menu Kas & Bank (Accordion with Submenu) -->
-                <div class="space-y-0.5">
-                    <!-- Parent Kas & Bank Button -->
-                    <button
-                        type="button"
-                        @click="toggleKasBankMenu"
-                        :title="isCollapsed ? 'Kas & Bank' : ''"
-                        :class="[
-                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
-                            isKasBankActive
-                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            isCollapsed
-                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                                : 'px-3.5 py-2.5 gap-3',
-                        ]"
-                    >
-                        <Landmark class="h-4 w-4 shrink-0" />
-                        <span
-                            :class="[
-                                'flex-1 truncate',
-                                isCollapsed ? 'inline lg:hidden' : 'inline',
-                            ]"
-                            >Kas & Bank</span
-                        >
-                        <ChevronDown
-                            :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
-                                isCollapsed ? 'hidden' : 'block',
-                                isKasBankExpanded
-                                    ? 'rotate-180 text-primary'
-                                    : '',
-                            ]"
-                        />
-                    </button>
-
-                    <!-- Sub-menu Items under Kas & Bank -->
-                    <div
-                        v-if="!isCollapsed && isKasBankExpanded"
-                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
-                    >
-                        <!-- 1. Rekening Bank -->
-                        <Link
-                            :href="route('kas-bank.rekening-bank')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('kas-bank.rekening*') || route().current('kas-bank.index')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <CreditCard class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Rekening Bank</span>
-                        </Link>
-
-                        <!-- 2. Saldo Awal -->
-                        <Link
-                            :href="route('kas-bank.saldo-awal')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('kas-bank.saldo-awal*')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Wallet class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Saldo Awal</span>
-                        </Link>
-
-                        <!-- 3. Saldo Harian (Segera Hadir) -->
-                        <Link
-                            :href="route('kas-bank.saldo-harian')"
-                            :class="[
-                                'flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('kas-bank.saldo-harian*')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <div class="flex items-center gap-2 min-w-0">
-                                <CalendarDays class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Saldo Harian</span>
-                            </div>
-                            <span class="px-1.5 py-0.2 rounded text-[8.5px] font-bold bg-amber-100 text-amber-800 shrink-0">
-                                Segera
-                            </span>
-                        </Link>
-
-                        <!-- 4. Kas Kecil (Segera Hadir) -->
-                        <Link
-                            :href="route('kas-bank.kas-kecil')"
-                            :class="[
-                                'flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('kas-bank.kas-kecil*')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <div class="flex items-center gap-2 min-w-0">
-                                <Banknote class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Kas Kecil</span>
-                            </div>
-                            <span class="px-1.5 py-0.2 rounded text-[8.5px] font-bold bg-amber-100 text-amber-800 shrink-0">
-                                Segera
-                            </span>
-                        </Link>
-                    </div>
-                </div>
-
-                <!-- 6. Menu Laporan (Accordion with Submenu) -->
+                <!-- 5. Menu Laporan (Accordion with Submenu) -->
                 <div class="space-y-0.5">
                     <!-- Parent Laporan Button -->
                     <button
@@ -1703,39 +1623,6 @@ function closeMobile() {
                     ></div>
                 </Link>
 
-                <!-- Menu Periode (Operasional) -->
-                <Link
-                    :href="route('periode.index')"
-                    :title="isCollapsed ? 'Periode' : ''"
-                    :class="[
-                        'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
-                        isPeriodeActive
-                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                        isCollapsed
-                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                            : 'px-3.5 py-2.5 gap-3',
-                    ]"
-                >
-                    <CalendarRange class="h-4 w-4 shrink-0" :class="isPeriodeActive ? 'text-primary' : ''" />
-                    <span
-                        :class="[
-                            'flex-1 truncate',
-                            isCollapsed ? 'inline lg:hidden' : 'inline',
-                        ]"
-                        >Periode</span
-                    >
-                    <div
-                        v-if="isPeriodeActive"
-                        :class="[
-                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
-                            isCollapsed
-                                ? 'inline-block lg:hidden'
-                                : 'inline-block',
-                        ]"
-                    ></div>
-                </Link>
-
                 <!-- SECTION: LAINNYA -->
                 <div :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'">
                     <div
@@ -1753,220 +1640,91 @@ function closeMobile() {
                 </div>
 
 
-                <!-- 7. Menu Petunjuk (Accordion with Submenu: SOP, Juknis, Pedoman) -->
-                <div class="space-y-0.5">
-                    <!-- Parent Petunjuk Button -->
-                    <button
-                        type="button"
-                        @click="togglePetunjukMenu"
-                        :title="isCollapsed ? 'Petunjuk' : ''"
+                <!-- 7. Menu Petunjuk (Menu Tunggal Langsung tanpa Sub-menu) -->
+                <Link
+                    :href="route('petunjuk.index')"
+                    :title="isCollapsed ? 'Petunjuk' : ''"
+                    :class="[
+                        'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                        isPetunjukActive
+                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                        isCollapsed
+                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                            : 'px-3.5 py-2.5 gap-3',
+                    ]"
+                >
+                    <BookOpen class="h-4 w-4 shrink-0" :class="isPetunjukActive ? 'text-primary' : ''" />
+                    <span
                         :class="[
-                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
-                            isPetunjukActive
-                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            'flex-1 truncate',
+                            isCollapsed ? 'inline lg:hidden' : 'inline',
+                        ]"
+                        >Petunjuk</span
+                    >
+                    <div
+                        v-if="isPetunjukActive"
+                        :class="[
+                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
                             isCollapsed
-                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                                : 'px-3.5 py-2.5 gap-3',
+                                ? 'inline-block lg:hidden'
+                                : 'inline-block',
+                        ]"
+                    ></div>
+                </Link>
+
+                <!-- 8. Menu Aset Digital (Menu Tunggal Langsung) -->
+                <Link
+                    :href="route('aset-digital.index')"
+                    :title="missingRequiredLogoTooltip || (isCollapsed ? 'Aset Digital' : '')"
+                    :class="[
+                        'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                        isAsetDigitalActive
+                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                        isCollapsed
+                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                            : 'px-3.5 py-2.5 gap-3',
+                    ]"
+                >
+                    <div class="relative shrink-0">
+                        <Layers class="h-4 w-4 shrink-0" :class="isAsetDigitalActive ? 'text-primary' : ''" />
+                        <span
+                            v-if="missingRequiredLogoCount > 0"
+                            :class="[
+                                'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white animate-pulse',
+                                isCollapsed ? 'hidden lg:inline-block' : 'hidden',
+                            ]"
+                        ></span>
+                    </div>
+                    <span
+                        :class="[
+                            'flex-1 truncate',
+                            isCollapsed ? 'inline lg:hidden' : 'inline',
+                        ]"
+                        >Aset Digital</span
+                    >
+                    <span
+                        v-if="missingRequiredLogoCount > 0"
+                        :title="missingRequiredLogoTooltip"
+                        :class="[
+                            'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0',
+                            isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
                         ]"
                     >
-                        <BookOpen class="h-4 w-4 shrink-0" />
-                        <span
-                            :class="[
-                                'flex-1 truncate',
-                                isCollapsed ? 'inline lg:hidden' : 'inline',
-                            ]"
-                            >Petunjuk</span
-                        >
-                        <ChevronDown
-                            :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
-                                isCollapsed ? 'hidden' : 'block',
-                                isPetunjukExpanded
-                                    ? 'rotate-180 text-primary'
-                                    : '',
-                            ]"
-                        />
-                    </button>
-
-                    <!-- Sub-menu Items: SOP, Juknis, Pedoman -->
+                        <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                        <span>{{ missingRequiredLogoCount }}</span>
+                    </span>
                     <div
-                        v-if="!isCollapsed && isPetunjukExpanded"
-                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
-                    >
-                        <!-- Sub-menu 1: SOP -->
-                        <Link
-                            :href="route('petunjuk.sop')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('petunjuk.sop') ||
-                                route().current('sop.*') ||
-                                (route().current('petunjuk.index') &&
-                                    page.props.activeType === 'sop')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <FileCheck2 class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">SOP</span>
-                        </Link>
-
-                        <!-- Sub-menu 2: Juknis -->
-                        <Link
-                            :href="route('petunjuk.juknis')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('petunjuk.juknis') ||
-                                (route().current('petunjuk.index') &&
-                                    page.props.activeType === 'juknis')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <FileText class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Juknis</span>
-                        </Link>
-
-                        <!-- Sub-menu 3: Pedoman -->
-                        <Link
-                            :href="route('petunjuk.pedoman')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('petunjuk.pedoman') ||
-                                (route().current('petunjuk.index') &&
-                                    page.props.activeType === 'pedoman')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <BookMarked class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Pedoman</span>
-                        </Link>
-                    </div>
-                </div>
-
-                <!-- 8. Menu Aset Digital (Accordion with Submenu: Logo, Denah, Plang Ruangan, Poster, Kop Dokumen) -->
-                <div class="space-y-0.5">
-                    <!-- Parent Aset Digital Button -->
-                    <button
-                        type="button"
-                        @click="toggleAsetDigitalMenu"
-                        :title="isCollapsed ? 'Aset Digital' : ''"
+                        v-else-if="isAsetDigitalActive"
                         :class="[
-                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
-                            isAsetDigitalActive
-                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
                             isCollapsed
-                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                                : 'px-3.5 py-2.5 gap-3',
+                                ? 'inline-block lg:hidden'
+                                : 'inline-block',
                         ]"
-                    >
-                        <Layers class="h-4 w-4 shrink-0" />
-                        <span
-                            :class="[
-                                'flex-1 truncate',
-                                isCollapsed ? 'inline lg:hidden' : 'inline',
-                            ]"
-                            >Aset Digital</span
-                        >
-                        <ChevronDown
-                            :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
-                                isCollapsed ? 'hidden' : 'block',
-                                isAsetDigitalExpanded
-                                    ? 'rotate-180 text-primary'
-                                    : '',
-                            ]"
-                        />
-                    </button>
-
-                    <!-- Sub-menu Items: Logo, Denah, Plang Ruangan, Poster, Kop Dokumen -->
-                    <div
-                        v-if="!isCollapsed && isAsetDigitalExpanded"
-                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
-                    >
-                        <!-- Sub-menu 1: Logo -->
-                        <Link
-                            :href="route('aset-digital.logo')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('aset-digital.logo') ||
-                                (route().current('aset-digital.index') &&
-                                    page.props.activeTab === 'logo')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Image class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Logo</span>
-                        </Link>
-
-                        <!-- Sub-menu 2: Denah -->
-                        <Link
-                            :href="route('aset-digital.denah')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('aset-digital.denah') ||
-                                (route().current('aset-digital.index') &&
-                                    page.props.activeTab === 'denah')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Map class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Denah</span>
-                        </Link>
-
-                        <!-- Sub-menu 3: Struktur -->
-                        <Link
-                            :href="route('aset-digital.struktur')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('aset-digital.struktur') ||
-                                (route().current('aset-digital.index') &&
-                                    page.props.activeTab === 'struktur')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Network class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Struktur</span>
-                        </Link>
-
-                        <!-- Sub-menu 4: Plang Ruangan -->
-                        <Link
-                            :href="route('aset-digital.plang-ruangan')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('aset-digital.plang-ruangan') ||
-                                (route().current('aset-digital.index') &&
-                                    page.props.activeTab === 'plang-ruangan')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Signpost class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Plang Ruangan</span>
-                        </Link>
-
-                        <!-- Sub-menu 4: Poster -->
-                        <Link
-                            :href="route('aset-digital.poster')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('aset-digital.poster') ||
-                                (route().current('aset-digital.index') &&
-                                    page.props.activeTab === 'poster')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <FileImage class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Poster</span>
-                        </Link>
-                    </div>
-                </div>
+                    ></div>
+                </Link>
 
                 <!-- SECTION: ADMIN PANEL (Hanya Role Administrator & Superadmin) -->
                 <template v-if="isAdmin">
@@ -2062,18 +1820,18 @@ function closeMobile() {
                                 v-if="!isCollapsed && isPengaturanExpanded"
                                 class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
                             >
-                                <!-- Sub-menu 1: Backup & Restore -->
+                                <!-- Sub-menu 1: Cadangkan & Pulihkan -->
                                 <Link
-                                    :href="route('admin.pengaturan.backup-restore.index')"
+                                    :href="route('admin.pengaturan.cadangkan-pulihkan.index')"
                                     :class="[
                                         'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                        route().current('admin.pengaturan.backup-restore.*') || route().current('pengaturan.backup-restore.*')
+                                        route().current('admin.pengaturan.cadangkan-pulihkan.*') || route().current('pengaturan.cadangkan-pulihkan.*')
                                             ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
                                             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                                     ]"
                                 >
                                     <DatabaseBackup class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Backup & Restore</span>
+                                    <span class="truncate">Cadangkan & Pulihkan</span>
                                 </Link>
 
                                 <!-- Sub-menu 2: Layanan (Platform Config - Superadmin only) -->

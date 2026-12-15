@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { Head, usePage, router } from "@inertiajs/vue3";
+import { Head, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import {
     BookOpen,
@@ -15,24 +15,15 @@ import {
     X,
     ChevronRight,
     ChevronLeft,
-    CheckCircle2,
-    ShieldCheck,
-    Layers,
+    Building2,
+    Globe,
     LayoutGrid,
     List,
     Maximize2,
     Minimize2,
-    Sparkles,
-    Utensils,
-    Package,
-    Truck,
     Info,
-    Check,
-    UploadCloud,
-    Trash2,
 } from "lucide-vue-next";
 
-// ─── Props ────────────────────────────────────────────────────────────────────
 const props = defineProps({
     documents: {
         type: Array,
@@ -60,58 +51,21 @@ const page = usePage();
 const user = computed(() => page.props.auth?.user || {});
 const unitSppg = computed(() => page.props.unitSppg || null);
 
-// ─── Filter & Search State ───────────────────────────────────────────────────
 const selectedType = ref(props.activeType || "all");
 const searchQuery = ref("");
 const selectedCategory = ref("all");
-const viewMode = ref("grid"); // 'grid' | 'table'
+const viewMode = ref("grid"); // 'grid' | 'list'
 const activeDoc = ref(null);
 const isPreviewModalOpen = ref(false);
 const isFullscreen = ref(false);
-const docUploadInputRef = ref(null);
-const isUploadingDoc = ref(false);
-
-function triggerDocUpload() {
-    docUploadInputRef.value?.click();
-}
-
-function handleDocUpload(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    const uploadType = selectedType.value === "all" ? "pedoman" : selectedType.value;
-    isUploadingDoc.value = true;
-
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("type", uploadType);
-
-    router.post(route("petunjuk.upload"), formData, {
-        forceFormData: true,
-        preserveScroll: true,
-        onFinish: () => {
-            isUploadingDoc.value = false;
-            if (docUploadInputRef.value) docUploadInputRef.value.value = "";
-        },
-    });
-}
-
-function deleteTenantDoc(doc) {
-    if (!doc.uuid) return;
-    if (!confirm(`Hapus dokumen internal "${doc.title}"?`)) return;
-    router.delete(route("petunjuk.destroy", { uuid: doc.uuid }), {
-        preserveScroll: true,
-    });
-}
 
 watch(
     () => props.activeType,
     (newVal) => {
         if (newVal) selectedType.value = newVal;
-    }
+    },
 );
 
-// ─── Types Tab Options ───────────────────────────────────────────────────────
 const typeTabs = computed(() => [
     {
         id: "all",
@@ -122,19 +76,19 @@ const typeTabs = computed(() => [
     {
         id: "sop",
         label: "SOP",
-        count: props.summary.total_sop || props.documents.filter((d) => d.type === "sop").length,
+        count: props.summary.total_sop ?? props.documents.filter((d) => d.type === "sop").length,
         icon: FileCheck2,
     },
     {
         id: "juknis",
         label: "Juknis",
-        count: props.summary.total_juknis || props.documents.filter((d) => d.type === "juknis").length,
+        count: props.summary.total_juknis ?? props.documents.filter((d) => d.type === "juknis").length,
         icon: FileText,
     },
     {
         id: "pedoman",
         label: "Pedoman",
-        count: props.summary.total_pedoman || props.documents.filter((d) => d.type === "pedoman").length,
+        count: props.summary.total_pedoman ?? props.documents.filter((d) => d.type === "pedoman").length,
         icon: BookMarked,
     },
 ]);
@@ -142,13 +96,26 @@ const typeTabs = computed(() => [
 function setTypeTab(typeId) {
     selectedType.value = typeId;
     selectedCategory.value = "all";
+    try {
+        const targetRoute =
+            typeId === "sop"
+                ? route("petunjuk.sop")
+                : typeId === "juknis"
+                  ? route("petunjuk.juknis")
+                  : typeId === "pedoman"
+                    ? route("petunjuk.pedoman")
+                    : route("petunjuk.index");
+        window.history.replaceState({}, "", targetRoute);
+    } catch {
+        // Fallback aman bila route helper tidak tersedia
+    }
 }
 
-// ─── Category Options for Active Type ────────────────────────────────────────
 const availableCategories = computed(() => {
-    const docs = selectedType.value === "all"
-        ? props.documents
-        : props.documents.filter((d) => d.type === selectedType.value);
+    const docs =
+        selectedType.value === "all"
+            ? props.documents
+            : props.documents.filter((d) => d.type === selectedType.value);
 
     const map = { all: docs.length };
     docs.forEach((d) => {
@@ -203,29 +170,34 @@ function getCategoryStyle(catName) {
 }
 
 function getTypeBadgeStyle(type) {
-    if (type === "sop") {
-        return "bg-slate-900 text-white";
-    } else if (type === "juknis") {
-        return "bg-cyan-700 text-white";
-    } else if (type === "pedoman") {
-        return "bg-teal-700 text-white";
-    }
-    return "bg-slate-800 text-white";
+    if (type === "sop") return "bg-indigo-600 text-white";
+    if (type === "juknis") return "bg-cyan-600 text-white";
+    if (type === "pedoman") return "bg-teal-600 text-white";
+    return "bg-slate-700 text-white";
 }
 
-// ─── Filtered Documents ──────────────────────────────────────────────────────
+function getTypeIconBoxStyle(type) {
+    if (type === "sop") return "bg-indigo-50 text-indigo-600 border-indigo-100";
+    if (type === "juknis") return "bg-cyan-50 text-cyan-600 border-cyan-100";
+    if (type === "pedoman") return "bg-teal-50 text-teal-600 border-teal-100";
+    return "bg-rose-50 text-rose-600 border-rose-100";
+}
+
+function getTypeIconComponent(type) {
+    if (type === "sop") return FileCheck2;
+    if (type === "pedoman") return BookMarked;
+    return FileText;
+}
+
 const filteredDocuments = computed(() => {
     return props.documents.filter((doc) => {
-        // Filter Tipe Dokumen (Semua / SOP / Juknis / Pedoman)
         const matchesType =
             selectedType.value === "all" || doc.type === selectedType.value;
 
-        // Filter Kategori
         const matchesCategory =
             selectedCategory.value === "all" ||
             doc.category === selectedCategory.value;
 
-        // Filter Pencarian
         const q = searchQuery.value.toLowerCase().trim();
         const matchesQuery =
             !q ||
@@ -240,7 +212,6 @@ const filteredDocuments = computed(() => {
     });
 });
 
-// ─── Preview Modal Actions ───────────────────────────────────────────────────
 function openPreview(doc) {
     activeDoc.value = doc;
     isPreviewModalOpen.value = true;
@@ -298,72 +269,64 @@ onUnmounted(() => {
 const pageTitle = computed(() => {
     switch (selectedType.value) {
         case "sop":
-            return "SOP - SIPEGE";
+            return "SOP - Petunjuk & Pedoman SPPG";
         case "juknis":
-            return "Juknis - SIPEGE";
+            return "Juknis - Petunjuk & Pedoman SPPG";
         case "pedoman":
-            return "Pedoman - SIPEGE";
+            return "Pedoman - Petunjuk & Pedoman SPPG";
         default:
-            return "Petunjuk - SIPEGE";
+            return "Petunjuk & Pedoman SPPG";
     }
 });
 </script>
 
 <template>
     <AppLayout
-        title="Petunjuk Operasional SPPG"
-        subtitle="Pedoman, Petunjuk Teknis (Juknis), dan Standar Operasional Prosedur (SOP) Penyelenggaraan Makan Bergizi Gratis (MBG)"
+        title="Petunjuk & Pedoman SPPG"
+        subtitle="Pusat dokumen resmi SOP, Petunjuk Teknis (Juknis), dan Pedoman Operasional SPPG"
         :user="user"
         :unit-sppg="unitSppg"
     >
         <Head :title="pageTitle" />
 
-        <div class="space-y-6 pb-16">
-            <!-- ─── HEADER & CTA ────────────────────────────────────────────── -->
+        <div class="space-y-5">
+            <!-- ─── 1. HERO HEADER BANNER (GAYA ASET DIGITAL) ───────────────────── -->
             <div
-                class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm"
+                class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden"
             >
-                <div class="flex items-start gap-4">
-                    <div
-                        class="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0 shadow-xs"
-                    >
-                        <BookOpen class="w-6 h-6" />
-                    </div>
-                    <div>
-                        <h1
-                            class="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2"
+                <div class="space-y-2 max-w-2xl">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold border border-primary/20">
+                            <BookOpen class="w-3.5 h-3.5" />
+                            <span>Dokumen Acuan Resmi BGN &amp; SPPG</span>
+                        </span>
+                        <span
+                            v-if="unitSppg?.id"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200"
                         >
-                            Petunjuk Operasional SPPG
-                            <span
-                                class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold border border-slate-200"
-                            >
-                                {{ documents.length }} Dokumen
-                            </span>
-                        </h1>
-                        <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                            Pusat regulasi teknis, pedoman kerja, juknis tata kelola, dan 42 standar operasional prosedur unit SPPG.
-                        </p>
+                            <Building2 class="w-3.5 h-3.5 text-indigo-600" />
+                            <span>{{ unitSppg.nama }}</span>
+                            <span v-if="unitSppg.id_sppg" class="font-mono text-indigo-700">({{ unitSppg.id_sppg }})</span>
+                        </span>
                     </div>
+                    <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+                        <h1 class="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
+                            Petunjuk &amp; Pedoman SPPG
+                        </h1>
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold border border-indigo-200">
+                            {{ documents.length }} Berkas
+                        </span>
+                        <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
+                            <Globe class="w-3 h-3" />
+                            <span>Publik</span>
+                        </span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                        Kumpulan dokumen resmi Standar Operasional Prosedur (SOP), Petunjuk Teknis (Juknis), dan Pedoman Penyelenggaraan Makan Bergizi Gratis (MBG) yang bersifat <strong>Publik</strong> (hanya lihat dan unduh).
+                    </p>
                 </div>
 
-                <div class="flex items-center gap-3 shrink-0 flex-wrap">
-                    <input
-                        ref="docUploadInputRef"
-                        type="file"
-                        accept=".pdf"
-                        class="hidden"
-                        @change="handleDocUpload"
-                    />
-                    <button
-                        type="button"
-                        :disabled="isUploadingDoc"
-                        @click="triggerDocUpload"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
-                    >
-                        <UploadCloud class="w-4 h-4" />
-                        <span>{{ isUploadingDoc ? 'Mengunggah...' : 'Unggah Dokumen Unit (PDF)' }}</span>
-                    </button>
-
+                <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
                     <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80">
                         <button
                             type="button"
@@ -374,31 +337,31 @@ const pageTitle = computed(() => {
                                     ? 'bg-white text-primary shadow-xs font-bold'
                                     : 'text-slate-600 hover:text-slate-900',
                             ]"
-                            title="Tampilan Kotak"
+                            title="Tampilan Grid Galeri"
                         >
                             <LayoutGrid class="w-4 h-4" />
-                            <span class="hidden sm:inline">Kartu</span>
+                            <span class="hidden sm:inline">Grid</span>
                         </button>
 
                         <button
                             type="button"
-                            @click="viewMode = 'table'"
+                            @click="viewMode = 'list'"
                             :class="[
                                 'p-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer',
-                                viewMode === 'table'
+                                viewMode === 'list'
                                     ? 'bg-white text-primary shadow-xs font-bold'
                                     : 'text-slate-600 hover:text-slate-900',
                             ]"
-                            title="Tampilan Tabel"
+                            title="Tampilan Daftar Tabel"
                         >
                             <List class="w-4 h-4" />
-                            <span class="hidden sm:inline">Tabel</span>
+                            <span class="hidden sm:inline">List</span>
                         </button>
                     </div>
                 </div>
             </div>
 
-            <!-- ─── DOCUMENT TYPE TABS (SEMUA / SOP / JUKNIS / PEDOMAN) ─────── -->
+            <!-- ─── 2. KATEGORI TABS (SEMUA / SOP / JUKNIS / PEDOMAN) ──────────── -->
             <div class="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
                 <button
                     v-for="tab in typeTabs"
@@ -408,7 +371,7 @@ const pageTitle = computed(() => {
                     :class="[
                         'px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm whitespace-nowrap transition-all duration-150 flex items-center gap-2 cursor-pointer border shadow-2xs',
                         selectedType === tab.id
-                            ? 'bg-primary text-white border-primary shadow-sm shadow-primary/25 scale-[1.01]'
+                            ? 'bg-primary text-white border-primary shadow-sm shadow-primary/25'
                             : 'bg-white text-slate-600 border-slate-200/80 hover:bg-slate-50 hover:text-slate-900',
                     ]"
                 >
@@ -427,131 +390,119 @@ const pageTitle = computed(() => {
                 </button>
             </div>
 
-            <!-- ─── METRIC CARDS ────────────────────────────────────────────── -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <!-- Card 1: Total Petunjuk -->
+            <!-- ─── 3. METRIC CARDS (KLIK UNTUK FILTER CEPAT) ───────────────────── -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <div
-                    class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm relative overflow-hidden flex flex-col justify-between"
+                    @click="setTypeTab('all')"
+                    :class="[
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        selectedType === 'all'
+                            ? 'bg-blue-50/70 border-blue-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
+                    ]"
                 >
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            Total Petunjuk
-                        </span>
-                        <div
-                            class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100"
-                        >
-                            <BookOpen class="w-5 h-5" />
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Semua Petunjuk</span>
+                        <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+                            <BookOpen class="w-4 h-4" />
                         </div>
                     </div>
-                    <div class="mt-4">
-                        <div class="text-2xl font-black text-slate-900">
-                            {{ summary.total_petunjuk || documents.length }}
-                        </div>
-                        <p class="text-xs text-slate-500 mt-1">Dokumen acuan operasional</p>
+                    <div class="mt-3">
+                        <div class="text-2xl font-black text-slate-900">{{ summary.total_petunjuk || documents.length }}</div>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Total dokumen publik</p>
                     </div>
                 </div>
 
-                <!-- Card 2: Standar Operasional Prosedur (SOP) -->
                 <div
-                    class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm relative overflow-hidden flex flex-col justify-between"
+                    @click="setTypeTab('sop')"
+                    :class="[
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        selectedType === 'sop'
+                            ? 'bg-indigo-50/70 border-indigo-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
+                    ]"
                 >
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            Standar Mutu (SOP)
-                        </span>
-                        <div
-                            class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100"
-                        >
-                            <FileCheck2 class="w-5 h-5" />
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">SOP</span>
+                        <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
+                            <FileCheck2 class="w-4 h-4" />
                         </div>
                     </div>
-                    <div class="mt-4">
-                        <div class="text-2xl font-black text-indigo-600">
-                            {{ summary.total_sop || 42 }}
-                        </div>
-                        <p class="text-xs text-slate-500 mt-1">42 instruksi kerja teknis</p>
+                    <div class="mt-3">
+                        <div class="text-2xl font-black text-indigo-700">{{ summary.total_sop || 0 }}</div>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Standar operasional prosedur</p>
                     </div>
                 </div>
 
-                <!-- Card 3: Petunjuk Teknis (Juknis) -->
                 <div
-                    class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm relative overflow-hidden flex flex-col justify-between"
+                    @click="setTypeTab('juknis')"
+                    :class="[
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        selectedType === 'juknis'
+                            ? 'bg-cyan-50/70 border-cyan-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
+                    ]"
                 >
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            Juknis Tata Kelola
-                        </span>
-                        <div
-                            class="w-9 h-9 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center border border-cyan-100"
-                        >
-                            <FileText class="w-5 h-5" />
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Juknis</span>
+                        <div class="w-8 h-8 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center border border-cyan-100">
+                            <FileText class="w-4 h-4" />
                         </div>
                     </div>
-                    <div class="mt-4">
-                        <div class="text-2xl font-black text-cyan-600">
-                            {{ summary.total_juknis || 1 }}
-                        </div>
-                        <p class="text-xs text-slate-500 mt-1">SK BGN Tata Kelola 2026</p>
+                    <div class="mt-3">
+                        <div class="text-2xl font-black text-cyan-700">{{ summary.total_juknis || 0 }}</div>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Petunjuk teknis tata kelola</p>
                     </div>
                 </div>
 
-                <!-- Card 4: Pedoman SPPG -->
                 <div
-                    class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm relative overflow-hidden flex flex-col justify-between"
+                    @click="setTypeTab('pedoman')"
+                    :class="[
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        selectedType === 'pedoman'
+                            ? 'bg-teal-50/70 border-teal-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
+                    ]"
                 >
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            Pedoman SPPG
-                        </span>
-                        <div
-                            class="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100"
-                        >
-                            <BookMarked class="w-5 h-5" />
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Pedoman</span>
+                        <div class="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100">
+                            <BookMarked class="w-4 h-4" />
                         </div>
                     </div>
-                    <div class="mt-4">
-                        <div class="text-2xl font-black text-teal-600">
-                            {{ summary.total_pedoman || 1 }}
-                        </div>
-                        <p class="text-xs text-slate-500 mt-1">Buku panduan unit SPPG</p>
+                    <div class="mt-3">
+                        <div class="text-2xl font-black text-teal-700">{{ summary.total_pedoman || 0 }}</div>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Buku panduan SPPG</p>
                     </div>
                 </div>
             </div>
 
-            <!-- ─── FILTER & SEARCH BAR ──────────────────────────────────────── -->
-            <div
-                class="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4"
-            >
-                <!-- Search Input -->
-                <div class="relative w-full md:w-80">
-                    <Search
-                        class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-                    />
-                    <input
-                        v-model="searchQuery"
-                        type="text"
-                        placeholder="Cari petunjuk, juknis, SOP..."
-                        class="w-full pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-                    />
-                    <button
-                        v-if="searchQuery"
-                        @click="searchQuery = ''"
-                        class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                    >
-                        <X class="w-3.5 h-3.5" />
-                    </button>
-                </div>
+            <!-- ─── 4. SEARCH & FILTER TOOLBAR ──────────────────────────────────── -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+                <div class="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
+                    <div class="relative w-full sm:w-72">
+                        <Search class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                            type="text"
+                            v-model="searchQuery"
+                            placeholder="Cari SOP, Juknis, atau Pedoman..."
+                            class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                        />
+                        <button
+                            v-if="searchQuery"
+                            type="button"
+                            @click="searchQuery = ''"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        >
+                            <X class="w-3.5 h-3.5" />
+                        </button>
+                    </div>
 
-                <!-- Category Filter & Counter -->
-                <div
-                    class="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end"
-                >
-                    <!-- Category Select -->
                     <div class="flex items-center gap-2">
                         <Filter class="w-4 h-4 text-slate-400 shrink-0" />
                         <select
                             v-model="selectedCategory"
-                            class="bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-medium"
+                            class="bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-semibold"
                         >
                             <option value="all">
                                 Semua Klaster ({{ availableCategories.all || 0 }})
@@ -566,158 +517,142 @@ const pageTitle = computed(() => {
                             </option>
                         </select>
                     </div>
+                </div>
 
-                    <span class="text-xs text-slate-500 font-medium">
-                        Menampilkan
-                        <strong class="text-slate-800">{{ filteredDocuments.length }}</strong>
-                        dari {{ documents.length }} Dokumen
+                <div class="flex items-center justify-between sm:justify-end gap-3 text-xs text-slate-500 font-medium">
+                    <span>
+                        Menampilkan <strong class="text-slate-800">{{ filteredDocuments.length }}</strong> dari {{ documents.length }} berkas
                     </span>
                 </div>
             </div>
 
-            <!-- ─── EMPTY STATE ──────────────────────────────────────────────── -->
-            <div
-                v-if="filteredDocuments.length === 0"
-                class="bg-white rounded-2xl border border-slate-100 p-12 text-center max-w-md mx-auto shadow-sm"
-            >
-                <div
-                    class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400"
-                >
-                    <FileText class="w-6 h-6" />
-                </div>
-                <h3 class="text-base font-bold text-slate-800">Tidak ada dokumen ditemukan</h3>
-                <p class="text-xs text-slate-500 mt-1">
-                    Coba ubah kata kunci pencarian atau ganti tab/kategori.
-                </p>
-                <button
-                    type="button"
-                    @click="
-                        searchQuery = '';
-                        selectedCategory = 'all';
-                        selectedType = 'all';
-                    "
-                    class="mt-4 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-xl hover:bg-primary/95 shadow-sm transition-all cursor-pointer"
-                >
-                    Reset Filter
-                </button>
-            </div>
-
-            <!-- ─── VIEW 1: GRID VIEW ────────────────────────────────────────── -->
-            <div
-                v-else-if="viewMode === 'grid'"
-                class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
-            >
+            <!-- ─── 5. DAFTAR DOKUMEN: GRID GALLERY VIEW ────────────────────────── -->
+            <div v-if="filteredDocuments.length > 0 && viewMode === 'grid'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 <div
                     v-for="doc in filteredDocuments"
                     :key="doc.id"
-                    class="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between group"
+                    class="group bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md hover:border-slate-300 transition-all overflow-hidden flex flex-col"
                 >
-                    <!-- Card Top -->
-                    <div class="space-y-3">
-                        <div class="flex items-start justify-between gap-2">
-                            <!-- Code & Category Badge -->
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span
-                                    :class="[
-                                        'text-xs font-black px-2.5 py-0.5 rounded-lg tracking-wider whitespace-nowrap shadow-2xs',
-                                        getTypeBadgeStyle(doc.type),
-                                    ]"
-                                >
-                                    {{ doc.code }}
-                                </span>
-                                <span
-                                    :class="[
-                                        'text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 whitespace-nowrap',
-                                        getCategoryStyle(doc.category).bg,
-                                    ]"
-                                >
-                                    <span
-                                        :class="[
-                                            'w-1.5 h-1.5 rounded-full shrink-0',
-                                            getCategoryStyle(doc.category).dot,
-                                        ]"
-                                    ></span>
-                                    <span>{{ doc.category }}</span>
-                                </span>
+                    <!-- Thumbnail Visual Area -->
+                    <div
+                        class="relative aspect-[4/3] bg-slate-100/80 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden cursor-pointer"
+                        style="background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 16px 16px;"
+                        @click="openPreview(doc)"
+                    >
+                        <div class="flex flex-col items-center justify-center space-y-2">
+                            <div
+                                :class="[
+                                    'w-14 h-14 rounded-2xl flex items-center justify-center border shadow-2xs transition-transform duration-300 group-hover:scale-105',
+                                    getTypeIconBoxStyle(doc.type),
+                                ]"
+                            >
+                                <component :is="getTypeIconComponent(doc.type)" class="w-7 h-7" />
                             </div>
-
-                            <!-- File Size -->
-                            <span class="text-[11px] text-slate-400 font-semibold shrink-0">
-                                {{ doc.size_formatted }}
+                            <span
+                                :class="[
+                                    'px-2.5 py-0.5 rounded-md text-[10px] font-black tracking-wider shadow-2xs',
+                                    getTypeBadgeStyle(doc.type),
+                                ]"
+                            >
+                                {{ doc.code }}
                             </span>
                         </div>
 
-                        <!-- Title & Description -->
-                        <div class="pt-1">
+                        <div class="absolute inset-0 bg-slate-900/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <span class="px-3 py-1.5 rounded-lg bg-white/95 text-slate-900 text-xs font-bold shadow-sm flex items-center gap-1">
+                                <Eye class="w-3.5 h-3.5" />
+                                <span>Pratinjau</span>
+                            </span>
+                        </div>
+
+                        <!-- Flag Publik Read-Only -->
+                        <span
+                            class="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border shadow-2xs backdrop-blur-xs bg-emerald-50/95 text-emerald-700 border-emerald-200"
+                            title="Dokumen Publik Resmi (hanya dapat dilihat dan diunduh)"
+                        >
+                            <Globe class="w-3 h-3" />
+                            <span>Publik</span>
+                        </span>
+
+                        <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-white/90 backdrop-blur-xs text-slate-700 text-[10px] font-extrabold border border-slate-200/80 shadow-2xs">
+                            PDF
+                        </span>
+                    </div>
+
+                    <!-- Card Info & Actions -->
+                    <div class="p-4 space-y-3 flex-1 flex flex-col justify-between">
+                        <div class="space-y-1.5">
+                            <span
+                                :class="[
+                                    'text-[10.5px] font-semibold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 max-w-full truncate',
+                                    getCategoryStyle(doc.category).bg,
+                                ]"
+                            >
+                                <span :class="['w-1.5 h-1.5 rounded-full shrink-0', getCategoryStyle(doc.category).dot]"></span>
+                                <span class="truncate">{{ doc.category }}</span>
+                            </span>
+
                             <h3
-                                class="font-bold text-slate-900 text-sm sm:text-base leading-snug group-hover:text-primary transition-colors line-clamp-2"
+                                class="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 leading-snug group-hover:text-primary transition-colors cursor-pointer"
                                 :title="doc.title"
+                                @click="openPreview(doc)"
                             >
                                 {{ doc.title }}
                             </h3>
-                            <p class="text-xs text-slate-500 font-normal leading-relaxed mt-1.5 line-clamp-2">
+                            <p v-if="doc.description" class="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
                                 {{ doc.description }}
                             </p>
+                            <p class="text-[10.5px] text-slate-400 truncate font-mono" :title="doc.filename">
+                                {{ doc.filename }}
+                            </p>
                         </div>
-                    </div>
 
-                    <!-- Card Bottom Actions -->
-                    <div
-                        class="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between gap-2"
-                    >
-                        <button
-                            type="button"
-                            @click="openPreview(doc)"
-                            class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-primary hover:bg-primary/95 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer active:scale-98"
-                        >
-                            <Eye class="w-3.5 h-3.5" />
-                            <span>Preview Dokumen</span>
-                        </button>
+                        <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold text-slate-500 font-mono">
+                                {{ doc.size_formatted }}
+                            </span>
 
-                        <a
-                            :href="doc.stream_url"
-                            target="_blank"
-                            class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors"
-                            title="Buka di Tab Baru"
-                        >
-                            <ExternalLink class="w-3.5 h-3.5" />
-                        </a>
-
-                        <a
-                            :href="doc.download_url"
-                            class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors"
-                            title="Unduh Berkas PDF"
-                        >
-                            <Download class="w-3.5 h-3.5" />
-                        </a>
-
-                        <button
-                            v-if="doc.is_tenant_owned"
-                            type="button"
-                            @click="deleteTenantDoc(doc)"
-                            class="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-xl border border-rose-200 transition-colors cursor-pointer"
-                            title="Hapus Dokumen Unit"
-                        >
-                            <Trash2 class="w-3.5 h-3.5" />
-                        </button>
+                            <div class="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    @click="openPreview(doc)"
+                                    class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                                    title="Pratinjau Dokumen"
+                                >
+                                    <Maximize2 class="w-3.5 h-3.5" />
+                                </button>
+                                <a
+                                    :href="doc.stream_url"
+                                    target="_blank"
+                                    class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition"
+                                    title="Buka di Tab Baru"
+                                >
+                                    <ExternalLink class="w-3.5 h-3.5" />
+                                </a>
+                                <a
+                                    :href="doc.download_url"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-[11px] font-bold shadow-2xs transition"
+                                    title="Unduh Dokumen PDF"
+                                >
+                                    <Download class="w-3 h-3" />
+                                    <span>Unduh</span>
+                                </a>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <!-- ─── VIEW 2: TABLE VIEW ───────────────────────────────────────── -->
-            <div
-                v-else-if="viewMode === 'table'"
-                class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden"
-            >
+            <!-- ─── 6. DAFTAR DOKUMEN: LIST / TABLE VIEW ────────────────────────── -->
+            <div v-else-if="filteredDocuments.length > 0 && viewMode === 'list'" class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs sm:text-sm">
-                        <thead
-                            class="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold uppercase tracking-wider text-[11px]"
-                        >
+                        <thead class="bg-slate-50 border-b border-slate-200/80 text-slate-500 font-bold uppercase tracking-wider text-[10.5px]">
                             <tr>
                                 <th class="py-3.5 px-4 text-center w-28 whitespace-nowrap">Kode</th>
-                                <th class="py-3.5 px-4 min-w-[280px] whitespace-nowrap">Nama Dokumen</th>
-                                <th class="py-3.5 px-4 whitespace-nowrap">Jenis / Klaster</th>
+                                <th class="py-3.5 px-4 min-w-[260px]">Nama Dokumen</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap">Klaster / Kategori</th>
+                                <th class="py-3.5 px-4 whitespace-nowrap">Status</th>
                                 <th class="py-3.5 px-4 whitespace-nowrap">Ukuran</th>
                                 <th class="py-3.5 px-4 text-right whitespace-nowrap">Aksi</th>
                             </tr>
@@ -726,10 +661,10 @@ const pageTitle = computed(() => {
                             <tr
                                 v-for="doc in filteredDocuments"
                                 :key="doc.id"
-                                class="hover:bg-slate-50/80 transition-colors group cursor-pointer"
+                                class="hover:bg-slate-50/80 transition-colors cursor-pointer"
                                 @click="openPreview(doc)"
                             >
-                                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                                <td class="py-3 px-4 text-center whitespace-nowrap">
                                     <span
                                         :class="[
                                             'font-extrabold px-2.5 py-1 rounded-lg text-xs whitespace-nowrap inline-block tracking-wider',
@@ -739,64 +674,91 @@ const pageTitle = computed(() => {
                                         {{ doc.code }}
                                     </span>
                                 </td>
-                                <td class="py-3.5 px-4 font-bold text-slate-900 group-hover:text-primary transition-colors">
-                                    <div class="flex items-center gap-2">
-                                        <FileText class="w-4 h-4 text-slate-400 shrink-0" />
-                                        <span class="leading-tight">{{ doc.title }}</span>
-                                    </div>
-                                    <p class="text-xs font-normal text-slate-500 mt-0.5 line-clamp-1 max-w-xl">
-                                        {{ doc.description }}
-                                    </p>
+                                <td class="py-3 px-4">
+                                    <div class="font-bold text-slate-900">{{ doc.title }}</div>
+                                    <div v-if="doc.description" class="text-[11px] text-slate-500 line-clamp-1 max-w-xl">{{ doc.description }}</div>
+                                    <div class="text-[10.5px] font-mono text-slate-400">{{ doc.filename }}</div>
                                 </td>
-                                <td class="py-3.5 px-4 whitespace-nowrap">
+                                <td class="py-3 px-4 whitespace-nowrap">
                                     <span
                                         :class="[
                                             'text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 whitespace-nowrap',
                                             getCategoryStyle(doc.category).bg,
                                         ]"
                                     >
-                                        <span
-                                            :class="[
-                                                'w-1.5 h-1.5 rounded-full shrink-0',
-                                                getCategoryStyle(doc.category).dot,
-                                            ]"
-                                        ></span>
+                                        <span :class="['w-1.5 h-1.5 rounded-full shrink-0', getCategoryStyle(doc.category).dot]"></span>
                                         <span>{{ doc.category }}</span>
                                     </span>
                                 </td>
-                                <td class="py-3.5 px-4 text-slate-500 font-medium whitespace-nowrap">
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <span
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        title="Dokumen Publik Resmi (hanya dapat dilihat dan diunduh)"
+                                    >
+                                        <Globe class="w-3 h-3" />
+                                        <span>Publik</span>
+                                    </span>
+                                </td>
+                                <td class="py-3 px-4 text-xs font-mono font-semibold text-slate-600 whitespace-nowrap">
                                     {{ doc.size_formatted }}
                                 </td>
-                                <td class="py-3.5 px-4 text-right" @click.stop>
-                                    <div class="flex items-center justify-end gap-1.5">
+                                <td class="py-3 px-4 text-right whitespace-nowrap" @click.stop>
+                                    <div class="inline-flex items-center gap-1.5">
                                         <button
                                             type="button"
                                             @click="openPreview(doc)"
-                                            class="inline-flex items-center gap-1 px-3 py-1.5 bg-primary/10 hover:bg-primary text-primary hover:text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
                                         >
                                             <Eye class="w-3.5 h-3.5" />
-                                            <span>Lihat</span>
+                                            <span>Pratinjau</span>
                                         </button>
                                         <a
                                             :href="doc.stream_url"
                                             target="_blank"
-                                            class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"
+                                            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition"
                                             title="Buka di Tab Baru"
                                         >
-                                            <ExternalLink class="w-4 h-4" />
+                                            <ExternalLink class="w-3.5 h-3.5" />
                                         </a>
                                         <a
                                             :href="doc.download_url"
-                                            class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"
-                                            title="Unduh PDF"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-2xs transition"
                                         >
-                                            <Download class="w-4 h-4" />
+                                            <Download class="w-3.5 h-3.5" />
+                                            <span>Unduh</span>
                                         </a>
                                     </div>
                                 </td>
                             </tr>
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <!-- ─── 7. EMPTY STATE ─────────────────────────────────────────────── -->
+            <div v-else class="bg-white rounded-2xl border border-slate-200/80 p-10 text-center max-w-lg mx-auto shadow-2xs space-y-3">
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
+                    <FileText class="w-6 h-6" />
+                </div>
+                <div class="space-y-1">
+                    <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Tidak ada dokumen ditemukan</h3>
+                    <p class="text-xs text-slate-500 leading-relaxed">
+                        {{ searchQuery || selectedCategory !== 'all' || selectedType !== 'all' ? 'Tidak ada dokumen yang sesuai dengan filter atau pencarian Anda.' : 'Belum ada dokumen petunjuk publik yang tersedia.' }}
+                    </p>
+                </div>
+                <div class="flex items-center justify-center gap-2 pt-1">
+                    <button
+                        v-if="searchQuery || selectedCategory !== 'all' || selectedType !== 'all'"
+                        type="button"
+                        @click="
+                            searchQuery = '';
+                            selectedCategory = 'all';
+                            setTypeTab('all');
+                        "
+                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+                    >
+                        Reset Filter
+                    </button>
                 </div>
             </div>
         </div>
@@ -815,11 +777,9 @@ const pageTitle = computed(() => {
                             : 'w-[98vw] max-w-[1700px] h-[96vh] rounded-2xl',
                     ]"
                 >
-                    <!-- Modal Header -->
                     <div
                         class="px-4 sm:px-6 py-3 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0"
                     >
-                        <!-- Title & Info -->
                         <div class="flex items-center gap-3 min-w-0 flex-1">
                             <span
                                 :class="[
@@ -833,40 +793,41 @@ const pageTitle = computed(() => {
                                 <h3 class="font-extrabold text-sm sm:text-base text-white truncate leading-tight">
                                     {{ activeDoc.title }}
                                 </h3>
-                                <p class="text-[11px] text-slate-400 truncate mt-0.5">
-                                    {{ activeDoc.category }} &bull; {{ activeDoc.size_formatted }}
+                                <p class="text-[11px] text-slate-400 truncate mt-0.5 flex items-center gap-1.5">
+                                    <span>{{ activeDoc.category }} &bull; {{ activeDoc.size_formatted }} &bull;</span>
+                                    <span class="inline-flex items-center gap-1 text-emerald-300 font-semibold">
+                                        <Globe class="w-3 h-3" />
+                                        <span>Publik</span>
+                                    </span>
                                 </p>
                             </div>
                         </div>
 
-                        <!-- Action Buttons -->
                         <div class="flex items-center gap-2 shrink-0">
-                            <!-- Prev / Next Navigation -->
                             <div
                                 class="hidden sm:flex items-center bg-slate-800 rounded-xl p-0.5 border border-slate-700 mr-2"
                             >
                                 <button
                                     type="button"
                                     @click="navigateDoc(-1)"
-                                    class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
+                                    class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
                                     title="Dokumen Sebelumnya (Panah Kiri ←)"
                                 >
                                     <ChevronLeft class="w-4 h-4" />
                                 </button>
                                 <span class="px-2 text-xs font-bold text-slate-400">
-                                    {{ filteredDocuments.findIndex(d => d.id === activeDoc.id) + 1 }} / {{ filteredDocuments.length }}
+                                    {{ filteredDocuments.findIndex((d) => d.id === activeDoc.id) + 1 }} / {{ filteredDocuments.length }}
                                 </span>
                                 <button
                                     type="button"
                                     @click="navigateDoc(1)"
-                                    class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
+                                    class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
                                     title="Dokumen Selanjutnya (Panah Kanan →)"
                                 >
                                     <ChevronRight class="w-4 h-4" />
                                 </button>
                             </div>
 
-                            <!-- Open in Tab Baru -->
                             <a
                                 :href="activeDoc.stream_url"
                                 target="_blank"
@@ -876,7 +837,6 @@ const pageTitle = computed(() => {
                                 <ExternalLink class="w-4 h-4" />
                             </a>
 
-                            <!-- Download Button -->
                             <a
                                 :href="activeDoc.download_url"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white text-xs font-bold rounded-xl shadow-xs hover:bg-primary/90 transition-all"
@@ -886,22 +846,20 @@ const pageTitle = computed(() => {
                                 <span class="hidden sm:inline">Unduh PDF</span>
                             </a>
 
-                            <!-- Fullscreen Toggle -->
                             <button
                                 type="button"
                                 @click="toggleFullscreen"
-                                class="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
+                                class="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
                                 :title="isFullscreen ? 'Kecilkan' : 'Layar Penuh'"
                             >
                                 <Minimize2 v-if="isFullscreen" class="w-4 h-4" />
                                 <Maximize2 v-else class="w-4 h-4" />
                             </button>
 
-                            <!-- Close Button -->
                             <button
                                 type="button"
                                 @click="closePreview"
-                                class="p-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white transition-colors"
+                                class="p-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white transition-colors cursor-pointer"
                                 title="Tutup (Esc)"
                             >
                                 <X class="w-4 h-4" />
@@ -909,7 +867,6 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
 
-                    <!-- Modal Body (PDF Full-Bleed Embed) -->
                     <div class="flex-1 w-full h-full bg-slate-200 relative overflow-hidden">
                         <iframe
                             :key="activeDoc.id"
@@ -919,7 +876,6 @@ const pageTitle = computed(() => {
                         ></iframe>
                     </div>
 
-                    <!-- Modal Footer Note -->
                     <div
                         class="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 shrink-0"
                     >

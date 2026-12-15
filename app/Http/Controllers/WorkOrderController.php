@@ -7,6 +7,7 @@ use App\Models\Periode;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderKelompok;
 use App\Models\WorkOrderItem;
+use App\Services\MasterHistoryService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -310,6 +311,7 @@ class WorkOrderController extends Controller
                 'food_cost_pb' => $validated['food_cost_pb'] ?? ($workOrder ? $workOrder->food_cost_pb : 0),
                 'total_anggaran_master' => $validated['total_anggaran_master'] ?? ($workOrder ? $workOrder->total_anggaran_master : 0),
                 'porsi_tambahan' => $validated['porsi_tambahan'] ?? ($workOrder ? $workOrder->porsi_tambahan : null),
+                'snapshot_pejabat' => MasterHistoryService::pejabatAsOf($unitSppg->id, $validated['tanggal_distribusi']),
                 'catatan' => $catatan,
             ];
 
@@ -343,7 +345,10 @@ class WorkOrderController extends Controller
             if (empty($kelompoksInput)) {
                 // Jika WO sudah memiliki snapshot kelompoks tersimpan di database, pertahankan snapshot tersebut
                 if (!$workOrder->kelompoks()->exists()) {
-                    $masterKelompoks = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
+                    $masterKelompoks = MasterHistoryService::kpmAsOf($unitSppg->id, $validated['tanggal_distribusi'], true);
+                    if ($masterKelompoks->isEmpty()) {
+                        $masterKelompoks = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
+                    }
                     foreach ($masterKelompoks as $mk) {
                         $kelompoksInput[] = [
                             'kelompok_id' => $mk->id,
@@ -363,17 +368,20 @@ class WorkOrderController extends Controller
             if (!empty($kelompoksInput)) {
                 $workOrder->kelompoks()->delete();
                 foreach ($kelompoksInput as $kel) {
+                    $kelId = $kel['kelompok_id'] ?? $kel['id'] ?? null;
+                    $kpmSnap = $kelId ? MasterHistoryService::kpmSnapshotOnDate($unitSppg->id, (int) $kelId, $validated['tanggal_distribusi']) : null;
                     $workOrder->kelompoks()->create([
-                        'kelompok_id' => $kel['kelompok_id'] ?? $kel['id'] ?? null,
-                        'nama_kelompok' => $kel['nama_kelompok'] ?? 'Kelompok',
-                        'kategori' => $kel['kategori'] ?? 'SD',
+                        'kelompok_id' => $kelId,
+                        'nama_kelompok' => $kel['nama_kelompok'] ?? ($kpmSnap['nama_kelompok'] ?? 'Kelompok'),
+                        'kategori' => $kel['kategori'] ?? ($kpmSnap['kategori'] ?? 'SD'),
                         'is_menerima' => isset($kel['is_menerima']) ? (bool) $kel['is_menerima'] : true,
                         'total_penerima' => $kel['total_penerima'] ?? 0,
                         'porsi_kecil' => $kel['total_porsi_kecil'] ?? $kel['porsi_kecil'] ?? 0,
                         'porsi_besar' => $kel['total_porsi_besar'] ?? $kel['porsi_besar'] ?? 0,
                         'status_alergi' => !empty($kel['detail_alergi']) || !empty($kel['keterangan_alergi']) || !empty($kel['status_alergi']),
-                        'rincian' => $kel['rincian'] ?? null,
+                        'rincian' => $kel['rincian'] ?? ($kpmSnap['rincian'] ?? null),
                         'detail_alergi' => $kel['detail_alergi'] ?? $kel['keterangan_alergi'] ?? [],
+                        'snapshot_kelompok' => $kpmSnap,
                     ]);
                 }
             }

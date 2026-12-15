@@ -12,37 +12,47 @@ use PhpOffice\PhpWord\Shared\Converter;
 use App\Models\UnitSppg;
 use App\Models\SettingKopDokumen;
 use App\Models\TenantFile;
+use App\Services\LogoResolverService;
 use App\Services\TenantFileService;
 use App\Services\TenantPathResolver;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\File;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AsetDigitalController extends Controller
 {
-    /**
-     * Folder mapping kategori ke direktori public/images/
-     */
-    private array $categoryFolderMap = [
+    public const CATEGORY_MAP = [
+        'logo' => 'aset_logo',
+        'denah' => 'aset_denah',
+        'struktur' => 'aset_struktur',
+        'plang-ruangan' => 'aset_plang',
+        'poster' => 'aset_poster',
+        'lainnya' => 'aset_lainnya',
+    ];
+
+    public const CATEGORY_ALIASES = [
         'logo' => 'logo',
         'denah' => 'denah',
         'struktur' => 'struktur',
         'plang-ruangan' => 'plang-ruangan',
         'plang' => 'plang-ruangan',
         'poster' => 'poster',
-        'kop-dokumen' => 'kop',
-        'kop' => 'kop',
+        'lainnya' => 'lainnya',
     ];
+
+    public const MAX_FILE_SIZE_KB = 15360; // 15 MB per berkas
+    public const MAX_BATCH_FILES = 20;
 
     /**
      * Halaman Utama Menu Aset Digital.
      */
     public function index(Request $request): Response
     {
-        $activeTab = $request->query('tab', 'logo');
+        $requested = strtolower((string) $request->query('tab', 'logo'));
+        $activeTab = self::CATEGORY_ALIASES[$requested] ?? 'logo';
         return $this->renderAsetView($activeTab, $request);
     }
 
@@ -87,6 +97,14 @@ class AsetDigitalController extends Controller
     }
 
     /**
+     * Sub-menu 6: Lainnya.
+     */
+    public function lainnya(Request $request): Response
+    {
+        return $this->renderAsetView('lainnya', $request);
+    }
+
+    /**
      * Sub-menu 6: Kop Dokumen (dialihkan ke index karena menu telah dihapus).
      */
     public function kopDokumen(Request $request): RedirectResponse
@@ -95,63 +113,52 @@ class AsetDigitalController extends Controller
     }
 
     /**
-     * Stream / Preview file aset digital.
+     * Stream / Preview berkas aset digital milik Unit SPPG aktif.
      */
-    public function stream(string $category, string $filename): BinaryFileResponse
+    public function stream(Request $request, string $category, string $filename, TenantFileService $fileService): StreamedResponse
     {
-        $cleanCategory = strtolower($category);
-        $cleanFilename = basename($filename);
-        $folder = $this->categoryFolderMap[$cleanCategory] ?? $cleanCategory;
+        return $this->serveTenantAsset($request, $category, $filename, $fileService, false);
+    }
 
-        $path = TenantPathResolver::systemAssetPath($folder, $cleanFilename);
-        if (!$path) {
+    /**
+     * Download berkas aset digital milik Unit SPPG aktif.
+     */
+    public function download(Request $request, string $category, string $filename, TenantFileService $fileService): StreamedResponse
+    {
+        return $this->serveTenantAsset($request, $category, $filename, $fileService, true);
+    }
+
+    private function serveTenantAsset(
+        Request $request,
+        string $category,
+        string $filename,
+        TenantFileService $fileService,
+        bool $download
+    ): StreamedResponse {
+        $unit = $request->user()?->getCachedUnitSppg();
+        $tabKey = self::CATEGORY_ALIASES[strtolower($category)] ?? null;
+        $tenantCategory = $tabKey ? (self::CATEGORY_MAP[$tabKey] ?? null) : null;
+
+        if (!$unit || !$tenantCategory) {
             abort(404, 'Berkas aset tidak ditemukan.');
         }
 
-        $mimeType = File::mimeType($path);
-        $headers = [
-            'Content-Type' => $mimeType,
-            'Content-Disposition' => 'inline; filename="' . $cleanFilename . '"',
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'public, max-age=86400',
-        ];
-        if (str_contains(strtolower((string) $mimeType), 'svg')) {
-            $headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'";
-        }
+        $file = TenantFile::query()
+            ->where('unit_sppg_id', $unit->id)
+            ->where('category', $tenantCategory)
+            ->where('original_name', basename($filename))
+            ->latest()
+            ->first();
 
-        return response()->file($path, $headers);
-    }
-
-    /**
-     * Download file aset digital.
-     */
-    public function download(string $category, string $filename): BinaryFileResponse
-    {
-        $cleanCategory = strtolower($category);
-        $cleanFilename = basename($filename);
-        $folder = $this->categoryFolderMap[$cleanCategory] ?? $cleanCategory;
-
-        $path = TenantPathResolver::systemAssetPath($folder, $cleanFilename);
-        if (!$path) {
+        if (!$file) {
             abort(404, 'Berkas aset tidak ditemukan.');
         }
 
-        return response()->download($path, $cleanFilename);
+        return $fileService->streamResponse($file, $download);
     }
 
     /**
-     * Helper format ukuran berkas.
-     */
-    private function formatFileSize(int $bytes): string
-    {
-        if ($bytes >= 1048576) {
-            return round($bytes / 1048576, 2) . ' MB';
-        }
-        return round($bytes / 1024, 1) . ' KB';
-    }
-
-    /**
-     * Helper render view ke Inertia dengan pemindaian aset dari public/images/.
+     * Helper render view ke Inertia — 100% terisolasi per Unit SPPG (default kosong untuk unit baru).
      */
     private function renderAsetView(string $activeTab, Request $request): Response
     {
@@ -163,128 +170,126 @@ class AsetDigitalController extends Controller
         $strukturItems = [];
         $plangItems = [];
         $posterItems = [];
-        $kopItems = [];
-        $colorPalettes = [];
-        $customAssets = [];
+        $lainnyaItems = [];
+        $totalPublic = 0;
+        $totalPrivate = 0;
 
-        $subfolders = [
-            'logo' => 'logo',
-            'denah' => 'denah',
-            'struktur' => 'struktur',
-            'plang-ruangan' => 'plang-ruangan',
-            'poster' => 'poster',
-            'kop-dokumen' => 'kop',
-        ];
+        $categoryToTab = array_flip(self::CATEGORY_MAP);
+        $resolvedLogos = LogoResolverService::resolveAllForUnit($unitSppg?->id);
 
-        $tabToTenantCategory = [
-            'logo' => 'aset_logo',
-            'denah' => 'aset_denah',
-            'struktur' => 'aset_struktur',
-            'plang-ruangan' => 'aset_plang',
-            'poster' => 'aset_poster',
-            'kop-dokumen' => 'kop_logo',
-        ];
+        $activeSlotsByUuid = [];
+        $activeSlotsByGlobalName = [];
+        foreach ($resolvedLogos as $slotKey => $entry) {
+            if (!empty($entry['file_uuid'])) {
+                $activeSlotsByUuid[$entry['file_uuid']][] = $slotKey;
+            } elseif (!empty($entry['global_filename'])) {
+                $activeSlotsByGlobalName[$entry['global_filename']][] = $slotKey;
+            }
+        }
 
-        // 1. Aset khusus milik Tenant (terisolasi per unit_sppg_id di lokal / Cloudflare R2)
         if ($unitSppg) {
             $tenantFiles = TenantFile::query()
+                ->with('uploader:id,nama')
                 ->where('unit_sppg_id', $unitSppg->id)
-                ->whereIn('category', array_values($tabToTenantCategory))
+                ->whereIn('category', array_values(self::CATEGORY_MAP))
                 ->latest()
                 ->get();
 
-            $categoryToTab = array_flip($tabToTenantCategory);
-
             foreach ($tenantFiles as $tf) {
                 $tabKey = $categoryToTab[$tf->category] ?? 'logo';
+                $meta = is_array($tf->metadata) ? $tf->metadata : [];
+                $customTitle = trim((string) ($meta['title'] ?? ''));
+                $description = trim((string) ($meta['description'] ?? ''));
+                $visibility = $tf->visibility === 'public' ? 'public' : 'private';
+                $isPublic = $visibility === 'public';
+                if ($isPublic) {
+                    $totalPublic++;
+                } else {
+                    $totalPrivate++;
+                }
+
+                $uploadedAtWita = $tf->created_at
+                    ? $tf->created_at->copy()->timezone('Asia/Makassar')->format('d M Y, H:i') . ' WITA'
+                    : '-';
+
+                $taggedSlots = array_values(array_unique(array_merge(
+                    array_filter((array) ($meta['usage_slots'] ?? [])),
+                    $activeSlotsByUuid[$tf->uuid] ?? []
+                )));
+
                 $item = [
                     'id' => $tf->uuid,
                     'uuid' => $tf->uuid,
-                    'title' => pathinfo($tf->original_name, PATHINFO_FILENAME),
+                    'category' => $tabKey,
+                    'title' => $customTitle !== '' ? $customTitle : pathinfo($tf->original_name, PATHINFO_FILENAME),
+                    'description' => $description,
                     'filename' => $tf->original_name,
                     'size' => $tf->size_formatted,
+                    'size_bytes' => (int) $tf->size_bytes,
                     'mime' => $tf->mime_type,
                     'extension' => strtoupper((string) $tf->extension),
+                    'visibility' => $visibility,
+                    'is_public' => $isPublic,
                     'url' => $tf->stream_url,
                     'stream_url' => $tf->stream_url,
                     'download_url' => $tf->download_url,
+                    'public_url' => $isPublic ? route('aset-digital.public-stream', $tf->uuid) : null,
+                    'public_download_url' => $isPublic ? route('aset-digital.public-download', $tf->uuid) : null,
+                    'uploaded_at' => $uploadedAtWita,
+                    'uploader_name' => $tf->uploader?->nama ?? 'Admin SPPG',
                     'is_image' => $tf->isImage(),
                     'is_pdf' => $tf->isPdf(),
                     'scope' => 'tenant',
                     'is_tenant_owned' => true,
+                    'is_global' => false,
+                    'is_readonly' => false,
+                    'usage_slots' => $tabKey === 'logo' ? $taggedSlots : [],
                 ];
 
-                if ($tabKey === 'logo') $logoItems[] = $item;
-                elseif ($tabKey === 'denah') $denahItems[] = $item;
-                elseif ($tabKey === 'struktur') $strukturItems[] = $item;
-                elseif ($tabKey === 'plang-ruangan') $plangItems[] = $item;
-                elseif ($tabKey === 'poster') $posterItems[] = $item;
-                elseif ($tabKey === 'kop-dokumen') $kopItems[] = $item;
-
-                $customAssets[] = $item;
+                if ($tabKey === 'logo') {
+                    $logoItems[] = $item;
+                } elseif ($tabKey === 'denah') {
+                    $denahItems[] = $item;
+                } elseif ($tabKey === 'struktur') {
+                    $strukturItems[] = $item;
+                } elseif ($tabKey === 'plang-ruangan') {
+                    $plangItems[] = $item;
+                } elseif ($tabKey === 'poster') {
+                    $posterItems[] = $item;
+                } elseif ($tabKey === 'lainnya') {
+                    $lainnyaItems[] = $item;
+                }
             }
         }
 
-        // 2. Aset bawaan sistem BGN (read-only)
-        foreach ($subfolders as $tabKey => $folderName) {
-            $path = TenantPathResolver::systemAssetDir($folderName);
-            if ($path && File::exists($path)) {
-                $files = File::files($path);
-                foreach ($files as $file) {
-                    $ext = strtolower($file->getExtension());
-                    $filename = $file->getFilename();
-                    $isImage = in_array($ext, ['png', 'jpg', 'jpeg', 'webp', 'svg']);
-                    $isPdf = ($ext === 'pdf');
-
-                    $item = [
-                        'id' => $filename,
-                        'uuid' => null,
-                        'title' => pathinfo($filename, PATHINFO_FILENAME),
-                        'filename' => $filename,
-                        'size' => $this->formatFileSize($file->getSize()),
-                        'mime' => File::mimeType($file->getPathname()),
-                        'extension' => strtoupper($ext),
-                        'url' => asset("images/{$folderName}/" . $filename),
-                        'stream_url' => route('aset-digital.stream', ['category' => $tabKey, 'filename' => $filename]),
-                        'download_url' => route('aset-digital.download', ['category' => $tabKey, 'filename' => $filename]),
-                        'is_image' => $isImage,
-                        'is_pdf' => $isPdf,
-                        'scope' => 'system',
-                        'is_tenant_owned' => false,
-                    ];
-
-                    if ($tabKey === 'logo') $logoItems[] = $item;
-                    elseif ($tabKey === 'denah') $denahItems[] = $item;
-                    elseif ($tabKey === 'struktur') $strukturItems[] = $item;
-                    elseif ($tabKey === 'plang-ruangan') $plangItems[] = $item;
-                    elseif ($tabKey === 'poster') $posterItems[] = $item;
-                    elseif ($tabKey === 'kop-dokumen') $kopItems[] = $item;
-
-                    $customAssets[] = $item;
-                }
-            }
+        // Gabungkan aset Logo Global (public/images/logo) sebagai aset Publik read-only untuk seluruh Unit SPPG
+        $globalLogos = $this->getGlobalPublicLogoItems($activeSlotsByGlobalName);
+        if (!empty($globalLogos)) {
+            $logoItems = array_merge($logoItems, $globalLogos);
+            $totalPublic += count($globalLogos);
         }
 
         return Inertia::render('AsetDigital/Index', [
             'activeTab' => $activeTab,
             'unitSppg' => $unitSppg,
-            'kopConfig' => SettingKopDokumen::getActiveConfig($unitSppg?->id),
             'logos' => $logoItems,
             'denahs' => $denahItems,
             'strukturs' => $strukturItems,
             'plangs' => $plangItems,
             'posters' => $posterItems,
-            'kops' => $kopItems,
-            'colorPalettes' => $colorPalettes,
-            'customAssets' => $customAssets,
+            'lainnyas' => $lainnyaItems,
+            'logoSlotsMeta' => LogoResolverService::getSlotsMeta(),
+            'resolvedLogos' => $resolvedLogos,
             'stats' => [
                 'total_logo' => count($logoItems),
                 'total_denah' => count($denahItems),
                 'total_struktur' => count($strukturItems),
                 'total_plang' => count($plangItems),
                 'total_poster' => count($posterItems),
-                'total_kop' => count($kopItems),
-                'total_all' => count($logoItems) + count($denahItems) + count($strukturItems) + count($plangItems) + count($posterItems) + count($kopItems),
+                'total_lainnya' => count($lainnyaItems),
+                'total_all' => count($logoItems) + count($denahItems) + count($strukturItems) + count($plangItems) + count($posterItems) + count($lainnyaItems),
+                'total_public' => $totalPublic,
+                'total_private' => $totalPrivate,
             ],
         ]);
     }
@@ -342,47 +347,104 @@ class AsetDigitalController extends Controller
     }
 
     /**
-     * Unggah aset digital khusus milik Unit SPPG (terisolasi per tenant di Lokal / R2).
+     * Unggah aset digital (single / multi berkas) khusus milik Unit SPPG aktif.
      */
     public function uploadAsset(Request $request, TenantFileService $fileService)
     {
+        $unit = $request->user()?->getCachedUnitSppg();
+        if (!$unit) {
+            $msg = 'Akun Anda belum terhubung ke Unit SPPG. Pilih atau daftarkan Unit SPPG terlebih dahulu.';
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->back()->withErrors(['file' => $msg]);
+        }
+
         $validated = $request->validate([
-            'file' => 'required|file|mimes:png,jpg,jpeg,webp,svg,pdf|max:10240',
-            'category' => 'required|string|in:logo,denah,struktur,plang-ruangan,poster',
+            'category' => 'required|string|in:logo,denah,struktur,plang-ruangan,poster,lainnya',
+            'file' => 'required_without:files|file|mimes:png,jpg,jpeg,webp,svg,pdf|max:' . self::MAX_FILE_SIZE_KB,
+            'files' => 'required_without:file|array|min:1|max:' . self::MAX_BATCH_FILES,
+            'files.*' => 'file|mimes:png,jpg,jpeg,webp,svg,pdf|max:' . self::MAX_FILE_SIZE_KB,
+            'title' => 'nullable|string|max:160',
+            'titles' => 'nullable|array',
+            'titles.*' => 'nullable|string|max:160',
+            'description' => 'nullable|string|max:500',
+            'usage_slots' => 'nullable|array',
+            'usage_slots.*' => 'string|in:kop_kiri,kop_kanan,label_template_1,label_template_2,web_logo',
+        ], [
+            'category.required' => 'Kategori aset wajib dipilih.',
+            'category.in' => 'Kategori aset tidak valid.',
+            'visibility.in' => 'Flag visibilitas harus Publik atau Pribadi.',
+            'file.required_without' => 'Pilih minimal satu berkas untuk diunggah.',
+            'files.required_without' => 'Pilih minimal satu berkas untuk diunggah.',
+            'files.max' => 'Maksimal ' . self::MAX_BATCH_FILES . ' berkas dalam satu kali unggahan.',
+            'file.mimes' => 'Format berkas harus PNG, JPG, JPEG, WEBP, SVG, atau PDF.',
+            'files.*.mimes' => 'Semua berkas harus berformat PNG, JPG, JPEG, WEBP, SVG, atau PDF.',
+            'file.max' => 'Ukuran maksimal tiap berkas adalah 15 MB.',
+            'files.*.max' => 'Ukuran masing-masing berkas maksimal 15 MB.',
         ]);
 
-        $categoryMap = [
-            'logo' => 'aset_logo',
-            'denah' => 'aset_denah',
-            'struktur' => 'aset_struktur',
-            'plang-ruangan' => 'aset_plang',
-            'poster' => 'aset_poster',
-        ];
+        $uploadedFiles = $request->hasFile('files')
+            ? $request->file('files')
+            : [$request->file('file')];
+        $titlesInput = (array) ($validated['titles'] ?? []);
+        $singleTitle = trim((string) ($validated['title'] ?? ''));
+        $description = trim((string) ($validated['description'] ?? ''));
+        // Semua unggahan milik SPPG otomatis berstatus Pribadi untuk unit SPPG di akun aktif
+        $visibility = 'private';
+        $tenantCategory = self::CATEGORY_MAP[$validated['category']];
 
-        $unit = $request->user()?->getCachedUnitSppg();
+        $savedRecords = [];
 
         try {
-            $record = $fileService->storeUploadedFile(
-                $request->file('file'),
-                $categoryMap[$validated['category']],
-                [
-                    'unit_sppg_id' => $unit?->id,
-                    'uploaded_by' => $request->user()?->id,
-                    'visibility' => 'private',
-                    'fileable' => $unit,
-                    'optimize_image' => true,
-                ]
-            );
+            foreach ($uploadedFiles as $idx => $uploadedFile) {
+                $itemTitle = trim((string) ($titlesInput[$idx] ?? ''));
+                if ($itemTitle === '' && count($uploadedFiles) === 1 && $singleTitle !== '') {
+                    $itemTitle = $singleTitle;
+                }
+                if ($itemTitle === '') {
+                    $itemTitle = pathinfo($uploadedFile->getClientOriginalName(), PATHINFO_FILENAME);
+                }
+
+                $record = $fileService->storeUploadedFile(
+                    $uploadedFile,
+                    $tenantCategory,
+                    [
+                        'unit_sppg_id' => $unit->id,
+                        'uploaded_by' => $request->user()?->id,
+                        'visibility' => $visibility,
+                        'fileable' => $unit,
+                        'optimize_image' => true,
+                        'metadata' => [
+                            'title' => $itemTitle,
+                            'description' => $description,
+                        ],
+                    ]
+                );
+                $savedRecords[] = $record;
+            }
+
+            if ($validated['category'] === 'logo' && !empty($validated['usage_slots']) && !empty($savedRecords[0])) {
+                if (!$savedRecords[0]->isPdf()) {
+                    LogoResolverService::syncFileUsageSlots($savedRecords[0], (array) $validated['usage_slots']);
+                }
+            }
+
+            $count = count($savedRecords);
+            $msg = $count === 1
+                ? '1 berkas aset unit berhasil diunggah.'
+                : "{$count} berkas aset unit berhasil diunggah.";
 
             if ($request->wantsJson()) {
                 return response()->json([
                     'success' => true,
-                    'message' => 'Aset unit berhasil diunggah.',
-                    'file' => $record,
+                    'message' => $msg,
+                    'count' => $count,
+                    'files' => $savedRecords,
                 ]);
             }
 
-            return redirect()->back()->with('success', 'Aset unit berhasil diunggah ke penyimpanan terisolasi.');
+            return redirect()->back()->with('success', $msg);
         } catch (\Throwable $e) {
             if ($request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
@@ -392,25 +454,396 @@ class AsetDigitalController extends Controller
     }
 
     /**
-     * Hapus aset digital milik tenant.
+     * Perbarui judul, keterangan, kategori, atau visibilitas aset digital milik Unit SPPG.
      */
-    public function destroyAsset(Request $request, string $uuid, TenantFileService $fileService)
+    public function updateAsset(Request $request, string $uuid, TenantFileService $fileService)
     {
-        $file = TenantFile::where('uuid', $uuid)->firstOrFail();
-        $user = $request->user();
-        $unit = $user?->getCachedUnitSppg();
+        $unit = $request->user()?->getCachedUnitSppg();
+        if (!$unit) {
+            abort(403, 'Unit SPPG aktif tidak ditemukan.');
+        }
 
-        if (!$user?->isSuperAdmin() && (int) $file->unit_sppg_id !== (int) $unit?->id) {
+        $file = TenantFile::query()
+            ->where('uuid', $uuid)
+            ->whereIn('category', array_values(self::CATEGORY_MAP))
+            ->firstOrFail();
+
+        if ((int) $file->unit_sppg_id !== (int) $unit->id) {
             abort(403, 'Aset ini bukan milik Unit SPPG Anda.');
         }
 
-        $fileService->deleteFile($file);
+        $validated = $request->validate([
+            'title' => 'required|string|max:160',
+            'description' => 'nullable|string|max:500',
+            'category' => 'required|string|in:logo,denah,struktur,plang-ruangan,poster,lainnya',
+            'usage_slots' => 'nullable|array',
+            'usage_slots.*' => 'string|in:kop_kiri,kop_kanan,label_template_1,label_template_2,web_logo',
+        ], [
+            'title.required' => 'Judul aset wajib diisi.',
+            'title.max' => 'Judul aset maksimal 160 karakter.',
+            'description.max' => 'Keterangan maksimal 500 karakter.',
+            'category.required' => 'Kategori wajib dipilih.',
+            'category.in' => 'Kategori tidak valid.',
+        ]);
 
-        if ($request->wantsJson()) {
-            return response()->json(['success' => true, 'message' => 'Aset berhasil dihapus.']);
+        try {
+            // Pastikan berkas milik unit SPPG selalu berstatus Pribadi
+            if ($file->visibility !== 'private') {
+                $file = $fileService->updateVisibility($file, 'private');
+            }
+
+            $meta = is_array($file->metadata) ? $file->metadata : [];
+            $meta['title'] = trim($validated['title']);
+            $meta['description'] = trim((string) ($validated['description'] ?? ''));
+
+            $file->category = self::CATEGORY_MAP[$validated['category']];
+            $file->metadata = $meta;
+            $file->save();
+
+            if ($validated['category'] === 'logo' && $request->has('usage_slots')) {
+                if ($file->isPdf() && !empty($validated['usage_slots'])) {
+                    throw new \RuntimeException('Berkas berformat PDF tidak dapat dipakai langsung pada slot logo kop/label. Gunakan PNG, JPG, WEBP, atau SVG.');
+                }
+                LogoResolverService::syncFileUsageSlots($file, (array) ($validated['usage_slots'] ?? []));
+            } elseif ($validated['category'] !== 'logo' && !empty($meta['usage_slots'])) {
+                LogoResolverService::syncFileUsageSlots($file, []);
+            }
+        } catch (\Throwable $e) {
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            return redirect()->back()->withErrors(['visibility' => $e->getMessage()]);
         }
 
-        return redirect()->back()->with('success', 'Aset berhasil dihapus.');
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Informasi & flag visibilitas aset unit berhasil diperbarui.',
+                'visibility' => $file->visibility,
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Informasi & flag visibilitas aset unit berhasil diperbarui.');
+    }
+
+    /**
+     * Ubah cepat flag visibilitas aset digital ('public' <-> 'private') termasuk migrasi ruang penyimpanan R2.
+     */
+    public function toggleVisibility(Request $request, string $uuid, TenantFileService $fileService)
+    {
+        $unit = $request->user()?->getCachedUnitSppg();
+        if (!$unit) {
+            abort(403, 'Unit SPPG aktif tidak ditemukan.');
+        }
+
+        $file = TenantFile::query()
+            ->where('uuid', $uuid)
+            ->whereIn('category', array_values(self::CATEGORY_MAP))
+            ->firstOrFail();
+
+        if ((int) $file->unit_sppg_id !== (int) $unit->id) {
+            abort(403, 'Aset ini bukan milik Unit SPPG Anda.');
+        }
+
+        $validated = $request->validate([
+            'visibility' => 'required|string|in:private,public',
+        ], [
+            'visibility.required' => 'Flag visibilitas wajib dipilih.',
+            'visibility.in' => 'Flag visibilitas harus Publik atau Pribadi.',
+        ]);
+
+        try {
+            $file = $fileService->updateVisibility($file, $validated['visibility']);
+        } catch (\Throwable $e) {
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            return redirect()->back()->withErrors(['visibility' => $e->getMessage()]);
+        }
+
+        $label = $file->visibility === 'public' ? 'Publik' : 'Pribadi';
+        $msg = "Berkas berhasil ditandai sebagai {$label}.";
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $msg,
+                'visibility' => $file->visibility,
+                'public_url' => $file->visibility === 'public' ? route('aset-digital.public-stream', $file->uuid) : null,
+            ]);
+        }
+
+        return redirect()->back()->with('success', $msg);
+    }
+
+    /**
+     * Stream berkas Aset Digital yang ditandai Publik tanpa memerlukan login.
+     */
+    public function publicStream(string $uuid, TenantFileService $fileService): StreamedResponse
+    {
+        $file = TenantFile::query()
+            ->where('uuid', $uuid)
+            ->whereIn('category', array_values(self::CATEGORY_MAP))
+            ->where('visibility', 'public')
+            ->firstOrFail();
+
+        return $fileService->streamResponse($file, false);
+    }
+
+    /**
+     * Unduh berkas Aset Digital yang ditandai Publik tanpa memerlukan login.
+     */
+    public function publicDownload(string $uuid, TenantFileService $fileService): StreamedResponse
+    {
+        $file = TenantFile::query()
+            ->where('uuid', $uuid)
+            ->whereIn('category', array_values(self::CATEGORY_MAP))
+            ->where('visibility', 'public')
+            ->firstOrFail();
+
+        return $fileService->streamResponse($file, true);
+    }
+
+    /**
+     * Unduh berkas Logo Global (public/images/logo) tanpa bisa diubah atau dihapus oleh Unit SPPG.
+     */
+    public function publicDownloadGlobalLogo(string $filename): BinaryFileResponse
+    {
+        $safeName = basename($filename);
+        if ($safeName === '' || $safeName !== $filename || str_contains($filename, '..')) {
+            abort(404, 'Berkas logo global tidak ditemukan.');
+        }
+
+        $logoDir = realpath(public_path('images/logo'));
+        $fullPath = $logoDir ? realpath($logoDir . DIRECTORY_SEPARATOR . $safeName) : false;
+
+        if (!$logoDir || !$fullPath || !str_starts_with($fullPath, $logoDir . DIRECTORY_SEPARATOR) || !is_file($fullPath)) {
+            abort(404, 'Berkas logo global tidak ditemukan.');
+        }
+
+        return response()->download($fullPath, $safeName);
+    }
+
+    /**
+     * Tetapkan atau unggah logo langsung ke sebuah slot pemakaian dokumen/label milik Unit SPPG.
+     */
+    public function saveLogoSlot(Request $request, TenantFileService $fileService)
+    {
+        $unit = $request->user()?->getCachedUnitSppg();
+        if (!$unit) {
+            abort(403, 'Unit SPPG aktif tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'slot' => 'required|string|in:kop_kiri,kop_kanan,label_template_1,label_template_2,web_logo',
+            'mode' => 'required|string|in:tenant,global,upload,reset',
+            'file_uuid' => 'required_if:mode,tenant|nullable|string|uuid',
+            'global_filename' => 'required_if:mode,global|nullable|string|max:255',
+            'file' => 'required_if:mode,upload|nullable|file|mimes:png,jpg,jpeg,webp,svg|max:' . self::MAX_FILE_SIZE_KB,
+            'title' => 'nullable|string|max:160',
+            'visibility' => 'nullable|string|in:private,public',
+        ], [
+            'slot.required' => 'Slot pemakaian logo wajib dipilih.',
+            'slot.in' => 'Slot pemakaian logo tidak valid.',
+            'mode.required' => 'Metode pengaturan slot wajib dipilih.',
+            'file.required_if' => 'Pilih berkas gambar logo untuk diunggah.',
+            'file.mimes' => 'Logo slot dokumen/label harus berupa gambar (PNG, JPG, JPEG, WEBP, atau SVG).',
+            'file.max' => 'Ukuran maksimal logo adalah 15 MB.',
+        ]);
+
+        $slotKey = $validated['slot'];
+        $slotLabel = LogoResolverService::SLOTS[$slotKey]['short_label'] ?? $slotKey;
+
+        try {
+            if ($validated['mode'] === 'upload') {
+                $uploadedFile = $request->file('file');
+                $visibility = 'private'; // Unggahan slot unit selalu otomatis Pribadi SPPG
+                $title = trim((string) ($validated['title'] ?? ''));
+                if ($title === '') {
+                    $title = $slotLabel . ' - ' . pathinfo($uploadedFile->getClientOriginalName(), PATHINFO_FILENAME);
+                }
+
+                $record = $fileService->storeUploadedFile(
+                    $uploadedFile,
+                    'aset_logo',
+                    [
+                        'unit_sppg_id' => $unit->id,
+                        'uploaded_by' => $request->user()?->id,
+                        'visibility' => $visibility,
+                        'fileable' => $unit,
+                        'optimize_image' => true,
+                        'metadata' => [
+                            'title' => $title,
+                            'description' => "Ditetapkan untuk slot {$slotLabel}.",
+                            'usage_slot' => $slotKey,
+                            'usage_slots' => [$slotKey],
+                        ],
+                    ]
+                );
+
+                LogoResolverService::assignSlot($unit, $slotKey, $record->uuid, null);
+                $msg = "Logo baru berhasil diunggah & ditetapkan ke slot {$slotLabel}.";
+            } elseif ($validated['mode'] === 'tenant') {
+                $tf = TenantFile::query()
+                    ->where('unit_sppg_id', $unit->id)
+                    ->where('category', 'aset_logo')
+                    ->where('uuid', $validated['file_uuid'])
+                    ->firstOrFail();
+
+                if ($tf->isPdf()) {
+                    throw new \RuntimeException('Berkas PDF tidak bisa ditetapkan ke slot gambar logo.');
+                }
+
+                LogoResolverService::assignSlot($unit, $slotKey, $tf->uuid, null);
+                $msg = "Berkas unit berhasil ditetapkan untuk slot {$slotLabel}.";
+            } elseif ($validated['mode'] === 'global') {
+                LogoResolverService::assignSlot($unit, $slotKey, null, $validated['global_filename']);
+                $msg = "Logo Publik Global berhasil dipilih untuk slot {$slotLabel}.";
+            } else {
+                LogoResolverService::resetSlot($unit, $slotKey);
+                $msg = "Slot {$slotLabel} dikembalikan ke mode otomatis (Cek Pribadi → Publik Global).";
+            }
+        } catch (\Throwable $e) {
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            return redirect()->back()->withErrors(['slot' => $e->getMessage()]);
+        }
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $msg,
+                'resolvedLogos' => LogoResolverService::resolveAllForUnit($unit->id),
+            ]);
+        }
+
+        return redirect()->back()->with('success', $msg);
+    }
+
+    /**
+     * Reset slot logo tertentu ke default fallback (Cek Pribadi -> Publik).
+     */
+    public function resetLogoSlot(Request $request, string $slot)
+    {
+        $unit = $request->user()?->getCachedUnitSppg();
+        if (!$unit) {
+            abort(403, 'Unit SPPG aktif tidak ditemukan.');
+        }
+        if (!isset(LogoResolverService::SLOTS[$slot])) {
+            abort(404, 'Slot logo tidak ditemukan.');
+        }
+
+        LogoResolverService::resetSlot($unit, $slot);
+        $slotLabel = LogoResolverService::SLOTS[$slot]['short_label'] ?? $slot;
+
+        return redirect()->back()->with('success', "Slot {$slotLabel} direset ke fallback otomatis (Pribadi → Publik Global).");
+    }
+
+    /**
+     * Kumpulkan daftar berkas Logo Global dari public/images/logo (Publik & Read-Only untuk seluruh SPPG).
+     */
+    private function getGlobalPublicLogoItems(array $activeSlotsByGlobalName = []): array
+    {
+        $logoDir = public_path('images/logo');
+        if (!is_dir($logoDir)) {
+            return [];
+        }
+
+        $files = @scandir($logoDir);
+        if (!is_array($files)) {
+            return [];
+        }
+
+        $allowedExts = ['png', 'jpg', 'jpeg', 'webp', 'svg', 'pdf'];
+        $validNames = [];
+        foreach ($files as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $fullPath = $logoDir . DIRECTORY_SEPARATOR . $entry;
+            if (!is_file($fullPath)) {
+                continue;
+            }
+            $ext = strtolower(pathinfo($entry, PATHINFO_EXTENSION));
+            if (in_array($ext, $allowedExts, true)) {
+                $validNames[] = $entry;
+            }
+        }
+
+        natcasesort($validNames);
+
+        $items = [];
+        foreach ($validNames as $filename) {
+            $fullPath = $logoDir . DIRECTORY_SEPARATOR . $filename;
+            $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+            $sizeBytes = (int) (@filesize($fullPath) ?: 0);
+            $mimeType = @mime_content_type($fullPath) ?: ($ext === 'svg' ? 'image/svg+xml' : ($ext === 'pdf' ? 'application/pdf' : 'image/png'));
+            $staticPath = '/images/logo/' . rawurlencode($filename);
+
+            $items[] = [
+                'id' => 'global_logo_' . md5($filename),
+                'uuid' => null,
+                'category' => 'logo',
+                'title' => str_replace(['_', '-'], ' ', pathinfo($filename, PATHINFO_FILENAME)),
+                'description' => 'Logo resmi bawaan sistem (Publik Global) yang tersedia untuk seluruh Unit SPPG. Hanya dapat dilihat dan diunduh.',
+                'filename' => $filename,
+                'size' => TenantFile::formatBytes($sizeBytes),
+                'size_bytes' => $sizeBytes,
+                'mime' => $mimeType,
+                'extension' => strtoupper($ext),
+                'visibility' => 'public',
+                'is_public' => true,
+                'url' => $staticPath,
+                'stream_url' => $staticPath,
+                'download_url' => route('aset-digital.global-logo-download', ['filename' => $filename]),
+                'public_url' => url($staticPath),
+                'public_download_url' => route('aset-digital.global-logo-download', ['filename' => $filename]),
+                'uploaded_at' => 'Aset Bawaan Global',
+                'uploader_name' => 'Sistem Global (Publik)',
+                'is_image' => in_array($ext, ['png', 'jpg', 'jpeg', 'webp', 'svg'], true),
+                'is_pdf' => $ext === 'pdf',
+                'scope' => 'global',
+                'is_tenant_owned' => false,
+                'is_global' => true,
+                'is_readonly' => true,
+                'usage_slots' => array_values(array_unique((array) ($activeSlotsByGlobalName[$filename] ?? []))),
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * Hapus aset digital milik Unit SPPG.
+     */
+    public function destroyAsset(Request $request, string $uuid, TenantFileService $fileService)
+    {
+        $unit = $request->user()?->getCachedUnitSppg();
+        if (!$unit) {
+            abort(403, 'Unit SPPG aktif tidak ditemukan.');
+        }
+
+        $file = TenantFile::query()
+            ->where('uuid', $uuid)
+            ->whereIn('category', array_values(self::CATEGORY_MAP))
+            ->firstOrFail();
+
+        if ((int) $file->unit_sppg_id !== (int) $unit->id) {
+            abort(403, 'Aset ini bukan milik Unit SPPG Anda.');
+        }
+
+        if ($file->category === 'aset_logo') {
+            LogoResolverService::syncFileUsageSlots($file, []);
+        }
+
+        $fileService->deleteFile($file, true);
+
+        if ($request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => 'Aset berhasil dihapus permanen.']);
+        }
+
+        return redirect()->back()->with('success', 'Aset berhasil dihapus permanen.');
     }
 
     /**
@@ -463,18 +896,32 @@ class AsetDigitalController extends Controller
         $config = SettingKopDokumen::getActiveConfig($unit?->id);
         $orientation = $request->query('orientation', 'portrait');
 
-        if ($format === 'docx' || $format === 'word' || $format === 'doc') {
-            return $this->generateNativeDocxResponse($config, $orientation);
+        $resolvedKiri = LogoResolverService::resolveSlot($config->unit_sppg_id, LogoResolverService::SLOT_KOP_KIRI);
+        $resolvedKanan = LogoResolverService::resolveSlot($config->unit_sppg_id, LogoResolverService::SLOT_KOP_KANAN);
+        $missing = [];
+        if (empty($resolvedKiri['is_filled'])) {
+            $missing[] = $resolvedKiri['label'];
+        }
+        if ($config->layout_logo === 'dual' && empty($resolvedKanan['is_filled'])) {
+            $missing[] = $resolvedKanan['label'];
         }
 
-        $html = $this->generateKopPrintHtml($config, $orientation);
-        return response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']);
+        if ($format === 'docx' || $format === 'word' || $format === 'doc') {
+            return $this->generateNativeDocxResponse($config, $orientation, $missing);
+        }
+
+        $html = $this->generateKopPrintHtml($config, $orientation, $missing);
+        $headers = ['Content-Type' => 'text/html; charset=utf-8'];
+        if (!empty($missing)) {
+            $headers['X-Missing-Logo-Warning'] = implode(', ', $missing);
+        }
+        return response($html, 200, $headers);
     }
 
     /**
      * Menghasilkan berkas .docx native resmi Microsoft Word (OpenXML) dengan Header asli.
      */
-    private function generateNativeDocxResponse(SettingKopDokumen $config, string $orientation = 'portrait')
+    private function generateNativeDocxResponse(SettingKopDokumen $config, string $orientation = 'portrait', array $missingSlots = [])
     {
         $phpWord = new PhpWord();
 
@@ -510,11 +957,13 @@ class AsetDigitalController extends Controller
 
         $tempCleanups = [];
 
-        // Logo Kiri BGN
-        $logoKiriResolved = TenantPathResolver::resolveLocalReadablePath(
-            $config->logo_kiri_url,
-            '/images/logo/BGN_LOGO_MAIN.png'
-        );
+        $resolvedKiri = LogoResolverService::resolveSlot($config->unit_sppg_id, LogoResolverService::SLOT_KOP_KIRI);
+        $resolvedKanan = LogoResolverService::resolveSlot($config->unit_sppg_id, LogoResolverService::SLOT_KOP_KANAN);
+
+        // Logo Kiri: pakai aset unit jika sudah diisi, jika belum biarkan sel kosong (clear)
+        $logoKiriResolved = !empty($resolvedKiri['is_filled']) && !empty($resolvedKiri['url'])
+            ? TenantPathResolver::resolveLocalReadablePath($resolvedKiri['url'], '/images/logo/BGN_LOGO_MAIN.png')
+            : null;
         $cellKiri = $table->addCell(Converter::cmToTwip($logoCellWidthCm), ['valign' => 'center']);
         if ($logoKiriResolved && file_exists($logoKiriResolved['path'])) {
             $cellKiri->addImage($logoKiriResolved['path'], [
@@ -600,10 +1049,13 @@ class AsetDigitalController extends Controller
             'spaceBefore' => 0,
         ]);
 
-        // Logo Kanan Yayasan
-        $logoKananResolved = ($config->layout_logo === 'dual')
-            ? TenantPathResolver::resolveLocalReadablePath($config->logo_kanan_url, '/images/logo/Logo_Yayasan.png')
-            : null;
+        // Logo Kanan: pakai aset unit jika sudah diisi, jika belum biarkan sel kosong (clear)
+        $logoKananResolved = null;
+        if ($config->layout_logo === 'dual') {
+            $logoKananResolved = !empty($resolvedKanan['is_filled']) && !empty($resolvedKanan['url'])
+                ? TenantPathResolver::resolveLocalReadablePath($resolvedKanan['url'], '/images/logo/Logo_Yayasan.png')
+                : null;
+        }
         $cellKanan = $table->addCell(Converter::cmToTwip($logoCellWidthCm), ['valign' => 'center']);
         if ($logoKananResolved && file_exists($logoKananResolved['path'])) {
             $cellKanan->addImage($logoKananResolved['path'], [
@@ -714,9 +1166,56 @@ class AsetDigitalController extends Controller
             }
         }
 
-        return response()->download($tempFile, $filename, [
+        $downloadHeaders = [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        ])->deleteFileAfterSend(true);
+        ];
+        if (!empty($missingSlots)) {
+            $downloadHeaders['X-Missing-Logo-Warning'] = implode(', ', $missingSlots);
+        }
+
+        return response()->download($tempFile, $filename, $downloadHeaders)->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Membuat berkas PNG placeholder netral sementara untuk dokumen yang belum memiliki logo.
+     */
+    private function createPlaceholderLogoPngFile(): array
+    {
+        $path = TenantPathResolver::tempFilePath('placeholder_logo', 'png', 'exports');
+
+        if (function_exists('imagecreatetruecolor')) {
+            $size = 160;
+            $im = imagecreatetruecolor($size, $size);
+            $bg = imagecolorallocate($im, 248, 250, 252); // #F8FAFC
+            $border = imagecolorallocate($im, 203, 213, 225); // #CBD5E1
+            $textColor = imagecolorallocate($im, 148, 163, 184); // #94A3B8
+            imagefilledrectangle($im, 0, 0, $size - 1, $size - 1, $bg);
+
+            // Garis putus-putus tepi
+            $style = [$border, $border, $border, $border, $bg, $bg, $bg, $bg];
+            imagesetstyle($im, $style);
+            imageline($im, 6, 6, $size - 7, 6, IMG_COLOR_STYLED);
+            imageline($im, $size - 7, 6, $size - 7, $size - 7, IMG_COLOR_STYLED);
+            imageline($im, $size - 7, $size - 7, 6, $size - 7, IMG_COLOR_STYLED);
+            imageline($im, 6, $size - 7, 6, 6, IMG_COLOR_STYLED);
+
+            $label = 'LOGO';
+            $font = 3;
+            $tw = imagefontwidth($font) * strlen($label);
+            $th = imagefontheight($font);
+            imagestring($im, $font, (int) (($size - $tw) / 2), (int) (($size - $th) / 2), $label, $textColor);
+
+            imagepng($im, $path);
+            imagedestroy($im);
+        } else {
+            // Fallback 1x1 PNG transparan valid
+            file_put_contents($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='));
+        }
+
+        return [
+            'path' => $path,
+            'cleanup' => true,
+        ];
     }
 
     private function resolvePublicOrStreamUrl(?string $raw, string $defaultRelative): string
@@ -734,10 +1233,14 @@ class AsetDigitalController extends Controller
     /**
      * Helper membuat markup dokumen template ber-kop untuk cetak print/PDF browser.
      */
-    private function generateKopPrintHtml(SettingKopDokumen $config, string $orientation = 'portrait'): string
+    private function generateKopPrintHtml(SettingKopDokumen $config, string $orientation = 'portrait', array $missingSlots = []): string
     {
-        $logoKiriSrc = $this->resolvePublicOrStreamUrl($config->logo_kiri_url, '/images/logo/BGN_LOGO_MAIN.png');
-        $logoKananSrc = $this->resolvePublicOrStreamUrl($config->logo_kanan_url, '/images/logo/Logo_Yayasan.png');
+        $resolvedKiri = LogoResolverService::resolveSlot($config->unit_sppg_id, LogoResolverService::SLOT_KOP_KIRI);
+        $resolvedKanan = LogoResolverService::resolveSlot($config->unit_sppg_id, LogoResolverService::SLOT_KOP_KANAN);
+        $hasKiri = !empty($resolvedKiri['is_filled']) && !empty($resolvedKiri['url']);
+        $hasKanan = ($config->layout_logo === 'dual') && !empty($resolvedKanan['is_filled']) && !empty($resolvedKanan['url']);
+        $logoKiriSrc = $hasKiri ? $this->resolvePublicOrStreamUrl($resolvedKiri['url'], '/images/logo/BGN_LOGO_MAIN.png') : '';
+        $logoKananSrc = $hasKanan ? $this->resolvePublicOrStreamUrl($resolvedKanan['url'], '/images/logo/Logo_Yayasan.png') : '';
 
         $instansi1 = strtoupper($config->nama_instansi_1 ?? 'SPPG BULELENG SUKASADA TEGALLINGGAH');
         $instansi2 = strtoupper($config->nama_instansi_2 ?? 'YAYASAN PESANTREN MIFTAHUL ULUM');
@@ -754,7 +1257,6 @@ class AsetDigitalController extends Controller
 
         $kontakStr = !empty($contacts) ? implode(' | ', $contacts) : ($config->email ? 'E-mail: ' . $config->email : '');
 
-        $showLogoKanan = ($config->layout_logo === 'dual') && !empty($logoKananSrc);
         $dateNow = date('d F Y');
 
         $isLandscape = ($orientation === 'landscape');
@@ -762,7 +1264,25 @@ class AsetDigitalController extends Controller
         $pageWidthCss = $isLandscape ? '297mm' : '210mm';
         $unitLinePrint = $showUnitLine ? '<div class="unit-text">' . $namaUnit . '</div>' : '';
 
-        $logoKananHtml = $showLogoKanan ? '<img src="' . $logoKananSrc . '" class="kop-logo" alt="Logo Kanan">' : '';
+        $logoKiriHtml = $hasKiri
+            ? '<img src="' . htmlspecialchars($logoKiriSrc, ENT_QUOTES, 'UTF-8') . '" class="kop-logo" alt="Logo Kiri">'
+            : '<div class="kop-logo-clear"></div>';
+
+        $logoKananHtml = ($config->layout_logo === 'dual')
+            ? ($hasKanan
+                ? '<img src="' . htmlspecialchars($logoKananSrc, ENT_QUOTES, 'UTF-8') . '" class="kop-logo" alt="Logo Kanan">'
+                : '<div class="kop-logo-clear"></div>')
+            : '';
+
+        $missingBannerHtml = '';
+        if (!empty($missingSlots)) {
+            $missingText = htmlspecialchars(implode(', ', $missingSlots), ENT_QUOTES, 'UTF-8');
+            $asetUrl = htmlspecialchars(route('aset-digital.logo'), ENT_QUOTES, 'UTF-8');
+            $missingBannerHtml = '<div class="no-print" style="background: #fffbeb; border-bottom: 1px solid #fde68a; color: #92400e; padding: 8px 20px; font-family: sans-serif; font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">'
+                . '<span><strong>Peringatan:</strong> Slot logo belum diisi (' . $missingText . '). Hasil cetak dibiarkan kosong/clear pada bagian logo yang belum diisi.</span>'
+                . '<a href="' . $asetUrl . '" style="background: #d97706; color: #fff; text-decoration: none; padding: 4px 10px; border-radius: 5px; font-weight: bold; white-space: nowrap;">Isi di Aset Digital</a>'
+                . '</div>';
+        }
 
         return <<<HTML
 <!DOCTYPE html>
@@ -802,6 +1322,11 @@ class AsetDigitalController extends Controller
             height: 70px;
             object-fit: contain;
             display: block;
+            margin: 0 auto;
+        }
+        .kop-logo-clear {
+            width: 70px;
+            height: 70px;
             margin: 0 auto;
         }
         .instansi-1 {
@@ -879,12 +1404,13 @@ class AsetDigitalController extends Controller
         <span style="font-family: sans-serif; font-size: 12px; font-weight: bold;">Pratinjau Cetak / Print Lembar Naskah Ber-Kop Resmi</span>
         <button onclick="window.print()" style="background: #0d9488; color: white; border: none; padding: 6px 16px; border-radius: 6px; font-weight: bold; cursor: pointer;">Cetak Sekarang</button>
     </div>
+    {$missingBannerHtml}
 
     <div style="padding: 10px 0;">
         <table class="kop-table">
             <tr>
                 <td style="width: 80px; text-align: center;">
-                    <img src="{$logoKiriSrc}" class="kop-logo" alt="Logo Kiri">
+                    {$logoKiriHtml}
                 </td>
                 <td style="text-align: center; padding: 0 10px;">
                     <div class="instansi-1">{$instansi1}</div>

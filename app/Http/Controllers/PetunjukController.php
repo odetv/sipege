@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\TenantFile;
-use App\Services\TenantFileService;
 use App\Services\TenantPathResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -92,127 +90,13 @@ class PetunjukController extends Controller
     }
 
     /**
-     * Unggah dokumen Pedoman / SOP / Juknis internal milik Unit SPPG (terisolasi per tenant).
-     */
-    public function upload(Request $request, TenantFileService $fileService)
-    {
-        $validated = $request->validate([
-            'file' => 'required|file|mimes:pdf|max:20480',
-            'type' => 'required|string|in:sop,juknis,pedoman',
-            'title' => 'nullable|string|max:255',
-            'description' => 'nullable|string|max:500',
-        ]);
-
-        $unit = $request->user()?->getCachedUnitSppg();
-        $category = 'petunjuk_' . $validated['type'];
-
-        try {
-            $record = $fileService->storeUploadedFile(
-                $request->file('file'),
-                $category,
-                [
-                    'unit_sppg_id' => $unit?->id,
-                    'uploaded_by' => $request->user()?->id,
-                    'visibility' => 'private',
-                    'fileable' => $unit,
-                    'metadata' => [
-                        'type' => $validated['type'],
-                        'title' => $validated['title'] ?? pathinfo($request->file('file')->getClientOriginalName(), PATHINFO_FILENAME),
-                        'description' => $validated['description'] ?? null,
-                    ],
-                ]
-            );
-
-            if ($request->wantsJson()) {
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Dokumen petunjuk unit berhasil diunggah.',
-                    'file' => $record,
-                ]);
-            }
-
-            return redirect()->back()->with('success', 'Dokumen petunjuk internal unit berhasil diunggah.');
-        } catch (\Throwable $e) {
-            if ($request->wantsJson()) {
-                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-            }
-            return redirect()->back()->withErrors(['file' => $e->getMessage()]);
-        }
-    }
-
-    /**
-     * Hapus dokumen petunjuk milik tenant.
-     */
-    public function destroy(Request $request, string $uuid, TenantFileService $fileService)
-    {
-        $file = TenantFile::where('uuid', $uuid)->firstOrFail();
-        $user = $request->user();
-        $unit = $user?->getCachedUnitSppg();
-
-        if (!$user?->isSuperAdmin() && (int) $file->unit_sppg_id !== (int) $unit?->id) {
-            abort(403, 'Dokumen ini bukan milik Unit SPPG Anda.');
-        }
-
-        $fileService->deleteFile($file);
-
-        if ($request->wantsJson()) {
-            return response()->json(['success' => true, 'message' => 'Dokumen berhasil dihapus.']);
-        }
-
-        return redirect()->back()->with('success', 'Dokumen petunjuk unit berhasil dihapus.');
-    }
-
-    /**
-     * Helper render view ke Inertia dengan data lengkap.
+     * Helper render view ke Inertia dengan seluruh dokumen publik resmi (SOP, Juknis, Pedoman).
      */
     private function renderPetunjukView(string $activeType, Request $request): Response
     {
         $allDocuments = [];
-        $unit = $request->user()?->getCachedUnitSppg();
 
-        // 0. Dokumen Internal Khusus Tenant (disimpan di TenantFile)
-        if ($unit) {
-            $tenantDocs = TenantFile::query()
-                ->where('unit_sppg_id', $unit->id)
-                ->whereIn('category', ['petunjuk_sop', 'petunjuk_juknis', 'petunjuk_pedoman'])
-                ->latest()
-                ->get();
-
-            $counters = ['sop' => 100, 'juknis' => 100, 'pedoman' => 100];
-            foreach ($tenantDocs as $tf) {
-                $docType = str_replace('petunjuk_', '', $tf->category);
-                $num = ++$counters[$docType];
-                $meta = (array) ($tf->metadata ?? []);
-                $title = $meta['title'] ?? pathinfo($tf->original_name, PATHINFO_FILENAME);
-
-                $allDocuments[] = [
-                    'id' => 'tenant-' . $tf->uuid,
-                    'uuid' => $tf->uuid,
-                    'type' => $docType,
-                    'type_label' => match ($docType) {
-                        'sop' => 'SOP Internal Unit',
-                        'juknis' => 'Juknis Internal Unit',
-                        default => 'Pedoman Unit SPPG',
-                    },
-                    'number' => $num,
-                    'code' => strtoupper($docType) . '-UNIT',
-                    'filename' => $tf->original_name,
-                    'title' => $title,
-                    'short_title' => $title,
-                    'category' => 'Dokumen Internal Unit',
-                    'description' => $meta['description'] ?? 'Dokumen operasional internal milik Unit SPPG aktif.',
-                    'size_bytes' => $tf->size_bytes,
-                    'size_formatted' => $tf->size_formatted,
-                    'file_url' => $tf->stream_url,
-                    'stream_url' => $tf->stream_url,
-                    'download_url' => $tf->download_url,
-                    'scope' => 'tenant',
-                    'is_tenant_owned' => true,
-                ];
-            }
-        }
-
-        // 1. Scan SOP Documents (Global BGN)
+        // 1. Scan SOP Documents (Publik)
         $sopDir = TenantPathResolver::systemDocDir('sop');
         if ($sopDir && File::exists($sopDir)) {
             $files = File::files($sopDir);
@@ -347,6 +231,9 @@ class PetunjukController extends Controller
             'file_url' => asset('files/sop/' . $filename),
             'stream_url' => route('petunjuk.stream', ['type' => 'sop', 'filename' => $filename]),
             'download_url' => route('petunjuk.download', ['type' => 'sop', 'filename' => $filename]),
+            'visibility' => 'public',
+            'is_public' => true,
+            'is_readonly' => true,
         ];
     }
 
@@ -374,6 +261,9 @@ class PetunjukController extends Controller
             'file_url' => asset('files/juknis/' . $filename),
             'stream_url' => route('petunjuk.stream', ['type' => 'juknis', 'filename' => $filename]),
             'download_url' => route('petunjuk.download', ['type' => 'juknis', 'filename' => $filename]),
+            'visibility' => 'public',
+            'is_public' => true,
+            'is_readonly' => true,
         ];
     }
 
@@ -394,12 +284,15 @@ class PetunjukController extends Controller
             'title' => $cleanName,
             'short_title' => $cleanName,
             'category' => 'Pedoman Operasional',
-            'description' => 'Buku pedoman acuan penyelenggaraan operasional, alur kerja, standar fasilitas, dan manajemen Unit SPPG.',
+            'description' => 'Buku pedoman acuan penyelenggaraan operasional, alur kerja, standar fasilitas, dan manajemen SPPG.',
             'size_bytes' => $sizeBytes,
             'size_formatted' => $this->formatFileSize($sizeBytes),
             'file_url' => asset('files/pedoman/' . $filename),
             'stream_url' => route('petunjuk.stream', ['type' => 'pedoman', 'filename' => $filename]),
             'download_url' => route('petunjuk.download', ['type' => 'pedoman', 'filename' => $filename]),
+            'visibility' => 'public',
+            'is_public' => true,
+            'is_readonly' => true,
         ];
     }
 

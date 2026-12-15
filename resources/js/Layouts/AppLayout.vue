@@ -1,9 +1,23 @@
 <script setup>
-import { ref, nextTick } from "vue";
+import { ref, nextTick, watch } from "vue";
+import { usePage } from "@inertiajs/vue3";
 import Sidebar from "./Partials/Sidebar.vue";
 import Header from "./Partials/Header.vue";
 import Footer from "./Partials/Footer.vue";
 import PeriodeExpirationModal from "@/Components/PeriodeExpirationModal.vue";
+import MissingLogoWarningModal from "@/Components/MissingLogoWarningModal.vue";
+import { syncResolvedLogos } from "@/Services/unitLogoResolver";
+
+const page = usePage();
+watch(
+    () => page.props.resolvedLogos,
+    (logos) => {
+        if (logos && typeof logos === "object") {
+            syncResolvedLogos(logos);
+        }
+    },
+    { immediate: true, deep: true },
+);
 
 const props = defineProps({
     title: {
@@ -117,5 +131,8 @@ defineExpose({
 
         <!-- Global Pop Up Modal Periode Mau Habis & Belum Ada Periode Baru -->
         <PeriodeExpirationModal />
+
+        <!-- Global Modal Peringatan Slot Logo Wajib Belum Diisi Sebelum Download -->
+        <MissingLogoWarningModal />
     </div>
 </template>

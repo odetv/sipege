@@ -16,6 +16,7 @@ import {
     RotateCcw,
     HeartPulse,
     Power,
+    History,
 } from "lucide-vue-next";
 import { getRincianBatasMakanList } from "@/Services/penerimaManfaatConfig";
 
@@ -32,9 +33,13 @@ defineProps({
         type: Number,
         required: true,
     },
+    asOfDate: {
+        type: String,
+        default: null,
+    },
 });
 
-const emit = defineEmits(["openDetail", "confirmDelete", "resetFilters", "toggleStatus"]);
+const emit = defineEmits(["openDetail", "openHistory", "confirmDelete", "resetFilters", "toggleStatus"]);
 
 function getKategoriBadgeColor(kategori) {
     switch (kategori) {
@@ -572,6 +577,16 @@ function formatDateTimeWita(dateString) {
                                 class="flex items-center justify-center gap-1.5"
                             >
                                 <button
+                                    v-if="!asOfDate"
+                                    type="button"
+                                    @click="emit('openHistory', item)"
+                                    class="h-8 w-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                    title="Riwayat Perubahan"
+                                >
+                                    <History class="h-4 w-4" />
+                                </button>
+                                <button
+                                    v-if="!asOfDate"
                                     type="button"
                                     @click="emit('toggleStatus', item)"
                                     class="h-8 w-8 rounded-lg flex items-center justify-center shadow-2xs transition-colors cursor-pointer border"
@@ -597,6 +612,7 @@ function formatDateTimeWita(dateString) {
                                     <Eye class="h-4 w-4" />
                                 </button>
                                 <Link
+                                    v-if="!asOfDate"
                                     :href="
                                         route(
                                             'penerima-manfaat.edit',
@@ -609,10 +625,11 @@ function formatDateTimeWita(dateString) {
                                     <Edit3 class="h-4 w-4" />
                                 </Link>
                                 <button
+                                    v-if="!asOfDate"
                                     type="button"
                                     @click="emit('confirmDelete', item)"
                                     class="h-8 w-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
-                                    title="Hapus Kelompok"
+                                    title="Arsipkan Kelompok"
                                 >
                                     <Trash2 class="h-4 w-4" />
                                 </button>

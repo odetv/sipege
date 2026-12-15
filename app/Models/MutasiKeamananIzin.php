@@ -30,6 +30,7 @@ class MutasiKeamananIzin extends Model
             'lng_kembali' => 'float',
             'durasi_keluar_menit' => 'integer',
             'durasi_total_menit' => 'integer',
+            'snapshot_petugas' => 'array',
         ];
     }
 
@@ -40,7 +41,7 @@ class MutasiKeamananIzin extends Model
 
     public function petugas(): BelongsTo
     {
-        return $this->belongsTo(Petugas::class, 'petugas_id');
+        return $this->belongsTo(Petugas::class, 'petugas_id')->withTrashed();
     }
 }
 

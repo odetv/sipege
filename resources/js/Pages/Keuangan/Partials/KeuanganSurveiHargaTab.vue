@@ -3,6 +3,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { router, usePage } from "@inertiajs/vue3";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { confirmLogoWarningIfNeeded, getPlaceholderLogoSvgDataUrl, getResolvedLogoUrl, resolveLogoForExport } from "@/Services/unitLogoResolver";
+const surveiKopPlaceholder = getPlaceholderLogoSvgDataUrl("kop_kiri");
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -1137,6 +1139,8 @@ function getBase64ImageFromUrl(url) {
 const isDownloadingPdf = ref(false);
 
 async function downloadPdf() {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri"], "Laporan Survei Harga Pasar PDF");
+    if (!confirmed) return;
     isDownloadingPdf.value = true;
 
     try {
@@ -1156,14 +1160,12 @@ async function downloadPdf() {
         pdf.setLineWidth(0.4);
         pdf.rect(margin, 10, contentWidth, 20);
 
-        // Box 1: Logo (X: 12 to 34, W: 22mm)
+        // Box 1: Logo (X: 12 to 34, W: 22mm) - Cek Pribadi -> Publik
         pdf.line(34, 10, 34, 30);
         try {
-            const logoData = await getBase64ImageFromUrl(
-                "/images/logo/BGN_LOGO_MAIN.png",
-            );
-            if (logoData) {
-                pdf.addImage(logoData, "PNG", margin + 3.5, 12.5, 15, 15);
+            const resolvedLogo = await resolveLogoForExport("kop_kiri", { enforceRequired: false });
+            if (resolvedLogo?.dataUrl) {
+                pdf.addImage(resolvedLogo.dataUrl, resolvedLogo.format || "PNG", margin + 3.5, 12.5, 15, 15);
             }
         } catch (e) {
             console.warn("Logo loading skipped:", e);
@@ -2611,9 +2613,10 @@ async function downloadPdf() {
                             class="border-r-2 border-slate-900 px-2.5 sm:px-3 py-1.5 flex items-center justify-center bg-white shrink-0"
                         >
                             <img
-                                src="/images/logo/BGN_LOGO_MAIN.png"
-                                alt="Logo BGN"
+                                :src="getResolvedLogoUrl('kop_kiri')"
+                                alt="Logo Kop"
                                 class="h-12 w-12 sm:h-14 sm:w-14 object-contain"
+                                @error="$event.target.src = surveiKopPlaceholder"
                             />
                         </div>
 

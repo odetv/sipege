@@ -31,6 +31,7 @@ class TransaksiKeuangan extends Model
         'supplier_id',
         'work_order_id',
         'vendor',
+        'snapshot_supplier',
         'keterangan',
         'metode_bayar',
     ];
@@ -41,6 +42,7 @@ class TransaksiKeuangan extends Model
         'volume' => 'float',
         'nominal' => 'float',
         'perlu_npo' => 'boolean',
+        'snapshot_supplier' => 'array',
     ];
 
     public function unitSppg(): BelongsTo
@@ -55,7 +57,7 @@ class TransaksiKeuangan extends Model
 
     public function supplier(): BelongsTo
     {
-        return $this->belongsTo(Supplier::class, 'supplier_id');
+        return $this->belongsTo(Supplier::class, 'supplier_id')->withTrashed();
     }
 
     public function workOrder(): BelongsTo

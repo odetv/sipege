@@ -991,7 +991,7 @@ async function downloadHariIniDirect() {
             label: "1",
         }];
 
-        await downloadRekapAbsenGajiExcel({
+        const ok = await downloadRekapAbsenGajiExcel({
             petugas: props.petugas,
             presensiMap: matrixPresensi.value,
             kehadiranMap: matrixPresensi.value,
@@ -1004,6 +1004,7 @@ async function downloadHariIniDirect() {
             modeHariKerja: 1,
             user: page.props.auth?.user,
         });
+        if (ok === false) return;
 
         showToast(`File Excel Presensi Hari Ini (${formatTanggalIndo(todayStr.value)}) berhasil didownload!`);
     } catch (e) {
@@ -1031,7 +1032,7 @@ async function downloadTandaTerimaHarianDirect() {
             label: "1",
         }];
 
-        await downloadBukuTandaTerimaHarianExcel({
+        const ok = await downloadBukuTandaTerimaHarianExcel({
             petugas: props.petugas,
             presensiMap: matrixPresensi.value,
             kehadiranMap: matrixPresensi.value,
@@ -1043,6 +1044,7 @@ async function downloadTandaTerimaHarianDirect() {
             periode: activePeriode,
             user: page.props.auth?.user,
         });
+        if (ok === false) return;
 
         showToast(`Buku Tanda Terima Honor Harian (${formatTanggalIndo(todayStr.value)}) berhasil didownload!`);
     } catch (e) {
@@ -1073,7 +1075,7 @@ async function handleExecuteExport() {
         const endStr = tanggalSelesai.value;
 
         if (exportDocType.value === "ttd_harian") {
-            await downloadBukuTandaTerimaHarianExcel({
+            const ok = await downloadBukuTandaTerimaHarianExcel({
                 petugas: props.petugas,
                 presensiMap: matrixPresensi.value,
                 kehadiranMap: matrixPresensi.value,
@@ -1085,12 +1087,13 @@ async function handleExecuteExport() {
                 periode: activePeriode,
                 user: page.props.auth?.user,
             });
+            if (ok === false) return;
             const labelHasil = days === 1 
                 ? `Hari Ini (${formatTanggalIndo(startStr)})` 
                 : `${days} Hari (Pisah Sheet DD-MM-YYYY)`;
             showToast(`Buku Tanda Terima Honor Harian (${labelHasil}) berhasil didownload!`);
         } else if (exportDocType.value === "slip_gaji_pdf") {
-            await downloadSlipGajiPdf({
+            const ok = await downloadSlipGajiPdf({
                 petugas: filteredPetugas.value,
                 presensiMap: matrixPresensi.value,
                 presensiDetailsMap: presensiDetailsMap.value,
@@ -1101,10 +1104,11 @@ async function handleExecuteExport() {
                 periode: activePeriode,
                 user: page.props.auth?.user,
             });
+            if (ok === false) return;
             const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
             showToast(`Slip Gaji PDF (${labelHasil}) berhasil didownload!`);
         } else {
-            await downloadRekapAbsenGajiExcel({
+            const ok = await downloadRekapAbsenGajiExcel({
                 petugas: props.petugas,
                 presensiMap: matrixPresensi.value,
                 kehadiranMap: matrixPresensi.value,
@@ -1117,6 +1121,7 @@ async function handleExecuteExport() {
                 modeHariKerja: days,
                 user: page.props.auth?.user,
             });
+            if (ok === false) return;
             const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
             showToast(`File Excel Rekap Presensi & Gaji (${labelHasil}) berhasil didownload!`);
         }
@@ -1149,7 +1154,7 @@ async function downloadSlipGajiDirect() {
         const startStr = tanggalMulai.value;
         const endStr = tanggalSelesai.value;
 
-        await downloadSlipGajiPdf({
+        const ok = await downloadSlipGajiPdf({
             petugas: filteredPetugas.value,
             presensiMap: matrixPresensi.value,
             presensiDetailsMap: presensiDetailsMap.value,
@@ -1160,6 +1165,7 @@ async function downloadSlipGajiDirect() {
             periode: activePeriode,
             user: page.props.auth?.user,
         });
+        if (ok === false) return;
 
         const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
         showToast(`Slip Gaji PDF (${labelHasil}) berhasil didownload!`);
@@ -1183,7 +1189,7 @@ async function downloadSlipSinglePetugas(p) {
             dayNum: dt.dayNum,
             label: String(dt.index),
         }));
-        await downloadSlipGajiPdf({
+        const ok = await downloadSlipGajiPdf({
             petugas: [p],
             presensiMap: matrixPresensi.value,
             presensiDetailsMap: presensiDetailsMap.value,
@@ -1194,6 +1200,7 @@ async function downloadSlipSinglePetugas(p) {
             periode: activePeriode,
             user: page.props.auth?.user,
         });
+        if (ok === false) return;
         showToast(`Slip Gaji PDF untuk ${p.nama} berhasil didownload!`);
     } catch (e) {
         showToast("Gagal mengunduh Slip Gaji PDF: " + (e?.message || e));

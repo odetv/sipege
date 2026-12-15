@@ -8,6 +8,7 @@ use App\Models\MutasiKeamananIzin;
 use App\Models\MutasiKeamananSerahTerima;
 use App\Models\Petugas;
 use App\Models\UnitSppg;
+use App\Services\MasterHistoryService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -391,6 +392,9 @@ class KeamananController extends Controller
         $statusKeseluruhan = $hasInsiden ? 'Tidak Aman' : ($validated['status_keseluruhan'] ?? 'Aman');
 
         // Simpan / Update Induk Mutasi Hari Pertama
+        $mutasi1Snap = !empty($validated['petugas_id']) && $unitId
+            ? MasterHistoryService::petugasSnapshotOnDate($unitId, (int) $validated['petugas_id'], $hariPertama)
+            : null;
         $mutasi1 = MutasiKeamanan::updateOrCreate(
             [
                 'unit_sppg_id' => $unitId,
@@ -400,6 +404,7 @@ class KeamananController extends Controller
             [
                 'petugas_id' => $validated['petugas_id'] ?? null,
                 'petugas_nama' => $petugasNama,
+                'snapshot_petugas' => $mutasi1Snap,
                 'status_keseluruhan' => $statusKeseluruhan,
                 'catatan_serah_terima' => $validated['catatan_serah_terima'] ?? null,
                 'created_by' => $user?->id,
@@ -447,10 +452,20 @@ class KeamananController extends Controller
                 if ($dp) $detPetugasNama = $dp->nama;
             }
 
+            $detPetId = $d['petugas_id'] ?? $mutasi1->petugas_id;
+            $detDateStr = (!empty($d['is_next_day']) && $mutasi2) ? $hariKedua : $hariPertama;
+            $detSnap = ($detPetId && $unitId)
+                ? MasterHistoryService::petugasSnapshotOnDate($unitId, (int) $detPetId, $detDateStr)
+                : null;
+            if ($detSnap && empty($d['petugas_id'])) {
+                $detPetugasNama = $detSnap['nama'] ?? $detPetugasNama;
+            }
+
             $detailData = [
                 'waktu_cek' => !empty($d['waktu_cek']) ? $d['waktu_cek'] : Carbon::now()->format('H:i:s'),
-                'petugas_id' => $d['petugas_id'] ?? $mutasi1->petugas_id,
+                'petugas_id' => $detPetId,
                 'petugas_nama' => $detPetugasNama,
+                'snapshot_petugas' => $detSnap,
                 'kondisi' => $d['kondisi'] ?: 'Aman',
                 'uraian_kejadian' => $d['uraian_kejadian'] ?? 'Situasi aman terkendali, area steril dan terpantau normal.',
                 'data_pengecekan' => $d['data_pengecekan'] ?? null,
@@ -510,6 +525,10 @@ class KeamananController extends Controller
             $targetDate = Carbon::parse($validated['tanggal'])->addDay()->toDateString();
         }
 
+        $quickSnap = ($petugas && $unitId)
+            ? (MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $targetDate) ?? MasterHistoryService::buildPetugasSnapshot($petugas))
+            : ($petugas ? MasterHistoryService::buildPetugasSnapshot($petugas) : null);
+
         $mutasi = MutasiKeamanan::firstOrCreate(
             [
                 'unit_sppg_id' => $unitId,
@@ -519,6 +538,7 @@ class KeamananController extends Controller
             [
                 'petugas_id' => $validated['petugas_id'] ?? null,
                 'petugas_nama' => $petugasNama,
+                'snapshot_petugas' => $quickSnap,
                 'status_keseluruhan' => $validated['kondisi'],
                 'created_by' => $user?->id,
             ]
@@ -534,6 +554,7 @@ class KeamananController extends Controller
                 'waktu_cek' => Carbon::now()->format('H:i:s'),
                 'petugas_id' => $validated['petugas_id'] ?? $mutasi->petugas_id,
                 'petugas_nama' => $petugasNama,
+                'snapshot_petugas' => $quickSnap,
                 'kondisi' => $validated['kondisi'],
                 'uraian_kejadian' => $validated['uraian_kejadian'],
                 'latitude' => $validated['latitude'] ?? null,
@@ -628,10 +649,15 @@ class KeamananController extends Controller
         $latIzin = $validated['lat_izin'] ?? ($validated['lat_awal'] ?? null);
         $lngIzin = $validated['lng_izin'] ?? ($validated['lng_awal'] ?? null);
 
+        $izinSnap = $unitId
+            ? (MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $tglIzin) ?? MasterHistoryService::buildPetugasSnapshot($petugas))
+            : MasterHistoryService::buildPetugasSnapshot($petugas);
+
         MutasiKeamananIzin::create([
             'mutasi_keamanan_id' => $mutasi->id,
             'petugas_id' => $petugas->id,
             'petugas_nama' => $petugas->nama,
+            'snapshot_petugas' => $izinSnap,
             'keperluan' => $validated['keperluan'],
             'tanggal_izin' => $tglIzin,
             'waktu_izin' => $wktIzin,
@@ -1083,6 +1109,9 @@ class KeamananController extends Controller
         $matchingJam = "{$h1}.00 - {$h2}.00 WITA";
         $waktuCek = $now->format('H:i:s');
 
+        $pubSnap = MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $tanggal)
+            ?? MasterHistoryService::buildPetugasSnapshot($petugas);
+
         // Pastikan Induk Mutasi Hari ini ada
         $mutasi = MutasiKeamanan::firstOrCreate(
             [
@@ -1093,6 +1122,7 @@ class KeamananController extends Controller
             [
                 'petugas_id' => $petugas->id,
                 'petugas_nama' => $petugas->nama,
+                'snapshot_petugas' => $pubSnap,
                 'status_keseluruhan' => $kondisi,
             ]
         );
@@ -1109,6 +1139,7 @@ class KeamananController extends Controller
             'waktu_cek' => $waktuCek,
             'petugas_id' => $petugas->id,
             'petugas_nama' => $petugas->nama,
+            'snapshot_petugas' => $pubSnap,
             'kondisi' => $kondisi,
             'uraian_kejadian' => $ringkasanUraian,
             'data_pengecekan' => $dataPengecekan,
@@ -1177,10 +1208,14 @@ class KeamananController extends Controller
         $hasKembali = !empty($validated['lat_kembali']) && !empty($validated['lng_kembali']);
         $status = $hasKembali ? 'Sudah Kembali' : 'Sedang Keluar';
 
+        $pubIzinSnap = MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $tanggal)
+            ?? MasterHistoryService::buildPetugasSnapshot($petugas);
+
         MutasiKeamananIzin::create([
             'mutasi_keamanan_id' => $mutasi->id,
             'petugas_id' => $petugas->id,
             'petugas_nama' => $petugas->nama,
+            'snapshot_petugas' => $pubIzinSnap,
             'keperluan' => $validated['keperluan'],
             'tanggal_izin' => $tanggal,
             'waktu_izin' => $waktu,
@@ -1273,6 +1308,7 @@ class KeamananController extends Controller
                 'mutasi_keamanan_id' => $mutasi->id,
                 'petugas_id' => $petugas->id,
                 'petugas_nama' => $petugasNama,
+                'snapshot_petugas' => MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $today) ?? MasterHistoryService::buildPetugasSnapshot($petugas),
                 'keperluan' => 'Patroli / bertugas di lingkungan luar SPPG',
                 'tanggal_izin' => $today,
                 'waktu_izin' => $waktuStr,
@@ -1434,6 +1470,7 @@ class KeamananController extends Controller
                 'mutasi_keamanan_id' => $mutasi->id,
                 'petugas_id' => $petugas->id,
                 'petugas_nama' => $petugasNama,
+                'snapshot_petugas' => MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $today) ?? MasterHistoryService::buildPetugasSnapshot($petugas),
                 'keperluan' => 'Kembali ke Pos Penjagaan SPPG setelah berpatroli / bertugas di lingkungan',
                 'tanggal_izin' => $today,
                 'waktu_izin' => $waktuStr,
@@ -1494,6 +1531,9 @@ class KeamananController extends Controller
         $tanggal = $now->toDateString();
         $waktu = $now->format('H.i') . ' WITA';
 
+        $serahSnap = MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $tanggal)
+            ?? MasterHistoryService::buildPetugasSnapshot($petugas);
+
         $mutasi = MutasiKeamanan::firstOrCreate(
             [
                 'unit_sppg_id' => $unitId,
@@ -1503,6 +1543,7 @@ class KeamananController extends Controller
             [
                 'petugas_id' => $petugas->id,
                 'petugas_nama' => $petugas->nama,
+                'snapshot_petugas' => $serahSnap,
                 'status_keseluruhan' => 'Aman',
             ]
         );
@@ -1511,6 +1552,7 @@ class KeamananController extends Controller
             'mutasi_keamanan_id' => $mutasi->id,
             'petugas_id' => $petugas->id,
             'petugas_nama' => $petugas->nama,
+            'snapshot_petugas' => $serahSnap,
             'jenis' => $validated['jenis'],
             'tanggal' => $tanggal,
             'waktu' => $waktu,

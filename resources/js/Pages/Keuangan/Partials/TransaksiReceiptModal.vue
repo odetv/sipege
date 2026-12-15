@@ -17,7 +17,9 @@ import {
 import jsPDF from "jspdf";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
-import { LOGO_BGN_BASE64, LOGO_YAYASAN_BASE64 } from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, getPlaceholderLogoSvgDataUrl, getResolvedLogoUrl, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
+const kopKiriPlaceholder = getPlaceholderLogoSvgDataUrl("kop_kiri");
+const kopKananPlaceholder = getPlaceholderLogoSvgDataUrl("kop_kanan");
 
 const props = defineProps({
     show: { type: Boolean, default: false },
@@ -203,9 +205,12 @@ async function downloadPdfKwitansi(singleOnly = false) {
         return;
     }
 
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Kuitansi Transaksi PDF");
+    if (!confirmed) return;
     isGeneratingPdf.value = true;
 
     try {
+        const kopLogos = await resolveKopLogosForExport(kopConfig.value);
         const doc = new jsPDF({
             orientation: "portrait",
             unit: "mm",
@@ -219,16 +224,16 @@ async function downloadPdfKwitansi(singleOnly = false) {
 
             const noKwt = getNomorKuitansi(row, idx);
 
-            // 1. Kop Dokumen Resmi
+            // 1. Kop Dokumen Resmi (cek Pribadi -> Publik)
             try {
-                if (LOGO_BGN_BASE64) {
-                    doc.addImage(LOGO_BGN_BASE64, "PNG", 18, 14, 18, 18);
+                if (kopLogos.kiri?.dataUrl) {
+                    doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || "PNG", 18, 14, 18, 18);
                 }
             } catch (e) {}
 
             try {
-                if (LOGO_YAYASAN_BASE64) {
-                    doc.addImage(LOGO_YAYASAN_BASE64, "PNG", 174, 14, 18, 18);
+                if (kopLogos.kanan?.dataUrl) {
+                    doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || "PNG", 174, 14, 18, 18);
                 }
             } catch (e) {}
 
@@ -475,10 +480,10 @@ function printReceipt() {
                             <!-- Kop Kuitansi -->
                             <div class="relative text-center border-b-2 border-black pb-2 mb-6">
                                 <div class="absolute left-0 top-0">
-                                    <img v-if="LOGO_BGN_BASE64" :src="LOGO_BGN_BASE64" alt="BGN" class="h-14 w-auto object-contain" />
+                                    <img :src="getResolvedLogoUrl('kop_kiri')" alt="Logo Kiri" class="h-14 w-auto object-contain" @error="$event.target.src = kopKiriPlaceholder" />
                                 </div>
                                 <div class="absolute right-0 top-0">
-                                    <img v-if="LOGO_YAYASAN_BASE64" :src="LOGO_YAYASAN_BASE64" alt="Yayasan" class="h-14 w-auto object-contain" />
+                                    <img :src="getResolvedLogoUrl('kop_kanan')" alt="Logo Kanan" class="h-14 w-auto object-contain" @error="$event.target.src = kopKananPlaceholder" />
                                 </div>
                                 <h4 class="font-bold text-sm sm:text-base uppercase tracking-wider text-black">
                                     {{ kopConfig?.nama_instansi_1 || "SPPG BULELENG SUKASADA TEGALLINGGAH" }}

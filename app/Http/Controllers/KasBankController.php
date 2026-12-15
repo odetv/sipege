@@ -196,31 +196,5 @@ class KasBankController extends Controller
             ] : null,
         ]);
     }
-
-    /**
-     * Sub-menu 3: Saldo Harian (Fitur Segera Hadir).
-     */
-    public function saldoHarian(Request $request): Response
-    {
-        $user = $request->user();
-        $unitSppg = $user->getCachedUnitSppg();
-
-        return Inertia::render('KasBank/SaldoHarian', [
-            'unitSppg' => $unitSppg,
-        ]);
-    }
-
-    /**
-     * Sub-menu 4: Kas Kecil / Petty Cash (Fitur Segera Hadir).
-     */
-    public function kasKecil(Request $request): Response
-    {
-        $user = $request->user();
-        $unitSppg = $user->getCachedUnitSppg();
-
-        return Inertia::render('KasBank/KasKecil', [
-            'unitSppg' => $unitSppg,
-        ]);
-    }
 }
 

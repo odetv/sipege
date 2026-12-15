@@ -23,6 +23,7 @@ import FormKontakSection from "@/Pages/PenerimaManfaat/Partials/FormKontakSectio
 import FormAlamatSection from "@/Pages/PenerimaManfaat/Partials/FormAlamatSection.vue";
 import FormRincianSection from "@/Pages/PenerimaManfaat/Partials/FormRincianSection.vue";
 import FormAlergiSection from "@/Pages/PenerimaManfaat/Partials/FormAlergiSection.vue";
+import MasterEffectiveDateBox from "@/Components/MasterEffectiveDateBox.vue";
 
 const props = defineProps({
     user: {
@@ -97,6 +98,14 @@ function cleanPhone(newVal) {
 }
 
 // Form state
+function todayIso() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
 const initialKategori = normalizeKategori(props.kelompok.kategori, props.kelompok.nama_kelompok);
 
 const form = useForm({
@@ -154,6 +163,9 @@ const form = useForm({
             : [],
         initialKategori,
     ),
+    history_mode: "versioned",
+    berlaku_mulai: todayIso(),
+    alasan_perubahan: "",
 });
 
 // Helper state & functions untuk data alergi per jenis
@@ -967,6 +979,14 @@ function submitForm() {
                     :get-selectable-alergi-options="getSelectableAlergiOptions"
                     :add-custom-alergi="addCustomAlergi"
                     :remove-alergi="removeAlergi"
+                />
+
+                <MasterEffectiveDateBox
+                    :is-editing="true"
+                    v-model:history-mode="form.history_mode"
+                    v-model:berlaku-mulai="form.berlaku_mulai"
+                    v-model:alasan-perubahan="form.alasan_perubahan"
+                    entity-label="penerima manfaat"
                 />
             </form>
         </div>

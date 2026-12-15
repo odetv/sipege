@@ -1,12 +1,7 @@
 import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
-import { 
-    LOGO_BGN_BASE64,
-    LOGO_YAYASAN_BASE64,
-    LOGO_BGN_RAW_BASE64, 
-    LOGO_YAYASAN_RAW_BASE64 
-} from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 import {
     formatTanggalIndo,
     formatTanggalWaktuIndo,
@@ -265,6 +260,9 @@ export async function downloadRekapDistribusiExcel({
     user = null,
     komponenSekolah = 'siswa',
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Rekap Distribusi Excel");
+    if (!confirmed) return false;
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE SPPG Buleleng';
     workbook.created = new Date();
@@ -272,16 +270,17 @@ export async function downloadRekapDistribusiExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        if (LOGO_BGN_RAW_BASE64) {
+        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        if (kopLogos.kiri?.rawBase64) {
             logoBgnId = workbook.addImage({
-                base64: LOGO_BGN_RAW_BASE64,
-                extension: 'png',
+                base64: kopLogos.kiri.rawBase64,
+                extension: kopLogos.kiri.extension || 'png',
             });
         }
-        if (LOGO_YAYASAN_RAW_BASE64) {
+        if (kopLogos.kanan?.rawBase64) {
             logoYayasanId = workbook.addImage({
-                base64: LOGO_YAYASAN_RAW_BASE64,
-                extension: 'png',
+                base64: kopLogos.kanan.rawBase64,
+                extension: kopLogos.kanan.extension || 'png',
             });
         }
     } catch (e) {
@@ -856,6 +855,9 @@ export async function downloadBukuTandaTerimaDistribusiHarianExcel({
     user = null,
     komponenSekolah = 'siswa',
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Buku Tanda Terima Distribusi Harian Excel");
+    if (!confirmed) return false;
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE SPPG Buleleng';
     workbook.created = new Date();
@@ -863,16 +865,17 @@ export async function downloadBukuTandaTerimaDistribusiHarianExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        if (LOGO_BGN_RAW_BASE64) {
+        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        if (kopLogos.kiri?.rawBase64) {
             logoBgnId = workbook.addImage({
-                base64: LOGO_BGN_RAW_BASE64,
-                extension: 'png',
+                base64: kopLogos.kiri.rawBase64,
+                extension: kopLogos.kiri.extension || 'png',
             });
         }
-        if (LOGO_YAYASAN_RAW_BASE64) {
+        if (kopLogos.kanan?.rawBase64) {
             logoYayasanId = workbook.addImage({
-                base64: LOGO_YAYASAN_RAW_BASE64,
-                extension: 'png',
+                base64: kopLogos.kanan.rawBase64,
+                extension: kopLogos.kanan.extension || 'png',
             });
         }
     } catch (e) {
@@ -1195,7 +1198,11 @@ export async function downloadBuktiDistribusiPdf({
         throw new Error('Tidak ada data penerima manfaat untuk dicetak bukti distribusi.');
     }
 
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Bukti Tanda Terima Distribusi PDF");
+    if (!confirmed) return false;
+
     const kopConfig = getActiveKopConfig(unitSppg);
+    const kopLogos = await resolveKopLogosForExport(kopConfig, "Bukti Tanda Terima Distribusi PDF");
     const penandatangan = getPenandatanganSppg(petugas, user);
 
     const items = distribusiList;
@@ -1271,16 +1278,16 @@ export async function downloadBuktiDistribusiPdf({
         doc.setLineWidth(0.4);
         doc.roundedRect(12, 12, 186, 273, 2.5, 2.5, 'FD');
 
-        // 2. Kop Surat SPPG
+        // 2. Kop Surat SPPG (cek Pribadi -> Publik)
         try {
-            if (LOGO_BGN_BASE64) {
-                doc.addImage(LOGO_BGN_BASE64, 'PNG', 15, 15.5, 19, 19);
+            if (kopLogos.kiri?.dataUrl) {
+                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 15, 15.5, 19, 19);
             }
         } catch (e) {}
 
         try {
-            if (LOGO_YAYASAN_BASE64) {
-                doc.addImage(LOGO_YAYASAN_BASE64, 'PNG', 178, 17, 16, 16);
+            if (kopLogos.kanan?.dataUrl) {
+                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 178, 17, 16, 16);
             }
         } catch (e) {}
 

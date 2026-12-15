@@ -7,6 +7,7 @@ use App\Models\Periode;
 use App\Models\Petugas;
 use App\Models\TransaksiKeuangan;
 use App\Models\UnitSppg;
+use App\Services\MasterHistoryService;
 use App\Services\TenantFileService;
 use App\Services\TenantPathResolver;
 use Illuminate\Http\RedirectResponse;
@@ -26,6 +27,7 @@ class PetugasController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        $asOfDate = $request->filled('tanggal') ? MasterHistoryService::normalizeDate($request->input('tanggal')) : null;
 
         $petugas = [];
         $summary = [
@@ -43,12 +45,28 @@ class PetugasController extends Controller
         $daftarJabatan = [];
 
         if ($unitSppg) {
-            // Urutkan personil aktif terlebih dahulu sesuai urutan, lalu personil nonaktif di paling bawah
-            $petugas = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->orderByRaw("CASE WHEN status = 'Nonaktif' THEN 1 ELSE 0 END ASC")
-                ->orderBy('urutan', 'asc')
-                ->orderBy('id', 'asc')
-                ->get();
+            if ($asOfDate) {
+                $histGrouped = \App\Models\PetugasHistory::where('unit_sppg_id', $unitSppg->id)
+                    ->with('changedByUser:id,nama')
+                    ->orderByDesc('berlaku_mulai')
+                    ->orderByDesc('id')
+                    ->get()
+                    ->groupBy('petugas_id');
+
+                $petugas = MasterHistoryService::petugasAsOf($unitSppg->id, $asOfDate)
+                    ->map(function ($p) use ($histGrouped) {
+                        $p->setAttribute('histories', ($histGrouped[$p->id] ?? collect())->take(40)->values());
+                        return $p;
+                    });
+            } else {
+                // Urutkan personil aktif terlebih dahulu sesuai urutan, lalu personil nonaktif di paling bawah
+                $petugas = Petugas::where('unit_sppg_id', $unitSppg->id)
+                    ->with(['histories' => fn ($q) => $q->with('changedByUser:id,nama')->limit(40)])
+                    ->orderByRaw("CASE WHEN status = 'Nonaktif' THEN 1 ELSE 0 END ASC")
+                    ->orderBy('urutan', 'asc')
+                    ->orderBy('id', 'asc')
+                    ->get();
+            }
 
             $petugasAktif = $petugas->where('status', 'Aktif');
             $petugasNonaktif = $petugas->where('status', '!=', 'Aktif');
@@ -75,6 +93,7 @@ class PetugasController extends Controller
             'summary' => $summary,
             'daftarJabatan' => $daftarJabatan,
             'unitSppg' => $unitSppg,
+            'asOfDate' => $asOfDate,
         ]);
     }
 
@@ -177,11 +196,17 @@ class PetugasController extends Controller
         }
 
         if ($unitSppg) {
-            $petugas = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->orderByRaw("CASE WHEN status = 'Nonaktif' THEN 1 ELSE 0 END ASC")
-                ->orderBy('urutan', 'asc')
-                ->orderBy('id', 'asc')
+            $presensiRecordsAll = AbsensiPetugas::where('unit_sppg_id', $unitSppg->id)
+                ->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
                 ->get();
+            $extraPetugasIds = $presensiRecordsAll->pluck('petugas_id')->unique()->map(fn ($id) => (int) $id)->all();
+
+            $petugas = MasterHistoryService::petugasInRange(
+                $unitSppg->id,
+                $startDate->format('Y-m-d'),
+                $endDate->format('Y-m-d'),
+                $extraPetugasIds
+            );
 
             $totalHarian = (int) $petugas->where('status', 'Aktif')->sum(function ($p) {
                 return (int) $p->gaji_harian_bgn;
@@ -212,10 +237,7 @@ class PetugasController extends Controller
 
             // Load records presensi yang sudah ada di database untuk rentang ini
             $petugasIds = $petugas->pluck('id')->all();
-            $presensiRecords = AbsensiPetugas::where('unit_sppg_id', $unitSppg->id)
-                ->whereIn('petugas_id', $petugasIds)
-                ->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
-                ->get();
+            $presensiRecords = $presensiRecordsAll->whereIn('petugas_id', $petugasIds);
 
             $presensiDetailsMap = [];
             foreach ($presensiRecords as $rec) {
@@ -339,11 +361,17 @@ class PetugasController extends Controller
         }
 
         if ($unitSppg) {
-            $petugas = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->orderByRaw("CASE WHEN status = 'Nonaktif' THEN 1 ELSE 0 END ASC")
-                ->orderBy('urutan', 'asc')
-                ->orderBy('id', 'asc')
+            $presensiRecordsAll = AbsensiPetugas::where('unit_sppg_id', $unitSppg->id)
+                ->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
                 ->get();
+            $extraPetugasIds = $presensiRecordsAll->pluck('petugas_id')->unique()->map(fn ($id) => (int) $id)->all();
+
+            $petugas = MasterHistoryService::petugasInRange(
+                $unitSppg->id,
+                $startDate->format('Y-m-d'),
+                $endDate->format('Y-m-d'),
+                $extraPetugasIds
+            );
 
             $totalBonusHarian = (int) $petugas->where('status', 'Aktif')->sum('bonus_harian_mitra');
 
@@ -370,10 +398,7 @@ class PetugasController extends Controller
             });
 
             $petugasIds = $petugas->pluck('id')->all();
-            $presensiRecords = AbsensiPetugas::where('unit_sppg_id', $unitSppg->id)
-                ->whereIn('petugas_id', $petugasIds)
-                ->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
-                ->get();
+            $presensiRecords = $presensiRecordsAll->whereIn('petugas_id', $petugasIds);
 
             $presensiDetailsMap = [];
             foreach ($presensiRecords as $rec) {
@@ -408,79 +433,6 @@ class PetugasController extends Controller
     }
 
     /**
-     * Menampilkan halaman Rekap BPJS Ketenagakerjaan Petugas SPPG.
-     */
-    public function rekapBpjsTk(Request $request): Response
-    {
-        $user = $request->user();
-        $unitSppg = $user?->getCachedUnitSppg();
-
-        $petugas = [];
-        $summary = [
-            'total_petugas' => 0,
-            'total_aktif' => 0,
-            'total_terdaftar_bpjs' => 0,
-            'total_iuran_bulanan' => 0,
-            'total_iuran_periodik' => 0,
-        ];
-        $daftarJabatan = [];
-
-        if ($unitSppg) {
-            $petugas = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->orderByRaw("CASE WHEN status = 'Nonaktif' THEN 1 ELSE 0 END ASC")
-                ->orderBy('urutan', 'asc')
-                ->orderBy('id', 'asc')
-                ->get();
-
-            $summary['total_petugas'] = $petugas->count();
-            $summary['total_aktif'] = $petugas->where('status', 'Aktif')->count();
-            $summary['total_terdaftar_bpjs'] = $petugas->where('iuran_bpjs_tk', '>', 0)->count();
-            $summary['total_iuran_bulanan'] = (int) $petugas->where('status', 'Aktif')->sum('iuran_bpjs_tk');
-            $summary['total_iuran_periodik'] = (int) round($summary['total_iuran_bulanan'] / 2);
-
-            $daftarJabatan = $this->extractDaftarJabatan($petugas);
-        }
-
-        return Inertia::render('Petugas/RekapBpjsTk', [
-            'petugas' => $petugas,
-            'summary' => $summary,
-            'daftarJabatan' => $daftarJabatan,
-            'unitSppg' => $unitSppg,
-        ]);
-    }
-
-    /**
-     * Update iuran BPJS TK (bisa serentak atau per personil).
-     */
-    public function updateIuranBpjsTk(Request $request): RedirectResponse
-    {
-        $user = $request->user();
-        $unitSppg = $user?->getCachedUnitSppg();
-
-        if (!$unitSppg) {
-            return back()->with('error', 'Unit SPPG tidak ditemukan.');
-        }
-
-        if ($request->has('petugas_id') && $request->has('iuran_bpjs_tk')) {
-            $p = Petugas::where('unit_sppg_id', $unitSppg->id)->find($request->input('petugas_id'));
-            if ($p) {
-                $p->update(['iuran_bpjs_tk' => max(0, (int) $request->input('iuran_bpjs_tk'))]);
-            }
-            return back()->with('success', 'Iuran BPJS TK petugas berhasil diperbarui.');
-        }
-
-        if ($request->has('nominal_serentak')) {
-            $nominal = max(0, (int) $request->input('nominal_serentak'));
-            Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->where('status', 'Aktif')
-                ->update(['iuran_bpjs_tk' => $nominal]);
-            return back()->with('success', 'Iuran BPJS TK seluruh personil aktif berhasil diatur serentak menjadi Rp ' . number_format($nominal, 0, ',', '.'));
-        }
-
-        return back()->with('error', 'Parameter tidak valid.');
-    }
-
-    /**
      * Menyimpan data presensi petugas harian ke database.
      */
     public function simpanPresensi(Request $request): RedirectResponse
@@ -507,7 +459,7 @@ class PetugasController extends Controller
             return back()->with('error', 'Tidak ada data presensi yang dikirim.');
         }
 
-        $allPetugas = Petugas::where('unit_sppg_id', $unitSppg->id)->get()->keyBy('id');
+        $allPetugas = Petugas::withTrashed()->where('unit_sppg_id', $unitSppg->id)->get()->keyBy('id');
         $existingRecords = AbsensiPetugas::where('unit_sppg_id', $unitSppg->id)
             ->whereIn('petugas_id', array_keys($matrix))
             ->get()
@@ -548,25 +500,32 @@ class PetugasController extends Controller
                             'nik' => $pNik,
                             'jabatan' => $pJabatan,
                             'jam_kerja' => $p?->jam_kerja ?? '-',
+                            'jenis_bank' => $p?->jenis_bank ?? null,
+                            'nomor_rekening' => $p?->nomor_rekening ?? null,
+                            'urutan' => (int) ($p?->urutan ?? 0),
                             'gaji_harian_bgn' => $pGaji,
                             'bonus_harian_mitra' => $pBonus,
                             'iuran_bpjs_tk' => $pBpjs,
                             'status' => $pStatus,
                         ]));
                     } else {
-                        // Untuk hari ini, masa depan, atau yang belum punya snapshot: gunakan profil master petugas saat ini
-                        $pNama = $p?->nama;
-                        $pNik = $p?->nik;
-                        $pJabatan = $p?->jabatan;
-                        $pGaji = (int) ($p?->gaji_harian_bgn ?? 0);
-                        $pBonus = (int) ($p?->bonus_harian_mitra ?? 0);
-                        $pBpjs = (int) ($p?->iuran_bpjs_tk ?? 0);
-                        $pStatus = $p?->status ?? 'Aktif';
-                        $pSnapshot = json_encode([
+                        // Untuk entri baru (baik tanggal lampau maupun hari ini): ambil profil riil petugas pada tanggal tsb
+                        $histSnap = MasterHistoryService::petugasSnapshotOnDate($unitSppg->id, (int) $petugasId, $tgl);
+                        $pNama = $histSnap['nama'] ?? ($p?->nama ?? '-');
+                        $pNik = $histSnap['nik'] ?? ($p?->nik ?? '-');
+                        $pJabatan = $histSnap['jabatan'] ?? ($p?->jabatan ?? '-');
+                        $pGaji = (int) ($histSnap['gaji_harian_bgn'] ?? ($p?->gaji_harian_bgn ?? 0));
+                        $pBonus = (int) ($histSnap['bonus_harian_mitra'] ?? ($p?->bonus_harian_mitra ?? 0));
+                        $pBpjs = (int) ($histSnap['iuran_bpjs_tk'] ?? ($p?->iuran_bpjs_tk ?? 0));
+                        $pStatus = $histSnap['status'] ?? ($p?->status ?? 'Aktif');
+                        $pSnapshot = json_encode($histSnap ?: [
                             'nama' => $pNama,
                             'nik' => $pNik,
                             'jabatan' => $pJabatan,
                             'jam_kerja' => $p?->jam_kerja ?? '-',
+                            'jenis_bank' => $p?->jenis_bank ?? null,
+                            'nomor_rekening' => $p?->nomor_rekening ?? null,
+                            'urutan' => (int) ($p?->urutan ?? 0),
                             'gaji_harian_bgn' => $pGaji,
                             'bonus_harian_mitra' => $pBonus,
                             'iuran_bpjs_tk' => $pBpjs,
@@ -671,7 +630,7 @@ class PetugasController extends Controller
             return back()->with('error', 'Unit SPPG tidak ditemukan.');
         }
 
-        $petugas = Petugas::where('unit_sppg_id', $unitSppg->id)->findOrFail($request->input('petugas_id'));
+        $petugas = Petugas::withTrashed()->where('unit_sppg_id', $unitSppg->id)->findOrFail($request->input('petugas_id'));
         $newGaji = max(0, (int) $request->input('gaji_harian_bgn'));
         $applyToPeriod = filter_var($request->input('apply_to_period', false), FILTER_VALIDATE_BOOLEAN);
         $targetTanggal = $request->input('tanggal');
@@ -716,29 +675,38 @@ class PetugasController extends Controller
                 $rec->update($updateData);
             } else {
                 $recStatus = ($tgl === $targetTanggal && $inputStatus) ? $inputStatus : 'H';
-                $snapshot = [
-                    'nama' => $petugas->nama,
-                    'nik' => $petugas->nik,
-                    'jabatan' => $petugas->jabatan,
-                    'jam_kerja' => $petugas->jam_kerja ?? '-',
+                $histSnap = MasterHistoryService::petugasSnapshotOnDate($unitSppg->id, (int) $petugas->id, $tgl);
+                $baseNama = $histSnap['nama'] ?? $petugas->nama;
+                $baseNik = $histSnap['nik'] ?? $petugas->nik;
+                $baseJabatan = $histSnap['jabatan'] ?? $petugas->jabatan;
+                $baseBonus = (int) ($histSnap['bonus_harian_mitra'] ?? ($petugas->bonus_harian_mitra ?? 0));
+                $baseBpjs = (int) ($histSnap['iuran_bpjs_tk'] ?? ($petugas->iuran_bpjs_tk ?? 0));
+                $baseStatus = $histSnap['status'] ?? ($petugas->status ?? 'Aktif');
+                $snapshot = array_merge($histSnap ?: [], [
+                    'nama' => $baseNama,
+                    'nik' => $baseNik,
+                    'jabatan' => $baseJabatan,
+                    'jam_kerja' => $histSnap['jam_kerja'] ?? ($petugas->jam_kerja ?? '-'),
+                    'jenis_bank' => $histSnap['jenis_bank'] ?? $petugas->jenis_bank,
+                    'nomor_rekening' => $histSnap['nomor_rekening'] ?? $petugas->nomor_rekening,
                     'gaji_harian_bgn' => $newGaji,
-                    'bonus_harian_mitra' => (int) ($petugas->bonus_harian_mitra ?? 0),
-                    'iuran_bpjs_tk' => (int) ($petugas->iuran_bpjs_tk ?? 0),
-                    'status' => $petugas->status ?? 'Aktif',
-                ];
+                    'bonus_harian_mitra' => $baseBonus,
+                    'iuran_bpjs_tk' => $baseBpjs,
+                    'status' => $baseStatus,
+                ]);
 
                 AbsensiPetugas::create([
                     'petugas_id' => $petugas->id,
                     'unit_sppg_id' => $unitSppg->id,
                     'tanggal' => $tgl,
                     'status' => $recStatus,
-                    'nama' => $petugas->nama,
-                    'nik' => $petugas->nik,
-                    'jabatan' => $petugas->jabatan,
+                    'nama' => $baseNama,
+                    'nik' => $baseNik,
+                    'jabatan' => $baseJabatan,
                     'gaji_harian_bgn' => $newGaji,
-                    'bonus_harian_mitra' => (int) ($petugas->bonus_harian_mitra ?? 0),
-                    'iuran_bpjs_tk' => (int) ($petugas->iuran_bpjs_tk ?? 0),
-                    'status_petugas' => $petugas->status ?? 'Aktif',
+                    'bonus_harian_mitra' => $baseBonus,
+                    'iuran_bpjs_tk' => $baseBpjs,
+                    'status_petugas' => $baseStatus,
                     'snapshot_petugas' => $snapshot,
                 ]);
             }
@@ -779,7 +747,7 @@ class PetugasController extends Controller
 
         $validated = $request->validate([
             'nama' => ['required', 'string', 'min:3', 'max:255'],
-            'nik' => ['required', 'string', 'size:16', 'regex:/^[0-9]{16}$/', 'unique:petugas,nik'],
+            'nik' => ['required', 'string', 'size:16', 'regex:/^[0-9]{16}$/', Rule::unique('petugas', 'nik')->withoutTrashed()],
             'jenis_kelamin' => ['required', 'string', 'in:L,P'],
             'tempat_lahir' => ['required', 'string', 'max:100'],
             'tanggal_lahir' => ['required', 'date'],
@@ -796,6 +764,8 @@ class PetugasController extends Controller
             'iuran_bpjs_tk' => ['required', 'integer', 'min:0'],
             'status' => ['required', 'string', 'in:Aktif,Nonaktif'],
             'keterangan' => ['required', 'string', 'max:500'],
+            'berlaku_mulai' => ['nullable', 'date'],
+            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
         ], [
             'nama.required' => 'Nama lengkap sesuai KTP wajib diisi.',
             'nama.min' => 'Nama lengkap minimal 3 karakter.',
@@ -823,13 +793,36 @@ class PetugasController extends Controller
             'keterangan.required' => 'Keterangan wajib diisi (isikan "-" jika tidak ada).',
         ]);
 
+        $effectiveDate = MasterHistoryService::normalizeDate($validated['berlaku_mulai'] ?? null);
+        $alasan = trim((string) ($validated['alasan_perubahan'] ?? '')) ?: 'Pendaftaran petugas baru';
+        unset($validated['berlaku_mulai'], $validated['alasan_perubahan']);
+
         $validated['unit_sppg_id'] = $unitSppg->id;
+        $validated['tanggal_mulai_aktif'] = $effectiveDate;
+        $validated['tanggal_nonaktif'] = $validated['status'] === 'Nonaktif' ? $effectiveDate : null;
         if (empty($validated['urutan'])) {
             $validated['urutan'] = (Petugas::where('unit_sppg_id', $unitSppg->id)->max('urutan') ?? 0) + 1;
         }
 
-        Petugas::create($validated);
-        $this->reorderPetugasByStatus($unitSppg->id);
+        DB::transaction(function () use ($validated, $unitSppg, $effectiveDate, $alasan, $user) {
+            $trashed = Petugas::onlyTrashed()
+                ->where('unit_sppg_id', $unitSppg->id)
+                ->where('nik', $validated['nik'])
+                ->first();
+
+            if ($trashed) {
+                $trashed->restore();
+                $trashed->update($validated);
+                $petugas = $trashed->fresh();
+                $alasanFinal = $alasan === 'Pendaftaran petugas baru' ? 'Diaktifkan kembali dari arsip' : $alasan;
+            } else {
+                $petugas = Petugas::create($validated);
+                $alasanFinal = $alasan;
+            }
+
+            MasterHistoryService::recordPetugasVersion($petugas, $effectiveDate, 'versioned', $alasanFinal, $user->id);
+            $this->reorderPetugasByStatus($unitSppg->id);
+        });
 
         return back()->with('success', 'Data Petugas berhasil ditambahkan.');
     }
@@ -878,6 +871,9 @@ class PetugasController extends Controller
             'iuran_bpjs_tk' => ['required', 'integer', 'min:0'],
             'status' => ['required', 'string', 'in:Aktif,Nonaktif'],
             'keterangan' => ['required', 'string', 'max:500'],
+            'history_mode' => ['nullable', 'string', 'in:versioned,typo'],
+            'berlaku_mulai' => ['nullable', 'date'],
+            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
         ], [
             'nama.required' => 'Nama lengkap sesuai KTP wajib diisi.',
             'nama.min' => 'Nama lengkap minimal 3 karakter.',
@@ -909,14 +905,28 @@ class PetugasController extends Controller
             return back()->with('error', 'Jabatan Kepala SPPG tidak dapat dihapus karena merupakan pemilik utama.');
         }
 
-        $petugas->update($validated);
-        $this->reorderPetugasByStatus($unitSppg->id);
+        $historyMode = $validated['history_mode'] ?? 'versioned';
+        $effectiveDate = MasterHistoryService::normalizeDate($validated['berlaku_mulai'] ?? null);
+        $alasan = trim((string) ($validated['alasan_perubahan'] ?? '')) ?: ($historyMode === 'typo' ? 'Koreksi salah ketik data petugas' : 'Pembaruan data petugas');
+        unset($validated['history_mode'], $validated['berlaku_mulai'], $validated['alasan_perubahan']);
 
-        return back()->with('success', 'Data Petugas berhasil diperbarui.');
+        if ($validated['status'] === 'Nonaktif') {
+            $validated['tanggal_nonaktif'] = $effectiveDate;
+        } else {
+            $validated['tanggal_nonaktif'] = null;
+        }
+
+        DB::transaction(function () use ($petugas, $validated, $unitSppg, $effectiveDate, $historyMode, $alasan, $user) {
+            $petugas->update($validated);
+            MasterHistoryService::recordPetugasVersion($petugas->fresh(), $effectiveDate, $historyMode, $alasan, $user->id);
+            $this->reorderPetugasByStatus($unitSppg->id);
+        });
+
+        return back()->with('success', 'Data Petugas berhasil diperbarui (riwayat tanggal efektif terjaga).');
     }
 
     /**
-     * Menghapus data petugas.
+     * Mengarsipkan data petugas (soft delete + riwayat nonaktif agar data presensi & gaji lama tetap utuh).
      */
     public function destroy(Request $request, $id): RedirectResponse
     {
@@ -934,10 +944,25 @@ class PetugasController extends Controller
         }
 
         $nama = $petugas->nama;
-        $petugas->delete();
-        $this->reorderPetugasByStatus($unitSppg->id);
+        $effectiveDate = MasterHistoryService::normalizeDate($request->input('berlaku_mulai'));
 
-        return back()->with('success', "Data Petugas \"{$nama}\" berhasil dihapus.");
+        DB::transaction(function () use ($petugas, $unitSppg, $effectiveDate, $user) {
+            $petugas->update([
+                'status' => 'Nonaktif',
+                'tanggal_nonaktif' => $effectiveDate,
+            ]);
+            MasterHistoryService::recordPetugasVersion(
+                $petugas->fresh(),
+                $effectiveDate,
+                'versioned',
+                'Diarsipkan / Dinonaktifkan dari daftar aktif',
+                $user->id
+            );
+            $petugas->delete();
+            $this->reorderPetugasByStatus($unitSppg->id);
+        });
+
+        return back()->with('success', "Data Petugas \"{$nama}\" berhasil diarsipkan (jejak presensi & gaji lama tetap terjaga).");
     }
 
     /**
@@ -1055,11 +1080,21 @@ class PetugasController extends Controller
         ];
 
         if ($unitSppg) {
-            $petugas = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->orderByRaw("CASE WHEN status = 'Nonaktif' THEN 1 ELSE 0 END ASC")
-                ->orderBy('urutan', 'asc')
-                ->orderBy('id', 'asc')
-                ->get();
+            // Ambil data absensi terlebih dahulu agar petugas lama/nonaktif yang memiliki catatan hadir pada rentang ini tetap ikut terhitung
+            $presensiQuery = AbsensiPetugas::where('unit_sppg_id', $unitSppg->id);
+            if ($filterMode === 'custom_dates' && !empty($selectedDatesList)) {
+                $presensiRecordsAll = $presensiQuery->whereIn('tanggal', $selectedDatesList)->orderBy('tanggal', 'asc')->get();
+            } else {
+                $presensiRecordsAll = $presensiQuery->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->orderBy('tanggal', 'asc')->get();
+            }
+            $extraPetugasIds = $presensiRecordsAll->pluck('petugas_id')->unique()->map(fn ($id) => (int) $id)->all();
+
+            $petugas = MasterHistoryService::petugasInRange(
+                $unitSppg->id,
+                $startDate->format('Y-m-d'),
+                $endDate->format('Y-m-d'),
+                $extraPetugasIds
+            );
 
             $daftarJabatan = $this->extractDaftarJabatan($petugas);
 
@@ -1077,14 +1112,7 @@ class PetugasController extends Controller
 
             // Ambil data absensi
             $petugasIds = $petugas->pluck('id')->all();
-            $presensiQuery = AbsensiPetugas::where('unit_sppg_id', $unitSppg->id)
-                ->whereIn('petugas_id', $petugasIds);
-
-            if ($filterMode === 'custom_dates' && !empty($selectedDatesList)) {
-                $presensiRecords = $presensiQuery->whereIn('tanggal', $selectedDatesList)->orderBy('tanggal', 'asc')->get();
-            } else {
-                $presensiRecords = $presensiQuery->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->orderBy('tanggal', 'asc')->get();
-            }
+            $presensiRecords = $presensiRecordsAll->whereIn('petugas_id', $petugasIds);
 
             $presensiDetailsMap = [];
             foreach ($presensiRecords as $rec) {

@@ -1,6 +1,30 @@
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import { bgnLogoBase64 } from "./bgnLogoBase64.js";
+import { confirmLogoWarningIfNeeded, resolveLogoForExport } from "@/Services/unitLogoResolver";
+
+async function resolveLabelGlobalConfig(globalConfig = {}, slotKey = "label_template_1") {
+    const docTitle = slotKey === "label_template_2"
+        ? "Label Kemasan Makanan (Template 2)"
+        : "Label Kemasan Makanan (Template 1)";
+    if (globalConfig?.skipLogoConfirm !== true) {
+        const confirmed = await confirmLogoWarningIfNeeded([slotKey], docTitle);
+        if (!confirmed) {
+            throw new DOMException("Unduhan dibatalkan oleh pengguna.", "AbortError");
+        }
+    }
+    const resolved = await resolveLogoForExport(slotKey, {
+        fallbackDataUrl: bgnLogoBase64,
+        docTitle,
+        enforceRequired: false,
+    });
+    return {
+        ...globalConfig,
+        isLabelLogoBlank: Boolean(resolved?.isBlank || !resolved?.dataUrl),
+        resolvedLabelLogoDataUrl: resolved?.isBlank ? null : (resolved?.dataUrl || bgnLogoBase64),
+        resolvedLabelLogoFormat: resolved?.format || "PNG",
+    };
+}
 
 /**
  * Capture an HTMLElement into high resolution Canvas
@@ -272,11 +296,15 @@ export function drawTemplate01Card(doc, x, y, item = {}, globalConfig = {}) {
     doc.setLineWidth(0.35);
     doc.roundedRect(x + 0.3, yMain, cardW - 0.6, hMain - 0.4, 2.0, 2.0, "FD");
 
-    // 3. HEADER: LOGO RESMI BGN & TEKS INSTANSI
+    // 3. HEADER: LOGO RESMI BGN & TEKS INSTANSI (CEK PRIBADI -> PUBLIK)
     const yH = yMain + 1.2;
     const hLogo = 6.8;
     const wLogo = hLogo * (5464 / 3072); // ~12.1 mm (aspek rasio proporsional, tidak gepeng)
-    doc.addImage(bgnLogoBase64, "PNG", x + 2.0, yH, wLogo, hLogo, "BGN_LOGO_TPL1", "FAST");
+    const labelLogo1 = globalConfig.isLabelLogoBlank ? null : (globalConfig.resolvedLabelLogoDataUrl || bgnLogoBase64);
+    const labelLogo1Fmt = globalConfig.resolvedLabelLogoFormat || "PNG";
+    if (labelLogo1) {
+        doc.addImage(labelLogo1, labelLogo1Fmt, x + 2.0, yH, wLogo, hLogo, "BGN_LOGO_TPL1", "FAST");
+    }
 
     doc.setTextColor(...(isColored ? [100, 116, 139] : [0, 0, 0]));
     doc.setFont("helvetica", "bold");
@@ -749,6 +777,7 @@ export async function downloadPdfSingleMode({
         compress: true,
     });
 
+    const resolvedGlobalCfg = await resolveLabelGlobalConfig(globalConfig, "label_template_1");
     const startTime = Date.now();
 
     for (let i = 0; i < total; i++) {
@@ -763,7 +792,7 @@ export async function downloadPdfSingleMode({
             doc.addPage([pageW, pageH], "landscape");
         }
 
-        drawTemplate01Card(doc, 0, 0, item, globalConfig);
+        drawTemplate01Card(doc, 0, 0, item, resolvedGlobalCfg);
 
         if (i % 25 === 0 || i === total - 1) {
             const elapsed = (Date.now() - startTime) / 1000;
@@ -839,6 +868,7 @@ export async function printPdfSingleMode({
         compress: true,
     });
 
+    const resolvedGlobalCfg = await resolveLabelGlobalConfig(globalConfig, "label_template_1");
     const startTime = Date.now();
 
     for (let i = 0; i < total; i++) {
@@ -853,7 +883,7 @@ export async function printPdfSingleMode({
             doc.addPage([pageW, pageH], "landscape");
         }
 
-        drawTemplate01Card(doc, 0, 0, item, globalConfig);
+        drawTemplate01Card(doc, 0, 0, item, resolvedGlobalCfg);
 
         const elapsed = (Date.now() - startTime) / 1000;
         const speed = (i + 1) / Math.max(0.05, elapsed);
@@ -1002,6 +1032,7 @@ export async function downloadPdfA4GridMode({
     const labelsPerPage = 9;
 
     const totalPages = calculateA4TotalPages(list, total, labelsPerPage);
+    const resolvedGlobalCfg = await resolveLabelGlobalConfig(globalConfig, "label_template_1");
     const startTime = Date.now();
 
     let currentSlot = 0;
@@ -1036,7 +1067,7 @@ export async function downloadPdfA4GridMode({
         const x = startX + col * (labelW + gapX);
         const y = startY + row * (labelH + gapY);
 
-        drawTemplate01Card(doc, x, y, item, globalConfig);
+        drawTemplate01Card(doc, x, y, item, resolvedGlobalCfg);
 
         currentSlot++;
 
@@ -1238,10 +1269,12 @@ export function drawTemplate02Card(doc, x, y, item = {}, globalConfig = {}) {
     doc.setFillColor(...colHeaderSppg);
     doc.rect(x, yR2, cardW, hR2_3, "FD");
 
-    // Logo BGN on the left
+    // Logo label di kiri (kosong / clear bila belum diisi)
     try {
-        if (bgnLogoBase64) {
-            doc.addImage(bgnLogoBase64, "PNG", x + 2, yR2 + 1, 14.5, 8, "BGN_LOGO_TPL2", "FAST");
+        const labelLogo2 = globalConfig.isLabelLogoBlank ? null : (globalConfig.resolvedLabelLogoDataUrl || bgnLogoBase64);
+        const labelLogo2Fmt = globalConfig.resolvedLabelLogoFormat || "PNG";
+        if (labelLogo2) {
+            doc.addImage(labelLogo2, labelLogo2Fmt, x + 2, yR2 + 1, 14.5, 8, "BGN_LOGO_TPL2", "FAST");
         }
     } catch (e) {
         // Fallback gracefully
@@ -1543,6 +1576,7 @@ export async function downloadPdfTemplate02A4GridMode({
     const totalPages = calculateA4TotalPages(list, total, labelsPerPage);
     const startTime = Date.now();
 
+    const resolvedGlobalCfg = await resolveLabelGlobalConfig(globalConfig, "label_template_2");
     let currentSlot = 0;
     let currentPage = 1;
 
@@ -1575,7 +1609,7 @@ export async function downloadPdfTemplate02A4GridMode({
         const x = startX + col * (cardW + gapX);
         const y = startY + row * (cardH + gapY);
 
-        drawTemplate02Card(doc, x, y, item, globalConfig);
+        drawTemplate02Card(doc, x, y, item, resolvedGlobalCfg);
 
         currentSlot++;
 
@@ -1670,6 +1704,7 @@ export async function downloadPdfTemplate02SingleMode({
         compress: true,
     });
 
+    const resolvedGlobalCfg = await resolveLabelGlobalConfig(globalConfig, "label_template_2");
     const startTime = Date.now();
 
     for (let i = 0; i < total; i++) {
@@ -1684,7 +1719,7 @@ export async function downloadPdfTemplate02SingleMode({
             doc.addPage([pageW, pageH], "landscape");
         }
 
-        drawTemplate02Card(doc, 0, 0, item, globalConfig);
+        drawTemplate02Card(doc, 0, 0, item, resolvedGlobalCfg);
 
         if (i % 25 === 0 || i === total - 1) {
             const elapsed = (Date.now() - startTime) / 1000;
@@ -1759,6 +1794,7 @@ export async function printPdfTemplate02SingleMode({
         compress: true,
     });
 
+    const resolvedGlobalCfg = await resolveLabelGlobalConfig(globalConfig, "label_template_2");
     const startTime = Date.now();
 
     for (let i = 0; i < total; i++) {
@@ -1773,7 +1809,7 @@ export async function printPdfTemplate02SingleMode({
             doc.addPage([pageW, pageH], "landscape");
         }
 
-        drawTemplate02Card(doc, 0, 0, item, globalConfig);
+        drawTemplate02Card(doc, 0, 0, item, resolvedGlobalCfg);
 
         const elapsed = (Date.now() - startTime) / 1000;
         const speed = (i + 1) / Math.max(0.05, elapsed);

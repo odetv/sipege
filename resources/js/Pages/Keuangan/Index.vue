@@ -23,8 +23,6 @@ import KeuanganStokTab from "@/Pages/Keuangan/Partials/KeuanganStokTab.vue";
 import KeuanganLaporanHarianTab from "@/Pages/Keuangan/Partials/KeuanganLaporanHarianTab.vue";
 import KeuanganLaporanPeriodikTab from "@/Pages/Keuangan/Partials/KeuanganLaporanPeriodikTab.vue";
 import KeuanganSurveiHargaTab from "@/Pages/Keuangan/Partials/KeuanganSurveiHargaTab.vue";
-import KeuanganLpdhTab from "@/Pages/Keuangan/Partials/KeuanganLpdhTab.vue";
-import KeuanganNeracaTab from "@/Pages/Keuangan/Partials/KeuanganNeracaTab.vue";
 
 const props = defineProps({
     user: {
@@ -153,8 +151,6 @@ const normalizeTab = (tab) => {
     if (tab === "bp-bahan-baku" || tab === "bp_bahan_baku" || tab === "bahan-baku") return "bp_bahan_baku";
     if (tab === "bp-operasional" || tab === "bp_operasional" || tab === "operasional") return "bp_operasional";
     if (tab === "bp-fasilitas" || tab === "bp_fasilitas" || tab === "insentif-fasilitas" || tab === "fasilitas") return "bp_fasilitas";
-    if (tab === "lpdh") return "lpdh";
-    if (tab === "neraca") return "neraca";
     if (tab === "lpa") return "lpa";
     if (tab === "sptj") return "sptj";
     if (tab === "bapsd") return "bapsd";
@@ -660,18 +656,6 @@ const pageTitle = computed(() => {
                 :default-survei-items="defaultSurveiItems"
                 :format-rupiah="formatRupiah"
                 :format-tanggal-indo="formatTanggalIndo"
-            />
-
-            <!-- 17. LPDH (SEGERA HADIR) -->
-            <KeuanganLpdhTab
-                v-if="activeTab === 'lpdh'"
-                :unit-sppg="unitSppg"
-            />
-
-            <!-- 18. NERACA (SEGERA HADIR) -->
-            <KeuanganNeracaTab
-                v-if="activeTab === 'neraca'"
-                :unit-sppg="unitSppg"
             />
         </div>
     </AppLayout>

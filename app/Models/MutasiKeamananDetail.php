@@ -20,6 +20,7 @@ class MutasiKeamananDetail extends Model
             'latitude' => 'float',
             'longitude' => 'float',
             'data_pengecekan' => 'array',
+            'snapshot_petugas' => 'array',
         ];
     }
 
@@ -30,7 +31,7 @@ class MutasiKeamananDetail extends Model
 
     public function petugas(): BelongsTo
     {
-        return $this->belongsTo(Petugas::class);
+        return $this->belongsTo(Petugas::class)->withTrashed();
     }
 }
 

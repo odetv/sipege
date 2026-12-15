@@ -23,6 +23,8 @@ class PurchaseOrder extends Model
         'total_nominal_aktual' => 'float',
         'diverifikasi_pada' => 'datetime',
         'riwayat_verifikasi' => 'array',
+        'snapshot_supplier' => 'array',
+        'snapshot_pejabat' => 'array',
     ];
 
     public function workOrder(): BelongsTo
@@ -42,7 +44,7 @@ class PurchaseOrder extends Model
 
     public function supplier(): BelongsTo
     {
-        return $this->belongsTo(Supplier::class, 'supplier_id');
+        return $this->belongsTo(Supplier::class, 'supplier_id')->withTrashed();
     }
 
     public function items(): HasMany

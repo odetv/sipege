@@ -21,6 +21,7 @@ class MutasiKeamanan extends Model
     {
         return [
             'tanggal' => 'date',
+            'snapshot_petugas' => 'array',
         ];
     }
 
@@ -31,7 +32,7 @@ class MutasiKeamanan extends Model
 
     public function petugas(): BelongsTo
     {
-        return $this->belongsTo(Petugas::class);
+        return $this->belongsTo(Petugas::class)->withTrashed();
     }
 
     public function user(): BelongsTo

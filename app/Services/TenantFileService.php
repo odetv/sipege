@@ -298,6 +298,91 @@ class TenantFileService
         return true;
     }
 
+    /**
+     * Ubah visibilitas berkas ('public' <-> 'private') sekaligus memindahkan objek antara disk tenant_public dan tenant_private.
+     */
+    public function updateVisibility(TenantFile $file, string $targetVisibility): TenantFile
+    {
+        $normalized = $targetVisibility === 'public' ? 'public' : 'private';
+        StorageConfigService::applyConfig();
+
+        $targetDisk = $normalized === 'public'
+            ? StorageConfigService::getTenantPublicDisk()
+            : StorageConfigService::getTenantPrivateDisk();
+
+        $oldDisk = $file->disk;
+        $oldPath = $file->path;
+
+        if ($oldDisk === $targetDisk) {
+            if ($file->visibility !== $normalized) {
+                $file->visibility = $normalized;
+                $file->save();
+            }
+
+            try {
+                if (Storage::disk($targetDisk)->exists($oldPath)) {
+                    Storage::disk($targetDisk)->setVisibility($oldPath, $normalized);
+                }
+            } catch (\Throwable $e) {
+                // Abaikan bila adapter disk tidak mendukung setVisibility langsung
+            }
+
+            return $file;
+        }
+
+        $reusablePath = $this->findReusablePath($file->unit_sppg_id, $targetDisk, $file->sha256_hash);
+        $targetPath = $reusablePath ?: $oldPath;
+
+        if (!Storage::disk($targetDisk)->exists($targetPath)) {
+            if (!Storage::disk($oldDisk)->exists($oldPath)) {
+                throw new RuntimeException("Berkas fisik asal ({$oldDisk}) tidak ditemukan saat memperbarui visibilitas.");
+            }
+
+            $readStream = Storage::disk($oldDisk)->readStream($oldPath);
+            if ($readStream === false) {
+                throw new RuntimeException('Gagal membaca aliran berkas dari penyimpanan asal.');
+            }
+
+            try {
+                $ok = Storage::disk($targetDisk)->put($targetPath, $readStream, [
+                    'visibility' => $normalized,
+                    'ContentType' => $file->mime_type ?: 'application/octet-stream',
+                ]);
+            } finally {
+                if (is_resource($readStream)) {
+                    fclose($readStream);
+                }
+            }
+
+            if (!$ok) {
+                throw new RuntimeException("Gagal memindahkan berkas ke ruang penyimpanan {$normalized}.");
+            }
+        }
+
+        $file->disk = $targetDisk;
+        $file->path = $targetPath;
+        $file->visibility = $normalized;
+        $file->save();
+
+        $stillReferenced = TenantFile::withTrashed(false)
+            ->where('id', '!=', $file->id)
+            ->where('disk', $oldDisk)
+            ->where('path', $oldPath)
+            ->exists();
+
+        if (!$stillReferenced) {
+            try {
+                if (Storage::disk($oldDisk)->exists($oldPath)) {
+                    Storage::disk($oldDisk)->delete($oldPath);
+                }
+            } catch (\Throwable $e) {
+                \Log::warning("Gagal membersihkan berkas lama {$oldDisk}:{$oldPath} setelah migrasi visibilitas — {$e->getMessage()}");
+            }
+        }
+
+        return $file;
+    }
+
     public function getQuotaBytesForUnit(?int $unitSppgId): int
     {
         if (!$unitSppgId) {
@@ -312,7 +397,7 @@ class TenantFileService
 
     public function getUsedBytes(?int $unitSppgId): int
     {
-        $query = TenantFile::query()->where('category', '!=', 'backup');
+        $query = TenantFile::query()->whereNotIn('category', ['backup', 'restore_log']);
         if ($unitSppgId) {
             $query->where('unit_sppg_id', $unitSppgId);
         }
@@ -338,6 +423,7 @@ class TenantFileService
         $used = $this->getUsedBytes($unitSppgId);
 
         $byCategory = TenantFile::query()
+            ->where('category', '!=', 'restore_log')
             ->when($unitSppgId, fn($q) => $q->where('unit_sppg_id', $unitSppgId))
             ->selectRaw('category, COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')
             ->groupBy('category')
@@ -359,7 +445,7 @@ class TenantFileService
             'quota_bytes' => $quota,
             'quota_formatted' => TenantFile::formatBytes($quota),
             'usage_percent' => $quota > 0 ? min(100, round(($used / $quota) * 100, 1)) : 0,
-            'total_files' => TenantFile::query()->when($unitSppgId, fn($q) => $q->where('unit_sppg_id', $unitSppgId))->count(),
+            'total_files' => TenantFile::query()->where('category', '!=', 'restore_log')->when($unitSppgId, fn($q) => $q->where('unit_sppg_id', $unitSppgId))->count(),
             'by_category' => $byCategory,
         ];
     }

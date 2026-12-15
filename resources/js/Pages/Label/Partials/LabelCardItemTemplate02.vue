@@ -1,5 +1,9 @@
 <script setup>
 import { computed } from "vue";
+import { getPlaceholderLogoSvgDataUrl, getResolvedLogoUrl } from "@/Services/unitLogoResolver";
+
+const labelLogo2Placeholder = getPlaceholderLogoSvgDataUrl("label_template_2");
+const labelLogo2Src = computed(() => getResolvedLogoUrl("label_template_2"));
 
 const props = defineProps({
     unitSppg: {
@@ -347,9 +351,10 @@ const menuTypeFontSizeClass = computed(() => {
         >
             <div class="flex items-center shrink-0 mr-2">
                 <img
-                    src="/images/logo/label_bgn_logo_template2.png"
+                    :src="labelLogo2Src"
                     alt="Logo BGN"
                     class="h-7 w-auto object-contain"
+                    @error="$event.target.src = labelLogo2Placeholder"
                 />
             </div>
             <div class="text-right flex-1 min-w-0 flex flex-col justify-center items-end">

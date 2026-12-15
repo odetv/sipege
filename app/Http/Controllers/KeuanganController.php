@@ -16,6 +16,8 @@ use App\Models\RabAnggaran;
 use App\Models\Petugas;
 use App\Models\RekeningBank;
 use App\Models\SettingKopDokumen;
+use App\Services\MasterHistoryService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -87,6 +89,10 @@ class KeuanganController extends Controller
             'nomor_rekening_yayasan' => ['nullable', 'string', 'max:255'],
             'npwp' => ['nullable', 'string', 'max:255'],
         ]);
+
+        $rabMonthEnd = Carbon::create((int) $validated['tahun'], (int) $validated['bulan'], 1)->endOfMonth();
+        $targetDate = $rabMonthEnd->gt(now()) ? now()->format('Y-m-d') : $rabMonthEnd->format('Y-m-d');
+        $validated['snapshot_master'] = $this->computeMasterSnapshotForDate($unitSppg->id, $targetDate);
 
         RabAnggaran::updateOrCreate(
             [
@@ -336,11 +342,14 @@ class KeuanganController extends Controller
             $satuan = $validated['satuan'] ?? 'Kg';
             $supplierId = $validated['supplier_id'] ?? null;
             $vendorName = $validated['vendor'] ?? null;
+            $supplierSnapshot = null;
             if (!empty($supplierId)) {
-                $sup = Supplier::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+                $sup = Supplier::withTrashed()->when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
                     ->find($supplierId);
                 if ($sup) {
-                    $vendorName = $sup->nama_usaha;
+                    $supplierSnapshot = ($unitSppg ? MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, $sup->id, $tanggalPesanan) : null)
+                        ?? MasterHistoryService::buildSupplierSnapshot($sup);
+                    $vendorName = $supplierSnapshot['nama_usaha'] ?? $sup->nama_usaha;
                 }
             }
         }
@@ -366,6 +375,7 @@ class KeuanganController extends Controller
             'supplier_id' => $supplierId,
             'work_order_id' => $workOrderId,
             'vendor' => $vendorName,
+            'snapshot_supplier' => $supplierSnapshot ?? null,
             'keterangan' => $validated['keterangan'] ?? null,
             'metode_bayar' => $validated['metode_bayar'] ?? null,
         ]);
@@ -400,13 +410,17 @@ class KeuanganController extends Controller
             'items.*.metode_bayar' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $suppliersCache = Supplier::pluck('nama_usaha', 'id')->toArray();
+        $suppliersModels = Supplier::withTrashed()
+            ->when($unitSppg && !$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg->id))
+            ->get()
+            ->keyBy('id');
         $todayStr = now()->toDateString();
         $countToday = TransaksiKeuangan::whereDate('created_at', $todayStr)->count();
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $user, $unitSppg, $suppliersCache, &$countToday) {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $user, $unitSppg, $suppliersModels, &$countToday) {
             foreach ($validated['items'] as $item) {
                 $isSimplified = in_array($item['kategori'], ['Insentif Fasilitas', 'Dana Bantuan Pemerintah']);
+                $supplierSnapshot = null;
 
                 if ($isSimplified) {
                     $perluNpo = false;
@@ -423,10 +437,13 @@ class KeuanganController extends Controller
                     $workOrderId = (is_numeric($rawWoId) && (int)$rawWoId > 0) ? (int)$rawWoId : null;
                     $volume = isset($item['volume']) && $item['volume'] !== '' && $item['volume'] !== null ? $item['volume'] : 1;
                     $satuan = !empty($item['satuan']) && $item['satuan'] !== '-' ? $item['satuan'] : 'Kg';
-                    $supplierId = !empty($item['supplier_id']) ? $item['supplier_id'] : null;
+                    $supplierId = !empty($item['supplier_id']) ? (int) $item['supplier_id'] : null;
                     $vendorName = $item['vendor'] ?? null;
-                    if (!empty($supplierId) && isset($suppliersCache[$supplierId])) {
-                        $vendorName = $suppliersCache[$supplierId];
+                    if ($supplierId && $suppliersModels->has($supplierId)) {
+                        $supObj = $suppliersModels->get($supplierId);
+                        $supplierSnapshot = ($unitSppg ? MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, $supplierId, $tanggalPesanan) : null)
+                            ?? MasterHistoryService::buildSupplierSnapshot($supObj);
+                        $vendorName = $supplierSnapshot['nama_usaha'] ?? $supObj->nama_usaha;
                     }
                 }
 
@@ -451,6 +468,7 @@ class KeuanganController extends Controller
                     'supplier_id' => $supplierId,
                     'work_order_id' => $workOrderId,
                     'vendor' => $vendorName,
+                    'snapshot_supplier' => $supplierSnapshot,
                     'keterangan' => $item['keterangan'] ?? null,
                     'metode_bayar' => $item['metode_bayar'] ?? 'Tunai',
                 ]);
@@ -523,11 +541,14 @@ class KeuanganController extends Controller
             $satuan = $validated['satuan'] ?? 'Kg';
             $supplierId = $validated['supplier_id'] ?? null;
             $vendorName = $validated['vendor'] ?? $trx->vendor;
+            $supplierSnapshot = $trx->snapshot_supplier;
             if (!empty($supplierId)) {
-                $sup = Supplier::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+                $sup = Supplier::withTrashed()->when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
                     ->find($supplierId);
                 if ($sup) {
-                    $vendorName = $sup->nama_usaha;
+                    $supplierSnapshot = ($unitSppg ? MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, $sup->id, $tanggalPesanan) : null)
+                        ?? MasterHistoryService::buildSupplierSnapshot($sup);
+                    $vendorName = $supplierSnapshot['nama_usaha'] ?? $sup->nama_usaha;
                 }
             }
         }
@@ -546,6 +567,7 @@ class KeuanganController extends Controller
             'supplier_id' => $supplierId,
             'work_order_id' => $workOrderId,
             'vendor' => $vendorName,
+            'snapshot_supplier' => $isSimplified ? null : ($supplierSnapshot ?? $trx->snapshot_supplier),
             'keterangan' => $validated['keterangan'] ?? null,
             'metode_bayar' => $validated['metode_bayar'] ?? null,
         ]);
@@ -831,22 +853,6 @@ class KeuanganController extends Controller
     }
 
     /**
-     * Sub-menu: LPDH (Laporan Pertanggungjawaban Dana Harian - Segera Hadir).
-     */
-    public function lpdh(Request $request): Response
-    {
-        return $this->renderKeuanganView($request, 'lpdh');
-    }
-
-    /**
-     * Sub-menu: Neraca (Neraca Keuangan SPPG - Segera Hadir).
-     */
-    public function neraca(Request $request): Response
-    {
-        return $this->renderKeuanganView($request, 'neraca');
-    }
-
-    /**
      * Sub-menu 10: LPA (Laporan Pertanggungjawaban Anggaran).
      */
     public function lpa(Request $request): Response
@@ -997,6 +1003,7 @@ class KeuanganController extends Controller
 
             $updatedLogs = array_merge($existingPoLogs, [$logEntry]);
 
+            $poDateStr = $po->tanggal ? $po->tanggal->format('Y-m-d') : now()->format('Y-m-d');
             $po->update([
                 'status_po' => $validated['status_po'],
                 'catatan' => $catatanBaru ?: $po->catatan,
@@ -1004,6 +1011,7 @@ class KeuanganController extends Controller
                 'diverifikasi_pada' => now(),
                 'diverifikasi_oleh' => $user->id,
                 'riwayat_verifikasi' => $updatedLogs,
+                'snapshot_pejabat' => $po->unit_sppg_id ? MasterHistoryService::pejabatAsOf($po->unit_sppg_id, $poDateStr) : $po->snapshot_pejabat,
             ]);
 
             // Sinkronisasi status Work Order jika ada
@@ -1070,14 +1078,21 @@ class KeuanganController extends Controller
 
         $defaultSupplierId = $validated['supplier_id'] ?? null;
         $defaultJenisTransaksi = $validated['jenis_transaksi'] ?? null;
+        $poDateStr = $po->tanggal ? $po->tanggal->format('Y-m-d') : now()->format('Y-m-d');
+        $poUnitId = (int) ($po->unit_sppg_id ?: ($unitSppg?->id ?: 0));
 
-        // Update items per baris
+        // Update items per baris beserta snapshot supplier lengkapnya
         foreach ($validated['items'] as $itData) {
             $poItem = $po->items()->find($itData['id']);
             if ($poItem) {
                 $itemSupId = !empty($itData['supplier_id']) ? (int)$itData['supplier_id'] : null;
+                $itemSupSnap = ($itemSupId && $poUnitId > 0)
+                    ? MasterHistoryService::supplierSnapshotOnDate($poUnitId, $itemSupId, $poDateStr)
+                    : null;
                 $poItem->update([
                     'supplier_id' => $itemSupId,
+                    'supplier_nama' => $itemSupSnap['nama_usaha'] ?? $poItem->supplier_nama,
+                    'snapshot_supplier' => $itemSupSnap ?? $poItem->snapshot_supplier,
                     'jenis_transaksi' => $itData['jenis_transaksi'],
                 ]);
             }
@@ -1091,11 +1106,14 @@ class KeuanganController extends Controller
         }
 
         $vendorName = $validated['vendor'] ?? null;
+        $headerSupSnap = $po->snapshot_supplier;
         if (!empty($defaultSupplierId)) {
-            $supplier = Supplier::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+            $supplier = Supplier::withTrashed()->when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
                 ->find($defaultSupplierId);
             if ($supplier) {
-                $vendorName = $supplier->nama_usaha;
+                $headerSupSnap = ($poUnitId > 0 ? MasterHistoryService::supplierSnapshotOnDate($poUnitId, $supplier->id, $poDateStr) : null)
+                    ?? MasterHistoryService::buildSupplierSnapshot($supplier);
+                $vendorName = $headerSupSnap['nama_usaha'] ?? $supplier->nama_usaha;
             }
         }
 
@@ -1105,6 +1123,8 @@ class KeuanganController extends Controller
         $po->update([
             'supplier_id' => $defaultSupplierId,
             'vendor' => $vendorName ?: ($po->vendor && $po->vendor !== 'Rekanan Pangan SPPG' ? $po->vendor : null),
+            'snapshot_supplier' => $headerSupSnap,
+            'snapshot_pejabat' => $poUnitId > 0 ? MasterHistoryService::pejabatAsOf($poUnitId, $poDateStr) : $po->snapshot_pejabat,
             'jenis_transaksi' => $defaultJenisTransaksi ?: $po->jenis_transaksi,
             'status_po' => $statusPo,
         ]);
@@ -1163,10 +1183,12 @@ class KeuanganController extends Controller
             }
 
             DB::transaction(function () use ($unitSppg, $user, $workOrder, $validated) {
+                $poDateStr = MasterHistoryService::normalizeDate($validated['tanggal']);
                 $vendorName = null;
+                $headerSupSnap = null;
                 if (!empty($validated['supplier_id'])) {
-                    $sup = Supplier::find($validated['supplier_id']);
-                    $vendorName = $sup?->nama_usaha;
+                    $headerSupSnap = MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, (int) $validated['supplier_id'], $poDateStr);
+                    $vendorName = $headerSupSnap['nama_usaha'] ?? Supplier::withTrashed()->find($validated['supplier_id'])?->nama_usaha;
                 }
 
                 $po = PurchaseOrder::updateOrCreate(
@@ -1178,6 +1200,8 @@ class KeuanganController extends Controller
                         'tanggal' => $validated['tanggal'],
                         'supplier_id' => $validated['supplier_id'] ?? null,
                         'vendor' => $vendorName,
+                        'snapshot_supplier' => $headerSupSnap,
+                        'snapshot_pejabat' => MasterHistoryService::pejabatAsOf($unitSppg->id, $poDateStr),
                         'jenis_transaksi' => $validated['jenis_transaksi'] ?? 'Bahan Baku',
                         'status_po' => 'Terverifikasi',
                         'status_bayar' => $validated['status_bayar'] ?? 'Belum Bayar',
@@ -1200,6 +1224,9 @@ class KeuanganController extends Controller
                         $totalMaster += ($gross * $hargaMaster);
                         $totalAktual += $subtotal;
 
+                        $itSupId = $it['supplier_id'] ?? $validated['supplier_id'] ?? null;
+                        $itSupSnap = $itSupId ? MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, (int) $itSupId, $poDateStr) : null;
+
                         PurchaseOrderItem::create([
                             'purchase_order_id' => $po->id,
                             'work_order_item_id' => $it['work_order_item_id'] ?? null,
@@ -1214,7 +1241,9 @@ class KeuanganController extends Controller
                             'harga_master' => $hargaMaster,
                             'harga_aktual' => $hargaAktual,
                             'subtotal_aktual' => $subtotal,
-                            'supplier_id' => $it['supplier_id'] ?? $validated['supplier_id'] ?? null,
+                            'supplier_id' => $itSupId,
+                            'supplier_nama' => $itSupSnap['nama_usaha'] ?? null,
+                            'snapshot_supplier' => $itSupSnap,
                             'jenis_transaksi' => $it['jenis_transaksi'] ?? $validated['jenis_transaksi'] ?? 'Bahan Baku',
                             'keterangan' => $it['keterangan'] ?? null,
                         ]);
@@ -1261,6 +1290,7 @@ class KeuanganController extends Controller
             ]);
 
             DB::transaction(function () use ($unitSppg, $user, $validated) {
+                $poDateStr = MasterHistoryService::normalizeDate($validated['tanggal']);
                 $totalNominal = 0;
                 foreach ($validated['items'] as $it) {
                     $gross = (float)$it['gross_kg'];
@@ -1269,9 +1299,10 @@ class KeuanganController extends Controller
                 }
 
                 $vendorName = null;
+                $headerSupSnap = null;
                 if (!empty($validated['supplier_id'])) {
-                    $sup = Supplier::find($validated['supplier_id']);
-                    $vendorName = $sup?->nama_usaha;
+                    $headerSupSnap = MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, (int) $validated['supplier_id'], $poDateStr);
+                    $vendorName = $headerSupSnap['nama_usaha'] ?? Supplier::withTrashed()->find($validated['supplier_id'])?->nama_usaha;
                 }
 
                 $po = PurchaseOrder::create([
@@ -1282,6 +1313,8 @@ class KeuanganController extends Controller
                     'tanggal' => $validated['tanggal'],
                     'supplier_id' => $validated['supplier_id'] ?? null,
                     'vendor' => $vendorName,
+                    'snapshot_supplier' => $headerSupSnap,
+                    'snapshot_pejabat' => MasterHistoryService::pejabatAsOf($unitSppg->id, $poDateStr),
                     'jenis_transaksi' => $validated['jenis_transaksi'] ?? 'Bahan Baku',
                     'status_po' => 'Terverifikasi',
                     'status_bayar' => $validated['status_bayar'] ?? 'Belum Bayar',
@@ -1298,6 +1331,9 @@ class KeuanganController extends Controller
                     $harga = (float)$it['harga_aktual'];
                     $subtotal = $gross * $harga;
 
+                    $itSupId = $it['supplier_id'] ?? $validated['supplier_id'] ?? null;
+                    $itSupSnap = $itSupId ? MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, (int) $itSupId, $poDateStr) : null;
+
                     PurchaseOrderItem::create([
                         'purchase_order_id' => $po->id,
                         'work_order_item_id' => null,
@@ -1312,7 +1348,9 @@ class KeuanganController extends Controller
                         'harga_master' => $harga,
                         'harga_aktual' => $harga,
                         'subtotal_aktual' => $subtotal,
-                        'supplier_id' => $it['supplier_id'] ?? $validated['supplier_id'] ?? null,
+                        'supplier_id' => $itSupId,
+                        'supplier_nama' => $itSupSnap['nama_usaha'] ?? null,
+                        'snapshot_supplier' => $itSupSnap,
                         'jenis_transaksi' => $it['jenis_transaksi'] ?? $validated['jenis_transaksi'] ?? 'Bahan Baku',
                         'keterangan' => $it['keterangan'] ?? null,
                     ]);
@@ -1360,6 +1398,7 @@ class KeuanganController extends Controller
 
         if ($unitSppg) {
             $suppliers = Supplier::where('unit_sppg_id', $unitSppg->id)
+                ->where(fn ($q) => $q->whereNull('is_aktif')->orWhere('is_aktif', true))
                 ->orderBy('nama_usaha', 'asc')
                 ->get();
 
@@ -1432,15 +1471,25 @@ class KeuanganController extends Controller
                     'menu' => $po->workOrder ? $po->workOrder->nama_menu : ($po->nama_menu ?: 'PO Belanja Manual'),
                     'is_manual_po' => $po->work_order_id === null,
                     'supplier_id' => $po->supplier_id,
-                    'supplier' => $po->supplier ? [
-                        'id' => $po->supplier->id,
-                        'nama_usaha' => $po->supplier->nama_usaha,
-                        'jenis_supplier' => $po->supplier->jenis_supplier,
-                        'nama_pemilik' => $po->supplier->nama_pemilik,
-                        'no_telp' => $po->supplier->no_telp,
-                        'alamat_lengkap' => $po->supplier->alamat_lengkap,
-                    ] : null,
-                    'vendor' => $po->supplier ? $po->supplier->nama_usaha : ($po->vendor && $po->vendor !== 'Rekanan Pangan SPPG' ? $po->vendor : null),
+                    'supplier' => is_array($po->snapshot_supplier) && !empty($po->snapshot_supplier)
+                        ? [
+                            'id' => $po->snapshot_supplier['id'] ?? $po->supplier_id,
+                            'nama_usaha' => $po->snapshot_supplier['nama_usaha'] ?? ($po->vendor ?: '-'),
+                            'jenis_supplier' => $po->snapshot_supplier['jenis_supplier'] ?? null,
+                            'nama_pemilik' => $po->snapshot_supplier['nama_pemilik'] ?? null,
+                            'no_telp' => $po->snapshot_supplier['no_telp'] ?? null,
+                            'alamat_lengkap' => $po->snapshot_supplier['alamat_lengkap'] ?? null,
+                        ]
+                        : ($po->supplier ? [
+                            'id' => $po->supplier->id,
+                            'nama_usaha' => $po->supplier->nama_usaha,
+                            'jenis_supplier' => $po->supplier->jenis_supplier,
+                            'nama_pemilik' => $po->supplier->nama_pemilik,
+                            'no_telp' => $po->supplier->no_telp,
+                            'alamat_lengkap' => $po->supplier->alamat_lengkap,
+                        ] : null),
+                    'vendor' => (is_array($po->snapshot_supplier) ? ($po->snapshot_supplier['nama_usaha'] ?? null) : null)
+                        ?: ($po->vendor && $po->vendor !== 'Rekanan Pangan SPPG' ? $po->vendor : ($po->supplier?->nama_usaha)),
                     'jenis_transaksi' => $po->jenis_transaksi,
                     'items_count' => $po->items->count(),
                     'total_nominal' => $po->total_nominal_aktual ?: $po->total_nominal_master,
@@ -1582,14 +1631,23 @@ class KeuanganController extends Controller
                             'subtotal_aktual' => (float)($it->subtotal_aktual !== null ? $it->subtotal_aktual : (($it->qty_beli_po_kg !== null ? $it->qty_beli_po_kg : $it->gross_kg) * ($it->harga_aktual ?: $it->harga_master))),
                             'keterangan' => $finalKeterangan,
                             'supplier_id' => $it->supplier_id,
-                            'supplier' => $it->supplier ? [
-                                'id' => $it->supplier->id,
-                                'nama_usaha' => $it->supplier->nama_usaha,
-                                'jenis_supplier' => $it->supplier->jenis_supplier,
-                                'nama_pemilik' => $it->supplier->nama_pemilik,
-                                'no_telp' => $it->supplier->no_telp,
-                                'alamat_lengkap' => $it->supplier->alamat_lengkap,
-                            ] : null,
+                            'supplier' => is_array($it->snapshot_supplier) && !empty($it->snapshot_supplier)
+                                ? [
+                                    'id' => $it->snapshot_supplier['id'] ?? $it->supplier_id,
+                                    'nama_usaha' => $it->snapshot_supplier['nama_usaha'] ?? ($it->supplier_nama ?: '-'),
+                                    'jenis_supplier' => $it->snapshot_supplier['jenis_supplier'] ?? null,
+                                    'nama_pemilik' => $it->snapshot_supplier['nama_pemilik'] ?? null,
+                                    'no_telp' => $it->snapshot_supplier['no_telp'] ?? null,
+                                    'alamat_lengkap' => $it->snapshot_supplier['alamat_lengkap'] ?? null,
+                                ]
+                                : ($it->supplier ? [
+                                    'id' => $it->supplier->id,
+                                    'nama_usaha' => $it->supplier->nama_usaha,
+                                    'jenis_supplier' => $it->supplier->jenis_supplier,
+                                    'nama_pemilik' => $it->supplier->nama_pemilik,
+                                    'no_telp' => $it->supplier->no_telp,
+                                    'alamat_lengkap' => $it->supplier->alamat_lengkap,
+                                ] : null),
                             'jenis_transaksi' => $it->jenis_transaksi,
                         ];
                     }),
@@ -1819,7 +1877,8 @@ class KeuanganController extends Controller
                 }
                 $tglStr = $po->tanggal ? $po->tanggal->format('Y-m-d') : ($po->created_at ? $po->created_at->format('Y-m-d') : now()->toDateString());
                 $menuName = $po->workOrder ? $po->workOrder->nama_menu : ($po->nama_menu ?: 'PO Rancang Menu');
-                $vendorName = $po->supplier ? $po->supplier->nama_usaha : ($po->vendor && $po->vendor !== 'Rekanan Pangan SPPG' ? $po->vendor : '-');
+                $vendorName = (is_array($po->snapshot_supplier) ? ($po->snapshot_supplier['nama_usaha'] ?? null) : null)
+                    ?: ($po->vendor && $po->vendor !== 'Rekanan Pangan SPPG' ? $po->vendor : ($po->supplier?->nama_usaha ?? '-'));
 
                 foreach ($po->items as $it) {
                     $subtotal = (float)($it->subtotal_aktual !== null ? $it->subtotal_aktual : (($it->qty_beli_po_kg !== null ? $it->qty_beli_po_kg : $it->gross_kg) * ($it->harga_aktual ?: $it->harga_master)));
@@ -1827,6 +1886,8 @@ class KeuanganController extends Controller
                     if (!in_array($kategoriTrx, ['Bahan Baku', 'Operasional', 'Insentif Fasilitas'])) {
                         $kategoriTrx = 'Bahan Baku';
                     }
+                    $itemVendor = (is_array($it->snapshot_supplier) ? ($it->snapshot_supplier['nama_usaha'] ?? null) : null)
+                        ?: ($it->supplier_nama ?: ($it->supplier ? $it->supplier->nama_usaha : $vendorName));
 
                     $transaksiItems->push([
                         'id' => 'PO-' . $po->id . '-ITEM-' . $it->id,
@@ -1848,7 +1909,7 @@ class KeuanganController extends Controller
                         'nominal' => $subtotal,
                         'status' => $statusTrx,
                         'perlu_npo' => $it->perlu_npo !== null ? (bool)$it->perlu_npo : true,
-                        'vendor' => $it->supplier ? $it->supplier->nama_usaha : $vendorName,
+                        'vendor' => $itemVendor,
                         'keterangan' => $it->keterangan ?: ($po->catatan ?: '-'),
                         'satuan' => $it->satuan ?: 'Kg',
                         'qty' => (float)($it->qty_beli_po_kg !== null ? $it->qty_beli_po_kg : $it->gross_kg),
@@ -1885,7 +1946,9 @@ class KeuanganController extends Controller
                 'status' => in_array($mt->status, ['Disetujui', 'Ditunda', 'Ditolak', 'Dibatalkan'], true) ? $mt->status : 'Disetujui',
                 'perlu_npo' => (bool)$mt->perlu_npo,
                 'supplier_id' => $mt->supplier_id,
-                'vendor' => $mt->supplier ? $mt->supplier->nama_usaha : ($mt->vendor ?: '-'),
+                'vendor' => (is_array($mt->snapshot_supplier) ? ($mt->snapshot_supplier['nama_usaha'] ?? null) : null)
+                    ?: ($mt->vendor && $mt->vendor !== '-' ? $mt->vendor : ($mt->supplier ? $mt->supplier->nama_usaha : '-')),
+                'snapshot_supplier' => $mt->snapshot_supplier,
                 'keterangan' => $mt->keterangan ?: '-',
                 'qty' => $mt->volume !== null ? (float)$mt->volume : 1,
                 'harga_satuan' => (float)$mt->nominal,
@@ -1940,88 +2003,16 @@ class KeuanganController extends Controller
                 ->get();
 
             $kopDokumen = SettingKopDokumen::where('unit_sppg_id', $unitSppg->id)->first();
-
-            $kepalaSppg = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->where('jabatan', 'like', '%Kepala SPPG%')
-                ->first();
-            $pengawasKeuangan = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->where('jabatan', 'like', '%Pengawas Keuangan%')
-                ->first();
-            $pengawasGizi = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->where('jabatan', 'like', '%Pengawas Gizi%')
-                ->first();
-
-            $pejabatSppg = [
-                'kepala_sppg' => $kepalaSppg ? $kepalaSppg->nama : '',
-                'pengawas_keuangan' => $pengawasKeuangan ? $pengawasKeuangan->nama : '',
-                'pengawas_gizi' => $pengawasGizi ? $pengawasGizi->nama : '',
-            ];
-
             $rekeningUtama = RekeningBank::where('unit_sppg_id', $unitSppg->id)
                 ->orderByDesc('is_utama')
                 ->first();
 
-            // Hitungan parameter otomatis Bab V Rincian Operasional
-            $relawan = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->where('status', 'Aktif')
-                ->where(function ($q) {
-                    $q->whereNull('jabatan')
-                      ->orWhere(function ($sub) {
-                          $sub->where('jabatan', 'not like', '%Kepala SPPG%')
-                              ->where('jabatan', 'not like', '%Pengawas Gizi%')
-                              ->where('jabatan', 'not like', '%Pengawas Keuangan%');
-                      });
-                })->get();
-
-            $semuaPetugas = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->where('status', 'Aktif')
-                ->get();
-            $bpjsTotal = (float) $semuaPetugas->sum('iuran_bpjs_tk');
-            if ($bpjsTotal == 0 && $semuaPetugas->count() > 0) {
-                $bpjsTotal = $semuaPetugas->count() * 16800;
-            }
-
-            $satuanPendidikanList = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)->where('is_aktif', true)->get();
-            $satuanCount = 0;
-            $satuanHarian = 0;
-            $posyanduCount = 0;
-            $pm3bCount = 0;
-            $harian3b = 0;
-
-            foreach ($satuanPendidikanList as $kpm) {
-                $is3b = str_contains(strtolower($kpm->kategori ?? ''), 'posyandu') || str_contains(strtolower($kpm->nama_kelompok ?? ''), 'posyandu') || str_contains(strtolower($kpm->kategori ?? ''), '3b');
-                $pm = (int) $kpm->total_penerima;
-
-                if ($is3b) {
-                    $posyanduCount++;
-                    $pm3bCount += $pm;
-                    $harian3b += ($pm * 1000);
-                } else {
-                    $satuanCount++;
-                    if ($pm < 100) $tarif = 20000;
-                    elseif ($pm <= 500) $tarif = 30000;
-                    elseif ($pm <= 750) $tarif = 50000;
-                    elseif ($pm <= 1000) $tarif = 60000;
-                    elseif ($pm <= 2000) $tarif = 100000;
-                    else $tarif = 200000;
-                    $satuanHarian += $tarif;
-                }
-            }
-
-            $autoOperasional = [
-                'relawan_count' => $relawan->count(),
-                'relawan_gaji_harian' => (float) $relawan->sum('gaji_harian_bgn'),
-                'bpjs_tk_total' => $bpjsTotal,
-                'petugas_aktif_count' => $semuaPetugas->count(),
-                'satuan_pendidikan_count' => $satuanCount,
-                'satuan_pendidikan_harian' => $satuanHarian,
-                'kelompok_3b_count' => $posyanduCount,
-                'total_pm_3b' => $pm3bCount,
-                'insentif_3b_harian' => $harian3b,
-                'gaji_pengawas_total' => 10000000,
-                'gaji_pengawas_gizi' => 5000000,
-                'gaji_pengawas_keuangan' => 5000000,
-            ];
+            $rabBulan = (int) $request->input('bulan', now()->month);
+            $rabMonthEnd = Carbon::create($selectedYear, max(1, min(12, $rabBulan)), 1)->endOfMonth();
+            $rabTargetDate = $rabMonthEnd->gt(now()) ? now()->format('Y-m-d') : $rabMonthEnd->format('Y-m-d');
+            $masterSnap = $this->computeMasterSnapshotForDate($unitSppg->id, $rabTargetDate);
+            $pejabatSppg = $masterSnap['pejabat'];
+            $autoOperasional = $masterSnap['auto_operasional'];
         }
 
         $selectedYear = (int) $request->input('tahun', now()->year);
@@ -2236,6 +2227,98 @@ class KeuanganController extends Controller
                 'total_nominal_aktual' => $totalNominal,
             ]);
         });
+    }
+
+    /**
+     * Hitung snapshot komposisi Petugas, Pejabat, & Penerima Manfaat riil pada tanggal tertentu
+     * untuk kebutuhan parameter otomatis RAB & Laporan Keuangan periodik.
+     */
+    private function computeMasterSnapshotForDate(int $unitId, string $targetDate): array
+    {
+        $pejabat = MasterHistoryService::pejabatAsOf($unitId, $targetDate);
+
+        $semuaPetugas = MasterHistoryService::petugasAsOf($unitId, $targetDate, true);
+        if ($semuaPetugas->isEmpty()) {
+            $semuaPetugas = Petugas::where('unit_sppg_id', $unitId)
+                ->where('status', 'Aktif')
+                ->get();
+        }
+
+        $relawan = $semuaPetugas->filter(function ($p) {
+            $jab = strtolower((string) ($p->jabatan ?? ''));
+            return $jab === ''
+                || (!str_contains($jab, 'kepala sppg')
+                    && !str_contains($jab, 'pengawas gizi')
+                    && !str_contains($jab, 'pengawas keuangan'));
+        })->values();
+
+        $bpjsTotal = (float) $semuaPetugas->sum('iuran_bpjs_tk');
+        if ($bpjsTotal == 0 && $semuaPetugas->count() > 0) {
+            $bpjsTotal = $semuaPetugas->count() * 16800;
+        }
+
+        $satuanPendidikanList = MasterHistoryService::kpmAsOf($unitId, $targetDate, true);
+        if ($satuanPendidikanList->isEmpty()) {
+            $satuanPendidikanList = KelompokPenerimaManfaat::where('unit_sppg_id', $unitId)
+                ->where('is_aktif', true)
+                ->with('rincian')
+                ->get();
+        }
+
+        $satuanCount = 0;
+        $satuanHarian = 0;
+        $posyanduCount = 0;
+        $pm3bCount = 0;
+        $harian3b = 0;
+
+        foreach ($satuanPendidikanList as $kpm) {
+            $is3b = str_contains(strtolower($kpm->kategori ?? ''), 'posyandu')
+                || str_contains(strtolower($kpm->nama_kelompok ?? ''), 'posyandu')
+                || str_contains(strtolower($kpm->kategori ?? ''), '3b');
+            $pm = (int) $kpm->total_penerima;
+
+            if ($is3b) {
+                $posyanduCount++;
+                $pm3bCount += $pm;
+                $harian3b += ($pm * 1000);
+            } else {
+                $satuanCount++;
+                if ($pm < 100) $tarif = 20000;
+                elseif ($pm <= 500) $tarif = 30000;
+                elseif ($pm <= 750) $tarif = 50000;
+                elseif ($pm <= 1000) $tarif = 60000;
+                elseif ($pm <= 2000) $tarif = 100000;
+                else $tarif = 200000;
+                $satuanHarian += $tarif;
+            }
+        }
+
+        return [
+            'as_of_date' => MasterHistoryService::normalizeDate($targetDate),
+            'pejabat' => [
+                'kepala_sppg' => $pejabat['kepala_sppg'] ?? '',
+                'pengawas_keuangan' => $pejabat['pengawas_keuangan'] ?? '',
+                'pengawas_gizi' => $pejabat['pengawas_gizi'] ?? '',
+                'koordinator_lapangan' => $pejabat['koordinator_lapangan'] ?? '',
+                'details' => $pejabat['details'] ?? [],
+            ],
+            'auto_operasional' => [
+                'relawan_count' => $relawan->count(),
+                'relawan_gaji_harian' => (float) $relawan->sum('gaji_harian_bgn'),
+                'bpjs_tk_total' => $bpjsTotal,
+                'petugas_aktif_count' => $semuaPetugas->count(),
+                'satuan_pendidikan_count' => $satuanCount,
+                'satuan_pendidikan_harian' => $satuanHarian,
+                'kelompok_3b_count' => $posyanduCount,
+                'total_pm_3b' => $pm3bCount,
+                'insentif_3b_harian' => $harian3b,
+                'gaji_pengawas_total' => 10000000,
+                'gaji_pengawas_gizi' => 5000000,
+                'gaji_pengawas_keuangan' => 5000000,
+            ],
+            'petugas_snapshot' => $semuaPetugas->map(fn ($p) => MasterHistoryService::buildPetugasSnapshot($p))->values()->all(),
+            'kpm_snapshot' => $satuanPendidikanList->map(fn ($k) => MasterHistoryService::buildKpmSnapshot($k))->values()->all(),
+        ];
     }
 }
 

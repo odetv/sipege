@@ -1,7 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { LOGO_BGN_BASE64, LOGO_YAYASAN_BASE64 } from "@/Services/logoBase64Helper";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
+import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 import {
     formatTanggalIndo,
     formatTanggalTanpaHari,
@@ -176,6 +176,11 @@ export async function generatePenerimaanHarianPdf({
         throw new Error(`Tidak ada data penerimaan pada tanggal ${formatTanggalTanpaHari(tanggal)}.`);
     }
 
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Laporan Penerimaan Pengadaan PDF");
+    if (!confirmed) {
+        return null;
+    }
+
     const kopConfig = getActiveKopConfig(unitSppg);
 
     const doc = new jsPDF({
@@ -193,17 +198,12 @@ export async function generatePenerimaanHarianPdf({
     const contentW = pageWidth - marginX * 2; // 269 mm
     const maxY = pageHeight - marginBottom;
 
-    // ─── 1. KOP DOKUMEN RESMI (LOGO BGN KIRI & LOGO YAYASAN KANAN) ──────────
-    const logoKiri = await resolveLogoDataUrl(
-        kopConfig?.logo_kiri_url,
-        LOGO_BGN_BASE64,
-        ["/images/logo/BGN_LOGO_MAIN.png"],
-    );
-    const logoKanan = await resolveLogoDataUrl(
-        kopConfig?.logo_kanan_url,
-        LOGO_YAYASAN_BASE64,
-        ["/images/logo/Logo_Yayasan.png"],
-    );
+    // ─── 1. KOP DOKUMEN RESMI (CEK PRIBADI -> PUBLIK) ───────────────────────
+    const kopLogos = await resolveKopLogosForExport(kopConfig, "Laporan Penerimaan Pengadaan PDF");
+    const logoKiri = !kopLogos.kiri?.isBlank ? (kopLogos.kiri?.dataUrl || null) : null;
+    const fmtKiri = kopLogos.kiri?.format || "PNG";
+    const logoKanan = !kopLogos.kanan?.isBlank ? (kopLogos.kanan?.dataUrl || null) : null;
+    const fmtKanan = kopLogos.kanan?.format || "PNG";
 
     const layoutLogo = kopConfig?.layout_logo || "dual";
     const showLogoKiri = layoutLogo === "dual" || layoutLogo === "kiri";
@@ -213,7 +213,6 @@ export async function generatePenerimaanHarianPdf({
 
     if (showLogoKiri && logoKiri) {
         try {
-            const fmtKiri = logoKiri.startsWith("data:image/jpeg") ? "JPEG" : "PNG";
             doc.addImage(logoKiri, fmtKiri, marginX + 2, y, 18.5, 18.5);
         } catch {
             // Abaikan jika gagal memuat logo kiri
@@ -222,7 +221,6 @@ export async function generatePenerimaanHarianPdf({
 
     if (showLogoKanan && logoKanan) {
         try {
-            const fmtKanan = logoKanan.startsWith("data:image/jpeg") ? "JPEG" : "PNG";
             doc.addImage(logoKanan, fmtKanan, pageWidth - marginX - 19, y + 0.5, 17, 17);
         } catch {
             // Abaikan jika gagal memuat logo kanan

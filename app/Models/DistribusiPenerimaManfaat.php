@@ -14,12 +14,16 @@ class DistribusiPenerimaManfaat extends Model
     protected $fillable = [
         'kelompok_id',
         'unit_sppg_id',
+        'nama_kelompok',
+        'kategori',
         'tanggal',
         'status',
         'porsi_kecil',
         'porsi_besar',
         'total_porsi',
+        'jumlah_kader',
         'keterangan',
+        'snapshot_kelompok',
     ];
 
     protected $casts = [
@@ -27,11 +31,13 @@ class DistribusiPenerimaManfaat extends Model
         'porsi_kecil' => 'integer',
         'porsi_besar' => 'integer',
         'total_porsi' => 'integer',
+        'jumlah_kader' => 'integer',
+        'snapshot_kelompok' => 'array',
     ];
 
     public function kelompok()
     {
-        return $this->belongsTo(KelompokPenerimaManfaat::class, 'kelompok_id');
+        return $this->belongsTo(KelompokPenerimaManfaat::class, 'kelompok_id')->withTrashed();
     }
 
     public function unitSppg()

@@ -1,10 +1,6 @@
 import { generateKopHtml, getActiveKopConfig } from "@/Services/kopDokumenHelper";
-import { 
-    LOGO_BGN_BASE64, 
-    LOGO_BGN_RAW_BASE64, 
-    LOGO_YAYASAN_BASE64, 
-    LOGO_YAYASAN_RAW_BASE64 
-} from "@/Services/logoBase64Helper";
+import { LOGO_BGN_BASE64, LOGO_YAYASAN_BASE64 } from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, getResolvedLogoUrl, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 import ExcelJS from "exceljs";
 import {
     Document,
@@ -864,6 +860,8 @@ export function buildWorkOrderFullExportData(wo) {
 // 1. EXPORT WORK ORDER EXCEL (.XLSX) DENGAN EXCELJS
 // -------------------------------------------------------------
 export async function exportWorkOrderExcel(wo) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Work Order Excel");
+    if (!confirmed) return false;
     const data = buildWorkOrderFullExportData(wo);
     const sppgName = data.sppgName;
     const filename = `${data.noWO}_${(data.namaMenu || 'Menu').replace(/[^a-zA-Z0-9]/g, '_')}.xlsx`;
@@ -886,18 +884,23 @@ export async function exportWorkOrderExcel(wo) {
         fgColor: { argb: 'FFF1F5F9' },
     };
 
-    // Embed Logos
+    // Embed Logos (cek Pribadi -> Publik)
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        logoBgnId = workbook.addImage({
-            base64: LOGO_BGN_RAW_BASE64,
-            extension: 'png',
-        });
-        logoYayasanId = workbook.addImage({
-            base64: LOGO_YAYASAN_RAW_BASE64,
-            extension: 'png',
-        });
+        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(), "Rekap Daftar Menu Gizi PDF");
+        if (kopLogos.kiri?.rawBase64) {
+            logoBgnId = workbook.addImage({
+                base64: kopLogos.kiri.rawBase64,
+                extension: kopLogos.kiri.extension || 'png',
+            });
+        }
+        if (kopLogos.kanan?.rawBase64) {
+            logoYayasanId = workbook.addImage({
+                base64: kopLogos.kanan.rawBase64,
+                extension: kopLogos.kanan.extension || 'png',
+            });
+        }
     } catch (e) {
         console.warn('Gagal memuat logo ke workbook Excel:', e);
     }
@@ -2461,6 +2464,8 @@ export async function exportWorkOrderExcel(wo) {
 // 2. EXPORT WORK ORDER WORD (.DOCX) DENGAN DOCX (IDENTIK DENGAN EXCEL & RAPI)
 // -------------------------------------------------------------
 export async function exportWorkOrderWord(wo) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Work Order Word (.docx)");
+    if (!confirmed) return false;
     const data = buildWorkOrderFullExportData(wo);
     const sppgName = data.sppgName;
     const filename = `${data.noWO}_${(data.namaMenu || 'Menu').replace(/[^a-zA-Z0-9]/g, '_')}.docx`;
@@ -2475,8 +2480,9 @@ export async function exportWorkOrderWord(wo) {
         return bytes;
     }
 
-    const bgnBytes = base64ToUint8Array(LOGO_BGN_RAW_BASE64);
-    const yayasanBytes = base64ToUint8Array(LOGO_YAYASAN_RAW_BASE64);
+    const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(), "Work Order Word (.docx)");
+    const bgnBytes = kopLogos.kiri?.rawBase64 && !kopLogos.kiri?.isBlank ? base64ToUint8Array(kopLogos.kiri.rawBase64) : null;
+    const yayasanBytes = kopLogos.kanan?.rawBase64 && !kopLogos.kanan?.isBlank ? base64ToUint8Array(kopLogos.kanan.rawBase64) : null;
 
     // Border definitions: TableBorderNone eliminates ALL inside and outside gridlines in Word!
     const docxTableBorderNone = {
@@ -2572,12 +2578,14 @@ export async function exportWorkOrderWord(wo) {
                             verticalAlign: VerticalAlign.CENTER,
                             children: [
                                 new Paragraph({
-                                    children: [
-                                        new ImageRun({
-                                            data: bgnBytes,
-                                            transformation: { width: 48, height: 48 },
-                                        }),
-                                    ],
+                                    children: bgnBytes
+                                        ? [
+                                              new ImageRun({
+                                                  data: bgnBytes,
+                                                  transformation: { width: 48, height: 48 },
+                                              }),
+                                          ]
+                                        : [],
                                     alignment: AlignmentType.RIGHT,
                                 }),
                             ],
@@ -2623,12 +2631,14 @@ export async function exportWorkOrderWord(wo) {
                             verticalAlign: VerticalAlign.CENTER,
                             children: [
                                 new Paragraph({
-                                    children: [
-                                        new ImageRun({
-                                            data: yayasanBytes,
-                                            transformation: { width: 48, height: 48 },
-                                        }),
-                                    ],
+                                    children: yayasanBytes
+                                        ? [
+                                              new ImageRun({
+                                                  data: yayasanBytes,
+                                                  transformation: { width: 48, height: 48 },
+                                              }),
+                                          ]
+                                        : [],
                                     alignment: AlignmentType.LEFT,
                                 }),
                             ],
@@ -3734,17 +3744,19 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
     const sppgName = data.sppgName;
 
     function getKopHtmlSnippet() {
+        const logoKiriSrc = getResolvedLogoUrl('kop_kiri');
+        const logoKananSrc = getResolvedLogoUrl('kop_kanan');
         return `
         <div class="kop-container">
             <div class="kop-spacer"></div>
-            <div class="kop-logo-box"><img src="${LOGO_BGN_BASE64}" class="kop-logo" alt="Logo BGN"></div>
+            <div class="kop-logo-box"><img src="${logoKiriSrc}" class="kop-logo" alt="Logo BGN"></div>
             <div class="kop-text">
                 <h2>SPPG BULELENG SUKASADA TEGALLINGGAH</h2>
                 <h3>YAYASAN PESANTREN MIFTAHUL ULUM</h3>
                 <p>Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali</p>
                 <p class="kop-contact">E-mail: sppgsukasadategallinggah@gmail.com</p>
             </div>
-            <div class="kop-logo-box"><img src="${LOGO_YAYASAN_BASE64}" class="kop-logo" alt="Logo Yayasan"></div>
+            <div class="kop-logo-box"><img src="${logoKananSrc}" class="kop-logo" alt="Logo Yayasan"></div>
             <div class="kop-spacer"></div>
         </div>
         <div class="kop-line-double"></div>
@@ -4453,9 +4465,13 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
 // 4. EXPORT WORK ORDER PDF (.PDF) MURNI TEKS DENGAN JSPDF & AUTOTABLE
 // -------------------------------------------------------------
 export async function exportWorkOrderPdf(wo) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Work Order PDF");
+    if (!confirmed) return false;
     const data = buildWorkOrderFullExportData(wo);
     const sppgName = data.sppgName;
     const filename = `${data.noWO}_${(data.namaMenu || 'Menu').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+
+    const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(), "Rekap Daftar Menu Gizi PDF");
 
     const doc = new jsPDF({
         orientation: 'landscape',
@@ -4464,10 +4480,12 @@ export async function exportWorkOrderPdf(wo) {
     });
 
     function drawKop(yStart) {
-        // Logo BGN kiri
-        try {
-            doc.addImage(LOGO_BGN_BASE64, 'PNG', 20, yStart, 16, 16);
-        } catch (e) {}
+        // Logo Kiri (kosong / clear bila belum diisi)
+        if (kopLogos.kiri?.dataUrl && !kopLogos.kiri?.isBlank) {
+            try {
+                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 20, yStart, 16, 16);
+            } catch (e) {}
+        }
 
         // Teks Kop tengah
         doc.setFont('helvetica', 'bold');
@@ -4481,10 +4499,12 @@ export async function exportWorkOrderPdf(wo) {
         doc.text('Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali', 148.5, yStart + 12.5, { align: 'center' });
         doc.text('E-mail: sppgsukasadategallinggah@gmail.com', 148.5, yStart + 16, { align: 'center' });
 
-        // Logo Yayasan kanan
-        try {
-            doc.addImage(LOGO_YAYASAN_BASE64, 'PNG', 261, yStart, 16, 16);
-        } catch (e) {}
+        // Logo Kanan (kosong / clear bila belum diisi)
+        if (kopLogos.kanan?.dataUrl && !kopLogos.kanan?.isBlank) {
+            try {
+                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 261, yStart, 16, 16);
+            } catch (e) {}
+        }
 
         // Double line pembatas
         doc.setDrawColor(0, 0, 0);
@@ -5153,7 +5173,9 @@ export async function exportWorkOrderPdf(wo) {
 // -------------------------------------------------------------
 // 5. PRINT WORK ORDER PREVIEW
 // -------------------------------------------------------------
-export function printWorkOrder(wo) {
+export async function printWorkOrder(wo) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Cetak Work Order");
+    if (!confirmed) return false;
     const printWindow = window.open('', '_blank', 'width=1150,height=800');
     if (!printWindow) {
         alert('Mohon izinkan pop-up pada browser untuk mencetak dokumen.');
@@ -5243,25 +5265,32 @@ function renderKopSuratExcel(sheet, maxCols = 8, logoBgnId = null, logoYayasanId
 }
 
 export async function exportPoExcel(po, options = {}) {
-    if (!po) return;
+    if (!po) return false;
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Purchase Order (PO Excel)");
+    if (!confirmed) return false;
 
     try {
         const workbook = new ExcelJS.Workbook();
         workbook.creator = 'SIPEGE SPPG';
         workbook.created = new Date();
 
-        // 1. Embed Logos
+        // 1. Embed Logos (cek Pribadi -> Publik)
         let logoBgnId = null;
         let logoYayasanId = null;
         try {
-            logoBgnId = workbook.addImage({
-                base64: LOGO_BGN_RAW_BASE64,
-                extension: 'png',
-            });
-            logoYayasanId = workbook.addImage({
-                base64: LOGO_YAYASAN_RAW_BASE64,
-                extension: 'png',
-            });
+            const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(), "Rekap Daftar Menu Gizi PDF");
+            if (kopLogos.kiri?.rawBase64) {
+                logoBgnId = workbook.addImage({
+                    base64: kopLogos.kiri.rawBase64,
+                    extension: kopLogos.kiri.extension || 'png',
+                });
+            }
+            if (kopLogos.kanan?.rawBase64) {
+                logoYayasanId = workbook.addImage({
+                    base64: kopLogos.kanan.rawBase64,
+                    extension: kopLogos.kanan.extension || 'png',
+                });
+            }
         } catch (e) {
             console.warn('Gagal memuat logo ke workbook Excel:', e);
         }
@@ -6469,8 +6498,10 @@ export async function exportPoExcel(po, options = {}) {
     }
 }
 
-export function exportPoWord(po) {
-    if (!po) return;
+export async function exportPoWord(po) {
+    if (!po) return false;
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Purchase Order (PO Word)");
+    if (!confirmed) return false;
 
     let totalNominal = 0;
     let totalGrossAll = 0;
@@ -6648,8 +6679,10 @@ export function exportPoWord(po) {
     URL.revokeObjectURL(url);
 }
 
-export function exportPoPdf(po) {
-    if (!po) return;
+export async function exportPoPdf(po) {
+    if (!po) return false;
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Purchase Order (PO PDF)");
+    if (!confirmed) return false;
 
     let totalNominal = 0;
     let totalGrossAll = 0;
@@ -6811,8 +6844,10 @@ export function exportPoPdf(po) {
 export async function exportDaftarMenuTableExcel(menuList, periodInfo = {}) {
     if (!Array.isArray(menuList) || menuList.length === 0) {
         alert('Tidak ada data menu untuk diunduh.');
-        return;
+        return false;
     }
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Rekap Daftar Menu Gizi Excel");
+    if (!confirmed) return false;
 
     const sppgName = periodInfo.sppgName || 'SPPG KOTA TASIKMALAYA';
     const periodLabel = periodInfo.periodLabel || 'Semua Periode';
@@ -6858,12 +6893,17 @@ export async function exportDaftarMenuTableExcel(menuList, periodInfo = {}) {
         { width: 20 },  // P: No. PO Resmi
     ];
 
-    // Embed Logos & Kop
+    // Embed Logos & Kop (cek Pribadi -> Publik)
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        logoBgnId = workbook.addImage({ base64: LOGO_BGN_RAW_BASE64, extension: 'png' });
-        logoYayasanId = workbook.addImage({ base64: LOGO_YAYASAN_RAW_BASE64, extension: 'png' });
+        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(), "Rekap Daftar Menu Gizi PDF");
+        if (kopLogos.kiri?.rawBase64) {
+            logoBgnId = workbook.addImage({ base64: kopLogos.kiri.rawBase64, extension: kopLogos.kiri.extension || 'png' });
+        }
+        if (kopLogos.kanan?.rawBase64) {
+            logoYayasanId = workbook.addImage({ base64: kopLogos.kanan.rawBase64, extension: kopLogos.kanan.extension || 'png' });
+        }
     } catch (e) {
         console.warn('Gagal memuat logo ke Excel:', e);
     }
@@ -7129,12 +7169,16 @@ export async function exportDaftarMenuTableExcel(menuList, periodInfo = {}) {
 export async function exportDaftarMenuTablePdf(menuList, periodInfo = {}) {
     if (!Array.isArray(menuList) || menuList.length === 0) {
         alert('Tidak ada data menu untuk diunduh.');
-        return;
+        return false;
     }
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Rekap Daftar Menu Gizi PDF");
+    if (!confirmed) return false;
 
     const sppgName = periodInfo.sppgName || 'SPPG KOTA TASIKMALAYA';
     const periodLabel = periodInfo.periodLabel || 'Semua Periode';
     const filename = `Rekap_Daftar_Menu_Gizi_${new Date().toISOString().substring(0, 10)}.pdf`;
+
+    const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(), "Rekap Daftar Menu Gizi PDF");
 
     const doc = new jsPDF({
         orientation: 'landscape',
@@ -7147,15 +7191,15 @@ export async function exportDaftarMenuTablePdf(menuList, periodInfo = {}) {
     // Helper Kop Surat PDF
     function drawKop(topY = 7) {
         try {
-            if (LOGO_BGN_RAW_BASE64) {
-                doc.addImage(LOGO_BGN_RAW_BASE64, 'PNG', 10, topY, 15, 15);
+            if (kopLogos.kiri?.rawBase64) {
+                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 10, topY, 15, 15);
             }
         } catch (e) {
             console.warn('Gagal memuat logo BGN:', e);
         }
         try {
-            if (LOGO_YAYASAN_RAW_BASE64) {
-                doc.addImage(LOGO_YAYASAN_RAW_BASE64, 'PNG', pageWidth - 25, topY, 15, 15);
+            if (kopLogos.kanan?.rawBase64) {
+                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', pageWidth - 25, topY, 15, 15);
             }
         } catch (e) {
             console.warn('Gagal memuat logo Yayasan:', e);

@@ -91,6 +91,7 @@ class HandleInertiaRequests extends Middleware
                 'initialization_success' => fn () => $request->session()->get('initialization_success'),
             ],
             'unitSppg' => $unitSppg,
+            'resolvedLogos' => fn () => \App\Services\LogoResolverService::resolveAllForUnit($unitId),
             'periodes' => fn () => $user ? \App\Models\Periode::getUntukDropdown($unitId)->map(function ($p) {
                 return [
                     'id'                => $p->id,

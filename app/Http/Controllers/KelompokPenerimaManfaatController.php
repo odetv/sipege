@@ -10,6 +10,7 @@ use App\Models\RincianPenerimaManfaat;
 use App\Models\TransaksiKeuangan;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderKelompok;
+use App\Services\MasterHistoryService;
 use App\Services\TenantFileService;
 use App\Services\TenantPathResolver;
 use Carbon\Carbon;
@@ -45,42 +46,66 @@ class KelompokPenerimaManfaatController extends Controller
             ]);
         }
 
+        $asOfDate = $request->filled('tanggal') ? MasterHistoryService::normalizeDate($request->input('tanggal')) : null;
         $hasFilter = $request->filled('search') || $request->filled('kategori') || $request->filled('jenis_kepemilikan') || $request->filled('status');
 
-        $query = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)->with('rincian');
-
-        if ($request->filled('search')) {
-            $search = trim($request->input('search'));
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_kelompok', 'like', "%{$search}%")
-                    ->orWhere('kode_identitas', 'like', "%{$search}%")
-                    ->orWhere('nama_kepala', 'like', "%{$search}%")
-                    ->orWhere('nama_pic', 'like', "%{$search}%")
-                    ->orWhere('desa_kelurahan', 'like', "%{$search}%")
-                    ->orWhere('kecamatan', 'like', "%{$search}%")
-                    ->orWhere('kabupaten', 'like', "%{$search}%");
-            });
-        }
-
-        if ($request->filled('kategori')) {
-            $query->where('kategori', $request->input('kategori'));
-        }
-
-        if ($request->filled('jenis_kepemilikan')) {
-            $query->where('jenis_kepemilikan', $request->input('jenis_kepemilikan'));
-        }
-
-        if ($request->filled('status')) {
-            $statusVal = strtolower(trim($request->input('status')));
-            if ($statusVal === 'aktif') {
-                $query->where('is_aktif', true);
-            } elseif ($statusVal === 'nonaktif') {
-                $query->where('is_aktif', false);
+        $filterCollection = function ($collection) use ($request) {
+            if ($request->filled('search')) {
+                $search = mb_strtolower(trim((string) $request->input('search')));
+                $collection = $collection->filter(function ($k) use ($search) {
+                    return str_contains(mb_strtolower((string) $k->nama_kelompok), $search)
+                        || str_contains(mb_strtolower((string) $k->kode_identitas), $search)
+                        || str_contains(mb_strtolower((string) $k->nama_kepala), $search)
+                        || str_contains(mb_strtolower((string) $k->nama_pic), $search)
+                        || str_contains(mb_strtolower((string) $k->desa_kelurahan), $search)
+                        || str_contains(mb_strtolower((string) $k->kecamatan), $search)
+                        || str_contains(mb_strtolower((string) $k->kabupaten), $search);
+                });
             }
-        }
+            if ($request->filled('kategori')) {
+                $kat = $request->input('kategori');
+                $collection = $collection->filter(fn ($k) => $k->kategori === $kat);
+            }
+            if ($request->filled('jenis_kepemilikan')) {
+                $jk = $request->input('jenis_kepemilikan');
+                $collection = $collection->filter(fn ($k) => $k->jenis_kepemilikan === $jk);
+            }
+            if ($request->filled('status')) {
+                $statusVal = strtolower(trim((string) $request->input('status')));
+                if ($statusVal === 'aktif') {
+                    $collection = $collection->filter(fn ($k) => (bool) $k->is_aktif);
+                } elseif ($statusVal === 'nonaktif') {
+                    $collection = $collection->filter(fn ($k) => !(bool) $k->is_aktif);
+                }
+            }
+            return $collection->values();
+        };
 
-        $kelompokList = $query->orderBy('is_aktif', 'desc')->orderBy('id', 'asc')->get();
-        $allKelompok = $hasFilter ? KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)->with('rincian')->orderBy('is_aktif', 'desc')->orderBy('id', 'asc')->get() : $kelompokList;
+        if ($asOfDate) {
+            $histGrouped = \App\Models\KelompokPenerimaManfaatHistory::where('unit_sppg_id', $unitSppg->id)
+                ->with('changedByUser:id,nama')
+                ->orderByDesc('berlaku_mulai')
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy('kelompok_penerima_manfaat_id');
+
+            $allKelompok = MasterHistoryService::kpmAsOf($unitSppg->id, $asOfDate)
+                ->map(function ($k) use ($histGrouped) {
+                    $k->setAttribute('histories', ($histGrouped[$k->id] ?? collect())->take(40)->values());
+                    return $k;
+                });
+            $kelompokList = $hasFilter ? $filterCollection($allKelompok) : $allKelompok;
+        } else {
+            $allKelompok = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)
+                ->with([
+                    'rincian',
+                    'histories' => fn ($q) => $q->with('changedByUser:id,nama')->limit(40),
+                ])
+                ->orderBy('is_aktif', 'desc')
+                ->orderBy('id', 'asc')
+                ->get();
+            $kelompokList = $hasFilter ? $filterCollection($allKelompok) : $allKelompok;
+        }
 
         $allKelompokAktif = $allKelompok->where('is_aktif', true);
         $allKelompokNonaktif = $allKelompok->where('is_aktif', false);
@@ -123,11 +148,13 @@ class KelompokPenerimaManfaatController extends Controller
             'kelompokList' => $kelompokList,
             'stats' => $summary,
             'summary' => $summary,
+            'asOfDate' => $asOfDate,
             'filters' => [
                 'search' => $request->input('search', ''),
                 'kategori' => $request->input('kategori', ''),
                 'jenis_kepemilikan' => $request->input('jenis_kepemilikan', ''),
                 'status' => $request->input('status', ''),
+                'tanggal' => $asOfDate ?? '',
             ],
         ]);
     }
@@ -193,6 +220,8 @@ class KelompokPenerimaManfaatController extends Controller
             'rincian.*.waktu_batas_makan' => ['required', 'string', 'max:10'],
             'rincian.*.jumlah_laki_laki' => ['required', 'integer', 'min:0'],
             'rincian.*.jumlah_perempuan' => ['required', 'integer', 'min:0'],
+            'berlaku_mulai' => ['nullable', 'date'],
+            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
         ], [
             'nama_kelompok.required' => 'Nama kelompok penerima manfaat wajib diisi.',
             'kategori.required' => 'Kategori penerima manfaat wajib dipilih.',
@@ -221,8 +250,10 @@ class KelompokPenerimaManfaatController extends Controller
 
         $isAktif = $request->has('is_aktif') ? $request->boolean('is_aktif') : true;
         $validated['is_aktif'] = $isAktif;
+        $effectiveDate = MasterHistoryService::normalizeDate($validated['berlaku_mulai'] ?? null);
+        $alasan = trim((string) ($validated['alasan_perubahan'] ?? '')) ?: 'Pendaftaran kelompok penerima manfaat baru';
 
-        DB::transaction(function () use ($validated, $unitSppg, $request) {
+        DB::transaction(function () use ($validated, $unitSppg, $request, $effectiveDate, $alasan, $user) {
             $totalLakiLaki = 0;
             $totalPerempuan = 0;
             $totalPorsiKecil = 0;
@@ -300,6 +331,13 @@ class KelompokPenerimaManfaatController extends Controller
                     'total' => $l + $p,
                 ]);
             }
+            MasterHistoryService::recordKpmVersion(
+                $kelompok->fresh(['rincian']),
+                $effectiveDate,
+                'versioned',
+                $alasan,
+                $user->id
+            );
             KelompokPenerimaManfaat::clearUnitCache($unitSppg->id);
         });
 
@@ -492,6 +530,9 @@ class KelompokPenerimaManfaatController extends Controller
             'rincian.*.waktu_batas_makan' => ['required', 'string', 'max:10'],
             'rincian.*.jumlah_laki_laki' => ['required', 'integer', 'min:0'],
             'rincian.*.jumlah_perempuan' => ['required', 'integer', 'min:0'],
+            'history_mode' => ['nullable', 'string', 'in:versioned,typo'],
+            'berlaku_mulai' => ['nullable', 'date'],
+            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
         ], [
             'nama_kelompok.required' => 'Nama kelompok penerima manfaat wajib diisi.',
             'kategori.required' => 'Kategori penerima manfaat wajib dipilih.',
@@ -520,8 +561,11 @@ class KelompokPenerimaManfaatController extends Controller
 
         $isAktif = $request->has('is_aktif') ? $request->boolean('is_aktif') : $penerima_manfaat->is_aktif;
         $validated['is_aktif'] = $isAktif;
+        $historyMode = $validated['history_mode'] ?? 'versioned';
+        $effectiveDate = MasterHistoryService::normalizeDate($validated['berlaku_mulai'] ?? null);
+        $alasan = trim((string) ($validated['alasan_perubahan'] ?? '')) ?: ($historyMode === 'typo' ? 'Koreksi salah ketik data PM' : 'Pembaruan data kelompok penerima manfaat');
 
-        DB::transaction(function () use ($validated, $penerima_manfaat, $unitSppg, $request) {
+        DB::transaction(function () use ($validated, $penerima_manfaat, $unitSppg, $request, $historyMode, $effectiveDate, $alasan, $user) {
             $totalLakiLaki = 0;
             $totalPerempuan = 0;
             $totalPorsiKecil = 0;
@@ -601,14 +645,21 @@ class KelompokPenerimaManfaatController extends Controller
                     'total' => $l + $p,
                 ]);
             }
+            MasterHistoryService::recordKpmVersion(
+                $penerima_manfaat->fresh(['rincian']),
+                $effectiveDate,
+                $historyMode,
+                $alasan,
+                $user->id
+            );
             KelompokPenerimaManfaat::clearUnitCache($unitSppg->id);
         });
 
-        return redirect()->route('penerima-manfaat.index')->with('success', 'Data Kelompok Penerima Manfaat berhasil diperbarui.');
+        return redirect()->route('penerima-manfaat.index')->with('success', 'Data Kelompok Penerima Manfaat berhasil diperbarui (riwayat tanggal efektif terjaga).');
     }
 
     /**
-     * Remove the specified Kelompok Penerima Manfaat from storage.
+     * Mengarsipkan Kelompok Penerima Manfaat (soft delete + riwayat nonaktif).
      */
     public function destroy(Request $request, KelompokPenerimaManfaat $penerima_manfaat): RedirectResponse
     {
@@ -619,10 +670,21 @@ class KelompokPenerimaManfaatController extends Controller
             return redirect()->route('penerima-manfaat.index')->with('error', 'Akses tidak diizinkan.');
         }
 
-        $penerima_manfaat->delete();
-        KelompokPenerimaManfaat::clearUnitCache($unitSppg->id);
+        $effectiveDate = MasterHistoryService::normalizeDate($request->input('berlaku_mulai'));
+        DB::transaction(function () use ($penerima_manfaat, $unitSppg, $effectiveDate, $user) {
+            $penerima_manfaat->update(['is_aktif' => false]);
+            MasterHistoryService::recordKpmVersion(
+                $penerima_manfaat->fresh(['rincian']),
+                $effectiveDate,
+                'versioned',
+                'Diarsipkan / Dinonaktifkan dari daftar aktif',
+                $user->id
+            );
+            $penerima_manfaat->delete();
+            KelompokPenerimaManfaat::clearUnitCache($unitSppg->id);
+        });
 
-        return redirect()->route('penerima-manfaat.index')->with('success', 'Kelompok Penerima Manfaat berhasil dihapus.');
+        return redirect()->route('penerima-manfaat.index')->with('success', 'Kelompok Penerima Manfaat berhasil diarsipkan (jejak WO, distribusi & insentif lama tetap terjaga).');
     }
 
     /**
@@ -638,9 +700,20 @@ class KelompokPenerimaManfaatController extends Controller
         }
 
         $newStatus = !$penerima_manfaat->is_aktif;
-        $penerima_manfaat->update(['is_aktif' => $newStatus]);
+        $effectiveDate = MasterHistoryService::normalizeDate($request->input('berlaku_mulai'));
+        $alasan = trim((string) $request->input('alasan_perubahan', '')) ?: ($newStatus ? 'Kelompok PM diaktifkan kembali' : 'Kelompok PM dinonaktifkan');
 
-        KelompokPenerimaManfaat::clearUnitCache($unitSppg->id);
+        DB::transaction(function () use ($penerima_manfaat, $newStatus, $effectiveDate, $alasan, $user, $unitSppg) {
+            $penerima_manfaat->update(['is_aktif' => $newStatus]);
+            MasterHistoryService::recordKpmVersion(
+                $penerima_manfaat->fresh(['rincian']),
+                $effectiveDate,
+                'versioned',
+                $alasan,
+                $user->id
+            );
+            KelompokPenerimaManfaat::clearUnitCache($unitSppg->id);
+        });
 
         $statusText = $newStatus ? 'diaktifkan' : 'dinonaktifkan';
         return back()->with('success', "Kelompok {$penerima_manfaat->nama_kelompok} berhasil {$statusText}.");
@@ -859,28 +932,41 @@ class KelompokPenerimaManfaatController extends Controller
 
         $activePeriode = $periodes->firstWhere('id', (int) $periodeId) ?: ($periodes->firstWhere('status', 'aktif') ?: $periodes->first());
 
-        $query = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)->where('is_aktif', true)->with('rincian');
+        $unitIdTarget = $unitSppg ? $unitSppg->id : 1;
+
+        // Ambil catatan distribusi dan WO dalam rentang lebih dulu untuk menjaga data PM yang pernah terlayani pada rentang ini
+        $distribusiRecordsPre = DistribusiPenerimaManfaat::where('unit_sppg_id', $unitIdTarget)
+            ->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
+            ->get();
+        $extraKpmIds = $distribusiRecordsPre->pluck('kelompok_id')->unique()->map(fn ($id) => (int) $id)->all();
+
+        $allKelompok = MasterHistoryService::kpmInRange(
+            $unitIdTarget,
+            $startDate->format('Y-m-d'),
+            $endDate->format('Y-m-d'),
+            $extraKpmIds
+        )->filter(fn ($k) => (bool) $k->is_aktif || in_array((int) $k->id, $extraKpmIds, true));
 
         if (!empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_kelompok', 'like', "%{$search}%")
-                    ->orWhere('kode_identitas', 'like', "%{$search}%")
-                    ->orWhere('nama_pic', 'like', "%{$search}%")
-                    ->orWhere('desa_kelurahan', 'like', "%{$search}%");
+            $sLower = mb_strtolower($search);
+            $allKelompok = $allKelompok->filter(function ($k) use ($sLower) {
+                return str_contains(mb_strtolower((string) $k->nama_kelompok), $sLower)
+                    || str_contains(mb_strtolower((string) $k->kode_identitas), $sLower)
+                    || str_contains(mb_strtolower((string) $k->nama_pic), $sLower)
+                    || str_contains(mb_strtolower((string) $k->desa_kelurahan), $sLower);
             });
         }
 
         if (!empty($kategoriFilter) && $kategoriFilter !== 'all') {
             if ($kategoriFilter === 'Sekolah') {
-                $query->where('kategori', '!=', 'Posyandu');
+                $allKelompok = $allKelompok->filter(fn ($k) => $k->kategori !== 'Posyandu');
             } elseif ($kategoriFilter === 'Posyandu') {
-                $query->where('kategori', 'Posyandu');
+                $allKelompok = $allKelompok->filter(fn ($k) => $k->kategori === 'Posyandu');
             } else {
-                $query->where('kategori', $kategoriFilter);
+                $allKelompok = $allKelompok->filter(fn ($k) => $k->kategori === $kategoriFilter);
             }
         }
-
-        $allKelompok = $query->orderBy('is_aktif', 'desc')->orderBy('id', 'asc')->get();
+        $allKelompok = $allKelompok->values();
 
         // Hitung selisih hari
         $totalHari = (int) $startDate->diffInDays($endDate) + 1;
@@ -1215,7 +1301,7 @@ class KelompokPenerimaManfaatController extends Controller
         $records = [];
         $deleteByKelompok = [];
 
-        $kelompoks = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)->get()->keyBy('id');
+        $kelompoks = KelompokPenerimaManfaat::withTrashed()->with('rincian')->where('unit_sppg_id', $unitSppg->id)->get()->keyBy('id');
 
         // Kumpulkan semua tanggal unik untuk mencari referensi Work Order yang relevan
         $allDates = [];
@@ -1247,19 +1333,39 @@ class KelompokPenerimaManfaatController extends Controller
             foreach ($dates as $tgl => $status) {
                 if (in_array($status, $allowedStatuses)) {
                     $woKel = $wosByDate[$tgl][(int) $kelompokId] ?? null;
-                    $pk = $woKel ? (int) $woKel->porsi_kecil : $basePk;
-                    $pb = $woKel ? (int) $woKel->porsi_besar : $basePb;
-                    $total = $woKel ? (int) $woKel->total_penerima : $baseTotal;
+                    $kpmSnap = MasterHistoryService::kpmSnapshotOnDate($unitSppg->id, (int) $kelompokId, $tgl);
+                    $snapPk = $kpmSnap ? (int) ($kpmSnap['total_porsi_kecil'] ?? 0) : $basePk;
+                    $snapPb = $kpmSnap ? (int) ($kpmSnap['total_porsi_besar'] ?? 0) : $basePb;
+                    $snapTotal = $snapPk + $snapPb;
+
+                    $pk = $woKel ? (int) $woKel->porsi_kecil : $snapPk;
+                    $pb = $woKel ? (int) $woKel->porsi_besar : $snapPb;
+                    $total = $woKel ? (int) $woKel->total_penerima : $snapTotal;
+
+                    $fullSnap = $kpmSnap ?: [];
+                    if ($woKel) {
+                        $fullSnap['wo_snapshot'] = [
+                            'porsi_kecil' => (int) $woKel->porsi_kecil,
+                            'porsi_besar' => (int) $woKel->porsi_besar,
+                            'total_penerima' => (int) $woKel->total_penerima,
+                            'rincian' => $woKel->rincian,
+                            'detail_alergi' => $woKel->detail_alergi,
+                        ];
+                    }
 
                     $records[] = [
                         'kelompok_id' => (int) $kelompokId,
                         'unit_sppg_id' => $unitSppg->id,
+                        'nama_kelompok' => $woKel?->nama_kelompok ?: ($kpmSnap['nama_kelompok'] ?? ($kpm?->nama_kelompok ?? 'Kelompok')),
+                        'kategori' => $woKel?->kategori ?: ($kpmSnap['kategori'] ?? ($kpm?->kategori ?? 'Sekolah')),
                         'tanggal' => $tgl,
                         'status' => $status,
                         'porsi_kecil' => $pk,
                         'porsi_besar' => $pb,
                         'total_porsi' => $total,
+                        'jumlah_kader' => (int) ($kpmSnap['jumlah_kader'] ?? ($kpm?->jumlah_kader ?? 0)),
                         'keterangan' => null,
+                        'snapshot_kelompok' => json_encode($fullSnap),
                         'created_at' => $now,
                         'updated_at' => $now,
                     ];
@@ -1274,7 +1380,7 @@ class KelompokPenerimaManfaatController extends Controller
                 DistribusiPenerimaManfaat::upsert(
                     $chunk,
                     ['kelompok_id', 'tanggal'],
-                    ['status', 'porsi_kecil', 'porsi_besar', 'total_porsi', 'updated_at']
+                    ['nama_kelompok', 'kategori', 'status', 'porsi_kecil', 'porsi_besar', 'total_porsi', 'jumlah_kader', 'snapshot_kelompok', 'updated_at']
                 );
             }
         }
@@ -1426,27 +1532,36 @@ class KelompokPenerimaManfaatController extends Controller
             $savedDistribusiMap[$rec->kelompok_id][$tglStr] = $rec->status;
         }
 
-        $query = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)->where('is_aktif', true);
+        $extraKpmIdsInsentif = $distribusiRecords->pluck('kelompok_id')->unique()->map(fn ($id) => (int) $id)->all();
+        $unitIdInsentif = $unitSppg ? $unitSppg->id : 1;
+        $rangeKelompokAll = MasterHistoryService::kpmInRange(
+            $unitIdInsentif,
+            $startDate->format('Y-m-d'),
+            $endDate->format('Y-m-d'),
+            $extraKpmIdsInsentif
+        )->filter(fn ($k) => (bool) $k->is_aktif || in_array((int) $k->id, $extraKpmIdsInsentif, true));
 
+        $allKelompok = $rangeKelompokAll;
         if (!empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_kelompok', 'like', "%{$search}%")
-                    ->orWhere('nama_pic', 'like', "%{$search}%")
-                    ->orWhere('desa_kelurahan', 'like', "%{$search}%");
+            $sLower = mb_strtolower($search);
+            $allKelompok = $allKelompok->filter(function ($k) use ($sLower) {
+                return str_contains(mb_strtolower((string) $k->nama_kelompok), $sLower)
+                    || str_contains(mb_strtolower((string) $k->nama_pic), $sLower)
+                    || str_contains(mb_strtolower((string) $k->desa_kelurahan), $sLower);
             });
         }
 
         if (!empty($kategoriFilter) && $kategoriFilter !== 'all') {
             if ($kategoriFilter === 'Sekolah') {
-                $query->where('kategori', '!=', 'Posyandu');
+                $allKelompok = $allKelompok->filter(fn ($k) => $k->kategori !== 'Posyandu');
             } elseif ($kategoriFilter === 'Posyandu') {
-                $query->where('kategori', 'Posyandu');
+                $allKelompok = $allKelompok->filter(fn ($k) => $k->kategori === 'Posyandu');
             } else {
-                $query->where('kategori', $kategoriFilter);
+                $allKelompok = $allKelompok->filter(fn ($k) => $k->kategori === $kategoriFilter);
             }
         }
 
-        $allKelompok = $query->with(['rincian'])->orderBy('is_aktif', 'desc')->orderBy('id', 'asc')->get();
+        $allKelompok = $allKelompok->values();
 
         // Helper penghitung jumlah PM sekolah berdasarkan filter komponen (Semua, Siswa, Guru, Tendik, Guru & Tendik)
         $countPmByKomponen = function ($rincianItems, string $komponen): int {
@@ -1691,10 +1806,7 @@ class KelompokPenerimaManfaatController extends Controller
             // 2. Kategori Posyandu 3B seluruhnya dikompulir/ditotal secara per SPPG menjadi 1 baris
             $posyanduList = collect();
             if ($kategoriFilter !== 'Sekolah') {
-                $posyanduKelompoks = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)
-                    ->where('is_aktif', true)
-                    ->where('kategori', 'Posyandu')
-                    ->get();
+                $posyanduKelompoks = $rangeKelompokAll->filter(fn ($k) => $k->kategori === 'Posyandu')->values();
 
                 $matchSearch = true;
                 if (!empty($search)) {

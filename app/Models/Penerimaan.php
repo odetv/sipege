@@ -24,8 +24,10 @@ class Penerimaan extends Model
         'work_order_id',
         'supplier_id',
         'supplier_nama',
+        'snapshot_supplier',
         'penerima_petugas_id',
         'penerima_nama',
+        'snapshot_petugas',
         'nama_barang',
         'kategori',
         'kondisi',
@@ -40,6 +42,8 @@ class Penerimaan extends Model
     protected $casts = [
         'tanggal_terima' => 'date:Y-m-d',
         'jumlah' => 'float',
+        'snapshot_supplier' => 'array',
+        'snapshot_petugas' => 'array',
     ];
 
     protected static function booted(): void
@@ -63,12 +67,12 @@ class Penerimaan extends Model
 
     public function supplier(): BelongsTo
     {
-        return $this->belongsTo(Supplier::class, 'supplier_id');
+        return $this->belongsTo(Supplier::class, 'supplier_id')->withTrashed();
     }
 
     public function penerimaPetugas(): BelongsTo
     {
-        return $this->belongsTo(Petugas::class, 'penerima_petugas_id');
+        return $this->belongsTo(Petugas::class, 'penerima_petugas_id')->withTrashed();
     }
 
     public function creator(): BelongsTo

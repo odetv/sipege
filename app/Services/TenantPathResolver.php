@@ -28,6 +28,7 @@ class TenantPathResolver
         'aset_struktur' => 'aset/struktur',
         'aset_plang' => 'aset/plang-ruangan',
         'aset_poster' => 'aset/poster',
+        'aset_lainnya' => 'aset/lainnya',
         'petunjuk_sop' => 'petunjuk/sop',
         'petunjuk_juknis' => 'petunjuk/juknis',
         'petunjuk_pedoman' => 'petunjuk/pedoman',
@@ -276,8 +277,11 @@ class TenantPathResolver
             return null;
         }
 
-        // 1. Jika URL merujuk ke endpoint internal /files/{uuid}/stream atau /files/{uuid}/download
-        if (preg_match('#/files/([0-9a-fA-F-]{36})/(?:stream|download)#', $target, $matches)) {
+        // 1. Jika URL merujuk ke endpoint internal /files/{uuid}/stream atau /aset-digital/public/{uuid}
+        if (
+            preg_match('#/files/([0-9a-fA-F-]{36})/(?:stream|download)#', $target, $matches)
+            || preg_match('#/aset-digital/public/([0-9a-fA-F-]{36})(?:/download)?#', $target, $matches)
+        ) {
             $tenantFile = \App\Models\TenantFile::where('uuid', $matches[1])->first();
             if ($tenantFile) {
                 return self::copyTenantFileToLocalReadable($tenantFile);

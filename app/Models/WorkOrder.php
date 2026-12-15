@@ -53,6 +53,7 @@ class WorkOrder extends Model
         'catatan' => 'array',
         'jadwal_operasional' => 'array',
         'porsi_tambahan' => 'array',
+        'snapshot_pejabat' => 'array',
     ];
 
     public function unitSppg(): BelongsTo

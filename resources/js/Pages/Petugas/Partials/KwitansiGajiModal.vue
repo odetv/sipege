@@ -18,7 +18,7 @@ import {
 import jsPDF from "jspdf";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 import { getActiveKopConfig, generateKopHtml } from "@/Services/kopDokumenHelper";
-import { LOGO_BGN_BASE64, LOGO_YAYASAN_BASE64 } from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 
 const props = defineProps({
     show: { type: Boolean, default: false },
@@ -300,9 +300,12 @@ const renderedKopHtml = computed(() => {
 // ─── Download PDF Kuitansi Langsung (jsPDF Vector Crisp, 1 Kuitansi per Hal) ───
 async function downloadPdfKwitansi() {
     if (displayedReceipts.value.length === 0) return;
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Kuitansi Gaji / Bonus Petugas PDF");
+    if (!confirmed) return;
     isGeneratingPdf.value = true;
 
     try {
+        const kopLogos = await resolveKopLogosForExport(kopConfig.value);
         const doc = new jsPDF({
             orientation: "portrait",
             unit: "mm",
@@ -322,16 +325,16 @@ async function downloadPdfKwitansi() {
                     : receiptList.value.findIndex((r) => r.petugas.id === row.petugas.id);
             const nomorKuitansi = getFormattedNomorKuitansi(itemIdx >= 0 ? itemIdx : idx);
 
-            // 1. Kop Dokumen Resmi
+            // 1. Kop Dokumen Resmi (cek Pribadi -> Publik)
             try {
-                if (LOGO_BGN_BASE64) {
-                    doc.addImage(LOGO_BGN_BASE64, "PNG", 18, 14, 18, 18);
+                if (kopLogos.kiri?.dataUrl) {
+                    doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || "PNG", 18, 14, 18, 18);
                 }
             } catch (e) {}
 
             try {
-                if (LOGO_YAYASAN_BASE64) {
-                    doc.addImage(LOGO_YAYASAN_BASE64, "PNG", 174, 14, 18, 18);
+                if (kopLogos.kanan?.dataUrl) {
+                    doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || "PNG", 174, 14, 18, 18);
                 }
             } catch (e) {}
 

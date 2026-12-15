@@ -9,6 +9,7 @@ use App\Models\Supplier;
 use App\Models\TenantFile;
 use App\Models\UnitSppg;
 use App\Models\WorkOrder;
+use App\Services\MasterHistoryService;
 use App\Services\TenantFileService;
 use App\Services\TenantPathResolver;
 use Carbon\Carbon;
@@ -45,15 +46,26 @@ class PenerimaanController extends Controller
             ->values();
 
         $isAllTime = filter_var($request->query('is_all_time') ?? $request->query('isAllTime'), FILTER_VALIDATE_BOOLEAN);
-        $mode = $request->query('mode', 'periode');
-        $todayStr = Carbon::today()->format('Y-m-d');
+        $todayStr = Carbon::now('Asia/Makassar')->format('Y-m-d');
+
+        $requestedPeriodeId = $request->query('periode_id');
+        $hasExplicitStart = $request->filled('tanggal_mulai') || $request->filled('start_date');
+        $mode = $request->query('mode');
+        if (!$mode) {
+            if ($requestedPeriodeId && $requestedPeriodeId !== 'all') {
+                $mode = 'periode';
+            } elseif ($hasExplicitStart) {
+                $mode = 'rentang';
+            } else {
+                $mode = 'hari_ini';
+            }
+        }
 
         $activePeriode = null;
-        $requestedPeriodeId = $request->query('periode_id');
         if ($requestedPeriodeId && $requestedPeriodeId !== 'all') {
             $activePeriode = $periodeList->firstWhere('id', (int) $requestedPeriodeId);
         }
-        if (!$activePeriode) {
+        if (!$activePeriode && $mode === 'periode') {
             $activePeriode = $periodeList->first();
         }
 
@@ -141,6 +153,7 @@ class PenerimaanController extends Controller
 
         $suppliersList = Supplier::query()
             ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
+            ->where(fn ($q) => $q->whereNull('is_aktif')->orWhere('is_aktif', true))
             ->orderBy('nama_usaha')
             ->get(['id', 'nama_usaha', 'jenis_supplier']);
 
@@ -298,6 +311,7 @@ class PenerimaanController extends Controller
 
         $suppliersList = Supplier::query()
             ->where('unit_sppg_id', $unitId)
+            ->where(fn ($q) => $q->whereNull('is_aktif')->orWhere('is_aktif', true))
             ->orderBy('nama_usaha')
             ->get(['id', 'nama_usaha', 'jenis_supplier']);
 
@@ -560,6 +574,14 @@ class PenerimaanController extends Controller
             ) {
                 $sharedNote = !empty($validated['keterangan']) ? trim($validated['keterangan']) : null;
                 $created = [];
+                $scopeUnitId = (int) ($unitId ?? $workOrder?->unit_sppg_id ?? 0);
+                $tglTerimaStr = MasterHistoryService::normalizeDate($validated['tanggal_terima']);
+                $snapshotSupplier = ($supplier && $scopeUnitId > 0)
+                    ? (MasterHistoryService::supplierSnapshotOnDate($scopeUnitId, $supplier->id, $tglTerimaStr) ?? MasterHistoryService::buildSupplierSnapshot($supplier))
+                    : ($supplier ? MasterHistoryService::buildSupplierSnapshot($supplier) : null);
+                $snapshotPetugas = ($petugas && $scopeUnitId > 0)
+                    ? (MasterHistoryService::petugasSnapshotOnDate($scopeUnitId, $petugas->id, $tglTerimaStr) ?? MasterHistoryService::buildPetugasSnapshot($petugas))
+                    : ($petugas ? MasterHistoryService::buildPetugasSnapshot($petugas) : null);
 
                 foreach ($itemsInput as $origKey => $row) {
                     $rowNote = !empty($row['keterangan']) ? trim($row['keterangan']) : $sharedNote;
@@ -568,8 +590,10 @@ class PenerimaanController extends Controller
                         'work_order_id' => $workOrder?->id,
                         'supplier_id' => $supplier?->id,
                         'supplier_nama' => $supplierNama,
+                        'snapshot_supplier' => $snapshotSupplier,
                         'penerima_petugas_id' => $petugas?->id,
                         'penerima_nama' => $penerimaNama,
+                        'snapshot_petugas' => $snapshotPetugas,
                         'nama_barang' => trim($row['nama_barang']),
                         'kategori' => $row['kategori'],
                         'kondisi' => trim($row['kondisi']),
@@ -709,12 +733,22 @@ class PenerimaanController extends Controller
                 ->findOrFail($validated['work_order_id']);
         }
 
+        $tglTerimaStr = MasterHistoryService::normalizeDate($validated['tanggal_terima']);
+        $snapshotSupplier = ($supplier && $scopeUnitId)
+            ? (MasterHistoryService::supplierSnapshotOnDate((int) $scopeUnitId, $supplier->id, $tglTerimaStr) ?? MasterHistoryService::buildSupplierSnapshot($supplier))
+            : ($supplier ? MasterHistoryService::buildSupplierSnapshot($supplier) : null);
+        $snapshotPetugas = ($petugas && $scopeUnitId)
+            ? (MasterHistoryService::petugasSnapshotOnDate((int) $scopeUnitId, $petugas->id, $tglTerimaStr) ?? MasterHistoryService::buildPetugasSnapshot($petugas))
+            : ($petugas ? MasterHistoryService::buildPetugasSnapshot($petugas) : null);
+
         $penerimaan->update([
             'work_order_id' => $workOrder?->id,
             'supplier_id' => $supplier?->id,
             'supplier_nama' => $supplierNama,
+            'snapshot_supplier' => $snapshotSupplier,
             'penerima_petugas_id' => $petugas?->id,
             'penerima_nama' => $penerimaNama,
+            'snapshot_petugas' => $snapshotPetugas,
             'nama_barang' => trim($validated['nama_barang']),
             'kategori' => $validated['kategori'],
             'kondisi' => trim($validated['kondisi']),
@@ -960,9 +994,11 @@ class PenerimaanController extends Controller
                 'status' => $item->workOrder->status,
             ] : null,
             'supplier_id' => $item->supplier_id,
-            'supplier_nama' => $item->supplier_nama ?: ($item->supplier?->nama_usaha ?? '-'),
+            'supplier_nama' => $item->supplier_nama ?: ($item->snapshot_supplier['nama_usaha'] ?? ($item->supplier?->nama_usaha ?? '-')),
+            'snapshot_supplier' => $item->snapshot_supplier,
             'penerima_petugas_id' => $item->penerima_petugas_id,
-            'penerima_nama' => $item->penerima_nama ?: ($item->penerimaPetugas?->nama ?? '-'),
+            'penerima_nama' => $item->penerima_nama ?: ($item->snapshot_petugas['nama'] ?? ($item->penerimaPetugas?->nama ?? '-')),
+            'snapshot_petugas' => $item->snapshot_petugas,
             'nama_barang' => $item->nama_barang,
             'kategori' => $item->kategori,
             'kondisi' => $item->kondisi,

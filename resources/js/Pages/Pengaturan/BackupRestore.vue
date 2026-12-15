@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import {
@@ -9,7 +9,6 @@ import {
     Archive,
     Clock,
     CalendarClock,
-    Plus,
     RotateCcw,
     Download,
     Trash2,
@@ -22,7 +21,6 @@ import {
     FileArchive,
     CheckCircle2,
     AlertTriangle,
-    Info,
     Settings2,
     Lock,
     FileCheck,
@@ -30,12 +28,26 @@ import {
     X,
     FolderKanban,
     Loader2,
+    Layers,
+    Eye,
+    Table,
+    Image as ImageIcon,
+    Activity,
+    MoreHorizontal,
 } from "lucide-vue-next";
 
 const props = defineProps({
     unitSppg: {
         type: Object,
         default: () => ({}),
+    },
+    allUnitsSppg: {
+        type: Array,
+        default: () => [],
+    },
+    isSuperAdmin: {
+        type: Boolean,
+        default: false,
     },
     summary: {
         type: Object,
@@ -53,33 +65,96 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    activeTasks: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
 
-// Active Tab State
-const activeTab = ref("riwayat"); // 'riwayat' | 'buat' | 'restore' | 'jadwal'
+// Active Tab State: hanya 'riwayat' dan 'penjadwalan'
+const activeTab = ref("riwayat");
 
 // Filter & Search State
 const searchQuery = ref("");
+const filterAktivitas = ref("semua"); // 'semua' | 'cadangan' | 'pemulihan'
 const filterTipe = ref("semua");
 
-// Form Buat Cadangan Baru
+// Modal Cadangkan (Buat Cadangan Baru)
+const isCreateModalOpen = ref(false);
 const formBackup = ref({
     lingkup: "full", // 'full' | 'database' | 'media'
-    format_kompresi: "zip",
+    format_kompresi: "zip", // 'zip' | 'tar_gz'
+    cakupan_unit: props.unitSppg?.id ? "unit" : "platform", // 'unit' | 'platform' (Semua SPPG)
     gunakan_enkripsi: false,
     kata_sandi: "",
     catatan: "",
 });
 
-// Form Konfigurasi Jadwal Otomatis
+const capturedUnitsForBackup = computed(() => {
+    const all = Array.isArray(props.allUnitsSppg) ? props.allUnitsSppg : [];
+    if (formBackup.value.cakupan_unit === "platform" || !props.unitSppg?.id) {
+        return all;
+    }
+    const current = all.find((u) => Number(u.id) === Number(props.unitSppg.id));
+    if (current) {
+        return [current];
+    }
+    return props.unitSppg?.id
+        ? [
+              {
+                  id: props.unitSppg.id,
+                  id_sppg: props.unitSppg.id_sppg,
+                  nama: props.unitSppg.nama || "Unit SPPG Aktif",
+                  status: props.unitSppg.status || null,
+                  wilayah: "",
+              },
+          ]
+        : [];
+});
+
+watch(
+    () => formBackup.value.gunakan_enkripsi,
+    (enabled) => {
+        if (enabled && formBackup.value.format_kompresi !== "zip") {
+            formBackup.value.format_kompresi = "zip";
+        }
+    }
+);
+watch(
+    () => formBackup.value.format_kompresi,
+    (fmt) => {
+        if (fmt !== "zip" && formBackup.value.gunakan_enkripsi) {
+            formBackup.value.gunakan_enkripsi = false;
+            formBackup.value.kata_sandi = "";
+        }
+    }
+);
+
+// Modal Pulihkan (Unggah Arsip Eksternal — Wajib 2 Langkah: Validasi Ketat lalu Pulihkan)
+const isUploadRestoreModalOpen = ref(false);
+const externalRestoreFile = ref(null);
+const externalFileInputRef = ref(null);
+const isDraggingArchive = ref(false);
+const externalRestorePassword = ref("");
+const externalRestoreConfirmInput = ref("");
+const dryRunResult = ref(null);
+const dryRunError = ref(null);
+
+watch(externalRestorePassword, () => {
+    dryRunResult.value = null;
+    dryRunError.value = null;
+    externalRestoreConfirmInput.value = "";
+});
+
+// Form Penjadwalan (Default: Manual / false)
 const formJadwal = ref({
-    auto_backup: props.scheduleConfig?.auto_backup ?? true,
+    auto_backup: props.scheduleConfig?.auto_backup ?? false,
     frekuensi: props.scheduleConfig?.frekuensi ?? "harian",
     jam_eksekusi: props.scheduleConfig?.jam_eksekusi ?? "01:00",
     retensi_hari: props.scheduleConfig?.retensi_hari ?? 14,
-    simpan_cloud: props.scheduleConfig?.simpan_cloud ?? false,
+    simpan_cloud: props.summary?.is_cloud_active ?? props.scheduleConfig?.simpan_cloud ?? false,
     tipe_default: props.scheduleConfig?.tipe_default ?? "full",
 });
 
@@ -88,15 +163,40 @@ const isRestoreModalOpen = ref(false);
 const selectedBackupForRestore = ref(null);
 const restoreConfirmationInput = ref("");
 const restorePasswordInput = ref("");
+const modalInspectResult = ref(null);
+const modalInspectError = ref(null);
+watch(restorePasswordInput, () => {
+    modalInspectResult.value = null;
+    modalInspectError.value = null;
+});
 const isBusy = ref(false);
-const feedbackMessage = ref(null); // { type: 'success' | 'error', text: string }
+const feedbackMessage = ref(null);
+const lastOperationReport = ref(null);
 
-// External ZIP Restore States
-const externalRestoreFile = ref(null);
-const externalFileInputRef = ref(null);
-const externalRestoreMode = ref("dry_run"); // 'dry_run' | 'direct'
-const externalRestorePassword = ref("");
-const dryRunResult = ref(null);
+// Modal Detail Log Pemulihan
+const isRestoreLogDetailOpen = ref(false);
+const selectedRestoreLog = ref(null);
+
+// Modal Aksi Baris Riwayat & Modal Konfirmasi Hapus
+const isRowActionModalOpen = ref(false);
+const selectedRowActionItem = ref(null);
+const isDeleteModalOpen = ref(false);
+const selectedItemToDelete = ref(null);
+
+// Preview Modal States (untuk arsip cadangan)
+const isPreviewModalOpen = ref(false);
+const selectedPreviewItem = ref(null);
+const previewData = ref(null);
+const previewLoading = ref(false);
+const previewError = ref(null);
+const previewTab = ref("tables");
+const previewTableSearch = ref("");
+const previewMediaSearch = ref("");
+const previewPasswordInput = ref("");
+
+// Background Task Tracking States
+const trackedTasks = ref([...(props.activeTasks || [])]);
+let pollTimer = null;
 
 function showFeedback(type, text) {
     feedbackMessage.value = { type, text };
@@ -104,28 +204,138 @@ function showFeedback(type, text) {
         if (feedbackMessage.value?.text === text) {
             feedbackMessage.value = null;
         }
-    }, 6000);
+    }, 8000);
 }
+
+function formatBytes(bytes) {
+    const num = Number(bytes || 0);
+    if (num >= 1073741824) return (num / 1073741824).toFixed(2) + " GB";
+    if (num >= 1048576) return (num / 1048576).toFixed(2) + " MB";
+    if (num >= 1024) return (num / 1024).toFixed(1) + " KB";
+    return num + " B";
+}
+
+function categoryLabel(cat) {
+    const map = {
+        wo_dokumentasi: "Foto Dokumentasi Work Order",
+        penerimaan_foto: "Foto Bukti Penerimaan",
+        unit_sppg_photo: "Foto Profil Unit SPPG",
+        profil_unit: "Foto Profil Unit SPPG",
+        profil_avatar: "Avatar Pengguna",
+        kop_logo: "Logo Kop Dokumen",
+        bukti_keuangan: "Bukti Keuangan",
+        bukti_po: "Bukti Purchase Order",
+        bukti_residu: "Bukti Residu Limbah",
+        keamanan: "Dokumentasi Keamanan",
+        storage_assets: "Aset Penyimpanan Publik",
+    };
+    return map[cat] || cat;
+}
+
+// Background Task Polling
+const hasRunningTask = computed(() =>
+    trackedTasks.value.some((t) => t.status === "queued" || t.status === "running")
+);
+
+function upsertTask(taskObj) {
+    if (!taskObj || !taskObj.task_id) return;
+    const idx = trackedTasks.value.findIndex((t) => t.task_id === taskObj.task_id);
+    if (idx === -1) {
+        trackedTasks.value.unshift(taskObj);
+    } else {
+        trackedTasks.value[idx] = taskObj;
+    }
+}
+
+function dismissTask(taskId) {
+    trackedTasks.value = trackedTasks.value.filter((t) => t.task_id !== taskId);
+}
+
+function startPollingIfNeeded() {
+    if (pollTimer || !hasRunningTask.value) return;
+
+    pollTimer = setInterval(async () => {
+        const activeList = trackedTasks.value.filter(
+            (t) => t.status === "queued" || t.status === "running"
+        );
+        if (activeList.length === 0) {
+            stopPolling();
+            return;
+        }
+
+        let completedAny = false;
+        for (const t of activeList) {
+            try {
+                const res = await fetch(
+                    route("admin.pengaturan.cadangkan-pulihkan.tasks.status", { taskId: t.task_id }),
+                    { headers: { Accept: "application/json" } }
+                );
+                if (!res.ok) continue;
+                const data = await res.json();
+                if (data?.success && data.task) {
+                    const prevStatus = t.status;
+                    upsertTask(data.task);
+                    if (prevStatus !== "completed" && data.task.status === "completed") {
+                        completedAny = true;
+                        showFeedback("success", data.task.message);
+                        if (data.task.type === "restore" && data.task.result) {
+                            lastOperationReport.value = data.task.result;
+                        }
+                    } else if (prevStatus !== "failed" && data.task.status === "failed") {
+                        showFeedback("error", data.task.error || data.task.message || "Tugas gagal dijalankan.");
+                    }
+                }
+            } catch {
+                // Abaikan gangguan sesaat saat polling
+            }
+        }
+
+        if (completedAny) {
+            router.reload({ preserveScroll: true });
+        }
+
+        if (!hasRunningTask.value) {
+            stopPolling();
+        }
+    }, 1200);
+}
+
+function stopPolling() {
+    if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+    }
+}
+
+onMounted(() => {
+    if (hasRunningTask.value) {
+        startPollingIfNeeded();
+    }
+});
+
+onUnmounted(() => {
+    stopPolling();
+});
 
 // Filtered History
 const filteredHistory = computed(() => {
     let list = props.backupHistory || [];
 
+    if (filterAktivitas.value !== "semua") {
+        list = list.filter((item) => (item.aktivitas || "cadangan") === filterAktivitas.value);
+    }
+
     if (filterTipe.value !== "semua") {
-        list = list.filter((item) => {
-            if (filterTipe.value === "database") return item.lingkup === "database" || item.tipe.toLowerCase().includes("database");
-            if (filterTipe.value === "media") return item.lingkup === "media" || item.tipe.toLowerCase().includes("media");
-            if (filterTipe.value === "full") return item.lingkup === "full" || item.tipe.toLowerCase().includes("full");
-            return true;
-        });
+        list = list.filter((item) => item.lingkup === filterTipe.value);
     }
 
     if (searchQuery.value.trim() !== "") {
         const q = searchQuery.value.toLowerCase().trim();
         list = list.filter(
             (item) =>
-                item.filename.toLowerCase().includes(q) ||
-                item.dibuat_oleh.toLowerCase().includes(q) ||
+                (item.filename || "").toLowerCase().includes(q) ||
+                (item.dibuat_oleh || "").toLowerCase().includes(q) ||
+                (item.dibuat_oleh_jabatan || "").toLowerCase().includes(q) ||
                 (item.keterangan && item.keterangan.toLowerCase().includes(q))
         );
     }
@@ -133,10 +343,187 @@ const filteredHistory = computed(() => {
     return list;
 });
 
+const historyCounts = computed(() => {
+    const all = props.backupHistory || [];
+    return {
+        semua: all.length,
+        cadangan: all.filter((i) => (i.aktivitas || "cadangan") === "cadangan").length,
+        pemulihan: all.filter((i) => i.aktivitas === "pemulihan").length,
+    };
+});
+
+const filteredPreviewTables = computed(() => {
+    const list = previewData.value?.tables || [];
+    const q = previewTableSearch.value.toLowerCase().trim();
+    if (!q) return list;
+    return list.filter((t) => (t.name || "").toLowerCase().includes(q));
+});
+
+const filteredPreviewMedia = computed(() => {
+    const list = previewData.value?.media_items || [];
+    const q = previewMediaSearch.value.toLowerCase().trim();
+    if (!q) return list;
+    return list.filter(
+        (m) =>
+            (m.original_name || "").toLowerCase().includes(q) ||
+            (m.category || "").toLowerCase().includes(q) ||
+            (m.path || "").toLowerCase().includes(q)
+    );
+});
+
+// Modal Controls
+function unlockArchivePasswordInput(event) {
+    if (event?.target?.hasAttribute?.("readonly")) {
+        event.target.removeAttribute("readonly");
+    }
+}
+
+function openCreateBackupModal() {
+    if (!formBackup.value.gunakan_enkripsi) {
+        formBackup.value.kata_sandi = "";
+    }
+    isCreateModalOpen.value = true;
+}
+
+function closeCreateBackupModal() {
+    isCreateModalOpen.value = false;
+}
+
+function openUploadRestoreModal() {
+    externalRestoreFile.value = null;
+    externalRestorePassword.value = "";
+    externalRestoreConfirmInput.value = "";
+    dryRunResult.value = null;
+    dryRunError.value = null;
+    isUploadRestoreModalOpen.value = true;
+}
+
+function closeUploadRestoreModal() {
+    isUploadRestoreModalOpen.value = false;
+    isDraggingArchive.value = false;
+    dryRunError.value = null;
+}
+
+function openRestoreLogDetail(item) {
+    selectedRestoreLog.value = item;
+    isRestoreLogDetailOpen.value = true;
+}
+
+function closeRestoreLogDetail() {
+    isRestoreLogDetailOpen.value = false;
+    selectedRestoreLog.value = null;
+}
+
+function openRowActionModal(item) {
+    selectedRowActionItem.value = item;
+    isRowActionModalOpen.value = true;
+}
+
+function closeRowActionModal() {
+    isRowActionModalOpen.value = false;
+    selectedRowActionItem.value = null;
+}
+
+function triggerRowPreview() {
+    const item = selectedRowActionItem.value;
+    closeRowActionModal();
+    if (item) {
+        openPreviewModal(item);
+    }
+}
+
+function triggerRowRestore() {
+    const item = selectedRowActionItem.value;
+    closeRowActionModal();
+    if (item) {
+        openRestoreModal(item);
+    }
+}
+
+function triggerRowDelete() {
+    const item = selectedRowActionItem.value;
+    closeRowActionModal();
+    if (item) {
+        openDeleteConfirmModal(item);
+    }
+}
+
+function openDeleteConfirmModal(item) {
+    selectedItemToDelete.value = item;
+    isDeleteModalOpen.value = true;
+}
+
+function closeDeleteConfirmModal() {
+    isDeleteModalOpen.value = false;
+    selectedItemToDelete.value = null;
+}
+
+async function openPreviewModal(item, password = null) {
+    if (item.aktivitas === "pemulihan") {
+        openRestoreLogDetail(item);
+        return;
+    }
+
+    selectedPreviewItem.value = item;
+    isPreviewModalOpen.value = true;
+    previewLoading.value = true;
+    previewError.value = null;
+    if (!password) {
+        previewData.value = null;
+        previewTableSearch.value = "";
+        previewMediaSearch.value = "";
+        previewPasswordInput.value = "";
+        previewTab.value = item.lingkup === "media" ? "media" : "tables";
+    }
+
+    try {
+        const url = new URL(
+            route("admin.pengaturan.cadangkan-pulihkan.preview", { uuid: item.uuid }),
+            window.location.origin
+        );
+        if (password) {
+            url.searchParams.set("password", password);
+        }
+        const res = await fetch(url.toString(), {
+            headers: { Accept: "application/json" },
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || "Gagal memuat pratinjau arsip.");
+        }
+        previewData.value = data.preview;
+        if (data.preview.total_tables === 0 && data.preview.media_count > 0) {
+            previewTab.value = "media";
+        }
+    } catch (err) {
+        previewError.value = err.message;
+    } finally {
+        previewLoading.value = false;
+    }
+}
+
+function closePreviewModal() {
+    isPreviewModalOpen.value = false;
+    selectedPreviewItem.value = null;
+    previewData.value = null;
+    previewError.value = null;
+    previewPasswordInput.value = "";
+}
+
+function openRestoreFromPreview() {
+    const item = selectedPreviewItem.value;
+    closePreviewModal();
+    if (item) {
+        openRestoreModal(item);
+    }
+}
+
 function openRestoreModal(item) {
     selectedBackupForRestore.value = item;
     restoreConfirmationInput.value = "";
     restorePasswordInput.value = "";
+    modalInspectResult.value = null;
+    modalInspectError.value = null;
     isRestoreModalOpen.value = true;
 }
 
@@ -145,6 +532,8 @@ function closeRestoreModal() {
     selectedBackupForRestore.value = null;
     restoreConfirmationInput.value = "";
     restorePasswordInput.value = "";
+    modalInspectResult.value = null;
+    modalInspectError.value = null;
 }
 
 function refreshHistory() {
@@ -155,7 +544,7 @@ async function createBackupNow() {
     if (isBusy.value) return;
     isBusy.value = true;
     try {
-        const res = await fetch(route("admin.pengaturan.backup-restore.store"), {
+        const res = await fetch(route("admin.pengaturan.cadangkan-pulihkan.store"), {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -166,13 +555,20 @@ async function createBackupNow() {
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-            throw new Error(data.message || "Gagal membuat cadangan.");
+            throw new Error(data.message || "Gagal memulai proses pencadangan.");
+        }
+
+        if (data.async && data.task) {
+            upsertTask(data.task);
+            startPollingIfNeeded();
+        } else {
+            router.reload({ preserveScroll: true });
         }
         showFeedback("success", data.message);
         formBackup.value.kata_sandi = "";
         formBackup.value.catatan = "";
+        closeCreateBackupModal();
         activeTab.value = "riwayat";
-        router.reload({ preserveScroll: true });
     } catch (err) {
         showFeedback("error", err.message);
     } finally {
@@ -180,12 +576,28 @@ async function createBackupNow() {
     }
 }
 
-async function executeRestoreFromHistory(mode = "direct") {
+async function executeRestoreFromHistory(mode = "dry_run") {
     if (!selectedBackupForRestore.value || isBusy.value) return;
+
+    if (mode === "direct") {
+        if (!modalInspectResult.value?.validation_token) {
+            modalInspectError.value = "Langkah wajib belum terpenuhi: jalankan Uji Validasi terlebih dahulu sebelum memulihkan data.";
+            showFeedback("error", modalInspectError.value);
+            return;
+        }
+        if (restoreConfirmationInput.value.trim().toUpperCase() !== "PULIHKAN") {
+            return;
+        }
+    }
+
     isBusy.value = true;
+    if (mode === "dry_run") {
+        modalInspectError.value = null;
+    }
+
     try {
         const res = await fetch(
-            route("admin.pengaturan.backup-restore.restore", { uuid: selectedBackupForRestore.value.uuid }),
+            route("admin.pengaturan.cadangkan-pulihkan.restore", { uuid: selectedBackupForRestore.value.uuid }),
             {
                 method: "POST",
                 headers: {
@@ -196,25 +608,50 @@ async function executeRestoreFromHistory(mode = "direct") {
                 body: JSON.stringify({
                     mode,
                     password: restorePasswordInput.value || null,
+                    validation_token: mode === "direct" ? modalInspectResult.value?.validation_token : null,
                 }),
             }
         );
         const data = await res.json();
         if (!res.ok || !data.success) {
-            throw new Error(data.message || "Gagal memulihkan arsip.");
+            throw new Error(data.message || "Gagal memproses pemulihan arsip.");
         }
+
         if (mode === "dry_run") {
-            dryRunResult.value = data;
+            modalInspectResult.value = data;
+            modalInspectError.value = null;
             showFeedback("success", data.message);
+        } else if (data.async && data.task) {
+            upsertTask(data.task);
+            startPollingIfNeeded();
+            showFeedback("success", data.message);
+            closeRestoreModal();
+            activeTab.value = "riwayat";
         } else {
+            lastOperationReport.value = data;
             showFeedback("success", data.message);
             closeRestoreModal();
             router.reload({ preserveScroll: true });
         }
     } catch (err) {
+        if (mode === "dry_run") {
+            modalInspectResult.value = null;
+            modalInspectError.value = err.message;
+        }
         showFeedback("error", err.message);
     } finally {
         isBusy.value = false;
+    }
+}
+
+function handleArchiveDrop(event) {
+    isDraggingArchive.value = false;
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+        externalRestoreFile.value = file;
+        dryRunResult.value = null;
+        dryRunError.value = null;
+        externalRestoreConfirmInput.value = "";
     }
 }
 
@@ -223,29 +660,46 @@ function onSelectExternalFile(event) {
     if (file) {
         externalRestoreFile.value = file;
         dryRunResult.value = null;
+        dryRunError.value = null;
+        externalRestoreConfirmInput.value = "";
     }
 }
 
-async function executeExternalRestore() {
+async function executeExternalRestore(mode = "dry_run") {
     if (!externalRestoreFile.value || isBusy.value) {
-        showFeedback("error", "Pilih berkas arsip .zip terlebih dahulu.");
+        showFeedback("error", "Pilih berkas arsip .zip atau .tar.gz terlebih dahulu.");
         return;
     }
 
-    if (externalRestoreMode.value === "direct" && !confirm("Yakin menimpa data aktif dengan isi berkas cadangan ini?")) {
-        return;
+    if (mode === "direct") {
+        if (!dryRunResult.value?.validation_token) {
+            dryRunError.value = "Langkah wajib belum terpenuhi: klik Validasi Berkas terlebih dahulu hingga semua pemeriksaan lulus.";
+            showFeedback("error", dryRunError.value);
+            return;
+        }
+        if (externalRestoreConfirmInput.value.trim().toUpperCase() !== "PULIHKAN") {
+            showFeedback("error", 'Ketik "PULIHKAN" untuk mengonfirmasi pemulihan data.');
+            return;
+        }
     }
 
     isBusy.value = true;
+    if (mode === "dry_run") {
+        dryRunError.value = null;
+    }
+
     try {
         const fd = new FormData();
         fd.append("file", externalRestoreFile.value);
-        fd.append("mode", externalRestoreMode.value);
+        fd.append("mode", mode);
         if (externalRestorePassword.value) {
             fd.append("password", externalRestorePassword.value);
         }
+        if (mode === "direct" && dryRunResult.value?.validation_token) {
+            fd.append("validation_token", dryRunResult.value.validation_token);
+        }
 
-        const res = await fetch(route("admin.pengaturan.backup-restore.upload-restore"), {
+        const res = await fetch(route("admin.pengaturan.cadangkan-pulihkan.upload-restore"), {
             method: "POST",
             headers: {
                 Accept: "application/json",
@@ -258,26 +712,39 @@ async function executeExternalRestore() {
             throw new Error(data.message || "Gagal memproses berkas pemulihan.");
         }
 
-        if (externalRestoreMode.value === "dry_run") {
+        if (mode === "dry_run") {
             dryRunResult.value = data;
+            dryRunError.value = null;
+            showFeedback("success", data.message);
+        } else if (data.async && data.task) {
+            upsertTask(data.task);
+            startPollingIfNeeded();
+            closeUploadRestoreModal();
+            activeTab.value = "riwayat";
+            showFeedback("success", data.message);
         } else {
-            dryRunResult.value = null;
-            externalRestoreFile.value = null;
+            lastOperationReport.value = data;
+            closeUploadRestoreModal();
             router.reload({ preserveScroll: true });
+            showFeedback("success", data.message);
         }
-        showFeedback("success", data.message);
     } catch (err) {
+        if (mode === "dry_run") {
+            dryRunResult.value = null;
+            dryRunError.value = err.message;
+        }
         showFeedback("error", err.message);
     } finally {
         isBusy.value = false;
     }
 }
 
-async function deleteBackup(item) {
-    if (!confirm(`Hapus arsip cadangan "${item.filename}" secara permanen?`)) return;
+async function confirmDeleteBackup() {
+    const item = selectedItemToDelete.value;
+    if (!item || isBusy.value) return;
     isBusy.value = true;
     try {
-        const res = await fetch(route("admin.pengaturan.backup-restore.destroy", { uuid: item.uuid }), {
+        const res = await fetch(route("admin.pengaturan.cadangkan-pulihkan.destroy", { uuid: item.uuid }), {
             method: "DELETE",
             headers: {
                 Accept: "application/json",
@@ -286,8 +753,9 @@ async function deleteBackup(item) {
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-            throw new Error(data.message || "Gagal menghapus arsip.");
+            throw new Error(data.message || "Gagal menghapus riwayat.");
         }
+        closeDeleteConfirmModal();
         showFeedback("success", data.message);
         router.reload({ preserveScroll: true });
     } catch (err) {
@@ -301,7 +769,7 @@ async function saveSchedule() {
     if (isBusy.value) return;
     isBusy.value = true;
     try {
-        const res = await fetch(route("admin.pengaturan.backup-restore.schedule"), {
+        const res = await fetch(route("admin.pengaturan.cadangkan-pulihkan.schedule"), {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -322,12 +790,16 @@ async function saveSchedule() {
         isBusy.value = false;
     }
 }
+
+function hasSchemaAdaptations(obj) {
+    return obj && Object.keys(obj).length > 0;
+}
 </script>
 
 <template>
-    <Head title="Backup & Restore - Admin SIPEGE" />
+    <Head title="Cadangkan & Pulihkan - Admin SIPEGE" />
 
-    <AppLayout title="Backup & Restore - Admin SIPEGE">
+    <AppLayout title="Cadangkan & Pulihkan - Admin SIPEGE">
         <div class="space-y-4 max-w-full pb-16">
             <!-- ─── BANNER NOTIFIKASI OPERASIONAL ─── -->
             <div
@@ -353,155 +825,244 @@ async function saveSchedule() {
                 </button>
             </div>
 
+            <!-- ─── PEMANTAU PROGRES LATAR BELAKANG REAL-TIME ─── -->
+            <div v-if="trackedTasks.length > 0" class="space-y-2.5">
+                <div
+                    v-for="task in trackedTasks"
+                    :key="task.task_id"
+                    :class="[
+                        'p-4 rounded-xl border shadow-xs transition-all space-y-2',
+                        task.status === 'failed'
+                            ? 'bg-rose-50 border-rose-200 text-rose-950'
+                            : task.status === 'completed'
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                                : task.type === 'restore'
+                                    ? 'bg-amber-50/90 border-amber-200 text-amber-950'
+                                    : 'bg-indigo-50/90 border-indigo-200 text-indigo-950',
+                    ]"
+                >
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <Loader2
+                                v-if="task.status === 'queued' || task.status === 'running'"
+                                :class="['h-4 w-4 animate-spin shrink-0', task.type === 'restore' ? 'text-amber-600' : 'text-indigo-600']"
+                            />
+                            <CheckCircle2 v-else-if="task.status === 'completed'" class="h-4 w-4 text-emerald-600 shrink-0" />
+                            <AlertTriangle v-else class="h-4 w-4 text-rose-600 shrink-0" />
+
+                            <div class="flex flex-wrap items-center gap-2 min-w-0">
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-white/80 border border-black/10">
+                                    {{ task.type === 'restore' ? 'Pemulihan' : 'Pencadangan' }}
+                                </span>
+                                <span class="text-xs font-bold truncate">{{ task.message }}</span>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="font-mono text-xs font-extrabold">{{ task.progress ?? 0 }}%</span>
+                            <button
+                                v-if="task.status === 'completed' || task.status === 'failed'"
+                                type="button"
+                                @click="dismissTask(task.task_id)"
+                                class="p-1 rounded-lg hover:bg-black/5 cursor-pointer"
+                                title="Tutup"
+                            >
+                                <X class="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="w-full h-2 rounded-full bg-white/80 border border-black/10 overflow-hidden">
+                        <div
+                            :class="[
+                                'h-full transition-all duration-300 rounded-full',
+                                task.status === 'failed'
+                                    ? 'bg-rose-600'
+                                    : task.status === 'completed'
+                                        ? 'bg-emerald-600'
+                                        : task.type === 'restore'
+                                            ? 'bg-amber-500'
+                                            : 'bg-indigo-600',
+                            ]"
+                            :style="{ width: `${Math.max(4, task.progress ?? 0)}%` }"
+                        ></div>
+                    </div>
+
+                    <div class="flex items-center justify-between text-[11px] opacity-80">
+                        <span class="flex items-center gap-1.5">
+                            <Activity class="h-3 w-3" />
+                            <span>
+                                {{ task.status === 'running' || task.status === 'queued'
+                                    ? 'Berjalan di latar belakang — Anda tetap dapat beraktivitas tanpa menunggu.'
+                                    : (task.status === 'completed' ? 'Proses selesai.' : 'Proses gagal.') }}
+                            </span>
+                        </span>
+                        <span v-if="task.detail?.total" class="font-mono font-bold">
+                            {{ task.detail.done }} / {{ task.detail.total }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ─── LAPORAN PEMULIHAN TERAKHIR ─── -->
+            <div
+                v-if="lastOperationReport"
+                class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/60 text-xs text-slate-800 space-y-2"
+            >
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-2 font-bold text-indigo-950">
+                        <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
+                        <span>Laporan Pemulihan Selesai</span>
+                    </div>
+                    <button
+                        type="button"
+                        @click="lastOperationReport = null"
+                        class="p-1 rounded-lg hover:bg-indigo-100 text-slate-500 cursor-pointer"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
+                </div>
+                <p class="text-slate-700">{{ lastOperationReport.message }}</p>
+                <div class="flex flex-wrap gap-2 text-[11px] font-mono">
+                    <span class="px-2 py-0.5 rounded bg-white border border-indigo-200 font-bold">
+                        Tabel Dipulihkan: {{ lastOperationReport.restored_tables }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded bg-white border border-indigo-200 font-bold">
+                        Baris Data: {{ lastOperationReport.restored_rows }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded bg-white border border-indigo-200 font-bold">
+                        Media Dipulihkan: {{ lastOperationReport.media_restored }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded bg-white border border-indigo-200 font-bold">
+                        Sequence Disinkronkan: {{ lastOperationReport.sequences_reset ?? 0 }}
+                    </span>
+                </div>
+                <div v-if="hasSchemaAdaptations(lastOperationReport.schema_adaptations)" class="pt-2 border-t border-indigo-200/70 space-y-1">
+                    <p class="font-bold text-indigo-900">Penyesuaian Skema Otomatis:</p>
+                    <ul class="list-disc pl-5 space-y-0.5 text-[11px] text-slate-700 font-mono">
+                        <li v-for="(info, tblName) in lastOperationReport.schema_adaptations" :key="tblName">
+                            <strong>{{ tblName }}</strong>:
+                            <span v-if="info.new_columns?.length">kolom baru teradaptasi ({{ info.new_columns.join(', ') }})</span>
+                            <span v-if="info.dropped_columns?.length"> | kolom usang diabaikan ({{ info.dropped_columns.join(', ') }})</span>
+                            <span v-if="info.status">{{ info.status }}</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
             <!-- ─── HEADER UTAMA ─── -->
             <div
                 class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs"
             >
-                <div>
-                    <div class="flex items-center gap-2">
-                        <div
-                            class="p-2 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200 shadow-2xs"
-                        >
-                            <DatabaseBackup class="h-5 w-5" />
-                        </div>
-                        <div>
-                            <h1
-                                class="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2"
-                            >
-                                Backup & Pemulihan Sistem (Backup & Restore)
-                                <span
-                                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-300"
-                                >
-                                    Keamanan Data SPPG
-                                </span>
-                            </h1>
-                            <p class="text-xs text-slate-500">
-                                Pencadangan dan pemulihan arsip basis data, aset media, dan integritas data operasional SIPEGE.
-                            </p>
-                        </div>
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200 shadow-2xs shrink-0">
+                        <DatabaseBackup class="h-5 w-5" />
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold text-slate-900 tracking-tight">
+                            Cadangkan & Pulihkan
+                        </h1>
+                        <p class="text-xs text-slate-500">
+                            Pencadangan, pratinjau isi arsip, dan pemulihan utuh seluruh tabel relasi, riwayat historis, serta media.
+                        </p>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 shrink-0">
                     <button
                         type="button"
-                        @click="activeTab = 'restore'"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                        title="Buka Wizard Pemulihan Data"
+                        @click="openUploadRestoreModal"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                     >
-                        <UploadCloud class="h-3.5 w-3.5 text-slate-500" />
-                        <span>Pulihkan Data (Restore)</span>
+                        <UploadCloud class="h-3.5 w-3.5 text-slate-600" />
+                        <span>Pulihkan</span>
                     </button>
 
                     <button
                         type="button"
-                        @click="activeTab = 'buat'"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                        @click="openCreateBackupModal"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                     >
-                        <Plus class="h-4 w-4" />
-                        <span>Buat Cadangan Baru</span>
+                        <DatabaseBackup class="h-3.5 w-3.5" />
+                        <span>Cadangkan</span>
                     </button>
                 </div>
             </div>
 
             <!-- ─── KPI SUMMARY CARDS ─── -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <!-- Card 1: Status Database -->
-                <div
-                    class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3"
-                >
+                <div class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
                     <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100">
                         <ShieldCheck class="h-5 w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">
-                            Status Basis Data
-                        </p>
-                        <p class="text-base font-bold text-slate-900 leading-tight">
-                            Optimal & Sehat
-                        </p>
+                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Status Basis Data</p>
+                        <p class="text-base font-bold text-slate-900 leading-tight">Optimal & Sehat</p>
                         <p class="text-[10.5px] text-slate-500 mt-0.5 truncate">
-                            {{ summary.db_driver ?? 'MYSQL' }} • {{ summary.total_tabel ?? 38 }} Tabel Aktif
+                            {{ summary.db_driver ?? 'PGSQL' }} • {{ summary.total_tabel ?? 0 }} Tabel Aktif
                         </p>
                     </div>
                 </div>
 
-                <!-- Card 2: Cadangan Terakhir -->
-                <div
-                    class="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200 shadow-2xs flex items-center gap-3"
-                >
+                <div class="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200 shadow-2xs flex items-center gap-3">
                     <div class="p-2.5 rounded-lg bg-indigo-600 text-white shadow-xs">
                         <Clock class="h-5 w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">
-                            Cadangan Terakhir
-                        </p>
+                        <p class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">Cadangan Terakhir</p>
                         <p class="text-base font-bold text-indigo-950 leading-tight truncate">
                             {{ summary.cadangan_terakhir ?? 'Belum ada cadangan' }}
                         </p>
                         <p class="text-[10.5px] text-indigo-800/80 font-medium mt-0.5 truncate">
-                            Ukuran: {{ summary.cadangan_terakhir_ukuran ?? '0 B' }} • Disk: {{ (summary.active_storage_driver || 'local').toUpperCase() }}
+                            Ukuran: {{ summary.cadangan_terakhir_ukuran ?? '0 B' }} • {{ summary.is_cloud_active ? 'Cloudflare R2' : 'Lokal' }}
                         </p>
                     </div>
                 </div>
 
-                <!-- Card 3: Total Arsip Tersimpan -->
-                <div
-                    class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3"
-                >
+                <div class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
                     <div class="p-2.5 rounded-lg bg-teal-50 text-teal-600 border border-teal-100">
                         <Archive class="h-5 w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">
-                            Total Berkas Arsip
-                        </p>
+                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Total Berkas Arsip</p>
                         <p class="text-base font-bold text-slate-900 leading-tight">
-                            {{ summary.total_cadangan ?? 4 }} <span class="text-xs font-normal text-slate-500">berkas</span>
+                            {{ summary.total_cadangan ?? 0 }} <span class="text-xs font-normal text-slate-500">berkas</span>
                         </p>
-                        <p class="text-[10.5px] text-slate-500 mt-0.5 truncate">
-                            Total Ukuran: {{ summary.total_ukuran ?? '95.9 MB' }}
-                        </p>
+                        <p class="text-[10.5px] text-slate-500 mt-0.5 truncate">Total Ukuran: {{ summary.total_ukuran ?? '0 B' }}</p>
                     </div>
                 </div>
 
-                <!-- Card 4: Jadwal Otomatis -->
-                <div
-                    class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3"
-                >
+                <div class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
                     <div class="p-2.5 rounded-lg bg-amber-50 text-amber-600 border border-amber-100">
                         <CalendarClock class="h-5 w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">
-                            Cadangan Terjadwal
-                        </p>
+                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Mode Penjadwalan</p>
                         <p class="text-base font-bold text-slate-900 leading-tight truncate">
-                            {{ summary.auto_backup_status ?? 'Aktif (Harian)' }}
+                            {{ summary.auto_backup_status ?? 'Manual (Nonaktif)' }}
                         </p>
                         <p class="text-[10.5px] text-slate-500 mt-0.5 truncate">
-                            Retensi {{ summary.retensi_hari ?? 14 }} Hari • Kuota Media: {{ storageUsage.used_formatted ?? '0 B' }} / {{ storageUsage.quota_formatted ?? '5 GB' }}
+                            Retensi {{ summary.retensi_hari ?? 14 }} Hari • Media: {{ storageUsage.used_formatted ?? '0 B' }}
                         </p>
                     </div>
                 </div>
             </div>
 
-            <!-- ─── TAB NAVIGASI UTAMA ─── -->
+            <!-- ─── TAB NAVIGASI UTAMA (2 TAB: RIWAYAT & PENJADWALAN) ─── -->
             <div class="bg-white rounded-xl border border-slate-200 shadow-2xs p-1">
                 <div class="flex flex-wrap items-center gap-1">
                     <button
                         type="button"
                         @click="activeTab = 'riwayat'"
                         :class="[
-                            'flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                            'flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
                             activeTab === 'riwayat'
                                 ? 'bg-indigo-50 text-indigo-700 shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50',
                         ]"
                     >
                         <Archive class="h-4 w-4" />
-                        <span>Riwayat Arsip Cadangan</span>
+                        <span>Riwayat</span>
                         <span
                             class="px-1.5 py-0.2 rounded-full text-[10px] font-bold"
                             :class="activeTab === 'riwayat' ? 'bg-indigo-200 text-indigo-800' : 'bg-slate-100 text-slate-600'"
@@ -512,82 +1073,89 @@ async function saveSchedule() {
 
                     <button
                         type="button"
-                        @click="activeTab = 'buat'"
+                        @click="activeTab = 'penjadwalan'"
                         :class="[
-                            'flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                            activeTab === 'buat'
-                                ? 'bg-indigo-50 text-indigo-700 shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50',
-                        ]"
-                    >
-                        <Plus class="h-4 w-4" />
-                        <span>Buat Cadangan Manual</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        @click="activeTab = 'restore'"
-                        :class="[
-                            'flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                            activeTab === 'restore'
-                                ? 'bg-indigo-50 text-indigo-700 shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50',
-                        ]"
-                    >
-                        <RotateCcw class="h-4 w-4" />
-                        <span>Pemulihan Data (Restore)</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        @click="activeTab = 'jadwal'"
-                        :class="[
-                            'flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                            activeTab === 'jadwal'
+                            'flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                            activeTab === 'penjadwalan'
                                 ? 'bg-indigo-50 text-indigo-700 shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50',
                         ]"
                     >
                         <Settings2 class="h-4 w-4" />
-                        <span>Konfigurasi & Jadwal Otomatis</span>
+                        <span>Penjadwalan</span>
                     </button>
                 </div>
             </div>
 
             <!-- ════════════════════════════════════════════════════════════ -->
-            <!-- TAB 1: RIWAYAT ARSIP CADANGAN (TABLE VIEW) -->
+            <!-- TAB 1: RIWAYAT (CADANGAN & PEMULIHAN) -->
             <!-- ════════════════════════════════════════════════════════════ -->
             <div v-if="activeTab === 'riwayat'" class="space-y-3">
-                <!-- Toolbar Pencarian & Filter -->
-                <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-2 flex-1 max-w-xl">
-                        <!-- Search Input -->
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                    <!-- Pills Kategori Aktivitas -->
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button
+                            type="button"
+                            @click="filterAktivitas = 'semua'"
+                            :class="[
+                                'px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer',
+                                filterAktivitas === 'semua'
+                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50',
+                            ]"
+                        >
+                            Semua ({{ historyCounts.semua }})
+                        </button>
+                        <button
+                            type="button"
+                            @click="filterAktivitas = 'cadangan'"
+                            :class="[
+                                'px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer',
+                                filterAktivitas === 'cadangan'
+                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700',
+                            ]"
+                        >
+                            Riwayat Cadangan ({{ historyCounts.cadangan }})
+                        </button>
+                        <button
+                            type="button"
+                            @click="filterAktivitas = 'pemulihan'"
+                            :class="[
+                                'px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer',
+                                filterAktivitas === 'pemulihan'
+                                    ? 'bg-amber-600 text-white border-amber-600'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-amber-50 hover:text-amber-700',
+                            ]"
+                        >
+                            Riwayat Pemulihan ({{ historyCounts.pemulihan }})
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 flex-1 lg:max-w-xl justify-end">
                         <div class="relative flex-1 min-w-[200px]">
                             <Search class="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input
                                 type="text"
                                 v-model="searchQuery"
-                                placeholder="Cari nama berkas cadangan, keterangan, atau pembuat..."
+                                placeholder="Cari berkas, jabatan, nama, atau keterangan..."
                                 class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             />
                         </div>
 
-                        <!-- Tipe Filter Dropdown -->
                         <div class="flex items-center gap-1.5 shrink-0">
                             <Filter class="h-3.5 w-3.5 text-slate-400" />
                             <select
                                 v-model="filterTipe"
                                 class="py-1.5 px-2.5 rounded-lg border border-slate-300 text-xs text-slate-700 font-medium focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
                             >
-                                <option value="semua">Semua Jenis Cadangan</option>
-                                <option value="full">Full Backup (DB + Media)</option>
-                                <option value="database">Database SQL</option>
-                                <option value="media">Media & Berkas Lampiran</option>
+                                <option value="semua">Semua Lingkup</option>
+                                <option value="full">Lengkap (Data + Media)</option>
+                                <option value="database">Basis Data</option>
+                                <option value="media">Media & Berkas</option>
                             </select>
                         </div>
-                    </div>
 
-                    <div class="flex items-center gap-2 shrink-0">
                         <button
                             type="button"
                             @click="refreshHistory"
@@ -599,43 +1167,59 @@ async function saveSchedule() {
                     </div>
                 </div>
 
-                <!-- Tabel Riwayat Berkas Cadangan -->
                 <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-xs border-collapse">
                             <thead>
                                 <tr class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
-                                    <th class="py-3 px-3.5 w-12 text-center">#</th>
-                                    <th class="py-3 px-3 min-w-[260px]">Berkas Cadangan</th>
-                                    <th class="py-3 px-3 w-32">Tipe Cadangan</th>
-                                    <th class="py-3 px-3 w-28">Ukuran</th>
-                                    <th class="py-3 px-3 min-w-[150px]">Waktu Pencadangan</th>
-                                    <th class="py-3 px-3 min-w-[150px]">Dibuat Oleh</th>
-                                    <th class="py-3 px-3 w-28 text-center">Status</th>
+                                    <th class="py-3 px-3.5 w-10 text-center">#</th>
+                                    <th class="py-3 px-3 w-28">Aktivitas</th>
+                                    <th class="py-3 px-3 min-w-[240px]">Berkas & Keterangan</th>
+                                    <th class="py-3 px-3 w-40">Tipe & Ringkasan</th>
+                                    <th class="py-3 px-3 w-24">Ukuran</th>
+                                    <th class="py-3 px-3 min-w-[165px]">Waktu (WITA)</th>
+                                    <th class="py-3 px-3 min-w-[175px]">Dibuat Oleh</th>
+                                    <th class="py-3 px-3 w-24 text-center">Status</th>
                                     <th class="py-3 px-3.5 w-36 text-center">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
                                 <tr
                                     v-for="(item, idx) in filteredHistory"
-                                    :key="item.id"
+                                    :key="item.uuid || item.id"
                                     class="hover:bg-slate-50/80 transition-colors"
                                 >
                                     <td class="py-3 px-3.5 text-center font-bold text-slate-500">
                                         {{ idx + 1 }}
                                     </td>
                                     <td class="py-3 px-3">
+                                        <span
+                                            :class="[
+                                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border',
+                                                item.aktivitas === 'pemulihan'
+                                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                    : 'bg-indigo-50 text-indigo-800 border-indigo-200',
+                                            ]"
+                                        >
+                                            <RotateCcw v-if="item.aktivitas === 'pemulihan'" class="h-3 w-3" />
+                                            <DatabaseBackup v-else class="h-3 w-3" />
+                                            <span>{{ item.aktivitas === 'pemulihan' ? 'Pemulihan' : 'Cadangan' }}</span>
+                                        </span>
+                                    </td>
+                                    <td class="py-3 px-3">
                                         <div class="flex items-start gap-2">
                                             <div class="p-1.5 rounded-md bg-slate-100 text-slate-600 shrink-0 mt-0.5">
-                                                <FileArchive v-if="item.filename.endsWith('.zip') || item.filename.endsWith('.tar.gz')" class="h-4 w-4 text-indigo-600" />
+                                                <RotateCcw v-if="item.aktivitas === 'pemulihan'" class="h-4 w-4 text-amber-600" />
+                                                <FileArchive v-else-if="item.filename.endsWith('.zip') || item.filename.endsWith('.tar.gz')" class="h-4 w-4 text-indigo-600" />
                                                 <FileCode2 v-else class="h-4 w-4 text-emerald-600" />
                                             </div>
                                             <div class="min-w-0">
-                                                <p class="font-bold text-slate-900 font-mono text-[11.5px] truncate" :title="item.filename">
-                                                    {{ item.filename }}
+                                                <p class="font-bold text-slate-900 font-mono text-[11.5px] truncate flex items-center gap-1.5" :title="item.filename">
+                                                    <span>{{ item.filename }}</span>
+                                                    <Lock v-if="item.encrypted" class="h-3 w-3 text-amber-600 shrink-0" title="Terenkripsi AES-256" />
                                                 </p>
                                                 <p class="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
-                                                    {{ item.keterangan || 'Cadangan berkas sistem SIPEGE.' }}
+                                                    {{ item.keterangan || 'Arsip sistem SIPEGE.' }}
                                                 </p>
                                             </div>
                                         </div>
@@ -644,24 +1228,43 @@ async function saveSchedule() {
                                         <span
                                             class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold"
                                             :class="[
-                                                item.tipe_badge === 'Full Backup'
-                                                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                                                    : item.tipe_badge === 'Database'
-                                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                                        : 'bg-teal-50 text-teal-700 border border-teal-200'
+                                                item.aktivitas === 'pemulihan'
+                                                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                                    : item.lingkup === 'full'
+                                                        ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                                        : item.lingkup === 'database'
+                                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                            : 'bg-teal-50 text-teal-700 border border-teal-200'
                                             ]"
                                         >
                                             {{ item.tipe_badge }}
                                         </span>
+                                        <span
+                                            v-if="item.is_full_system"
+                                            class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-violet-50 text-violet-700 border border-violet-200"
+                                        >
+                                            Semua SPPG{{ item.included_units?.length ? ` (${item.included_units.length})` : '' }}
+                                        </span>
+                                        <p v-if="item.total_rows !== null || item.media_count !== null" class="text-[10px] text-slate-500 mt-0.5 font-mono">
+                                            {{ item.total_tables ?? '-' }} tbl • {{ item.total_rows ?? 0 }} brs • {{ item.media_count ?? 0 }} file
+                                        </p>
                                     </td>
                                     <td class="py-3 px-3 font-mono font-bold text-slate-700">
                                         {{ item.ukuran }}
                                     </td>
-                                    <td class="py-3 px-3 text-slate-600">
+                                    <td class="py-3 px-3 text-slate-600 font-mono text-[11px]">
                                         {{ item.created_at }}
                                     </td>
-                                    <td class="py-3 px-3 text-slate-600 font-medium">
-                                        {{ item.dibuat_oleh }}
+                                    <!-- Kolom Dibuat Oleh: 2 baris (1 baris jabatan, bawahnya nama) -->
+                                    <td class="py-3 px-3">
+                                        <div class="leading-tight space-y-0.5">
+                                            <p class="text-[10.5px] font-bold text-indigo-700">
+                                                {{ item.dibuat_oleh_jabatan || 'Administrator' }}
+                                            </p>
+                                            <p class="text-xs font-medium text-slate-800">
+                                                {{ item.dibuat_oleh }}
+                                            </p>
+                                        </div>
                                     </td>
                                     <td class="py-3 px-3 text-center">
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -670,45 +1273,23 @@ async function saveSchedule() {
                                         </span>
                                     </td>
                                     <td class="py-3 px-3.5 text-center">
-                                        <div class="flex items-center justify-center gap-1.5">
-                                            <!-- Download -->
-                                            <a
-                                                :href="item.download_url"
-                                                class="p-1.5 rounded-md text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
-                                                title="Unduh Berkas Cadangan Ini"
-                                            >
-                                                <Download class="h-3.5 w-3.5" />
-                                            </a>
-
-                                            <!-- Restore -->
-                                            <button
-                                                type="button"
-                                                @click="openRestoreModal(item)"
-                                                class="p-1.5 rounded-md text-slate-600 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
-                                                title="Pulihkan Basis Data dari Berkas Ini"
-                                            >
-                                                <RotateCcw class="h-3.5 w-3.5" />
-                                            </button>
-
-                                            <!-- Delete -->
-                                            <button
-                                                type="button"
-                                                :disabled="isBusy"
-                                                @click="deleteBackup(item)"
-                                                class="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-40"
-                                                title="Hapus Berkas Cadangan"
-                                            >
-                                                <Trash2 class="h-3.5 w-3.5" />
-                                            </button>
-                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="openRowActionModal(item)"
+                                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                                            title="Pilih Aksi"
+                                        >
+                                            <MoreHorizontal class="h-3.5 w-3.5" />
+                                            <span>Aksi</span>
+                                        </button>
                                     </td>
                                 </tr>
 
                                 <tr v-if="filteredHistory.length === 0">
-                                    <td colspan="8" class="py-12 text-center text-slate-500">
+                                    <td colspan="9" class="py-12 text-center text-slate-500">
                                         <Archive class="h-8 w-8 mx-auto text-slate-300 mb-2" />
-                                        <p class="font-bold text-slate-700">Tidak ada berkas arsip yang cocok.</p>
-                                        <p class="text-xs text-slate-400 mt-0.5">Silakan sesuaikan kata kunci pencarian atau filter tipe cadangan.</p>
+                                        <p class="font-bold text-slate-700">Belum ada riwayat cadangan maupun pemulihan yang cocok.</p>
+                                        <p class="text-xs text-slate-400 mt-0.5">Klik tombol <strong>Cadangkan</strong> atau <strong>Pulihkan</strong> di kanan atas untuk memulai.</p>
                                     </td>
                                 </tr>
                             </tbody>
@@ -718,412 +1299,41 @@ async function saveSchedule() {
             </div>
 
             <!-- ════════════════════════════════════════════════════════════ -->
-            <!-- TAB 2: BUAT CADANGAN BARU (NEW BACKUP WIZARD) -->
+            <!-- TAB 2: PENJADWALAN (DEFAULT MANUAL) -->
             <!-- ════════════════════════════════════════════════════════════ -->
-            <div v-if="activeTab === 'buat'" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <!-- Kolom Kiri: Form Wizard Konfigurasi Backup -->
-                <div class="lg:col-span-2 space-y-4">
-                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-5">
-                        <div class="border-b border-slate-100 pb-3">
-                            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                                <Plus class="h-4 w-4 text-indigo-600" />
-                                Formulir Pembuatan Cadangan Data Manual
-                            </h2>
-                            <p class="text-xs text-slate-500 mt-0.5">
-                                Tentukan lingkup data yang ingin dicadangkan dan kompresi arsip sistem.
-                            </p>
-                        </div>
-
-                        <!-- 1. Lingkup Cadangan -->
-                        <div class="space-y-2.5">
-                            <label class="block text-xs font-bold text-slate-800">
-                                1. Pilih Lingkup Cadangan Data <span class="text-rose-500">*</span>
-                            </label>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <!-- Option Full -->
-                                <label
-                                    class="p-3.5 rounded-xl border cursor-pointer transition-all flex flex-col justify-between"
-                                    :class="[
-                                        formBackup.lingkup === 'full'
-                                            ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500/20'
-                                            : 'border-slate-200 hover:border-slate-300 bg-white'
-                                    ]"
-                                >
-                                    <div class="space-y-1">
-                                        <div class="flex items-center justify-between">
-                                            <Archive class="h-4 w-4 text-indigo-600" />
-                                            <input
-                                                type="radio"
-                                                value="full"
-                                                v-model="formBackup.lingkup"
-                                                class="text-indigo-600 focus:ring-indigo-500"
-                                            />
-                                        </div>
-                                        <p class="text-xs font-bold text-slate-900 mt-2">Full System Snapshot</p>
-                                        <p class="text-[11px] text-slate-500 leading-tight">
-                                            Basis data SQL lengkap beserta seluruh folder aset media & kop dokumen.
-                                        </p>
-                                    </div>
-                                    <span class="mt-3 text-[10px] font-bold text-indigo-700 bg-indigo-100/70 px-2 py-0.5 rounded w-max">
-                                        Rekomendasi
-                                    </span>
-                                </label>
-
-                                <!-- Option DB Only -->
-                                <label
-                                    class="p-3.5 rounded-xl border cursor-pointer transition-all flex flex-col justify-between"
-                                    :class="[
-                                        formBackup.lingkup === 'database'
-                                            ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500/20'
-                                            : 'border-slate-200 hover:border-slate-300 bg-white'
-                                    ]"
-                                >
-                                    <div class="space-y-1">
-                                        <div class="flex items-center justify-between">
-                                            <Database class="h-4 w-4 text-emerald-600" />
-                                            <input
-                                                type="radio"
-                                                value="database"
-                                                v-model="formBackup.lingkup"
-                                                class="text-indigo-600 focus:ring-indigo-500"
-                                            />
-                                        </div>
-                                        <p class="text-xs font-bold text-slate-900 mt-2">Hanya Basis Data</p>
-                                        <p class="text-[11px] text-slate-500 leading-tight">
-                                            Dump seluruh tabel database (master data, WO, menu gizi, transaksi gaji).
-                                        </p>
-                                    </div>
-                                    <span class="mt-3 text-[10px] font-bold text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded w-max">
-                                        Cepat & Ringan
-                                    </span>
-                                </label>
-
-                                <!-- Option Media Only -->
-                                <label
-                                    class="p-3.5 rounded-xl border cursor-pointer transition-all flex flex-col justify-between"
-                                    :class="[
-                                        formBackup.lingkup === 'media'
-                                            ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500/20'
-                                            : 'border-slate-200 hover:border-slate-300 bg-white'
-                                    ]"
-                                >
-                                    <div class="space-y-1">
-                                        <div class="flex items-center justify-between">
-                                            <HardDrive class="h-4 w-4 text-teal-600" />
-                                            <input
-                                                type="radio"
-                                                value="media"
-                                                v-model="formBackup.lingkup"
-                                                class="text-indigo-600 focus:ring-indigo-500"
-                                            />
-                                        </div>
-                                        <p class="text-xs font-bold text-slate-900 mt-2">Aset Media & Berkas</p>
-                                        <p class="text-[11px] text-slate-500 leading-tight">
-                                            Foto laporan harian, tanda tangan digital, aset kop, dan berkas ekspor.
-                                        </p>
-                                    </div>
-                                    <span class="mt-3 text-[10px] font-bold text-teal-700 bg-teal-100/70 px-2 py-0.5 rounded w-max">
-                                        Berkas Media
-                                    </span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <!-- 2. Format Kompresi & Opsi Keamanan -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-                            <div class="space-y-1.5">
-                                <label class="block text-xs font-bold text-slate-800">
-                                    Format Kompresi Arsip
-                                </label>
-                                <select
-                                    v-model="formBackup.format_kompresi"
-                                    class="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                                >
-                                    <option value="zip">ZIP Archive (.zip) - Standar Portabel</option>
-                                    <option value="gzip">GZIP Compressed (.gz / .sql.gz) - Kompresi Tinggi</option>
-                                    <option value="tar">TAR GZ (.tar.gz) - Standar Linux</option>
-                                </select>
-                            </div>
-
-                            <div class="space-y-1.5">
-                                <div class="flex items-center justify-between">
-                                    <label class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <Lock class="h-3.5 w-3.5 text-slate-400" />
-                                        Enkripsi Password (Opsional)
-                                    </label>
-                                    <input
-                                        type="checkbox"
-                                        v-model="formBackup.gunakan_enkripsi"
-                                        class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                                    />
-                                </div>
-                                <input
-                                    type="password"
-                                    v-model="formBackup.kata_sandi"
-                                    :disabled="!formBackup.gunakan_enkripsi"
-                                    placeholder="Masukkan password proteksi arsip..."
-                                    class="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-400"
-                                />
-                            </div>
-                        </div>
-
-                        <!-- 3. Catatan Cadangan -->
-                        <div class="space-y-1.5 pt-2 border-t border-slate-100">
-                            <label class="block text-xs font-bold text-slate-800">
-                                Catatan / Deskripsi Cadangan
-                            </label>
-                            <textarea
-                                v-model="formBackup.catatan"
-                                rows="3"
-                                placeholder="Contoh: Pencadangan manual sebelum pergantian periode anggaran atau pembaruan menu bulanan..."
-                                class="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                            ></textarea>
-                        </div>
-
-                        <!-- Action Buttons -->
-                        <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                            <button
-                                type="button"
-                                @click="activeTab = 'riwayat'"
-                                class="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
-                            >
-                                Batal
-                            </button>
-                            <button
-                                type="button"
-                                :disabled="isBusy"
-                                @click="createBackupNow"
-                                class="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                                <Loader2 v-if="isBusy" class="h-4 w-4 animate-spin" />
-                                <DatabaseBackup v-else class="h-4 w-4" />
-                                <span>{{ isBusy ? 'Memproses Cadangan...' : 'Mulai Buat Cadangan Sekarang' }}</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Kolom Kanan: Panduan & Informasi Teknis -->
-                <div class="space-y-4">
-                    <div class="bg-gradient-to-br from-indigo-50/80 to-slate-50 p-4 rounded-xl border border-indigo-100 shadow-2xs space-y-3">
-                        <h3 class="text-xs font-bold text-indigo-950 uppercase tracking-wider flex items-center gap-1.5">
-                            <Info class="h-3.5 w-3.5 text-indigo-600" />
-                            Panduan Praktik Terbaik Backup
-                        </h3>
-                        <ul class="text-xs text-slate-600 space-y-2">
-                            <li class="flex items-start gap-1.5">
-                                <span class="text-indigo-600 font-bold">•</span>
-                                <span>Lakukan pencadangan sebelum melakukan perubahan besar pada <strong>data penerima manfaat</strong> atau <strong>verifikasi payroll gaji</strong>.</span>
-                            </li>
-                            <li class="flex items-start gap-1.5">
-                                <span class="text-indigo-600 font-bold">•</span>
-                                <span>Simpan salinan berkas cadangan di media penyimpanan eksternal (Flashdisk, Google Drive) secara berkala.</span>
-                            </li>
-                            <li class="flex items-start gap-1.5">
-                                <span class="text-indigo-600 font-bold">•</span>
-                                <span>Fitur jadwal otomatis akan otomatis mengarsipkan database setiap malam tanpa mengganggu operasional dapur.</span>
-                            </li>
-                        </ul>
-                    </div>
-
-                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2.5 text-xs">
-                        <p class="font-bold text-slate-900">Spesifikasi Lingkungan Server:</p>
-                        <div class="space-y-1.5 text-slate-600">
-                            <div class="flex items-center justify-between py-1 border-b border-slate-100">
-                                <span>Database Engine:</span>
-                                <span class="font-mono font-bold text-slate-800">{{ summary.db_driver ?? 'MYSQL' }}</span>
-                            </div>
-                            <div class="flex items-center justify-between py-1 border-b border-slate-100">
-                                <span>Nama Database:</span>
-                                <span class="font-mono font-bold text-slate-800">{{ summary.db_name ?? 'sipege_db' }}</span>
-                            </div>
-                            <div class="flex items-center justify-between py-1 border-b border-slate-100">
-                                <span>Total Tabel Terpetakan:</span>
-                                <span class="font-mono font-bold text-slate-800">{{ summary.total_tabel ?? 38 }} Tabel</span>
-                            </div>
-                            <div class="flex items-center justify-between py-1">
-                                <span>Status Storage Backup:</span>
-                                <span class="font-bold text-emerald-600">Tersedia (Ready)</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ════════════════════════════════════════════════════════════ -->
-            <!-- TAB 3: PEMULIHAN DATA (RESTORE WIZARD) -->
-            <!-- ════════════════════════════════════════════════════════════ -->
-            <div v-if="activeTab === 'restore'" class="space-y-4">
-                <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-5">
-                    <div class="border-b border-slate-100 pb-3">
-                        <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                            <RotateCcw class="h-4 w-4 text-amber-600" />
-                            Wizard Pemulihan Data (Restore Database & Media)
-                        </h2>
-                        <p class="text-xs text-slate-500 mt-0.5">
-                            Kembalikan data sistem dari berkas cadangan arsip yang sebelumnya telah dibuat.
-                        </p>
-                    </div>
-
-                    <!-- Callout Peringatan Penting -->
-                    <div class="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-900 text-xs flex items-start gap-2.5">
-                        <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-                        <div>
-                            <p class="font-bold text-rose-950">PERINGATAN RISIKO PEMULIHAN DATA:</p>
-                            <p class="text-rose-800/90 mt-0.5 leading-relaxed">
-                                Tindakan pemulihan (restore) akan <strong>menggantikan data aktif saat ini</strong> dengan seluruh data yang ada di dalam berkas cadangan. Data transaksi baru yang dibuat setelah tanggal cadangan dapat terhapus. Sangat disarankan untuk membuat cadangan baru terlebih dahulu sebelum melanjutkan.
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Drag & Drop Upload Zone -->
-                    <input
-                        ref="externalFileInputRef"
-                        type="file"
-                        accept=".zip"
-                        class="hidden"
-                        @change="onSelectExternalFile"
-                    />
-                    <div
-                        class="border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-2xl p-8 text-center transition-all bg-slate-50/50 hover:bg-indigo-50/20 cursor-pointer"
-                        @click="externalFileInputRef?.click()"
-                    >
-                        <div class="max-w-md mx-auto space-y-2.5">
-                            <div class="h-12 w-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto shadow-2xs">
-                                <UploadCloud class="h-6 w-6" />
-                            </div>
-                            <div>
-                                <p class="text-sm font-bold text-slate-800">
-                                    {{ externalRestoreFile ? externalRestoreFile.name : 'Klik untuk memilih berkas arsip cadangan (.zip)' }}
-                                </p>
-                                <p class="text-xs text-slate-500 mt-1">
-                                    Mendukung format resmi arsip SIPEGE: <span class="font-mono font-bold text-slate-700">.zip</span> (Maksimal 100 MB)
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 transition-colors"
-                            >
-                                <FolderKanban class="h-3.5 w-3.5 text-slate-500" />
-                                <span>{{ externalRestoreFile ? 'Ganti Berkas ZIP' : 'Jelajahi Berkas Komputer' }}</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Opsi Mode Pemulihan -->
-                    <div class="space-y-3 pt-2 border-t border-slate-100 text-xs">
-                        <label class="block font-bold text-slate-800">
-                            Pilihan Metode Pemulihan:
-                        </label>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <label class="p-3 rounded-xl border border-slate-200 bg-white hover:border-indigo-300 transition-colors cursor-pointer flex items-start gap-2.5">
-                                <input
-                                    type="radio"
-                                    value="dry_run"
-                                    v-model="externalRestoreMode"
-                                    class="text-indigo-600 focus:ring-indigo-500 mt-0.5"
-                                />
-                                <div>
-                                    <p class="font-bold text-slate-900">Uji Validasi Skema Dahulu (Dry Run)</p>
-                                    <p class="text-[11px] text-slate-500 mt-0.5">
-                                        Memverifikasi integritas berkas cadangan tanpa langsung menimpa data aktif.
-                                    </p>
-                                </div>
-                            </label>
-
-                            <label class="p-3 rounded-xl border border-slate-200 bg-white hover:border-indigo-300 transition-colors cursor-pointer flex items-start gap-2.5">
-                                <input
-                                    type="radio"
-                                    value="direct"
-                                    v-model="externalRestoreMode"
-                                    class="text-indigo-600 focus:ring-indigo-500 mt-0.5"
-                                />
-                                <div>
-                                    <p class="font-bold text-slate-900">Pemulihan Penuh Langsung (Direct Restore)</p>
-                                    <p class="text-[11px] text-slate-500 mt-0.5">
-                                        Mengeksekusi pemulihan tabel database dan berkas media secara permanen.
-                                    </p>
-                                </div>
-                            </label>
-                        </div>
-
-                        <div class="pt-1">
-                            <label class="block font-bold text-slate-800 mb-1">Kata Sandi Enkripsi (Jika arsip diproteksi):</label>
-                            <input
-                                type="password"
-                                v-model="externalRestorePassword"
-                                placeholder="Kosongkan jika arsip tidak dienkripsi..."
-                                class="w-full sm:w-80 text-xs rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-                            />
-                        </div>
-
-                        <div v-if="dryRunResult" class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1">
-                            <p class="font-bold">Hasil Validasi Dry Run:</p>
-                            <p>{{ dryRunResult.message }}</p>
-                            <p class="font-mono text-[11px]">
-                                Tabel terverifikasi: {{ dryRunResult.total_tables }} • Total baris: {{ dryRunResult.total_rows }} • Berkas media: {{ dryRunResult.media_count }}
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Action Button -->
-                    <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                        <button
-                            type="button"
-                            @click="activeTab = 'riwayat'"
-                            class="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                            Batal
-                        </button>
-                        <button
-                            type="button"
-                            :disabled="isBusy || !externalRestoreFile"
-                            @click="executeExternalRestore"
-                            class="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                            <Loader2 v-if="isBusy" class="h-4 w-4 animate-spin" />
-                            <FileCheck v-else class="h-4 w-4" />
-                            <span>{{ externalRestoreMode === 'dry_run' ? 'Validasi Berkas (Dry Run)' : 'Verifikasi & Pulihkan Data' }}</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ════════════════════════════════════════════════════════════ -->
-            <!-- TAB 4: KONFIGURASI JADWAL OTOMATIS (AUTO-BACKUP) -->
-            <!-- ════════════════════════════════════════════════════════════ -->
-            <div v-if="activeTab === 'jadwal'" class="space-y-4">
+            <div v-if="activeTab === 'penjadwalan'" class="space-y-4">
                 <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-5">
                     <div class="border-b border-slate-100 pb-3">
                         <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                             <Settings2 class="h-4 w-4 text-indigo-600" />
-                            Pengaturan Jadwal Pencadangan Otomatis (Cron Job)
+                            Pengaturan Penjadwalan Pencadangan
                         </h2>
                         <p class="text-xs text-slate-500 mt-0.5">
-                            Konfigurasi waktu eksekusi otomatis oleh server untuk mencadangkan database secara berkala.
+                            Mode bawaan adalah <strong>Manual</strong>. Aktifkan penjadwalan otomatis di bawah bila ingin server membuat cadangan berkala secara otomatis.
                         </p>
                     </div>
 
-                    <!-- Toggle Status Auto-Backup -->
                     <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-4">
                         <div>
-                            <p class="text-xs font-bold text-slate-900">Aktifkan Pencadangan Otomatis Server</p>
+                            <p class="text-xs font-bold text-slate-900">
+                                Mode Penjadwalan:
+                                <span :class="formJadwal.auto_backup ? 'text-emerald-700' : 'text-slate-700'">
+                                    {{ formJadwal.auto_backup ? 'Otomatis Aktif' : 'Manual (Tidak Terjadwal Otomatis)' }}
+                                </span>
+                            </p>
                             <p class="text-[11px] text-slate-500 mt-0.5">
-                                Server akan menjalankan perintah background otomatis untuk membuat arsip cadangan.
+                                {{ formJadwal.auto_backup
+                                    ? 'Scheduler server akan membuat cadangan berkala sesuai frekuensi & jam eksekusi yang ditentukan.'
+                                    : 'Pencadangan hanya dijalankan saat Anda menekan tombol Cadangkan secara manual.' }}
                             </p>
                         </div>
                         <label class="relative inline-flex items-center cursor-pointer select-none">
-                            <input
-                                type="checkbox"
-                                v-model="formJadwal.auto_backup"
-                                class="sr-only peer"
-                            />
+                            <input type="checkbox" v-model="formJadwal.auto_backup" class="sr-only peer" />
                             <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
                         </label>
                     </div>
 
-                    <!-- Detail Pengaturan Jadwal -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                         <div class="space-y-1.5">
                             <label class="block font-bold text-slate-800">Frekuensi Pencadangan</label>
                             <select
@@ -1138,7 +1348,7 @@ async function saveSchedule() {
                         </div>
 
                         <div class="space-y-1.5">
-                            <label class="block font-bold text-slate-800">Jam Eksekusi Otomatis</label>
+                            <label class="block font-bold text-slate-800">Jam Eksekusi Otomatis (WITA)</label>
                             <input
                                 type="time"
                                 v-model="formJadwal.jam_eksekusi"
@@ -1146,6 +1356,19 @@ async function saveSchedule() {
                                 class="w-full rounded-lg border border-slate-300 p-2 text-xs font-mono font-bold focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-400"
                             />
                             <p class="text-[10px] text-slate-400">Direkomendasikan dini hari (00:00 - 03:00 WITA).</p>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <label class="block font-bold text-slate-800">Lingkup Default</label>
+                            <select
+                                v-model="formJadwal.tipe_default"
+                                :disabled="!formJadwal.auto_backup"
+                                class="w-full rounded-lg border border-slate-300 p-2 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-400"
+                            >
+                                <option value="full">Cadangan Lengkap (DB + Media)</option>
+                                <option value="database">Hanya Basis Data</option>
+                                <option value="media">Hanya Media & Berkas</option>
+                            </select>
                         </div>
 
                         <div class="space-y-1.5">
@@ -1160,39 +1383,28 @@ async function saveSchedule() {
                                 <option :value="30">Simpan 30 Hari Terakhir</option>
                                 <option :value="60">Simpan 60 Hari Terakhir</option>
                             </select>
-                            <p class="text-[10px] text-slate-400">Berkas lebih lama dari batas retensi otomatis dihapus.</p>
+                            <p class="text-[10px] text-slate-400">Arsip melebihi retensi otomatis dibersihkan.</p>
                         </div>
                     </div>
 
-                    <!-- Integrasi Cloud Storage -->
-                    <div class="pt-3 border-t border-slate-100 space-y-3">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <p class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                                    <Cloud class="h-4 w-4 text-indigo-600" />
-                                    Sinkronisasi ke Penyimpanan Eksternal (Cloud)
-                                </p>
-                                <p class="text-[11px] text-slate-500 mt-0.5">
-                                    Kirim salinan berkas cadangan ke Google Drive, AWS S3, atau server remote SFTP.
-                                </p>
-                            </div>
-                            <input
-                                type="checkbox"
-                                v-model="formJadwal.simpan_cloud"
-                                class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                            />
-                        </div>
-
-                        <div v-if="formJadwal.simpan_cloud" class="p-3 bg-indigo-50/50 rounded-xl border border-indigo-100 text-xs text-slate-700 flex items-center justify-between">
+                    <div class="pt-3 border-t border-slate-100 space-y-2">
+                        <div class="p-3 bg-indigo-50/50 rounded-xl border border-indigo-100 text-xs text-slate-700 flex items-center justify-between">
                             <div class="flex items-center gap-2">
-                                <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
-                                <span>Penyimpanan Lokal Server & Cadangan Cloud Terhubung.</span>
+                                <Cloud class="h-4 w-4 text-indigo-600 shrink-0" />
+                                <span>
+                                    Lokasi Penyimpanan Arsip:
+                                    <strong>{{ summary.is_cloud_active ? 'Cloudflare R2 (Cloud Storage Aktif)' : 'Penyimpanan Lokal Server' }}</strong>
+                                </span>
                             </div>
-                            <span class="font-mono text-[11px] font-bold text-indigo-700">Lokal + Cloud</span>
+                            <span class="font-mono text-[11px] font-bold text-indigo-700">
+                                {{ summary.is_cloud_active ? 'Cloudflare R2' : 'Lokal' }}
+                            </span>
                         </div>
+                        <p v-if="scheduleConfig?.last_scheduled_run_at" class="text-[11px] text-slate-500">
+                            Eksekusi otomatis terakhir: <span class="font-mono font-semibold">{{ scheduleConfig.last_scheduled_run_at }}</span>
+                        </p>
                     </div>
 
-                    <!-- Action Buttons -->
                     <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
                         <button
                             type="button"
@@ -1202,14 +1414,855 @@ async function saveSchedule() {
                         >
                             <Loader2 v-if="isBusy" class="h-4 w-4 animate-spin" />
                             <CheckCircle2 v-else class="h-4 w-4" />
-                            <span>Simpan Konfigurasi Jadwal</span>
+                            <span>Simpan Pengaturan Penjadwalan</span>
                         </button>
                     </div>
                 </div>
             </div>
 
             <!-- ════════════════════════════════════════════════════════════ -->
-            <!-- MODAL: KONFIRMASI PEMULIHAN (RESTORE MODAL) -->
+            <!-- MODAL 1: CADANGKAN DATA BARU -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <Teleport to="body">
+                <div
+                    v-if="isCreateModalOpen"
+                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                >
+                    <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
+                        <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
+                            <div class="flex items-center gap-2.5">
+                                <div class="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
+                                    <DatabaseBackup class="h-5 w-5" />
+                                </div>
+                                <div>
+                                    <h3 class="text-sm font-bold text-slate-900">Cadangkan Data Sistem</h3>
+                                    <p class="text-xs text-slate-500">Berjalan di latar belakang mencakup seluruh {{ summary.total_tabel }} tabel relasi, riwayat historis, & berkas media.</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="closeCreateBackupModal"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X class="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        <div class="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+                            <!-- 1. Lingkup Cadangan -->
+                            <div class="space-y-2">
+                                <label class="block font-bold text-slate-800">
+                                    1. Pilih Lingkup Cadangan <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <label
+                                        class="p-3 rounded-xl border cursor-pointer transition-all flex flex-col justify-between"
+                                        :class="formBackup.lingkup === 'full' ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500/20' : 'border-slate-200 hover:border-slate-300 bg-white'"
+                                    >
+                                        <div>
+                                            <div class="flex items-center justify-between">
+                                                <Archive class="h-4 w-4 text-indigo-600" />
+                                                <input type="radio" value="full" v-model="formBackup.lingkup" class="text-indigo-600" />
+                                            </div>
+                                            <p class="font-bold text-slate-900 mt-2">Cadangan Lengkap</p>
+                                            <p class="text-[11px] text-slate-500 leading-tight mt-0.5">Seluruh tabel database + seluruh berkas media R2/Lokal.</p>
+                                        </div>
+                                        <span class="mt-2.5 text-[10px] font-bold text-indigo-700 bg-indigo-100/70 px-2 py-0.5 rounded w-max">Rekomendasi</span>
+                                    </label>
+
+                                    <label
+                                        class="p-3 rounded-xl border cursor-pointer transition-all flex flex-col justify-between"
+                                        :class="formBackup.lingkup === 'database' ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500/20' : 'border-slate-200 hover:border-slate-300 bg-white'"
+                                    >
+                                        <div>
+                                            <div class="flex items-center justify-between">
+                                                <Database class="h-4 w-4 text-emerald-600" />
+                                                <input type="radio" value="database" v-model="formBackup.lingkup" class="text-indigo-600" />
+                                            </div>
+                                            <p class="font-bold text-slate-900 mt-2">Hanya Basis Data</p>
+                                            <p class="text-[11px] text-slate-500 leading-tight mt-0.5">Seluruh tabel induk, anak, histori versi, & skema.</p>
+                                        </div>
+                                        <span class="mt-2.5 text-[10px] font-bold text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded w-max">Cepat & Ringan</span>
+                                    </label>
+
+                                    <label
+                                        class="p-3 rounded-xl border cursor-pointer transition-all flex flex-col justify-between"
+                                        :class="formBackup.lingkup === 'media' ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500/20' : 'border-slate-200 hover:border-slate-300 bg-white'"
+                                    >
+                                        <div>
+                                            <div class="flex items-center justify-between">
+                                                <HardDrive class="h-4 w-4 text-teal-600" />
+                                                <input type="radio" value="media" v-model="formBackup.lingkup" class="text-indigo-600" />
+                                            </div>
+                                            <p class="font-bold text-slate-900 mt-2">Aset Media & Berkas</p>
+                                            <p class="text-[11px] text-slate-500 leading-tight mt-0.5">Seluruh foto dokumentasi, penerimaan, & aset unit.</p>
+                                        </div>
+                                        <span class="mt-2.5 text-[10px] font-bold text-teal-700 bg-teal-100/70 px-2 py-0.5 rounded w-max">Berkas Media</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- Cakupan Unit vs Semua SPPG (khusus Superadmin) -->
+                            <div v-if="isSuperAdmin" class="space-y-2.5 pt-2 border-t border-slate-100">
+                                <label class="font-bold text-slate-800 flex items-center gap-1.5">
+                                    <Layers class="h-3.5 w-3.5 text-indigo-600" />
+                                    <span>Cakupan SPPG</span>
+                                </label>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <label
+                                        v-if="unitSppg?.id"
+                                        class="p-3 rounded-xl border cursor-pointer flex items-start gap-2.5"
+                                        :class="formBackup.cakupan_unit === 'unit' ? 'border-indigo-500 bg-indigo-50/40' : 'border-slate-200 bg-white'"
+                                    >
+                                        <input type="radio" value="unit" v-model="formBackup.cakupan_unit" class="text-indigo-600 mt-0.5" />
+                                        <div>
+                                            <p class="font-bold text-slate-900">{{ unitSppg.nama || 'Unit SPPG Aktif' }}</p>
+                                            <p class="text-[11px] text-slate-500">Data &amp; media lengkap unit ({{ unitSppg.id_sppg || 'SPPG' }}).</p>
+                                        </div>
+                                    </label>
+
+                                    <label
+                                        class="p-3 rounded-xl border cursor-pointer flex items-start gap-2.5"
+                                        :class="formBackup.cakupan_unit === 'platform' ? 'border-indigo-500 bg-indigo-50/40' : 'border-slate-200 bg-white'"
+                                    >
+                                        <input type="radio" value="platform" v-model="formBackup.cakupan_unit" class="text-indigo-600 mt-0.5" />
+                                        <div>
+                                            <p class="font-bold text-slate-900">Semua SPPG</p>
+                                            <p class="text-[11px] text-slate-500">Semua unit SPPG, seluruh user, &amp; pengaturan layanan.</p>
+                                        </div>
+                                    </label>
+                                </div>
+
+                                <!-- Daftar SPPG yang Terjaring -->
+                                <div
+                                    v-if="capturedUnitsForBackup.length"
+                                    class="p-3 rounded-xl border text-[11px] space-y-2"
+                                    :class="formBackup.cakupan_unit === 'platform' ? 'bg-indigo-50/50 border-indigo-200' : 'bg-slate-50 border-slate-200'"
+                                >
+                                    <div class="flex items-center justify-between gap-2">
+                                        <p class="font-bold text-slate-800">
+                                            Daftar SPPG yang Terjaring ({{ capturedUnitsForBackup.length }} Unit)
+                                        </p>
+                                        <span
+                                            class="px-2 py-0.5 rounded-md font-bold text-[10px]"
+                                            :class="formBackup.cakupan_unit === 'platform' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-200 text-slate-700'"
+                                        >
+                                            {{ formBackup.cakupan_unit === 'platform' ? 'Semua SPPG' : 'Unit Tunggal' }}
+                                        </span>
+                                    </div>
+                                    <div class="max-h-32 overflow-y-auto space-y-1.5 pr-1">
+                                        <div
+                                            v-for="(u, uIdx) in capturedUnitsForBackup"
+                                            :key="u.id || uIdx"
+                                            class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80"
+                                        >
+                                            <div class="min-w-0">
+                                                <p class="font-semibold text-slate-900 truncate">
+                                                    {{ uIdx + 1 }}. {{ u.nama }}
+                                                </p>
+                                                <p v-if="u.wilayah" class="text-[10px] text-slate-500 truncate">{{ u.wilayah }}</p>
+                                            </div>
+                                            <div class="flex items-center gap-1.5 shrink-0">
+                                                <span v-if="u.id_sppg" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono font-bold text-[10px]">
+                                                    {{ u.id_sppg }}
+                                                </span>
+                                                <span v-if="u.status" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                                                    {{ u.status }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 2. Format Kompresi & Enkripsi -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                                <div class="space-y-1.5">
+                                    <label class="block font-bold text-slate-800">Format Kompresi Arsip</label>
+                                    <select
+                                        v-model="formBackup.format_kompresi"
+                                        class="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                    >
+                                        <option value="zip">ZIP Archive (.zip) - Mendukung AES-256</option>
+                                        <option value="tar_gz">TAR GZ (.tar.gz) - Tanpa Password</option>
+                                    </select>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <div class="flex items-center justify-between">
+                                        <label class="font-bold text-slate-800 flex items-center gap-1.5">
+                                            <Lock class="h-3.5 w-3.5 text-slate-400" />
+                                            Enkripsi Password AES-256
+                                        </label>
+                                        <input type="checkbox" v-model="formBackup.gunakan_enkripsi" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                                    </div>
+                                    <input
+                                        type="password"
+                                        name="backup_archive_secret"
+                                        autocomplete="new-password"
+                                        data-lpignore="true"
+                                        data-1p-ignore="true"
+                                        data-bwignore="true"
+                                        readonly
+                                        @focus="unlockArchivePasswordInput"
+                                        v-model="formBackup.kata_sandi"
+                                        :disabled="!formBackup.gunakan_enkripsi"
+                                        placeholder="Minimal 4 karakter..."
+                                        class="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                    />
+                                </div>
+                            </div>
+
+                            <!-- 3. Catatan -->
+                            <div class="space-y-1.5 pt-2 border-t border-slate-100">
+                                <label class="block font-bold text-slate-800">Catatan / Deskripsi</label>
+                                <textarea
+                                    v-model="formBackup.catatan"
+                                    rows="2"
+                                    placeholder="Contoh: Cadangan sebelum penutupan periode atau pembaruan data..."
+                                    class="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                ></textarea>
+                            </div>
+                        </div>
+
+                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2.5 shrink-0 text-xs">
+                            <button
+                                type="button"
+                                @click="closeCreateBackupModal"
+                                class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="isBusy"
+                                @click="createBackupNow"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                <Loader2 v-if="isBusy" class="h-4 w-4 animate-spin" />
+                                <DatabaseBackup v-else class="h-4 w-4" />
+                                <span>{{ isBusy ? 'Memulai...' : 'Mulai Cadangkan' }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </Teleport>
+
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- MODAL 2: PULIHKAN DATA (UNGGAH ARSIP EKSTERNAL) -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <Teleport to="body">
+                <div
+                    v-if="isUploadRestoreModalOpen"
+                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                >
+                    <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
+                        <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
+                            <div class="flex items-center gap-2.5">
+                                <div class="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 shrink-0">
+                                    <RotateCcw class="h-5 w-5" />
+                                </div>
+                                <div>
+                                    <h3 class="text-sm font-bold text-slate-900">Pulihkan Data dari Berkas Arsip</h3>
+                                    <p class="text-xs text-slate-500">Mendukung berkas .zip dan .tar.gz dengan penyesuaian skema & sequence otomatis.</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="closeUploadRestoreModal"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X class="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        <div class="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+                            <div class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-900 flex items-start gap-2.5">
+                                <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                                <div>
+                                    <p class="font-bold text-rose-950">Perhatian Sebelum Memulihkan:</p>
+                                    <p class="text-rose-800/90 mt-0.5 leading-relaxed">
+                                        Mode <strong>Pemulihan Langsung</strong> berjalan di latar belakang dan menggantikan data aktif saat ini (riwayat arsip cadangan tetap dipertahankan aman).
+                                    </p>
+                                </div>
+                            </div>
+
+                            <input
+                                ref="externalFileInputRef"
+                                type="file"
+                                accept=".zip,.tar.gz,.tgz,.tar"
+                                class="hidden"
+                                @change="onSelectExternalFile"
+                            />
+                            <div
+                                class="border-2 border-dashed rounded-2xl p-6 text-center transition-all cursor-pointer"
+                                :class="isDraggingArchive ? 'border-indigo-600 bg-indigo-50/40' : 'border-slate-300 hover:border-indigo-500 bg-slate-50/50 hover:bg-indigo-50/20'"
+                                @click="externalFileInputRef?.click()"
+                                @dragover.prevent="isDraggingArchive = true"
+                                @dragleave.prevent="isDraggingArchive = false"
+                                @drop.prevent="handleArchiveDrop"
+                            >
+                                <div class="space-y-2">
+                                    <div class="h-10 w-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto">
+                                        <UploadCloud class="h-5 w-5" />
+                                    </div>
+                                    <p class="font-bold text-slate-800">
+                                        {{ externalRestoreFile ? externalRestoreFile.name : 'Tarik & lepas atau klik untuk memilih berkas cadangan' }}
+                                    </p>
+                                    <p class="text-[11px] text-slate-500">Format resmi SIPEGE: .zip atau .tar.gz (Maks. 500 MB)</p>
+                                    <button
+                                        type="button"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                                    >
+                                        <FolderKanban class="h-3.5 w-3.5 text-slate-500" />
+                                        <span>{{ externalRestoreFile ? 'Ganti Berkas' : 'Jelajahi Berkas' }}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div
+                                    class="p-3 rounded-xl border flex items-start gap-2.5 transition-colors"
+                                    :class="dryRunResult?.validation_token ? 'border-emerald-300 bg-emerald-50/70' : 'border-indigo-300 bg-indigo-50/40'"
+                                >
+                                    <span
+                                        class="h-5 w-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5"
+                                        :class="dryRunResult?.validation_token ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'"
+                                    >
+                                        <CheckCircle2 v-if="dryRunResult?.validation_token" class="h-3.5 w-3.5" />
+                                        <span v-else>1</span>
+                                    </span>
+                                    <div>
+                                        <p class="font-bold text-slate-900">1. Validasi Ketat Arsip (Wajib)</p>
+                                        <p class="text-[11px] text-slate-600 mt-0.5">
+                                            Cek manifest, struktur JSON, jumlah baris, PK, relasi FK, simulasi skema &amp; SHA-256 seluruh media.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div
+                                    class="p-3 rounded-xl border flex items-start gap-2.5 transition-colors"
+                                    :class="dryRunResult?.validation_token ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50 opacity-75'"
+                                >
+                                    <span
+                                        class="h-5 w-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5"
+                                        :class="dryRunResult?.validation_token ? 'bg-rose-600 text-white' : 'bg-slate-300 text-slate-600'"
+                                    >
+                                        2
+                                    </span>
+                                    <div>
+                                        <p class="font-bold text-slate-900">2. Pulihkan Penuh (Latar Belakang)</p>
+                                        <p class="text-[11px] text-slate-600 mt-0.5">
+                                            {{ dryRunResult?.validation_token ? 'Arsip lulus validasi. Ketik PULIHKAN untuk memulai pemulihan.' : 'Terkunci hingga Langkah 1 dinyatakan valid 100%.' }}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block font-bold text-slate-800 mb-1">Kata Sandi Enkripsi (Jika arsip diproteksi):</label>
+                                <input
+                                    type="password"
+                                    name="restore_archive_secret"
+                                    autocomplete="new-password"
+                                    data-lpignore="true"
+                                    data-1p-ignore="true"
+                                    data-bwignore="true"
+                                    readonly
+                                    @focus="unlockArchivePasswordInput"
+                                    v-model="externalRestorePassword"
+                                    placeholder="Kosongkan bila arsip tidak dienkripsi..."
+                                    class="w-full text-xs rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                />
+                            </div>
+
+                            <div v-if="dryRunError" class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1">
+                                <p class="font-bold flex items-center gap-1.5 text-rose-950">
+                                    <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0" />
+                                    Validasi Arsip Ditolak
+                                </p>
+                                <p class="text-[11px] leading-relaxed">{{ dryRunError }}</p>
+                            </div>
+
+                            <div v-if="dryRunResult" class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="font-bold flex items-center gap-1.5">
+                                        <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
+                                        Hasil Validasi Ketat (Lulus)
+                                    </p>
+                                    <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-semibold text-[10px]">
+                                        Siap Dipulihkan
+                                    </span>
+                                </div>
+                                <p class="text-[11px]">{{ dryRunResult.message }}</p>
+                                <ul v-if="dryRunResult.checks?.length" class="space-y-1 pt-1 border-t border-emerald-200/80 text-[11px]">
+                                    <li v-for="chk in dryRunResult.checks" :key="chk.key" class="flex items-start gap-1.5">
+                                        <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                                        <div>
+                                            <span class="font-bold">{{ chk.label }}:</span>
+                                            <span class="text-emerald-800 ml-1">{{ chk.detail }}</span>
+                                        </div>
+                                    </li>
+                                </ul>
+                                <div v-if="dryRunResult.included_units?.length" class="pt-1.5 border-t border-emerald-200 space-y-1.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <p class="font-bold text-[11px] text-emerald-950">
+                                            SPPG yang Terjaring di Arsip ({{ dryRunResult.included_units.length }} Unit):
+                                        </p>
+                                        <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                                            {{ dryRunResult.manifest?.is_full_system ? 'Semua SPPG' : 'Unit SPPG' }}
+                                        </span>
+                                    </div>
+                                    <div class="max-h-32 overflow-y-auto space-y-1 pr-1">
+                                        <div
+                                            v-for="(u, uIdx) in dryRunResult.included_units"
+                                            :key="u.id || uIdx"
+                                            class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/90 border border-emerald-200 text-[11px]"
+                                        >
+                                            <div class="min-w-0">
+                                                <p class="font-semibold text-slate-900 truncate">{{ uIdx + 1 }}. {{ u.nama }}</p>
+                                                <p v-if="u.wilayah" class="text-[10px] text-slate-500 truncate">{{ u.wilayah }}</p>
+                                            </div>
+                                            <div class="flex items-center gap-1.5 shrink-0">
+                                                <span v-if="u.id_sppg" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono font-bold text-[10px]">
+                                                    {{ u.id_sppg }}
+                                                </span>
+                                                <span v-if="u.status" class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
+                                                    {{ u.status }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div v-if="hasSchemaAdaptations(dryRunResult.schema_adaptations)" class="pt-1.5 border-t border-emerald-200">
+                                    <p class="font-bold text-[11px]">Penyesuaian Skema Otomatis:</p>
+                                    <ul class="list-disc pl-5 text-[11px] font-mono">
+                                        <li v-for="(info, tblName) in dryRunResult.schema_adaptations" :key="tblName">
+                                            {{ tblName }}: {{ info.new_columns?.length ? '+' + info.new_columns.join(',') : '' }} {{ info.dropped_columns?.length ? '-' + info.dropped_columns.join(',') : '' }} {{ info.status || '' }}
+                                        </li>
+                                    </ul>
+                                </div>
+                            </div>
+
+                            <div v-if="dryRunResult?.validation_token" class="space-y-1 pt-1">
+                                <label class="block font-bold text-slate-800">Ketik "PULIHKAN" untuk mengaktifkan tombol pemulihan:</label>
+                                <input
+                                    type="text"
+                                    v-model="externalRestoreConfirmInput"
+                                    placeholder="Ketik PULIHKAN..."
+                                    class="w-full text-xs font-mono font-bold p-2.5 rounded-lg border border-slate-300 uppercase focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                                />
+                            </div>
+                        </div>
+
+                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2.5 shrink-0 text-xs">
+                            <button
+                                type="button"
+                                :disabled="isBusy || !externalRestoreFile"
+                                @click="executeExternalRestore('dry_run')"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <Loader2 v-if="isBusy" class="h-4 w-4 animate-spin" />
+                                <FileCheck v-else class="h-4 w-4" />
+                                <span>{{ dryRunResult?.validation_token ? 'Validasi Ulang' : '1. Validasi Berkas' }}</span>
+                            </button>
+
+                            <div class="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    @click="closeUploadRestoreModal"
+                                    class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="button"
+                                    :disabled="isBusy || !externalRestoreFile || !dryRunResult?.validation_token || externalRestoreConfirmInput.trim().toUpperCase() !== 'PULIHKAN'"
+                                    @click="executeExternalRestore('direct')"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                    <Loader2 v-if="isBusy" class="h-4 w-4 animate-spin" />
+                                    <RotateCcw v-else class="h-4 w-4" />
+                                    <span>2. Mulai Pulihkan</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </Teleport>
+
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- MODAL 3: PRATINJAU ISI CADANGAN -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <Teleport to="body">
+                <div
+                    v-if="isPreviewModalOpen"
+                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                >
+                    <div class="bg-white rounded-2xl max-w-3xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]">
+                        <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
+                                    <Eye class="h-5 w-5" />
+                                </div>
+                                <div class="min-w-0">
+                                    <h3 class="text-sm font-bold text-slate-900 truncate">Pratinjau Isi Arsip Cadangan</h3>
+                                    <p class="text-[11px] font-mono text-indigo-700 truncate">{{ selectedPreviewItem?.filename }}</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="closePreviewModal"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X class="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        <div class="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+                            <div v-if="previewLoading" class="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
+                                <Loader2 class="h-6 w-6 animate-spin text-indigo-600" />
+                                <p class="font-semibold">Membaca rincian tabel & daftar media dari arsip...</p>
+                            </div>
+
+                            <div v-else-if="previewError" class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 space-y-2">
+                                <p class="font-bold">{{ previewError }}</p>
+                                <div v-if="selectedPreviewItem?.encrypted" class="flex items-center gap-2 pt-1">
+                                    <input
+                                        type="password"
+                                        name="preview_archive_secret_err"
+                                        autocomplete="new-password"
+                                        data-lpignore="true"
+                                        data-1p-ignore="true"
+                                        data-bwignore="true"
+                                        readonly
+                                        @focus="unlockArchivePasswordInput"
+                                        v-model="previewPasswordInput"
+                                        placeholder="Masukkan kata sandi enkripsi untuk membuka isi..."
+                                        class="flex-1 text-xs rounded-lg border border-rose-300 px-3 py-1.5 bg-white"
+                                    />
+                                    <button
+                                        type="button"
+                                        @click="openPreviewModal(selectedPreviewItem, previewPasswordInput)"
+                                        class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold text-xs cursor-pointer"
+                                    >
+                                        Buka Isi
+                                    </button>
+                                </div>
+                            </div>
+
+                            <template v-else-if="previewData">
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                                        <p class="text-[10px] text-slate-500 uppercase font-semibold">Total Tabel</p>
+                                        <p class="text-sm font-bold text-slate-900 font-mono">{{ previewData.total_tables ?? 0 }} tabel</p>
+                                    </div>
+                                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                                        <p class="text-[10px] text-slate-500 uppercase font-semibold">Total Baris Data</p>
+                                        <p class="text-sm font-bold text-slate-900 font-mono">{{ (previewData.total_rows ?? 0).toLocaleString('id-ID') }}</p>
+                                    </div>
+                                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                                        <p class="text-[10px] text-slate-500 uppercase font-semibold">Berkas Media</p>
+                                        <p class="text-sm font-bold text-slate-900 font-mono">{{ previewData.media_count ?? 0 }} file</p>
+                                    </div>
+                                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                                        <p class="text-[10px] text-slate-500 uppercase font-semibold">Ukuran Arsip</p>
+                                        <p class="text-sm font-bold text-indigo-700 font-mono">{{ previewData.ukuran }}</p>
+                                    </div>
+                                </div>
+
+                                <div class="p-3 rounded-xl bg-slate-50/80 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                                    <span>Dibuat: <strong>{{ previewData.created_at }}</strong> oleh <strong>{{ previewData.dibuat_oleh }}</strong></span>
+                                    <span>Cakupan: <strong>{{ previewData.is_full_system ? 'Semua SPPG' : 'Unit SPPG' }}</strong> • {{ previewData.lokasi }}</span>
+                                </div>
+
+                                <div v-if="previewData.included_units?.length" class="p-3 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-1.5 text-[11px]">
+                                    <p class="font-bold text-indigo-950">
+                                        SPPG yang Terjaring di Arsip ({{ previewData.included_units.length }} Unit):
+                                    </p>
+                                    <div class="max-h-28 overflow-y-auto space-y-1 pr-1">
+                                        <div
+                                            v-for="(u, uIdx) in previewData.included_units"
+                                            :key="u.id || uIdx"
+                                            class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-white border border-indigo-100"
+                                        >
+                                            <span class="font-semibold text-slate-900 truncate">{{ uIdx + 1 }}. {{ u.nama }}</span>
+                                            <span v-if="u.id_sppg" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono font-bold text-[10px] shrink-0">
+                                                {{ u.id_sppg }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div
+                                    v-if="previewData.requires_password_for_live_inspect"
+                                    class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center gap-2"
+                                >
+                                    <div class="flex-1 text-[11px]">
+                                        <p class="font-bold">Arsip Terenkripsi AES-256</p>
+                                        <p>Menampilkan ringkasan yang tersimpan. Masukkan kata sandi bila ingin memeriksa langsung isi berkas di dalam ZIP.</p>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <input
+                                            type="password"
+                                            name="preview_archive_secret_live"
+                                            autocomplete="new-password"
+                                            data-lpignore="true"
+                                            data-1p-ignore="true"
+                                            data-bwignore="true"
+                                            readonly
+                                            @focus="unlockArchivePasswordInput"
+                                            v-model="previewPasswordInput"
+                                            placeholder="Kata sandi ZIP..."
+                                            class="w-36 text-xs rounded-lg border border-amber-300 px-2.5 py-1.5 bg-white"
+                                        />
+                                        <button
+                                            type="button"
+                                            @click="openPreviewModal(selectedPreviewItem, previewPasswordInput)"
+                                            class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer"
+                                        >
+                                            Buka Live
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-2 border-b border-slate-200 pb-2">
+                                    <button
+                                        type="button"
+                                        @click="previewTab = 'tables'"
+                                        :class="[
+                                            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer',
+                                            previewTab === 'tables' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100',
+                                        ]"
+                                    >
+                                        <Table class="h-3.5 w-3.5" />
+                                        <span>Tabel Database ({{ previewData.tables?.length ?? 0 }})</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="previewTab = 'media'"
+                                        :class="[
+                                            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer',
+                                            previewTab === 'media' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100',
+                                        ]"
+                                    >
+                                        <ImageIcon class="h-3.5 w-3.5" />
+                                        <span>Berkas Media ({{ previewData.media_items?.length ?? 0 }})</span>
+                                    </button>
+                                </div>
+
+                                <div v-if="previewTab === 'tables'" class="space-y-2.5">
+                                    <div class="relative">
+                                        <Search class="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                        <input
+                                            type="text"
+                                            v-model="previewTableSearch"
+                                            placeholder="Filter nama tabel (mis. petugas, work_orders, penerimaans)..."
+                                            class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                                        />
+                                    </div>
+                                    <div class="border border-slate-200 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
+                                        <table class="w-full text-left text-xs border-collapse">
+                                            <thead class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200 sticky top-0">
+                                                <tr>
+                                                    <th class="py-2 px-3">Nama Tabel</th>
+                                                    <th class="py-2 px-3 text-right w-28">Kolom</th>
+                                                    <th class="py-2 px-3 text-right w-32">Jumlah Baris</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-slate-100 font-mono text-[11px]">
+                                                <tr v-for="t in filteredPreviewTables" :key="t.name" class="hover:bg-slate-50">
+                                                    <td class="py-1.5 px-3 font-semibold text-slate-800">{{ t.name }}</td>
+                                                    <td class="py-1.5 px-3 text-right text-slate-500">{{ t.columns_count ?? '-' }}</td>
+                                                    <td class="py-1.5 px-3 text-right font-bold" :class="t.rows > 0 ? 'text-indigo-700' : 'text-slate-400'">
+                                                        {{ t.rows.toLocaleString('id-ID') }}
+                                                    </td>
+                                                </tr>
+                                                <tr v-if="filteredPreviewTables.length === 0">
+                                                    <td colspan="3" class="py-6 text-center font-sans text-slate-400">Tidak ada data tabel di arsip ini.</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
+                                <div v-if="previewTab === 'media'" class="space-y-3">
+                                    <div v-if="previewData.media_by_category?.length" class="flex flex-wrap gap-2">
+                                        <span
+                                            v-for="cat in previewData.media_by_category"
+                                            :key="cat.category"
+                                            class="px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-teal-900 text-[11px] font-semibold"
+                                        >
+                                            {{ categoryLabel(cat.category) }}: <strong>{{ cat.count }}</strong> ({{ formatBytes(cat.bytes) }})
+                                        </span>
+                                    </div>
+
+                                    <div class="relative">
+                                        <Search class="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                        <input
+                                            type="text"
+                                            v-model="previewMediaSearch"
+                                            placeholder="Filter nama berkas media atau kategori..."
+                                            class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                                        />
+                                    </div>
+
+                                    <div class="border border-slate-200 rounded-xl overflow-hidden max-h-60 overflow-y-auto">
+                                        <table class="w-full text-left text-xs border-collapse">
+                                            <thead class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200 sticky top-0">
+                                                <tr>
+                                                    <th class="py-2 px-3">Nama Berkas</th>
+                                                    <th class="py-2 px-3 w-40">Kategori</th>
+                                                    <th class="py-2 px-3 text-right w-24">Ukuran</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-slate-100 text-[11px]">
+                                                <tr v-for="(m, i) in filteredPreviewMedia" :key="i" class="hover:bg-slate-50">
+                                                    <td class="py-1.5 px-3 font-mono truncate max-w-[260px]" :title="m.path || m.original_name">
+                                                        {{ m.original_name }}
+                                                    </td>
+                                                    <td class="py-1.5 px-3 text-slate-600">{{ categoryLabel(m.category) }}</td>
+                                                    <td class="py-1.5 px-3 text-right font-mono font-semibold text-slate-700">{{ formatBytes(m.size_bytes) }}</td>
+                                                </tr>
+                                                <tr v-if="filteredPreviewMedia.length === 0">
+                                                    <td colspan="3" class="py-6 text-center text-slate-400">Tidak ada berkas media pada arsip ini.</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2 shrink-0 text-xs">
+                            <a
+                                v-if="selectedPreviewItem?.download_url"
+                                :href="selectedPreviewItem.download_url"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold"
+                            >
+                                <Download class="h-3.5 w-3.5" />
+                                <span>Unduh Arsip</span>
+                            </a>
+                            <div class="flex items-center gap-2 ml-auto">
+                                <button
+                                    type="button"
+                                    @click="closePreviewModal"
+                                    class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                                >
+                                    Tutup
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="openRestoreFromPreview"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+                                >
+                                    <RotateCcw class="h-3.5 w-3.5" />
+                                    <span>Pulihkan dari Arsip Ini</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </Teleport>
+
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- MODAL 4: DETAIL RIWAYAT PEMULIHAN -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <Teleport to="body">
+                <div
+                    v-if="isRestoreLogDetailOpen"
+                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                >
+                    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl p-5 space-y-4 my-auto text-xs">
+                        <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <div class="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
+                                    <RotateCcw class="h-5 w-5" />
+                                </div>
+                                <div>
+                                    <h3 class="text-sm font-bold text-slate-900">Detail Riwayat Pemulihan</h3>
+                                    <p class="text-[11px] font-mono text-indigo-700 truncate">{{ selectedRestoreLog?.filename }}</p>
+                                </div>
+                            </div>
+                            <button type="button" @click="closeRestoreLogDetail" class="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer">
+                                <X class="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        <div class="space-y-3">
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                                    <p class="text-[10px] text-slate-500 uppercase">Tabel Dipulihkan</p>
+                                    <p class="text-sm font-bold text-slate-900 font-mono">{{ selectedRestoreLog?.restored_tables ?? 0 }} tabel</p>
+                                </div>
+                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                                    <p class="text-[10px] text-slate-500 uppercase">Baris Data</p>
+                                    <p class="text-sm font-bold text-slate-900 font-mono">{{ (selectedRestoreLog?.restored_rows ?? 0).toLocaleString('id-ID') }}</p>
+                                </div>
+                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                                    <p class="text-[10px] text-slate-500 uppercase">Media Dipulihkan</p>
+                                    <p class="text-sm font-bold text-slate-900 font-mono">{{ selectedRestoreLog?.media_restored ?? 0 }} berkas</p>
+                                </div>
+                                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                                    <p class="text-[10px] text-slate-500 uppercase">Sequence Reset</p>
+                                    <p class="text-sm font-bold text-slate-900 font-mono">{{ selectedRestoreLog?.sequences_reset ?? 0 }}</p>
+                                </div>
+                            </div>
+
+                            <div v-if="selectedRestoreLog?.included_units?.length" class="p-3 rounded-xl bg-amber-50/60 border border-amber-200 space-y-1.5">
+                                <p class="font-bold text-amber-950">
+                                    SPPG yang Dipulihkan ({{ selectedRestoreLog.included_units.length }} Unit):
+                                </p>
+                                <div class="max-h-28 overflow-y-auto space-y-1 pr-1">
+                                    <div
+                                        v-for="(u, uIdx) in selectedRestoreLog.included_units"
+                                        :key="u.id || uIdx"
+                                        class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-white border border-amber-200/70"
+                                    >
+                                        <span class="font-semibold text-slate-900 truncate">{{ uIdx + 1 }}. {{ u.nama }}</span>
+                                        <span v-if="u.id_sppg" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono font-bold text-[10px] shrink-0">
+                                            {{ u.id_sppg }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                                <p class="text-slate-500">Pelaksana:</p>
+                                <p class="font-bold text-indigo-700">{{ selectedRestoreLog?.dibuat_oleh_jabatan }}</p>
+                                <p class="font-semibold text-slate-900">{{ selectedRestoreLog?.dibuat_oleh }}</p>
+                                <p class="text-[11px] text-slate-500 pt-1">Waktu: {{ selectedRestoreLog?.created_at }}</p>
+                            </div>
+
+                            <div v-if="hasSchemaAdaptations(selectedRestoreLog?.schema_adaptations)" class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 space-y-1">
+                                <p class="font-bold text-indigo-900">Penyesuaian Skema Otomatis:</p>
+                                <ul class="list-disc pl-5 text-[11px] font-mono text-slate-700">
+                                    <li v-for="(info, tblName) in selectedRestoreLog.schema_adaptations" :key="tblName">
+                                        {{ tblName }}: {{ info.new_columns?.length ? '+' + info.new_columns.join(',') : '' }} {{ info.dropped_columns?.length ? '-' + info.dropped_columns.join(',') : '' }} {{ info.status || '' }}
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-100 flex justify-end">
+                            <button
+                                type="button"
+                                @click="closeRestoreLogDetail"
+                                class="px-4 py-2 rounded-lg bg-slate-900 text-white font-bold cursor-pointer"
+                            >
+                                Tutup
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </Teleport>
+
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- MODAL 5: VALIDASI & KONFIRMASI PULIHKAN DARI ARSIP RIWAYAT -->
             <!-- ════════════════════════════════════════════════════════════ -->
             <Teleport to="body">
                 <div
@@ -1224,14 +2277,14 @@ async function saveSchedule() {
                                     <AlertTriangle class="h-5 w-5 text-rose-600" />
                                 </div>
                                 <div>
-                                    <h3 class="text-sm font-bold text-slate-900">Konfirmasi Pemulihan Database</h3>
-                                    <p class="text-xs text-slate-500">Tindakan ini akan menimpa data aktif saat ini.</p>
+                                    <h3 class="text-sm font-bold text-slate-900">Validasi & Pulihkan Data</h3>
+                                    <p class="text-xs text-slate-500">Pemulihan berjalan di latar belakang + adaptasi skema otomatis.</p>
                                 </div>
                             </div>
                             <button
                                 type="button"
                                 @click="closeRestoreModal"
-                                class="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+                                class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
                             >
                                 <X class="h-5 w-5" />
                             </button>
@@ -1239,34 +2292,100 @@ async function saveSchedule() {
 
                         <div class="space-y-3 text-xs">
                             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 font-mono space-y-1">
-                                <p class="font-bold text-slate-800">Berkas yang akan dipulihkan:</p>
+                                <div class="flex items-center justify-between gap-2 font-sans">
+                                    <p class="font-bold text-slate-800">Berkas yang akan dipulihkan:</p>
+                                    <span
+                                        class="px-2 py-0.5 rounded text-[10px] font-bold"
+                                        :class="selectedBackupForRestore?.is_full_system ? 'bg-violet-100 text-violet-800' : 'bg-indigo-100 text-indigo-800'"
+                                    >
+                                        {{ selectedBackupForRestore?.is_full_system ? 'Semua SPPG' : 'Unit SPPG' }}
+                                    </span>
+                                </div>
                                 <p class="text-indigo-700 font-bold truncate">{{ selectedBackupForRestore?.filename }}</p>
-                                <p class="text-slate-500 text-[11px]">Ukuran: {{ selectedBackupForRestore?.ukuran }} • Dibuat: {{ selectedBackupForRestore?.created_at }}</p>
+                                <p class="text-slate-500 text-[11px]">
+                                    Ukuran: {{ selectedBackupForRestore?.ukuran }} • Dibuat: {{ selectedBackupForRestore?.created_at }}
+                                </p>
+                            </div>
+
+                            <div
+                                v-if="(modalInspectResult?.included_units || selectedBackupForRestore?.included_units)?.length"
+                                class="p-3 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-1.5 text-[11px]"
+                            >
+                                <p class="font-bold text-indigo-950">
+                                    SPPG yang Terjaring di Arsip ({{ (modalInspectResult?.included_units || selectedBackupForRestore?.included_units).length }} Unit):
+                                </p>
+                                <div class="max-h-28 overflow-y-auto space-y-1 pr-1">
+                                    <div
+                                        v-for="(u, uIdx) in (modalInspectResult?.included_units || selectedBackupForRestore?.included_units)"
+                                        :key="u.id || uIdx"
+                                        class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-white border border-indigo-100"
+                                    >
+                                        <div class="min-w-0">
+                                            <p class="font-semibold text-slate-900 truncate">{{ uIdx + 1 }}. {{ u.nama }}</p>
+                                            <p v-if="u.wilayah" class="text-[10px] text-slate-500 truncate">{{ u.wilayah }}</p>
+                                        </div>
+                                        <div class="flex items-center gap-1.5 shrink-0">
+                                            <span v-if="u.id_sppg" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono font-bold text-[10px]">
+                                                {{ u.id_sppg }}
+                                            </span>
+                                            <span v-if="u.status" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                                                {{ u.status }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-900 text-xs">
-                                <p class="font-bold">Perhatian Khusus:</p>
+                                <p class="font-bold">Alur Wajib 2 Langkah:</p>
                                 <p class="mt-0.5 text-rose-800/90 leading-relaxed">
-                                    Pastikan Anda memahami bahwa seluruh data transaksi setelah tanggal berkas ini dibuat akan digantikan. Ketik kata <strong>PULIHKAN</strong> di bawah untuk membuka tombol konfirmasi.
+                                    Tekan <strong>1. Uji Validasi (Dry Run)</strong> terlebih dahulu untuk memeriksa keutuhan JSON, relasi FK, adaptasi kolom, &amp; SHA-256 media. Tombol <strong>2. Mulai Pulihkan</strong> terkunci hingga arsip dinyatakan valid 100%.
                                 </p>
                             </div>
 
                             <div v-if="selectedBackupForRestore?.encrypted" class="space-y-1">
-                                <label class="block font-bold text-slate-800">
-                                    Kata Sandi Arsip Terenkripsi:
-                                </label>
+                                <label class="block font-bold text-slate-800">Kata Sandi Arsip Terenkripsi:</label>
                                 <input
                                     type="password"
+                                    name="history_restore_archive_secret"
+                                    autocomplete="new-password"
+                                    data-lpignore="true"
+                                    data-1p-ignore="true"
+                                    data-bwignore="true"
+                                    readonly
+                                    @focus="unlockArchivePasswordInput"
                                     v-model="restorePasswordInput"
                                     placeholder="Masukkan kata sandi enkripsi arsip..."
                                     class="w-full text-xs p-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
                                 />
                             </div>
 
-                            <div class="space-y-1">
-                                <label class="block font-bold text-slate-800">
-                                    Ketik "PULIHKAN" untuk konfirmasi:
-                                </label>
+                            <div v-if="modalInspectError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1 text-[11px]">
+                                <p class="font-bold flex items-center gap-1.5">
+                                    <AlertTriangle class="h-3.5 w-3.5 text-rose-600 shrink-0" />
+                                    Validasi Arsip Gagal
+                                </p>
+                                <p>{{ modalInspectError }}</p>
+                            </div>
+
+                            <div v-if="modalInspectResult" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1.5 text-[11px]">
+                                <p class="font-bold flex items-center gap-1.5">
+                                    <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                                    {{ modalInspectResult.message }}
+                                </p>
+                                <ul v-if="modalInspectResult.checks?.length" class="space-y-1 pt-1 border-t border-emerald-200/80">
+                                    <li v-for="chk in modalInspectResult.checks" :key="chk.key" class="flex items-start gap-1.5">
+                                        <CheckCircle2 class="h-3 w-3 text-emerald-600 shrink-0 mt-0.5" />
+                                        <div>
+                                            <span class="font-bold">{{ chk.label }}:</span>
+                                            <span class="text-emerald-800 ml-1">{{ chk.detail }}</span>
+                                        </div>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div v-if="modalInspectResult?.validation_token" class="space-y-1">
+                                <label class="block font-bold text-slate-800">Ketik "PULIHKAN" untuk membuka tombol pulihkan:</label>
                                 <input
                                     type="text"
                                     v-model="restoreConfirmationInput"
@@ -1276,23 +2395,255 @@ async function saveSchedule() {
                             </div>
                         </div>
 
-                        <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                             <button
                                 type="button"
-                                @click="closeRestoreModal"
-                                class="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                                :disabled="isBusy"
+                                @click="executeRestoreFromHistory('dry_run')"
+                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-40"
+                            >
+                                <Loader2 v-if="isBusy" class="h-3.5 w-3.5 animate-spin" />
+                                <FileCheck v-else class="h-3.5 w-3.5" />
+                                <span>{{ modalInspectResult?.validation_token ? 'Validasi Ulang' : '1. Uji Validasi (Dry Run)' }}</span>
+                            </button>
+
+                            <div class="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    @click="closeRestoreModal"
+                                    class="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="button"
+                                    :disabled="isBusy || !modalInspectResult?.validation_token || restoreConfirmationInput.trim().toUpperCase() !== 'PULIHKAN'"
+                                    @click="executeRestoreFromHistory('direct')"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    <Loader2 v-if="isBusy" class="h-3.5 w-3.5 animate-spin" />
+                                    <RotateCcw v-else class="h-3.5 w-3.5" />
+                                    <span>2. Mulai Pulihkan</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </Teleport>
+
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- MODAL 6: AKSI BARIS RIWAYAT CADANGAN / PEMULIHAN -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <Teleport to="body">
+                <div
+                    v-if="isRowActionModalOpen && selectedRowActionItem"
+                    @click.self="closeRowActionModal"
+                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                >
+                    <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden my-auto text-xs">
+                        <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div
+                                    class="p-2 rounded-xl border shrink-0"
+                                    :class="selectedRowActionItem.aktivitas === 'pemulihan'
+                                        ? 'bg-amber-50 text-amber-600 border-amber-100'
+                                        : 'bg-indigo-50 text-indigo-600 border-indigo-100'"
+                                >
+                                    <RotateCcw v-if="selectedRowActionItem.aktivitas === 'pemulihan'" class="h-5 w-5" />
+                                    <DatabaseBackup v-else class="h-5 w-5" />
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5">
+                                        <span
+                                            class="px-2 py-0.5 rounded text-[10px] font-bold"
+                                            :class="selectedRowActionItem.aktivitas === 'pemulihan'
+                                                ? 'bg-amber-100 text-amber-800'
+                                                : 'bg-indigo-100 text-indigo-800'"
+                                        >
+                                            {{ selectedRowActionItem.aktivitas === 'pemulihan' ? 'Riwayat Pemulihan' : 'Arsip Cadangan' }}
+                                        </span>
+                                        <span
+                                            v-if="selectedRowActionItem.is_full_system"
+                                            class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-800"
+                                        >
+                                            Semua SPPG
+                                        </span>
+                                    </div>
+                                    <h3 class="text-sm font-bold text-slate-900 truncate mt-1" :title="selectedRowActionItem.filename">
+                                        {{ selectedRowActionItem.filename }}
+                                    </h3>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="closeRowActionModal"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
+                            >
+                                <X class="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        <div class="p-5 space-y-4">
+                            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
+                                <div class="flex items-center justify-between gap-2 text-slate-600">
+                                    <span>Waktu: <strong class="text-slate-900 font-mono">{{ selectedRowActionItem.created_at }}</strong></span>
+                                    <span>Ukuran: <strong class="text-slate-900 font-mono">{{ selectedRowActionItem.ukuran }}</strong></span>
+                                </div>
+                                <p class="text-slate-600">
+                                    Pelaksana: <strong class="text-indigo-700">{{ selectedRowActionItem.dibuat_oleh_jabatan }}</strong> — <strong class="text-slate-900">{{ selectedRowActionItem.dibuat_oleh }}</strong>
+                                </p>
+                                <div v-if="selectedRowActionItem.included_units?.length" class="pt-1 flex flex-wrap gap-1">
+                                    <span
+                                        v-for="(u, idx) in selectedRowActionItem.included_units"
+                                        :key="u.id || idx"
+                                        class="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-medium text-[10px]"
+                                    >
+                                        {{ u.nama }} <span v-if="u.id_sppg" class="font-mono font-bold text-indigo-700">({{ u.id_sppg }})</span>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="space-y-2">
+                                <button
+                                    type="button"
+                                    @click="triggerRowPreview"
+                                    class="w-full flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-left transition-colors cursor-pointer group"
+                                >
+                                    <div class="p-2 rounded-lg bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100 shrink-0">
+                                        <Eye class="h-4 w-4" />
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="font-bold text-slate-900">
+                                            {{ selectedRowActionItem.aktivitas === 'pemulihan' ? 'Lihat Detail Pemulihan' : 'Pratinjau Isi Cadangan' }}
+                                        </p>
+                                        <p class="text-[11px] text-slate-500">
+                                            {{ selectedRowActionItem.aktivitas === 'pemulihan' ? 'Tampilkan jumlah tabel, baris, media, & SPPG yang dipulihkan.' : 'Periksa daftar tabel, baris data, SPPG terjaring, & berkas media.' }}
+                                        </p>
+                                    </div>
+                                </button>
+
+                                <a
+                                    v-if="selectedRowActionItem.aktivitas !== 'pemulihan' && selectedRowActionItem.download_url"
+                                    :href="selectedRowActionItem.download_url"
+                                    @click="closeRowActionModal"
+                                    class="w-full flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-left transition-colors cursor-pointer group"
+                                >
+                                    <div class="p-2 rounded-lg bg-slate-100 text-slate-700 group-hover:bg-indigo-100 group-hover:text-indigo-700 shrink-0">
+                                        <Download class="h-4 w-4" />
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="font-bold text-slate-900">Unduh Berkas Arsip</p>
+                                        <p class="text-[11px] text-slate-500">Simpan salinan berkas {{ selectedRowActionItem.format_kompresi === 'tar_gz' ? '.tar.gz' : '.zip' }} ke perangkat Anda.</p>
+                                    </div>
+                                </a>
+
+                                <button
+                                    v-if="selectedRowActionItem.aktivitas !== 'pemulihan'"
+                                    type="button"
+                                    @click="triggerRowRestore"
+                                    class="w-full flex items-center gap-3 p-3 rounded-xl border border-amber-200 bg-amber-50/30 hover:border-amber-400 hover:bg-amber-50 text-left transition-colors cursor-pointer group"
+                                >
+                                    <div class="p-2 rounded-lg bg-amber-100 text-amber-700 shrink-0">
+                                        <RotateCcw class="h-4 w-4" />
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="font-bold text-amber-950">Validasi &amp; Pulihkan Data</p>
+                                        <p class="text-[11px] text-amber-800/80">Uji integritas arsip terlebih dahulu sebelum memulihkan data aktif.</p>
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    :disabled="isBusy"
+                                    @click="triggerRowDelete"
+                                    class="w-full flex items-center gap-3 p-3 rounded-xl border border-rose-200 bg-rose-50/30 hover:border-rose-400 hover:bg-rose-50 text-left transition-colors cursor-pointer disabled:opacity-50 group"
+                                >
+                                    <div class="p-2 rounded-lg bg-rose-100 text-rose-600 shrink-0">
+                                        <Trash2 class="h-4 w-4" />
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="font-bold text-rose-900">
+                                            {{ selectedRowActionItem.aktivitas === 'pemulihan' ? 'Hapus Catatan Pemulihan' : 'Hapus Arsip Cadangan' }}
+                                        </p>
+                                        <p class="text-[11px] text-rose-700/80">
+                                            {{ selectedRowActionItem.aktivitas === 'pemulihan' ? 'Hapus log riwayat pemulihan ini dari daftar.' : 'Hapus permanen berkas arsip dari penyimpanan & daftar riwayat.' }}
+                                        </p>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end">
+                            <button
+                                type="button"
+                                @click="closeRowActionModal"
+                                class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                            >
+                                Tutup
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </Teleport>
+
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- MODAL 7: KONFIRMASI HAPUS ARSIP / RIWAYAT -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <Teleport to="body">
+                <div
+                    v-if="isDeleteModalOpen && selectedItemToDelete"
+                    @click.self="closeDeleteConfirmModal"
+                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                >
+                    <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl p-5 space-y-4 my-auto text-xs">
+                        <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+                            <div class="flex items-center gap-2.5 text-rose-600">
+                                <div class="p-2 rounded-xl bg-rose-100 shrink-0">
+                                    <Trash2 class="h-5 w-5 text-rose-600" />
+                                </div>
+                                <div>
+                                    <h3 class="text-sm font-bold text-slate-900">
+                                        {{ selectedItemToDelete.aktivitas === 'pemulihan' ? 'Hapus Catatan Pemulihan?' : 'Hapus Arsip Cadangan?' }}
+                                    </h3>
+                                    <p class="text-[11px] text-slate-500">Tindakan ini bersifat permanen dan tidak dapat dibatalkan.</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="closeDeleteConfirmModal"
+                                class="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                            >
+                                <X class="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1">
+                            <p class="font-bold">Berkas / Riwayat yang akan dihapus:</p>
+                            <p class="font-mono font-bold text-rose-950 break-all">{{ selectedItemToDelete.filename }}</p>
+                            <p class="text-[11px] text-rose-800/80">
+                                Ukuran: {{ selectedItemToDelete.ukuran }} • Waktu: {{ selectedItemToDelete.created_at }}
+                            </p>
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                @click="closeDeleteConfirmModal"
+                                class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
                             >
                                 Batal
                             </button>
                             <button
                                 type="button"
-                                :disabled="isBusy || restoreConfirmationInput.trim().toUpperCase() !== 'PULIHKAN'"
-                                @click="executeRestoreFromHistory('direct')"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                :disabled="isBusy"
+                                @click="confirmDeleteBackup"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 <Loader2 v-if="isBusy" class="h-3.5 w-3.5 animate-spin" />
-                                <RotateCcw v-else class="h-3.5 w-3.5" />
-                                <span>Mulai Pulihkan Data</span>
+                                <Trash2 v-else class="h-3.5 w-3.5" />
+                                <span>Ya, Hapus Permanen</span>
                             </button>
                         </div>
                     </div>

@@ -9,6 +9,7 @@ use App\Models\TenantFile;
 use App\Models\UnitSppg;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderItem;
+use App\Services\MasterHistoryService;
 use App\Services\TenantFileService;
 use App\Services\TenantPathResolver;
 use Carbon\Carbon;
@@ -46,6 +47,10 @@ class LaporanController extends Controller
         $tz = config('app.timezone', 'Asia/Makassar') ?: 'Asia/Makassar';
         $todayStr = Carbon::now($tz)->format('Y-m-d');
         $selectedDate = $request->query('tanggal') ?: $todayStr;
+        $pejabatSppg = $unitId ? MasterHistoryService::pejabatAsOf($unitId, $selectedDate) : null;
+        if (!empty($pejabatSppg['kepala_sppg'])) {
+            $kepalaSppg = $pejabatSppg['kepala_sppg'];
+        }
 
         // Ambil data detail Work Order untuk tanggal yang dipilih
         $workOrder = null;
@@ -91,6 +96,7 @@ class LaporanController extends Controller
             'unitSppg' => $unitSppg,
             'kopConfig' => $kopConfig,
             'kepalaSppg' => $kepalaSppg,
+            'pejabatSppg' => $pejabatSppg,
             'selectedDate' => $selectedDate,
             'todayDate' => $todayStr,
             'workOrder' => $workOrder,
@@ -232,12 +238,19 @@ class LaporanController extends Controller
             return $data;
         })->values();
 
-        $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitId);
+        $kelompokList = $unitId
+            ? MasterHistoryService::kpmInRange($unitId, $startDate, $endDate)->filter(fn ($k) => (bool) $k->is_aktif)->values()
+            : collect();
+        $pejabatSppg = $unitId ? MasterHistoryService::pejabatAsOf($unitId, $endDate) : null;
+        if (!empty($pejabatSppg['kepala_sppg'])) {
+            $kepalaSppg = $pejabatSppg['kepala_sppg'];
+        }
 
         return Inertia::render('Laporan/Mingguan', [
             'unitSppg' => $unitSppg,
             'kopConfig' => $kopConfig,
             'kepalaSppg' => $kepalaSppg,
+            'pejabatSppg' => $pejabatSppg,
             'startDate' => $startDate,
             'endDate' => $endDate,
             'todayDate' => $todayStr,

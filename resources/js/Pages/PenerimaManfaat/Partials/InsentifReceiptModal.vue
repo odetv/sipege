@@ -19,7 +19,9 @@ import {
 import jsPDF from "jspdf";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 import { getActiveKopConfig, generateKopHtml } from "@/Services/kopDokumenHelper";
-import { LOGO_BGN_BASE64, LOGO_YAYASAN_BASE64 } from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, getPlaceholderLogoSvgDataUrl, getResolvedLogoUrl, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
+const kopKiriPlaceholder = getPlaceholderLogoSvgDataUrl("kop_kiri");
+const kopKananPlaceholder = getPlaceholderLogoSvgDataUrl("kop_kanan");
 
 const props = defineProps({
     show: { type: Boolean, default: false },
@@ -310,9 +312,12 @@ const kopConfig = computed(() => {
 // ─── Download PDF Kuitansi Langsung (jsPDF Vector Crisp, 1 Kuitansi per Hal) ───
 async function downloadPdfKwitansi() {
     if (displayedReceipts.value.length === 0) return;
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Kuitansi Insentif Penerima Manfaat PDF");
+    if (!confirmed) return;
     isGeneratingPdf.value = true;
 
     try {
+        const kopLogos = await resolveKopLogosForExport(kopConfig.value);
         const doc = new jsPDF({
             orientation: "portrait",
             unit: "mm",
@@ -332,16 +337,16 @@ async function downloadPdfKwitansi() {
                     : receiptList.value.findIndex((r) => r.id === row.id);
             const nomorKuitansi = getFormattedNomorKuitansi(itemIdx >= 0 ? itemIdx : idx);
 
-            // 1. Kop Dokumen Resmi
+            // 1. Kop Dokumen Resmi (cek Pribadi -> Publik)
             try {
-                if (LOGO_BGN_BASE64) {
-                    doc.addImage(LOGO_BGN_BASE64, "PNG", 18, 14, 18, 18);
+                if (kopLogos.kiri?.dataUrl) {
+                    doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || "PNG", 18, 14, 18, 18);
                 }
             } catch (e) {}
 
             try {
-                if (LOGO_YAYASAN_BASE64) {
-                    doc.addImage(LOGO_YAYASAN_BASE64, "PNG", 174, 14, 18, 18);
+                if (kopLogos.kanan?.dataUrl) {
+                    doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || "PNG", 174, 14, 18, 18);
                 }
             } catch (e) {}
 
@@ -747,10 +752,10 @@ async function downloadPdfKwitansi() {
                             <div class="border-b-2 border-slate-900 pb-3 mb-5">
                                 <div class="flex items-center justify-between gap-4">
                                     <img
-                                        v-if="LOGO_BGN_BASE64"
-                                        :src="LOGO_BGN_BASE64"
-                                        alt="Logo BGN"
+                                        :src="getResolvedLogoUrl('kop_kiri')"
+                                        alt="Logo Kiri"
                                         class="h-14 w-14 object-contain shrink-0"
+                                        @error="$event.target.src = kopKiriPlaceholder"
                                     />
                                     <div class="text-center flex-1">
                                         <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-900 leading-tight">
@@ -767,10 +772,10 @@ async function downloadPdfKwitansi() {
                                         </p>
                                     </div>
                                     <img
-                                        v-if="LOGO_YAYASAN_BASE64"
-                                        :src="LOGO_YAYASAN_BASE64"
-                                        alt="Logo Yayasan"
+                                        :src="getResolvedLogoUrl('kop_kanan')"
+                                        alt="Logo Kanan"
                                         class="h-14 w-14 object-contain shrink-0"
+                                        @error="$event.target.src = kopKananPlaceholder"
                                     />
                                 </div>
                                 <div class="border-b border-black mt-2"></div>

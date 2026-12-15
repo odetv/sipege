@@ -37,8 +37,8 @@ import {
 import jsPDF from "jspdf";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
-import { LOGO_BGN_BASE64, LOGO_YAYASAN_BASE64 } from "@/Services/logoBase64Helper";
 import { exportPoExcel } from "@/Services/exportDocHelper";
+import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 import TransaksiReceiptModal from "./TransaksiReceiptModal.vue";
 
 const props = defineProps({
@@ -1069,6 +1069,8 @@ function angkaKeTerbilang(nilai) {
 // Download Kuitansi PDF khusus untuk 1 baris transaksi ini saja (Langsung Unduh)
 async function handleDownloadKuitansiSingleDirect(trx) {
     if (!trx) return;
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Kuitansi Transaksi PDF");
+    if (!confirmed) return;
     try {
         const doc = new jsPDF({
             orientation: "portrait",
@@ -1078,18 +1080,19 @@ async function handleDownloadKuitansiSingleDirect(trx) {
 
         const noKwt = trx.nomor_transaksi ? `KWT-${trx.nomor_transaksi}` : `KWT/TRX/${new Date().toISOString().slice(0, 10).replace(/-/g, "")}/001`;
         const kopConfig = getActiveKopConfig();
+        const kopLogos = await resolveKopLogosForExport(kopConfig);
         const fullSppgName = kopConfig?.nama_instansi_1 || props.unitSppg?.nama_sppg || "SPPG BULELENG SUKASADA TEGALLINGGAH";
 
-        // 1. Kop Dokumen Resmi
+        // 1. Kop Dokumen Resmi (cek Pribadi -> Publik)
         try {
-            if (LOGO_BGN_BASE64) {
-                doc.addImage(LOGO_BGN_BASE64, "PNG", 18, 14, 18, 18);
+            if (kopLogos.kiri?.dataUrl) {
+                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || "PNG", 18, 14, 18, 18);
             }
         } catch (e) {}
 
         try {
-            if (LOGO_YAYASAN_BASE64) {
-                doc.addImage(LOGO_YAYASAN_BASE64, "PNG", 174, 14, 18, 18);
+            if (kopLogos.kanan?.dataUrl) {
+                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || "PNG", 174, 14, 18, 18);
             }
         } catch (e) {}
 

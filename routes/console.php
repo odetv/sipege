@@ -11,5 +11,5 @@ Artisan::command('inspire', function () {
 // Pembersihan otomatis berkas sementara di storage/app/temp setiap jam
 Schedule::command('sipege:cleanup-temp --hours=2')->hourly()->withoutOverlapping();
 
-// Pencadangan terjadwal otomatis & pemangkasan retensi setiap hari pukul 01:00
-Schedule::command('sipege:backup-run --scheduled')->dailyAt('01:00')->withoutOverlapping();
+// Pencadangan terjadwal otomatis mengikuti frekuensi & jam eksekusi di Pengaturan Layanan
+Schedule::command('sipege:backup-run --scheduled')->everyFiveMinutes()->withoutOverlapping();

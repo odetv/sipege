@@ -85,10 +85,10 @@ watch(
     { deep: true },
 );
 
-// ─── FILTER STATE (Sinkron PeriodDateFilterBar) ─────────────────────────────
-const activeTanggalMulai = ref(props.filters?.tanggal_mulai || "");
-const activeTanggalSelesai = ref(props.filters?.tanggal_selesai || "");
-const activeMode = ref(props.filters?.mode || "periode");
+// ─── FILTER STATE (Sinkron PeriodDateFilterBar - Default Hari Ini) ────────────
+const activeTanggalMulai = ref(props.filters?.tanggal_mulai || props.todayDate || "");
+const activeTanggalSelesai = ref(props.filters?.tanggal_selesai || props.todayDate || "");
+const activeMode = ref(props.filters?.mode || "hari_ini");
 const activePeriodeId = ref(props.filters?.periode_id ? String(props.filters.periode_id) : "");
 const isFilterAllTime = ref(Boolean(props.filters?.is_all_time || props.filters?.isAllTime));
 const searchInput = ref(props.filters?.cari || "");
@@ -103,7 +103,7 @@ watch(
         if (!f) return;
         activeTanggalMulai.value = f.tanggal_mulai || "";
         activeTanggalSelesai.value = f.tanggal_selesai || "";
-        activeMode.value = f.mode || "periode";
+        activeMode.value = f.mode || "hari_ini";
         activePeriodeId.value = f.periode_id ? String(f.periode_id) : "";
         isFilterAllTime.value = Boolean(f.is_all_time || f.isAllTime);
         if ((f.cari || "") !== searchInput.value) searchInput.value = f.cari || "";
@@ -146,7 +146,7 @@ function handleDateFilterChange(payload) {
     if (!payload) return;
     activeTanggalMulai.value = payload.start || "";
     activeTanggalSelesai.value = payload.end || "";
-    activeMode.value = payload.mode || "periode";
+    activeMode.value = payload.mode || "hari_ini";
     activePeriodeId.value = payload.periodeId || "";
     isFilterAllTime.value = Boolean(payload.isAllTime);
     applyFilters();
@@ -842,6 +842,7 @@ async function downloadPdfForDate(tanggal) {
             unitSppg: props.unitSppg,
             petugasList: props.petugasList,
         });
+        if (!fileName) return;
         pageNotice.value = `PDF "${fileName}" berhasil diunduh.`;
     } catch (err) {
         pdfError.value = err?.response?.data?.message || err?.message || "Gagal membuat PDF laporan penerimaan.";
@@ -1140,6 +1141,7 @@ onBeforeUnmount(() => {
                     :mode="activeMode"
                     :periode-id="activePeriodeId"
                     :is-all-time="isFilterAllTime"
+                    :auto-init="false"
                     compact
                     @change="handleDateFilterChange"
                 />

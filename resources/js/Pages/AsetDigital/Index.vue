@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { Head, usePage, router } from "@inertiajs/vue3";
+import { Head, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { getPlaceholderLogoSvgDataUrl } from "@/Services/unitLogoResolver";
 import {
     Layers,
     Image as ImageIcon,
@@ -13,17 +14,31 @@ import {
     Download,
     Eye,
     Search,
-    Inbox,
-    Sparkles,
-    Check,
+    CheckCircle2,
+    AlertTriangle,
     X,
     LayoutGrid,
     List,
-    ExternalLink,
     Maximize2,
     UploadCloud,
     Trash2,
+    Pencil,
+    Plus,
+    Loader2,
+    Building2,
+    Globe,
+    Lock,
+    Link2,
+    Check,
+    Stamp,
+    RotateCcw,
+    Tag,
+    FolderOpen,
 } from "lucide-vue-next";
+
+const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
+const MAX_BATCH_FILES = 20;
+const ALLOWED_EXTS = ["png", "jpg", "jpeg", "webp", "svg", "pdf"];
 
 const props = defineProps({
     activeTab: {
@@ -54,6 +69,18 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    lainnyas: {
+        type: Array,
+        default: () => [],
+    },
+    logoSlotsMeta: {
+        type: Array,
+        default: () => [],
+    },
+    resolvedLogos: {
+        type: Object,
+        default: () => ({}),
+    },
     stats: {
         type: Object,
         default: () => ({
@@ -62,156 +89,511 @@ const props = defineProps({
             total_struktur: 0,
             total_plang: 0,
             total_poster: 0,
+            total_lainnya: 0,
             total_all: 0,
+            total_public: 0,
+            total_private: 0,
         }),
     },
 });
 
+const page = usePage();
+
 const currentTab = ref(props.activeTab || "logo");
+watch(
+    () => props.activeTab,
+    (val) => {
+        if (val) currentTab.value = val;
+    },
+);
+
 const searchQuery = ref("");
+const visibilityFilter = ref("all"); // 'all' | 'public' | 'private'
 const viewMode = ref("grid"); // 'grid' | 'list'
-const selectedPreviewItem = ref(null);
-const uploadInputRef = ref(null);
-const isUploadingAsset = ref(false);
+const toastFeedback = ref(null);
+let toastTimer = null;
 
-function triggerAssetUpload() {
-    uploadInputRef.value?.click();
+function showToast(type, message) {
+    toastFeedback.value = { type, message };
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+        toastFeedback.value = null;
+    }, 4500);
 }
 
-function handleAssetUpload(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    isUploadingAsset.value = true;
+watch(
+    () => page.props.flash?.success,
+    (msg) => {
+        if (msg) showToast("success", msg);
+    },
+    { immediate: true },
+);
 
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("category", currentTab.value || "logo");
+watch(
+    () => page.props.flash?.error,
+    (msg) => {
+        if (msg) showToast("error", msg);
+    },
+    { immediate: true },
+);
 
-    router.post(route("aset-digital.upload"), formData, {
-        forceFormData: true,
-        preserveScroll: true,
-        onFinish: () => {
-            isUploadingAsset.value = false;
-            if (uploadInputRef.value) uploadInputRef.value.value = "";
-        },
-    });
-}
-
-function deleteTenantAsset(item) {
-    if (!item.uuid) return;
-    if (!confirm(`Hapus aset unit "${item.filename}"?`)) return;
-    router.delete(route("aset-digital.destroy-item", { uuid: item.uuid }), {
-        preserveScroll: true,
-    });
-}
+const slotComplianceSummary = computed(() => {
+    const metas = props.logoSlotsMeta || [];
+    const filledCount = metas.filter((m) => Boolean(props.resolvedLogos?.[m.key]?.is_filled)).length;
+    const missingRequired = metas.filter(
+        (m) => m.required_for_export !== false && !props.resolvedLogos?.[m.key]?.is_filled,
+    );
+    return {
+        total: metas.length,
+        filled: filledCount,
+        missingRequired,
+        allRequiredReady: missingRequired.length === 0,
+    };
+});
 
 const typeTabs = computed(() => [
     {
         id: "logo",
         label: "Logo",
-        count: props.stats?.total_logo || props.logos.length,
+        count: props.stats?.total_logo ?? props.logos.length,
         icon: ImageIcon,
-        description: "Varian logo resmi BGN & SPPG",
-        color: "blue",
+        description: "Logo resmi SPPG, BGN, yayasan, & mitra",
     },
     {
         id: "denah",
         label: "Denah",
-        count: props.stats?.total_denah || props.denahs.length,
+        count: props.stats?.total_denah ?? props.denahs.length,
         icon: MapIcon,
-        description: "Denah & alur operasional dapur",
-        color: "emerald",
+        description: "Denah ruangan & alur operasional dapur SPPG",
     },
     {
         id: "struktur",
         label: "Struktur",
-        count: props.stats?.total_struktur || props.strukturs.length,
+        count: props.stats?.total_struktur ?? props.strukturs.length,
         icon: Network,
-        description: "Struktur organisasi unit SPPG",
-        color: "indigo",
+        description: "Bagan & struktur organisasi internal SPPG",
     },
     {
         id: "plang-ruangan",
         label: "Plang Ruangan",
-        count: props.stats?.total_plang || props.plangs.length,
+        count: props.stats?.total_plang ?? props.plangs.length,
         icon: Signpost,
-        description: "Plang nama ruangan & signage",
-        color: "amber",
+        description: "Signage, penanda zona, & plang tiap ruangan",
     },
     {
         id: "poster",
         label: "Poster",
-        count: props.stats?.total_poster || props.posters.length,
+        count: props.stats?.total_poster ?? props.posters.length,
         icon: FileImage,
-        description: "Poster SOP, higienitas & K3",
-        color: "purple",
+        description: "Poster SOP, higiene sanitasi, & K3 SPPG",
+    },
+    {
+        id: "lainnya",
+        label: "Lainnya",
+        count: props.stats?.total_lainnya ?? props.lainnyas.length,
+        icon: FolderOpen,
+        description: "Berkas visual & dokumen pendukung lain milik SPPG",
     },
 ]);
+
+function categoryLabel(catId) {
+    return typeTabs.value.find((t) => t.id === catId)?.label || catId;
+}
 
 function switchTab(tabKey) {
     currentTab.value = tabKey;
     searchQuery.value = "";
-    window.history.replaceState(
-        {},
-        "",
-        route("aset-digital." + (tabKey === "all" ? "index" : tabKey)),
+    try {
+        window.history.replaceState({}, "", route("aset-digital." + tabKey));
+    } catch {
+        // Fallback aman bila route helper tidak tersedia
+    }
+}
+
+function filterList(list) {
+    let result = list;
+    if (visibilityFilter.value === "public") {
+        result = result.filter((item) => item.visibility === "public");
+    } else if (visibilityFilter.value === "private") {
+        result = result.filter((item) => item.visibility !== "public");
+    }
+    if (!searchQuery.value.trim()) return result;
+    const q = searchQuery.value.toLowerCase();
+    return result.filter(
+        (item) =>
+            item.title?.toLowerCase().includes(q) ||
+            item.filename?.toLowerCase().includes(q) ||
+            item.description?.toLowerCase().includes(q),
     );
 }
 
-// Filtered items computed
-const filteredLogos = computed(() => {
-    if (!searchQuery.value.trim()) return props.logos;
-    const q = searchQuery.value.toLowerCase();
-    return props.logos.filter((l) => l.title?.toLowerCase().includes(q) || l.filename?.toLowerCase().includes(q));
-});
+const activeTabInfo = computed(
+    () => typeTabs.value.find((t) => t.id === currentTab.value) || typeTabs.value[0],
+);
 
-const filteredDenahs = computed(() => {
-    if (!searchQuery.value.trim()) return props.denahs;
-    const q = searchQuery.value.toLowerCase();
-    return props.denahs.filter((d) => d.title?.toLowerCase().includes(q) || d.filename?.toLowerCase().includes(q));
-});
-
-const filteredStrukturs = computed(() => {
-    if (!searchQuery.value.trim()) return props.strukturs;
-    const q = searchQuery.value.toLowerCase();
-    return props.strukturs.filter((s) => s.title?.toLowerCase().includes(q) || s.filename?.toLowerCase().includes(q));
-});
-
-const filteredPlangs = computed(() => {
-    if (!searchQuery.value.trim()) return props.plangs;
-    const q = searchQuery.value.toLowerCase();
-    return props.plangs.filter((p) => p.title?.toLowerCase().includes(q) || p.filename?.toLowerCase().includes(q));
-});
-
-const filteredPosters = computed(() => {
-    if (!searchQuery.value.trim()) return props.posters;
-    const q = searchQuery.value.toLowerCase();
-    return props.posters.filter((p) => p.title?.toLowerCase().includes(q) || p.filename?.toLowerCase().includes(q));
-});
-
-const activeTabInfo = computed(() => {
-    return (
-        typeTabs.value.find((t) => t.id === currentTab.value) ||
-        typeTabs.value[0]
-    );
-});
-
-const currentItems = computed(() => {
+const currentTabRawItems = computed(() => {
     switch (currentTab.value) {
         case "logo":
-            return filteredLogos.value;
+            return props.logos;
         case "denah":
-            return filteredDenahs.value;
+            return props.denahs;
         case "struktur":
-            return filteredStrukturs.value;
+            return props.strukturs;
         case "plang-ruangan":
-            return filteredPlangs.value;
+            return props.plangs;
         case "poster":
-            return filteredPosters.value;
+            return props.posters;
+        case "lainnya":
+            return props.lainnyas;
         default:
             return [];
     }
 });
+
+const tabVisibilityCounts = computed(() => {
+    const items = currentTabRawItems.value;
+    const pub = items.filter((item) => item.visibility === "public").length;
+    return {
+        all: items.length,
+        public: pub,
+        private: items.length - pub,
+    };
+});
+
+const currentItems = computed(() => filterList(currentTabRawItems.value));
+
+// ─── FLAG VISIBILITAS CEPAT (PUBLIK <-> PRIBADI) & SALIN LINK ───────────────
+const togglingVisibilityId = ref(null);
+const copiedUuid = ref(null);
+let copyResetTimer = null;
+
+function toggleItemVisibility(item) {
+    if (!item?.uuid || item.is_readonly || !item.is_tenant_owned || togglingVisibilityId.value) return;
+    const targetVisibility = item.visibility === "public" ? "private" : "public";
+    togglingVisibilityId.value = item.uuid;
+
+    router.patch(
+        route("aset-digital.toggle-visibility", { uuid: item.uuid }),
+        { visibility: targetVisibility },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                togglingVisibilityId.value = null;
+                if (selectedPreviewItem.value?.uuid === item.uuid) {
+                    const refreshed = currentTabRawItems.value.find((x) => x.uuid === item.uuid);
+                    if (refreshed) selectedPreviewItem.value = refreshed;
+                }
+            },
+            onError: (errors) => {
+                togglingVisibilityId.value = null;
+                const firstErr = Object.values(errors || {})[0];
+                showToast("error", Array.isArray(firstErr) ? firstErr[0] : (firstErr || "Gagal memperbarui visibilitas berkas."));
+            },
+            onFinish: () => {
+                togglingVisibilityId.value = null;
+            },
+        },
+    );
+}
+
+async function copyPublicUrl(item) {
+    const targetUrl = item?.public_url;
+    if (!targetUrl) return;
+
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(targetUrl);
+        } else {
+            const ta = document.createElement("textarea");
+            ta.value = targetUrl;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+        }
+        copiedUuid.value = item.id;
+        showToast("success", "Tautan publik berhasil disalin ke clipboard.");
+        if (copyResetTimer) clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(() => {
+            copiedUuid.value = null;
+        }, 2200);
+    } catch {
+        showToast("error", "Gagal menyalin tautan publik secara otomatis.");
+    }
+}
+
+// ─── MODAL 1: UNGGAH ASET DIGITAL (MULTI FILE + VALIDASI) ─────────────────
+const isUploadModalOpen = ref(false);
+const uploadFileInputRef = ref(null);
+const uploadCategory = ref("logo");
+const uploadVisibility = ref("private");
+const uploadUsageSlots = ref([]);
+const uploadDescription = ref("");
+const uploadQueue = ref([]); // [{ id, file, title, sizeText, isImage, previewUrl, error }]
+const uploadError = ref("");
+const isDraggingOver = ref(false);
+const isUploadingAsset = ref(false);
+const uploadProgressPct = ref(0);
+
+function formatBytesClient(bytes) {
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(2) + " MB";
+    if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return bytes + " B";
+}
+
+function stripExtension(name) {
+    const idx = name.lastIndexOf(".");
+    return idx > 0 ? name.slice(0, idx) : name;
+}
+
+function openUploadModal() {
+    if (!props.unitSppg?.id) {
+        showToast("error", "Akun belum terhubung ke Unit SPPG.");
+        return;
+    }
+    uploadCategory.value = currentTab.value || "logo";
+    uploadVisibility.value = "private";
+    uploadUsageSlots.value = [];
+    uploadDescription.value = "";
+    clearUploadQueue();
+    uploadError.value = "";
+    uploadProgressPct.value = 0;
+    isUploadModalOpen.value = true;
+}
+
+function closeUploadModal() {
+    if (isUploadingAsset.value) return;
+    isUploadModalOpen.value = false;
+    isDraggingOver.value = false;
+    clearUploadQueue();
+    uploadError.value = "";
+}
+
+function clearUploadQueue() {
+    for (const q of uploadQueue.value) {
+        if (q.previewUrl) URL.revokeObjectURL(q.previewUrl);
+    }
+    uploadQueue.value = [];
+    if (uploadFileInputRef.value) uploadFileInputRef.value.value = "";
+}
+
+function validateAndAppendFiles(fileList) {
+    uploadError.value = "";
+    const incoming = Array.from(fileList || []);
+    if (!incoming.length) return;
+
+    const rejected = [];
+    for (const file of incoming) {
+        if (uploadQueue.value.length >= MAX_BATCH_FILES) {
+            rejected.push(`${file.name} (maksimal ${MAX_BATCH_FILES} berkas per unggahan)`);
+            continue;
+        }
+        const ext = (file.name.split(".").pop() || "").toLowerCase();
+        if (!ALLOWED_EXTS.includes(ext)) {
+            rejected.push(`${file.name} (format .${ext} tidak didukung)`);
+            continue;
+        }
+        if (file.size <= 0) {
+            rejected.push(`${file.name} (berkas kosong / rusak)`);
+            continue;
+        }
+        if (file.size > MAX_FILE_BYTES) {
+            rejected.push(`${file.name} (melebihi 15 MB: ${formatBytesClient(file.size)})`);
+            continue;
+        }
+
+        const isDuplicate = uploadQueue.value.some(
+            (q) => q.file.name === file.name && q.file.size === file.size,
+        );
+        if (isDuplicate) continue;
+
+        const isImage = ["png", "jpg", "jpeg", "webp", "svg"].includes(ext);
+        uploadQueue.value.push({
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            file,
+            title: stripExtension(file.name),
+            extension: ext.toUpperCase(),
+            sizeText: formatBytesClient(file.size),
+            isImage,
+            previewUrl: isImage ? URL.createObjectURL(file) : null,
+        });
+    }
+
+    if (rejected.length > 0) {
+        uploadError.value =
+            "Sebagian berkas ditolak validasi: " + rejected.slice(0, 4).join("; ") + (rejected.length > 4 ? ` (+${rejected.length - 4} lainnya)` : "");
+    }
+}
+
+function onUploadFileSelect(event) {
+    validateAndAppendFiles(event.target.files);
+    if (uploadFileInputRef.value) uploadFileInputRef.value.value = "";
+}
+
+function onUploadDrop(event) {
+    isDraggingOver.value = false;
+    validateAndAppendFiles(event.dataTransfer?.files);
+}
+
+function removeFromQueue(idx) {
+    const removed = uploadQueue.value.splice(idx, 1)[0];
+    if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+}
+
+const hasInvalidQueueTitle = computed(() =>
+    uploadQueue.value.some((q) => !String(q.title || "").trim()),
+);
+
+function submitUploadModal() {
+    uploadError.value = "";
+    if (!uploadCategory.value) {
+        uploadError.value = "Kategori aset wajib dipilih.";
+        return;
+    }
+    if (uploadQueue.value.length === 0) {
+        uploadError.value = "Pilih minimal satu berkas aset untuk diunggah.";
+        return;
+    }
+    if (hasInvalidQueueTitle.value) {
+        uploadError.value = "Judul tampilan tiap berkas tidak boleh kosong.";
+        return;
+    }
+
+    isUploadingAsset.value = true;
+    uploadProgressPct.value = 0;
+
+    const fd = new FormData();
+    fd.append("category", uploadCategory.value);
+    fd.append("visibility", uploadVisibility.value || "private");
+    if (uploadCategory.value === "logo") {
+        uploadUsageSlots.value.forEach((slotKey, idx) => {
+            fd.append(`usage_slots[${idx}]`, slotKey);
+        });
+    }
+    if (uploadDescription.value.trim()) {
+        fd.append("description", uploadDescription.value.trim());
+    }
+    uploadQueue.value.forEach((item, idx) => {
+        fd.append(`files[${idx}]`, item.file);
+        fd.append(`titles[${idx}]`, item.title.trim());
+    });
+
+    router.post(route("aset-digital.upload"), fd, {
+        forceFormData: true,
+        preserveScroll: true,
+        onProgress: (progress) => {
+            if (progress?.percentage !== undefined) {
+                uploadProgressPct.value = progress.percentage;
+            }
+        },
+        onSuccess: () => {
+            const targetCat = uploadCategory.value;
+            isUploadingAsset.value = false;
+            closeUploadModal();
+            if (targetCat && targetCat !== currentTab.value) {
+                switchTab(targetCat);
+            }
+        },
+        onError: (errors) => {
+            isUploadingAsset.value = false;
+            const firstErr = Object.values(errors || {})[0];
+            uploadError.value = Array.isArray(firstErr) ? firstErr[0] : (firstErr || "Gagal mengunggah aset. Periksa validasi berkas.");
+        },
+        onFinish: () => {
+            isUploadingAsset.value = false;
+        },
+    });
+}
+
+// ─── MODAL 2: EDIT METADATA & PINDAH KATEGORI ───────────────────────────────
+const isEditModalOpen = ref(false);
+const editingItem = ref(null);
+const editForm = ref({
+    title: "",
+    category: "logo",
+    visibility: "private",
+    description: "",
+    usage_slots: [],
+});
+const editError = ref("");
+const isSavingEdit = ref(false);
+
+function openEditModal(item) {
+    if (!item?.uuid || item.is_readonly || !item.is_tenant_owned) return;
+    editingItem.value = item;
+    editForm.value = {
+        title: item.title || "",
+        category: item.category || currentTab.value || "logo",
+        visibility: item.visibility === "public" ? "public" : "private",
+        description: item.description || "",
+        usage_slots: Array.isArray(item.usage_slots) ? [...item.usage_slots] : [],
+    };
+    editError.value = "";
+    isEditModalOpen.value = true;
+}
+
+function closeEditModal() {
+    if (isSavingEdit.value) return;
+    isEditModalOpen.value = false;
+    editingItem.value = null;
+    editError.value = "";
+}
+
+function submitEditModal() {
+    if (!editingItem.value?.uuid) return;
+    editError.value = "";
+
+    const trimmedTitle = String(editForm.value.title || "").trim();
+    if (!trimmedTitle) {
+        editError.value = "Judul aset wajib diisi.";
+        return;
+    }
+    if (trimmedTitle.length > 160) {
+        editError.value = "Judul aset maksimal 160 karakter.";
+        return;
+    }
+    if (String(editForm.value.description || "").length > 500) {
+        editError.value = "Keterangan maksimal 500 karakter.";
+        return;
+    }
+
+    isSavingEdit.value = true;
+    const targetCategory = editForm.value.category;
+
+    router.patch(
+        route("aset-digital.update-item", { uuid: editingItem.value.uuid }),
+        {
+            title: trimmedTitle,
+            category: targetCategory,
+            visibility: editForm.value.visibility === "public" ? "public" : "private",
+            description: String(editForm.value.description || "").trim(),
+            usage_slots: targetCategory === "logo" ? editForm.value.usage_slots : [],
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                isSavingEdit.value = false;
+                closeEditModal();
+                if (selectedPreviewItem.value?.uuid === editingItem.value?.uuid) {
+                    selectedPreviewItem.value = null;
+                }
+                if (targetCategory && targetCategory !== currentTab.value) {
+                    switchTab(targetCategory);
+                }
+            },
+            onError: (errors) => {
+                isSavingEdit.value = false;
+                const firstErr = Object.values(errors || {})[0];
+                editError.value = Array.isArray(firstErr) ? firstErr[0] : (firstErr || "Gagal memperbarui aset.");
+            },
+        },
+    );
+}
+
+// ─── MODAL 3: PRATINJAU LIGHTBOX ──────────────────────────────────────────
+const selectedPreviewItem = ref(null);
 
 function openPreview(item) {
     selectedPreviewItem.value = item;
@@ -221,18 +603,234 @@ function closePreview() {
     selectedPreviewItem.value = null;
 }
 
-watch(selectedPreviewItem, (val) => {
-    if (val) {
-        document.body.style.overflow = "hidden";
+function openEditFromPreview() {
+    const item = selectedPreviewItem.value;
+    closePreview();
+    if (item) openEditModal(item);
+}
+
+function openDeleteFromPreview() {
+    const item = selectedPreviewItem.value;
+    closePreview();
+    if (item) openDeleteModal(item);
+}
+
+// ─── MODAL 4: KONFIRMASI HAPUS ASET ────────────────────────────────────────
+const isDeleteModalOpen = ref(false);
+const itemToDelete = ref(null);
+const isDeletingAsset = ref(false);
+
+function openDeleteModal(item) {
+    if (!item?.uuid || item.is_readonly || !item.is_tenant_owned) return;
+    itemToDelete.value = item;
+    isDeleteModalOpen.value = true;
+}
+
+function closeDeleteModal() {
+    if (isDeletingAsset.value) return;
+    isDeleteModalOpen.value = false;
+    itemToDelete.value = null;
+}
+
+function confirmDeleteAsset() {
+    if (!itemToDelete.value?.uuid || isDeletingAsset.value) return;
+    isDeletingAsset.value = true;
+    router.delete(route("aset-digital.destroy-item", { uuid: itemToDelete.value.uuid }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            isDeletingAsset.value = false;
+            closeDeleteModal();
+        },
+        onError: () => {
+            isDeletingAsset.value = false;
+            showToast("error", "Gagal menghapus aset unit.");
+        },
+    });
+}
+
+// ─── MODAL 5: SLOT PENUGASAN LOGO EKSPOR DOKUMEN & LABEL ───────────────────
+const isSlotModalOpen = ref(false);
+const activeSlotMeta = ref(null);
+const slotModalMode = ref("pick"); // 'pick' | 'upload'
+const slotSelectedChoice = ref(null); // { type: 'tenant'|'global', value: uuid|filename }
+const slotUploadFile = ref(null);
+const slotUploadPreviewUrl = ref(null);
+const slotUploadTitle = ref("");
+const slotUploadVisibility = ref("private");
+const slotModalError = ref("");
+const isSavingSlot = ref(false);
+const slotUploadInputRef = ref(null);
+
+function slotShortLabel(slotKey) {
+    return props.logoSlotsMeta.find((s) => s.key === slotKey)?.short_label || slotKey;
+}
+
+function toggleUsageSlot(listRef, slotKey) {
+    const idx = listRef.indexOf(slotKey);
+    if (idx >= 0) {
+        listRef.splice(idx, 1);
     } else {
-        document.body.style.overflow = "";
+        listRef.push(slotKey);
     }
+}
+
+const selectableLogoChoices = computed(() => {
+    const imgs = (props.logos || []).filter((item) => item.is_image);
+    const privs = imgs.filter((i) => i.is_tenant_owned && !i.is_public);
+    const pubUnit = imgs.filter((i) => i.is_tenant_owned && i.is_public);
+    const pubGlobal = imgs.filter((i) => !i.is_tenant_owned || i.is_global);
+    return { privs, pubUnit, pubGlobal };
+});
+
+function openSlotModal(slotMeta, initialMode = "pick") {
+    if (!props.unitSppg?.id) {
+        showToast("error", "Akun belum terhubung ke Unit SPPG.");
+        return;
+    }
+    activeSlotMeta.value = slotMeta;
+    slotModalMode.value = initialMode;
+    slotModalError.value = "";
+    const cur = props.resolvedLogos?.[slotMeta.key];
+    if (cur?.file_uuid) {
+        slotSelectedChoice.value = { type: "tenant", value: cur.file_uuid };
+    } else if (cur?.global_filename) {
+        slotSelectedChoice.value = { type: "global", value: cur.global_filename };
+    } else {
+        slotSelectedChoice.value = null;
+    }
+    clearSlotUploadFile();
+    slotUploadTitle.value = "";
+    slotUploadVisibility.value = "private";
+    isSlotModalOpen.value = true;
+}
+
+function closeSlotModal() {
+    if (isSavingSlot.value) return;
+    isSlotModalOpen.value = false;
+    activeSlotMeta.value = null;
+    slotModalError.value = "";
+    clearSlotUploadFile();
+}
+
+function clearSlotUploadFile() {
+    if (slotUploadPreviewUrl.value) {
+        URL.revokeObjectURL(slotUploadPreviewUrl.value);
+    }
+    slotUploadFile.value = null;
+    slotUploadPreviewUrl.value = null;
+    if (slotUploadInputRef.value) slotUploadInputRef.value.value = "";
+}
+
+function onSlotUploadFileChange(e) {
+    slotModalError.value = "";
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (!["png", "jpg", "jpeg", "webp", "svg"].includes(ext)) {
+        slotModalError.value = "Logo slot harus berupa gambar (PNG, JPG, JPEG, WEBP, atau SVG).";
+        return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+        slotModalError.value = "Ukuran berkas melebihi batas maksimal 15 MB.";
+        return;
+    }
+    clearSlotUploadFile();
+    slotUploadFile.value = file;
+    slotUploadPreviewUrl.value = URL.createObjectURL(file);
+    if (!slotUploadTitle.value.trim()) {
+        slotUploadTitle.value = `${activeSlotMeta.value?.short_label || "Logo"} - ${stripExtension(file.name)}`;
+    }
+}
+
+function submitSlotModal() {
+    if (!activeSlotMeta.value?.key || isSavingSlot.value) return;
+    slotModalError.value = "";
+
+    const fd = new FormData();
+    fd.append("slot", activeSlotMeta.value.key);
+
+    if (slotModalMode.value === "upload") {
+        if (!slotUploadFile.value) {
+            slotModalError.value = "Pilih berkas gambar logo terlebih dahulu.";
+            return;
+        }
+        fd.append("mode", "upload");
+        fd.append("file", slotUploadFile.value);
+        fd.append("visibility", slotUploadVisibility.value || "private");
+        if (slotUploadTitle.value.trim()) {
+            fd.append("title", slotUploadTitle.value.trim());
+        }
+    } else {
+        if (!slotSelectedChoice.value) {
+            slotModalError.value = "Pilih salah satu logo dari koleksi terlebih dahulu.";
+            return;
+        }
+        fd.append("mode", slotSelectedChoice.value.type);
+        if (slotSelectedChoice.value.type === "tenant") {
+            fd.append("file_uuid", slotSelectedChoice.value.value);
+        } else {
+            fd.append("global_filename", slotSelectedChoice.value.value);
+        }
+    }
+
+    isSavingSlot.value = true;
+    router.post(route("aset-digital.save-logo-slot"), fd, {
+        forceFormData: true,
+        preserveScroll: true,
+        onSuccess: () => {
+            isSavingSlot.value = false;
+            closeSlotModal();
+        },
+        onError: (errors) => {
+            isSavingSlot.value = false;
+            const firstErr = Object.values(errors || {})[0];
+            slotModalError.value = Array.isArray(firstErr) ? firstErr[0] : (firstErr || "Gagal menyimpan slot logo.");
+        },
+        onFinish: () => {
+            isSavingSlot.value = false;
+        },
+    });
+}
+
+function resetLogoSlotToDefault(slotKey) {
+    if (!slotKey || isSavingSlot.value) return;
+    isSavingSlot.value = true;
+    router.delete(route("aset-digital.reset-logo-slot", { slot: slotKey }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            isSavingSlot.value = false;
+        },
+        onError: () => {
+            isSavingSlot.value = false;
+            showToast("error", "Gagal mereset slot logo ke default.");
+        },
+        onFinish: () => {
+            isSavingSlot.value = false;
+        },
+    });
+}
+
+// ─── KEYBOARD & SCROLL LOCK ────────────────────────────────────────────────
+const anyModalOpen = computed(
+    () =>
+        Boolean(selectedPreviewItem.value) ||
+        isUploadModalOpen.value ||
+        isEditModalOpen.value ||
+        isDeleteModalOpen.value ||
+        isSlotModalOpen.value,
+);
+
+watch(anyModalOpen, (open) => {
+    document.body.style.overflow = open ? "hidden" : "";
 });
 
 function handleKeydown(e) {
-    if (e.key === "Escape" && selectedPreviewItem.value) {
-        closePreview();
-    }
+    if (e.key !== "Escape") return;
+    if (isSlotModalOpen.value) closeSlotModal();
+    else if (isDeleteModalOpen.value) closeDeleteModal();
+    else if (isEditModalOpen.value) closeEditModal();
+    else if (isUploadModalOpen.value) closeUploadModal();
+    else if (selectedPreviewItem.value) closePreview();
 }
 
 onMounted(() => {
@@ -242,77 +840,97 @@ onMounted(() => {
 onUnmounted(() => {
     window.removeEventListener("keydown", handleKeydown);
     document.body.style.overflow = "";
+    clearUploadQueue();
+    clearSlotUploadFile();
+    if (toastTimer) clearTimeout(toastTimer);
+    if (copyResetTimer) clearTimeout(copyResetTimer);
 });
 
 const pageTitle = computed(() => {
-    switch (currentTab.value) {
-        case "logo":
-            return "Logo - SIPEGE";
-        case "denah":
-            return "Denah - SIPEGE";
-        case "struktur":
-            return "Struktur - SIPEGE";
-        case "plang-ruangan":
-            return "Plang Ruangan - SIPEGE";
-        case "poster":
-            return "Poster - SIPEGE";
-        default:
-            return "Aset Digital - SIPEGE";
-    }
+    const lbl = categoryLabel(currentTab.value);
+    return lbl ? `${lbl} - Aset Digital - SIPEGE` : "Aset Digital - SIPEGE";
 });
 </script>
 
 <template>
     <AppLayout
         title="Aset Digital SPPG"
-        subtitle="Katalog dan repositori aset digital resmi: Logo, Denah, Struktur, Plang Ruangan, serta Poster"
+        subtitle="Repositori aset visual khusus milik SPPG: Logo, Denah, Struktur, Plang Ruangan, Poster, dan Lainnya"
         :user="$page.props.auth?.user"
         :unit-sppg="unitSppg"
     >
         <Head :title="pageTitle" />
 
         <div class="space-y-5">
+            <!-- Toast Feedback -->
+            <div
+                v-if="toastFeedback"
+                :class="[
+                    'p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 shadow-xs',
+                    toastFeedback.type === 'error'
+                        ? 'bg-rose-50 border-rose-200 text-rose-800'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-800',
+                ]"
+            >
+                <div class="flex items-center gap-2">
+                    <AlertTriangle v-if="toastFeedback.type === 'error'" class="h-4 w-4 text-rose-600 shrink-0" />
+                    <CheckCircle2 v-else class="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span>{{ toastFeedback.message }}</span>
+                </div>
+                <button type="button" @click="toastFeedback = null" class="opacity-70 hover:opacity-100 cursor-pointer">
+                    <X class="h-4 w-4" />
+                </button>
+            </div>
+
             <!-- ─── 1. HERO HEADER BANNER ────────────────────────────────────────── -->
             <div
-                class="p-6 sm:p-7 rounded-3xl bg-white border border-slate-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5 relative overflow-hidden"
+                class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden"
             >
                 <div class="space-y-2 max-w-2xl">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold border border-primary/20">
-                        <Layers class="w-3.5 h-3.5" />
-                        <span>Katalog Aset Visual Standar</span>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold border border-primary/20">
+                            <Layers class="w-3.5 h-3.5" />
+                            <span>Aset Digital Terisolasi Per SPPG</span>
+                        </span>
+                        <span
+                            v-if="unitSppg?.id"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200"
+                        >
+                            <Building2 class="w-3.5 h-3.5 text-indigo-600" />
+                            <span>{{ unitSppg.nama }}</span>
+                            <span v-if="unitSppg.id_sppg" class="font-mono text-indigo-700">({{ unitSppg.id_sppg }})</span>
+                        </span>
                     </div>
-                    <div class="flex items-center gap-3 flex-wrap">
+                    <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
                         <h1 class="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
                             Aset Digital SPPG
                         </h1>
-                        <span
-                            class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold border border-slate-200"
-                        >
-                            {{ stats.total_all || 0 }} Berkas
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold border border-indigo-200">
+                            {{ stats.total_all || 0 }} Berkas Milik SPPG
+                        </span>
+                        <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
+                            <Globe class="w-3 h-3" />
+                            <span>{{ stats.total_public || 0 }} Publik</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold border border-amber-200">
+                            <Lock class="w-3 h-3" />
+                            <span>{{ stats.total_private || 0 }} Pribadi</span>
                         </span>
                     </div>
                     <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                        Pusat repositori aset grafis dan visual standar operasional: Logo resmi, Denah alur dapur, Struktur organisasi, Signage plang ruangan, serta Poster edukasi & SOP.
+                        Setiap SPPG memiliki koleksi aset digital tersendiri (Logo, Denah, Struktur, Plang Ruangan, Poster, dan Lainnya) yang tersimpan otomatis sebagai berkas <strong>Pribadi</strong> SPPG, terpisah dari SPPG lain, sementara Logo bawaan sistem tersedia sebagai aset <strong>Publik</strong>.
                     </p>
                 </div>
 
-                <!-- View Toggle & Upload Buttons -->
-                <div class="flex items-center gap-3 shrink-0 flex-wrap">
-                    <input
-                        ref="uploadInputRef"
-                        type="file"
-                        accept=".png,.jpg,.jpeg,.webp,.svg,.pdf"
-                        class="hidden"
-                        @change="handleAssetUpload"
-                    />
+                <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
                     <button
                         type="button"
-                        :disabled="isUploadingAsset"
-                        @click="triggerAssetUpload"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
+                        @click="openUploadModal"
+                        :disabled="!unitSppg?.id"
+                        class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
                     >
                         <UploadCloud class="w-4 h-4" />
-                        <span>{{ isUploadingAsset ? 'Mengunggah...' : 'Unggah Aset Unit' }}</span>
+                        <span>Unggah Aset</span>
                     </button>
 
                     <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80">
@@ -359,7 +977,7 @@ const pageTitle = computed(() => {
                     :class="[
                         'px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm whitespace-nowrap transition-all duration-150 flex items-center gap-2 cursor-pointer border shadow-2xs',
                         currentTab === tab.id
-                            ? 'bg-primary text-white border-primary shadow-sm shadow-primary/25 scale-[1.01]'
+                            ? 'bg-primary text-white border-primary shadow-sm shadow-primary/25'
                             : 'bg-white text-slate-600 border-slate-200/80 hover:bg-slate-50 hover:text-slate-900',
                     ]"
                 >
@@ -375,18 +993,26 @@ const pageTitle = computed(() => {
                     >
                         {{ tab.count }}
                     </span>
+                    <span
+                        v-if="tab.id === 'logo' && !slotComplianceSummary.allRequiredReady"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-extrabold rounded-full bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                        :title="`${slotComplianceSummary.missingRequired.length} slot logo wajib ekspor belum diisi`"
+                    >
+                        <AlertTriangle class="w-3 h-3 text-rose-600" />
+                        <span>{{ slotComplianceSummary.missingRequired.length }} Belum Diisi</span>
+                    </span>
                 </button>
             </div>
 
             <!-- ─── 3. METRIC CARDS ───────────────────────────────────────────────── -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
                 <div
                     @click="switchTab('logo')"
                     :class="[
-                        'p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
                         currentTab === 'logo'
-                            ? 'bg-blue-50/60 border-blue-200 shadow-xs'
-                            : 'bg-white border-slate-100 hover:border-slate-200 shadow-sm',
+                            ? 'bg-blue-50/70 border-blue-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
                     <div class="flex items-center justify-between">
@@ -396,20 +1022,18 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">
-                            {{ stats.total_logo || 0 }}
-                        </div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Varian logo resmi</p>
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_logo || 0 }}</div>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Logo milik SPPG</p>
                     </div>
                 </div>
 
                 <div
                     @click="switchTab('denah')"
                     :class="[
-                        'p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
                         currentTab === 'denah'
-                            ? 'bg-emerald-50/60 border-emerald-200 shadow-xs'
-                            : 'bg-white border-slate-100 hover:border-slate-200 shadow-sm',
+                            ? 'bg-emerald-50/70 border-emerald-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
                     <div class="flex items-center justify-between">
@@ -419,9 +1043,7 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">
-                            {{ stats.total_denah || 0 }}
-                        </div>
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_denah || 0 }}</div>
                         <p class="text-[11px] text-slate-500 mt-0.5">Layout dapur</p>
                     </div>
                 </div>
@@ -429,10 +1051,10 @@ const pageTitle = computed(() => {
                 <div
                     @click="switchTab('struktur')"
                     :class="[
-                        'p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
                         currentTab === 'struktur'
-                            ? 'bg-indigo-50/60 border-indigo-200 shadow-xs'
-                            : 'bg-white border-slate-100 hover:border-slate-200 shadow-sm',
+                            ? 'bg-indigo-50/70 border-indigo-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
                     <div class="flex items-center justify-between">
@@ -442,9 +1064,7 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">
-                            {{ stats.total_struktur || 0 }}
-                        </div>
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_struktur || 0 }}</div>
                         <p class="text-[11px] text-slate-500 mt-0.5">Bagan organisasi</p>
                     </div>
                 </div>
@@ -452,22 +1072,20 @@ const pageTitle = computed(() => {
                 <div
                     @click="switchTab('plang-ruangan')"
                     :class="[
-                        'p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
                         currentTab === 'plang-ruangan'
-                            ? 'bg-amber-50/60 border-amber-200 shadow-xs'
-                            : 'bg-white border-slate-100 hover:border-slate-200 shadow-sm',
+                            ? 'bg-amber-50/70 border-amber-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
                     <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Plang</span>
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Plang Ruangan</span>
                         <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
                             <Signpost class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">
-                            {{ stats.total_plang || 0 }}
-                        </div>
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_plang || 0 }}</div>
                         <p class="text-[11px] text-slate-500 mt-0.5">Signage ruangan</p>
                     </div>
                 </div>
@@ -475,10 +1093,10 @@ const pageTitle = computed(() => {
                 <div
                     @click="switchTab('poster')"
                     :class="[
-                        'p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
                         currentTab === 'poster'
-                            ? 'bg-purple-50/60 border-purple-200 shadow-xs'
-                            : 'bg-white border-slate-100 hover:border-slate-200 shadow-sm',
+                            ? 'bg-purple-50/70 border-purple-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
                     <div class="flex items-center justify-between">
@@ -488,39 +1106,269 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">
-                            {{ stats.total_poster || 0 }}
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_poster || 0 }}</div>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Poster &amp; SOP</p>
+                    </div>
+                </div>
+
+                <div
+                    @click="switchTab('lainnya')"
+                    :class="[
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        currentTab === 'lainnya'
+                            ? 'bg-teal-50/70 border-teal-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
+                    ]"
+                >
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Lainnya</span>
+                        <div class="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100">
+                            <FolderOpen class="w-4 h-4" />
                         </div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Poster & SOP</p>
+                    </div>
+                    <div class="mt-3">
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_lainnya || 0 }}</div>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Berkas lainnya</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ─── 3B. SLOT KHUSUS LOGO EKSPOR DOKUMEN, KOP, LABEL & TAMPILAN WEB (TAB LOGO) ───── -->
+            <div
+                v-if="currentTab === 'logo' && logoSlotsMeta.length > 0"
+                :class="[
+                    'bg-white rounded-2xl border shadow-2xs p-4 sm:p-5 space-y-4',
+                    slotComplianceSummary.allRequiredReady
+                        ? 'border-indigo-200/80'
+                        : 'border-rose-300 ring-1 ring-rose-200/70',
+                ]"
+            >
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="space-y-0.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100">
+                                <Stamp class="w-4 h-4" />
+                            </span>
+                            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">
+                                Penempatan Logo untuk Ekspor Dokumen, Kop, Kuitansi, Tampilan Web &amp; Label
+                            </h2>
+                            <span
+                                :class="[
+                                    'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border',
+                                    slotComplianceSummary.allRequiredReady
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-rose-50 text-rose-700 border-rose-200',
+                                ]"
+                            >
+                                {{ slotComplianceSummary.filled }} / {{ slotComplianceSummary.total }} Slot Terisi
+                            </span>
+                        </div>
+                        <p class="text-[11px] sm:text-xs text-slate-500">
+                            Pilih logo dari koleksi (<strong class="text-emerald-700">Publik</strong> / <strong class="text-amber-700">Pribadi</strong>) atau unggah logo baru (otomatis menjadi aset <strong class="text-amber-700">Pribadi</strong> SPPG). Bila slot ekspor belum diisi, akan tampil konfirmasi sebelum unduhan dan hasil dokumen tetap bersih/clear tanpa logo.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Peringatan apabila ada slot logo ekspor yang belum diisi -->
+                <div
+                    v-if="!slotComplianceSummary.allRequiredReady"
+                    class="rounded-xl bg-amber-50 border border-amber-200 p-3 flex items-start gap-2.5 text-amber-900"
+                >
+                    <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div class="text-[11px] sm:text-xs leading-relaxed">
+                        <span class="font-bold">Logo Ekspor Belum Lengkap:</span>
+                        Masih terdapat <strong>{{ slotComplianceSummary.missingRequired.length }} slot</strong> yang belum diisi ({{ slotComplianceSummary.missingRequired.map((m) => m.short_label).join(', ') }}). Saat unduh/ekspor, sistem akan menampilkan konfirmasi pilihan untuk mengisi logo dulu atau tetap unduh tanpa logo (kosong/clear).
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+                    <div
+                        v-for="slotMeta in logoSlotsMeta"
+                        :key="slotMeta.key"
+                        :class="[
+                            'rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition',
+                            resolvedLogos?.[slotMeta.key]?.is_filled
+                                ? 'border-slate-200 bg-slate-50/60'
+                                : slotMeta.required_for_export !== false
+                                    ? 'border-rose-300 bg-rose-50/40'
+                                    : 'border-amber-200 bg-amber-50/30',
+                        ]"
+                    >
+                        <div class="space-y-2.5">
+                            <div class="flex items-start justify-between gap-1.5">
+                                <span class="text-[11px] font-extrabold text-slate-800 leading-tight">
+                                    {{ slotMeta.label }}
+                                </span>
+                                <span
+                                    v-if="resolvedLogos?.[slotMeta.key]?.is_filled"
+                                    :class="[
+                                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0',
+                                        resolvedLogos[slotMeta.key].source === 'private_tenant'
+                                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                            : 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                                    ]"
+                                >
+                                    <Lock v-if="resolvedLogos[slotMeta.key].source === 'private_tenant'" class="w-2.5 h-2.5" />
+                                    <Globe v-else class="w-2.5 h-2.5" />
+                                    <span>{{ resolvedLogos[slotMeta.key].source === 'private_tenant' ? 'Terisi • Pribadi' : 'Terisi • Publik' }}</span>
+                                </span>
+                                <span
+                                    v-else
+                                    :class="[
+                                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0',
+                                        slotMeta.required_for_export !== false
+                                            ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                            : 'bg-amber-100 text-amber-800 border-amber-300',
+                                    ]"
+                                >
+                                    <AlertTriangle class="w-2.5 h-2.5" />
+                                    <span>{{ slotMeta.required_for_export !== false ? 'Wajib Diisi' : 'Opsional Web' }}</span>
+                                </span>
+                            </div>
+
+                            <div class="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-200/80">
+                                <div
+                                    :class="[
+                                        'w-11 h-11 rounded-lg flex items-center justify-center overflow-hidden shrink-0',
+                                        resolvedLogos?.[slotMeta.key]?.is_filled
+                                            ? 'bg-slate-50 border border-slate-200'
+                                            : 'bg-rose-50/70 border border-dashed border-rose-300',
+                                    ]"
+                                >
+                                    <img
+                                        v-if="resolvedLogos?.[slotMeta.key]?.is_filled && resolvedLogos?.[slotMeta.key]?.url"
+                                        :src="resolvedLogos[slotMeta.key].url"
+                                        :alt="slotMeta.short_label"
+                                        class="max-h-full max-w-full object-contain"
+                                        @error="$event.target.src = getPlaceholderLogoSvgDataUrl(slotMeta.key)"
+                                    />
+                                    <AlertTriangle
+                                        v-else-if="slotMeta.required_for_export !== false"
+                                        class="w-5 h-5 text-rose-500"
+                                    />
+                                    <ImageIcon v-else class="w-5 h-5 text-amber-500" />
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <div
+                                        :class="[
+                                            'text-xs font-bold truncate',
+                                            resolvedLogos?.[slotMeta.key]?.is_filled ? 'text-slate-900' : 'text-rose-700',
+                                        ]"
+                                        :title="resolvedLogos?.[slotMeta.key]?.is_filled ? resolvedLogos?.[slotMeta.key]?.title : 'Belum diisi'"
+                                    >
+                                        {{ resolvedLogos?.[slotMeta.key]?.is_filled ? (resolvedLogos?.[slotMeta.key]?.title || '-') : 'Belum Diisi' }}
+                                    </div>
+                                    <div class="text-[10px] font-mono text-slate-400 truncate" :title="resolvedLogos?.[slotMeta.key]?.filename">
+                                        {{ resolvedLogos?.[slotMeta.key]?.is_filled ? (resolvedLogos?.[slotMeta.key]?.filename || '-') : 'Pilih atau unggah logo' }}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <p class="text-[10.5px] text-slate-500 leading-snug">
+                                {{ slotMeta.description }}
+                            </p>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 pt-2 border-t border-slate-200/70">
+                            <button
+                                type="button"
+                                @click="openSlotModal(slotMeta, 'pick')"
+                                class="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold transition cursor-pointer"
+                            >
+                                <CheckCircle2 class="w-3 h-3 text-indigo-600" />
+                                <span>Pilih Logo</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="openSlotModal(slotMeta, 'upload')"
+                                class="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition cursor-pointer"
+                            >
+                                <UploadCloud class="w-3 h-3" />
+                                <span>Unggah</span>
+                            </button>
+                            <button
+                                v-if="resolvedLogos?.[slotMeta.key]?.is_custom || (slotMeta.key !== 'web_logo' && resolvedLogos?.[slotMeta.key]?.is_filled)"
+                                type="button"
+                                :disabled="isSavingSlot"
+                                @click="resetLogoSlotToDefault(slotMeta.key)"
+                                class="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 border border-slate-200 transition cursor-pointer disabled:opacity-50"
+                                :title="slotMeta.key === 'web_logo' ? 'Kembalikan ke BGN_LOGO_MAIN.png' : 'Kosongkan slot ini'"
+                            >
+                                <RotateCcw class="w-3.5 h-3.5" />
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
 
             <!-- ─── 4. SEARCH & FILTER TOOLBAR ─────────────────────────────────────── -->
-            <div
-                class="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-100 shadow-sm"
-            >
-                <div class="flex items-center gap-2 w-full sm:w-auto">
-                    <div class="relative w-full sm:w-80">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+                <div class="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
+                    <div class="relative w-full sm:w-72">
                         <Search class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
                             type="text"
                             v-model="searchQuery"
                             :placeholder="`Cari berkas ${activeTabInfo.label.toLowerCase()}...`"
-                            class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                         />
                         <button
                             v-if="searchQuery"
                             type="button"
                             @click="searchQuery = ''"
-                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                         >
                             <X class="w-3.5 h-3.5" />
                         </button>
                     </div>
+
+                    <!-- Filter Flag Visibilitas -->
+                    <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/80 self-start sm:self-auto">
+                        <button
+                            type="button"
+                            @click="visibilityFilter = 'all'"
+                            :class="[
+                                'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5',
+                                visibilityFilter === 'all'
+                                    ? 'bg-white text-slate-900 shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900',
+                            ]"
+                        >
+                            <span>Semua</span>
+                            <span class="text-[10px] opacity-75">({{ tabVisibilityCounts.all }})</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="visibilityFilter = 'public'"
+                            :class="[
+                                'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1',
+                                visibilityFilter === 'public'
+                                    ? 'bg-emerald-600 text-white shadow-xs'
+                                    : 'text-slate-600 hover:text-emerald-700',
+                            ]"
+                        >
+                            <Globe class="w-3 h-3" />
+                            <span>Publik</span>
+                            <span class="text-[10px] opacity-80">({{ tabVisibilityCounts.public }})</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="visibilityFilter = 'private'"
+                            :class="[
+                                'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1',
+                                visibilityFilter === 'private'
+                                    ? 'bg-amber-600 text-white shadow-xs'
+                                    : 'text-slate-600 hover:text-amber-700',
+                            ]"
+                        >
+                            <Lock class="w-3 h-3" />
+                            <span>Pribadi</span>
+                            <span class="text-[10px] opacity-80">({{ tabVisibilityCounts.private }})</span>
+                        </button>
+                    </div>
                 </div>
 
-                <div class="flex items-center gap-3 text-xs text-slate-500 w-full sm:w-auto justify-between sm:justify-end">
+                <div class="flex items-center gap-3 text-xs text-slate-500 w-full lg:w-auto justify-between lg:justify-end">
                     <span class="font-medium">
                         Menampilkan <strong>{{ currentItems.length }}</strong> dari <strong>{{ activeTabInfo.count }}</strong> berkas
                     </span>
@@ -537,14 +1385,13 @@ const pageTitle = computed(() => {
                     <div
                         v-for="item in currentItems"
                         :key="item.id"
-                        class="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between overflow-hidden group"
+                        class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between overflow-hidden group"
                     >
                         <!-- Visual Preview Area -->
                         <div
                             class="h-44 sm:h-48 bg-slate-50 border-b border-slate-100 flex items-center justify-center p-3 relative overflow-hidden select-none cursor-pointer"
                             @click="openPreview(item)"
                         >
-                            <!-- Checkerboard for Transparent Images -->
                             <div
                                 v-if="item.is_image"
                                 class="absolute inset-0 opacity-[0.03] bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:12px_12px]"
@@ -558,48 +1405,49 @@ const pageTitle = computed(() => {
                                 loading="lazy"
                             />
 
-                            <div
-                                v-else-if="item.is_pdf"
-                                class="flex flex-col items-center justify-center text-rose-500 space-y-2"
-                            >
+                            <div v-else-if="item.is_pdf" class="flex flex-col items-center justify-center text-rose-500 space-y-2">
                                 <div class="w-14 h-14 rounded-2xl bg-rose-50 flex items-center justify-center border border-rose-100 shadow-2xs">
                                     <FileText class="w-8 h-8 text-rose-600" />
                                 </div>
                                 <span class="text-xs font-bold text-slate-700">Berkas Dokumen PDF</span>
                             </div>
 
-                            <div
-                                v-else
-                                class="flex flex-col items-center justify-center text-slate-400 space-y-2"
-                            >
+                            <div v-else class="flex flex-col items-center justify-center text-slate-400 space-y-2">
                                 <FileText class="w-12 h-12" />
                                 <span class="text-xs font-semibold">{{ item.extension }}</span>
                             </div>
 
-                            <!-- Hover Overlay -->
-                            <div class="absolute inset-0 bg-slate-900/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                                <button
-                                    type="button"
-                                    class="px-3 py-1.5 rounded-lg bg-white/90 backdrop-blur-xs text-slate-900 text-xs font-bold shadow-sm hover:bg-white flex items-center gap-1 cursor-pointer"
-                                >
+                            <div class="absolute inset-0 bg-slate-900/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                <span class="px-3 py-1.5 rounded-lg bg-white/95 text-slate-900 text-xs font-bold shadow-sm flex items-center gap-1">
                                     <Eye class="w-3.5 h-3.5" />
-                                    <span>Lihat</span>
-                                </button>
+                                    <span>Pratinjau</span>
+                                </span>
                             </div>
 
-                            <!-- Scope & Format Badges -->
+                            <!-- Flag Visibilitas (Global Publik Read-Only vs Pribadi Milik Unit) -->
                             <span
-                                v-if="item.is_tenant_owned"
-                                class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold shadow-2xs"
+                                v-if="item.is_readonly || !item.is_tenant_owned"
+                                class="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border shadow-2xs backdrop-blur-xs bg-emerald-50/95 text-emerald-700 border-emerald-200"
+                                title="Aset Publik Global (hanya dapat dilihat dan diunduh)"
                             >
-                                Unit SPPG
+                                <Globe class="w-3 h-3" />
+                                <span>Publik</span>
                             </span>
+                            <span
+                                v-else
+                                class="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border shadow-2xs backdrop-blur-xs bg-amber-50/95 text-amber-800 border-amber-200"
+                                title="Aset Pribadi SPPG"
+                            >
+                                <Lock class="w-3 h-3" />
+                                <span>Pribadi</span>
+                            </span>
+
                             <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-white/90 backdrop-blur-xs text-slate-700 text-[10px] font-extrabold border border-slate-200/80 shadow-2xs">
                                 {{ item.extension }}
                             </span>
                         </div>
 
-                        <!-- Card Info & Download -->
+                        <!-- Card Info & Actions -->
                         <div class="p-4 space-y-3 flex-1 flex flex-col justify-between">
                             <div class="space-y-1">
                                 <h3
@@ -609,40 +1457,75 @@ const pageTitle = computed(() => {
                                 >
                                     {{ item.title }}
                                 </h3>
-                                <p class="text-[11px] text-slate-400 truncate" :title="item.filename">
+                                <p v-if="item.description" class="text-[11px] text-slate-600 line-clamp-2">
+                                    {{ item.description }}
+                                </p>
+                                <div v-if="item.category === 'logo' && item.usage_slots?.length" class="flex flex-wrap gap-1 pt-0.5">
+                                    <span
+                                        v-for="sk in item.usage_slots"
+                                        :key="sk"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9.5px] font-bold"
+                                    >
+                                        <Tag class="w-2.5 h-2.5" />
+                                        <span>{{ slotShortLabel(sk) }}</span>
+                                    </span>
+                                </div>
+                                <p class="text-[10.5px] text-slate-400 truncate font-mono" :title="item.filename">
                                     {{ item.filename }}
                                 </p>
                             </div>
 
-                            <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                                <span class="text-[11px] font-bold text-slate-500">
+                            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                                <span class="text-[11px] font-bold text-slate-500 font-mono">
                                     {{ item.size }}
                                 </span>
 
-                                <div class="flex items-center gap-1.5">
+                                <div class="flex items-center gap-1">
                                     <button
-                                        v-if="item.is_tenant_owned"
+                                        v-if="item.is_public && item.public_url"
                                         type="button"
-                                        @click="deleteTenantAsset(item)"
-                                        class="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
-                                        title="Hapus aset milik unit"
+                                        @click="copyPublicUrl(item)"
+                                        :class="[
+                                            'p-1.5 rounded-lg transition cursor-pointer',
+                                            copiedUuid === item.id
+                                                ? 'text-emerald-700 bg-emerald-50'
+                                                : 'text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50',
+                                        ]"
+                                        title="Salin Tautan Publik"
+                                    >
+                                        <Check v-if="copiedUuid === item.id" class="w-3.5 h-3.5" />
+                                        <Link2 v-else class="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                        v-if="item.is_tenant_owned && !item.is_readonly"
+                                        type="button"
+                                        @click="openEditModal(item)"
+                                        class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 transition cursor-pointer"
+                                        title="Edit Judul, Kategori, / Visibilitas"
+                                    >
+                                        <Pencil class="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                        v-if="item.is_tenant_owned && !item.is_readonly"
+                                        type="button"
+                                        @click="openDeleteModal(item)"
+                                        class="p-1.5 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                                        title="Hapus Aset"
                                     >
                                         <Trash2 class="w-3.5 h-3.5" />
                                     </button>
-
                                     <button
                                         type="button"
                                         @click="openPreview(item)"
-                                        class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
-                                        title="Pratinjau detail"
+                                        class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                                        title="Pratinjau Detail"
                                     >
                                         <Maximize2 class="w-3.5 h-3.5" />
                                     </button>
-
                                     <a
-                                        :href="item.url"
+                                        :href="item.download_url"
                                         :download="item.filename"
-                                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-primary hover:bg-primary/90 transition shadow-2xs cursor-pointer"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-primary hover:bg-primary/90 transition shadow-2xs cursor-pointer"
                                         title="Unduh berkas asli"
                                     >
                                         <Download class="w-3.5 h-3.5" />
@@ -657,17 +1540,19 @@ const pageTitle = computed(() => {
                 <!-- LIST VIEW -->
                 <div
                     v-else-if="viewMode === 'list' && currentItems.length > 0"
-                    class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden"
+                    class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden"
                 >
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-xs border-collapse">
                             <thead>
                                 <tr class="bg-slate-50 border-b border-slate-200/80 text-slate-600 font-bold uppercase tracking-wider text-[11px]">
-                                    <th class="py-3 px-4 w-12 text-center">Preview</th>
-                                    <th class="py-3 px-4">Judul & Nama Berkas</th>
+                                    <th class="py-3 px-4 w-14 text-center">Preview</th>
+                                    <th class="py-3 px-4">Judul &amp; Nama Berkas</th>
                                     <th class="py-3 px-4 w-24">Format</th>
-                                    <th class="py-3 px-4 w-28">Ukuran</th>
-                                    <th class="py-3 px-4 w-36 text-right">Aksi</th>
+                                    <th class="py-3 px-4 w-32">Visibilitas</th>
+                                    <th class="py-3 px-4 w-24">Ukuran</th>
+                                    <th class="py-3 px-4 w-44">Diunggah (WITA)</th>
+                                    <th class="py-3 px-4 w-52 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
@@ -694,29 +1579,97 @@ const pageTitle = computed(() => {
                                         >
                                             {{ item.title }}
                                         </div>
-                                        <div class="text-[11px] text-slate-400">{{ item.filename }}</div>
+                                        <p v-if="item.description" class="text-[11px] text-slate-500 line-clamp-1">
+                                            {{ item.description }}
+                                        </p>
+                                        <div v-if="item.category === 'logo' && item.usage_slots?.length" class="flex flex-wrap gap-1 mt-0.5">
+                                            <span
+                                                v-for="sk in item.usage_slots"
+                                                :key="sk"
+                                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9.5px] font-bold"
+                                            >
+                                                <Tag class="w-2.5 h-2.5" />
+                                                <span>{{ slotShortLabel(sk) }}</span>
+                                            </span>
+                                        </div>
+                                        <div class="text-[10.5px] font-mono text-slate-400">{{ item.filename }}</div>
                                     </td>
                                     <td class="py-2.5 px-4">
                                         <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px] border border-slate-200">
                                             {{ item.extension }}
                                         </span>
                                     </td>
-                                    <td class="py-2.5 px-4 font-medium text-slate-600">
+                                    <td class="py-2.5 px-4">
+                                        <span
+                                            v-if="item.is_readonly || !item.is_tenant_owned"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
+                                            title="Aset Publik Global (hanya dapat dilihat dan diunduh)"
+                                        >
+                                            <Globe class="w-3 h-3" />
+                                            <span>Publik</span>
+                                        </span>
+                                        <span
+                                            v-else
+                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border bg-amber-50 text-amber-800 border-amber-200"
+                                            title="Aset Pribadi SPPG"
+                                        >
+                                            <Lock class="w-3 h-3" />
+                                            <span>Pribadi</span>
+                                        </span>
+                                    </td>
+                                    <td class="py-2.5 px-4 font-mono font-semibold text-slate-600">
                                         {{ item.size }}
+                                    </td>
+                                    <td class="py-2.5 px-4 font-mono text-[11px] text-slate-500">
+                                        {{ item.uploaded_at || '-' }}
                                     </td>
                                     <td class="py-2.5 px-4 text-right">
                                         <div class="flex items-center justify-end gap-1.5">
                                             <button
+                                                v-if="item.is_public && item.public_url"
+                                                type="button"
+                                                @click="copyPublicUrl(item)"
+                                                :class="[
+                                                    'p-1.5 rounded-lg border cursor-pointer transition',
+                                                    copiedUuid === item.id
+                                                        ? 'text-emerald-700 bg-emerald-50 border-emerald-300'
+                                                        : 'text-emerald-600 hover:bg-emerald-50 border-emerald-200',
+                                                ]"
+                                                title="Salin Tautan Publik"
+                                            >
+                                                <Check v-if="copiedUuid === item.id" class="w-3.5 h-3.5" />
+                                                <Link2 v-else class="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
                                                 type="button"
                                                 @click="openPreview(item)"
-                                                class="px-2.5 py-1 rounded-lg text-slate-700 hover:bg-slate-100 border border-slate-200 text-xs font-semibold cursor-pointer"
+                                                class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer"
+                                                title="Pratinjau"
                                             >
-                                                Lihat
+                                                <Eye class="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                                v-if="item.is_tenant_owned && !item.is_readonly"
+                                                type="button"
+                                                @click="openEditModal(item)"
+                                                class="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 border border-indigo-200 cursor-pointer"
+                                                title="Edit"
+                                            >
+                                                <Pencil class="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                                v-if="item.is_tenant_owned && !item.is_readonly"
+                                                type="button"
+                                                @click="openDeleteModal(item)"
+                                                class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 border border-rose-200 cursor-pointer"
+                                                title="Hapus"
+                                            >
+                                                <Trash2 class="w-3.5 h-3.5" />
                                             </button>
                                             <a
-                                                :href="item.url"
+                                                :href="item.download_url"
                                                 :download="item.filename"
-                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-white bg-primary hover:bg-primary/90 transition shadow-2xs cursor-pointer"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-primary hover:bg-primary/90 transition shadow-2xs cursor-pointer"
                                             >
                                                 <Download class="w-3 h-3" />
                                                 <span>Unduh</span>
@@ -732,26 +1685,373 @@ const pageTitle = computed(() => {
                 <!-- EMPTY STATE -->
                 <div
                     v-else
-                    class="py-16 px-8 text-center rounded-2xl bg-white border border-slate-100 shadow-sm flex flex-col items-center justify-center space-y-4"
+                    class="py-16 px-8 text-center rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col items-center justify-center space-y-4"
                 >
                     <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center border border-slate-200/80">
                         <component :is="activeTabInfo.icon" class="w-8 h-8" />
                     </div>
                     <div class="space-y-1 max-w-md mx-auto">
                         <h3 class="text-base sm:text-lg font-bold text-slate-900">
-                            {{ searchQuery ? 'Berkas Tidak Ditemukan' : `Belum Ada Aset ${activeTabInfo.label}` }}
+                            {{ (searchQuery || visibilityFilter !== 'all') ? 'Berkas Tidak Ditemukan' : `Belum Ada Aset ${activeTabInfo.label}` }}
                         </h3>
                         <p class="text-xs text-slate-500">
-                            {{ searchQuery ? `Tidak ada berkas yang sesuai dengan kata kunci "${searchQuery}".` : activeTabInfo.description }}
+                            {{ searchQuery
+                                ? `Tidak ada berkas yang cocok dengan kata kunci "${searchQuery}".`
+                                : visibilityFilter !== 'all'
+                                    ? `Belum ada berkas ${activeTabInfo.label.toLowerCase()} dengan status ${visibilityFilter === 'public' ? 'Publik' : 'Pribadi'}.`
+                                    : `${activeTabInfo.description}. Silakan unggah berkas khusus untuk SPPG Anda.` }}
                         </p>
+                    </div>
+                    <button
+                        v-if="!searchQuery && visibilityFilter === 'all' && unitSppg?.id"
+                        type="button"
+                        @click="openUploadModal"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                    >
+                        <Plus class="w-4 h-4" />
+                        <span>Unggah {{ activeTabInfo.label }} Pertama</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ════════════════════════════════════════════════════════════════════ -->
+        <!-- MODAL 1: UNGGAH ASET DIGITAL MILIK SPPG -->
+        <!-- ════════════════════════════════════════════════════════════════════ -->
+        <Teleport to="body">
+            <div
+                v-if="isUploadModalOpen"
+                @click.self="closeUploadModal"
+                class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+            >
+                <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
+                    <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-2.5">
+                            <div class="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
+                                <UploadCloud class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900">Unggah Aset Digital SPPG</h3>
+                                <p class="text-xs text-slate-500">
+                                    Tersimpan otomatis sebagai aset <strong>Pribadi</strong> untuk <strong>{{ unitSppg?.nama }}</strong> ({{ unitSppg?.id_sppg }}).
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            :disabled="isUploadingAsset"
+                            @click="closeUploadModal"
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-40"
+                        >
+                            <X class="h-5 w-5" />
+                        </button>
+                    </div>
+
+                    <div class="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+                        <!-- Kategori -->
+                        <div class="space-y-1.5">
+                            <label class="block font-bold text-slate-800">Kategori Aset <span class="text-rose-500">*</span></label>
+                            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                                <button
+                                    v-for="tab in typeTabs"
+                                    :key="tab.id"
+                                    type="button"
+                                    :disabled="isUploadingAsset"
+                                    @click="uploadCategory = tab.id"
+                                    :class="[
+                                        'px-2.5 py-2 rounded-xl border text-center font-bold text-[11px] flex flex-col items-center gap-1 transition cursor-pointer',
+                                        uploadCategory === tab.id
+                                            ? 'bg-primary/10 border-primary text-primary'
+                                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50',
+                                    ]"
+                                >
+                                    <component :is="tab.icon" class="w-4 h-4" />
+                                    <span class="truncate max-w-full">{{ tab.label }}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Dropzone -->
+                        <input
+                            ref="uploadFileInputRef"
+                            type="file"
+                            multiple
+                            accept=".png,.jpg,.jpeg,.webp,.svg,.pdf"
+                            class="hidden"
+                            @change="onUploadFileSelect"
+                        />
+                        <div
+                            class="border-2 border-dashed rounded-2xl p-6 text-center transition-all cursor-pointer"
+                            :class="isDraggingOver ? 'border-primary bg-primary/5' : 'border-slate-300 hover:border-primary bg-slate-50/50'"
+                            @click="!isUploadingAsset && uploadFileInputRef?.click()"
+                            @dragover.prevent="isDraggingOver = true"
+                            @dragleave.prevent="isDraggingOver = false"
+                            @drop.prevent="onUploadDrop"
+                        >
+                            <div class="space-y-2">
+                                <div class="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
+                                    <UploadCloud class="h-5 w-5" />
+                                </div>
+                                <p class="font-bold text-slate-800">
+                                    Tarik &amp; lepas berkas ke sini, atau klik untuk memilih
+                                </p>
+                                <p class="text-[11px] text-slate-500">
+                                    Format: PNG, JPG, JPEG, WEBP, SVG, PDF • Maks. 15 MB/berkas • Maks. {{ MAX_BATCH_FILES }} berkas
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Error Validation -->
+                        <div v-if="uploadError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2">
+                            <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                            <p class="text-[11px] font-semibold">{{ uploadError }}</p>
+                        </div>
+
+                        <!-- Queue List -->
+                        <div v-if="uploadQueue.length" class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <p class="font-bold text-slate-800">Daftar Berkas Siap Unggah ({{ uploadQueue.length }})</p>
+                                <button
+                                    type="button"
+                                    :disabled="isUploadingAsset"
+                                    @click="clearUploadQueue"
+                                    class="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer disabled:opacity-40"
+                                >
+                                    Kosongkan Semua
+                                </button>
+                            </div>
+                            <div class="max-h-56 overflow-y-auto space-y-2 pr-1">
+                                <div
+                                    v-for="(q, idx) in uploadQueue"
+                                    :key="q.id"
+                                    class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-3"
+                                >
+                                    <div class="w-11 h-11 rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                                        <img v-if="q.isImage && q.previewUrl" :src="q.previewUrl" class="max-h-full max-w-full object-contain" />
+                                        <FileText v-else class="w-5 h-5 text-rose-600" />
+                                    </div>
+                                    <div class="flex-1 min-w-0 space-y-1">
+                                        <input
+                                            type="text"
+                                            v-model="q.title"
+                                            :disabled="isUploadingAsset"
+                                            maxlength="160"
+                                            placeholder="Judul tampilan aset (wajib)..."
+                                            class="w-full px-2.5 py-1 rounded-lg border text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                            :class="!String(q.title || '').trim() ? 'border-rose-400' : 'border-slate-300'"
+                                        />
+                                        <p class="text-[10.5px] text-slate-500 font-mono truncate">
+                                            {{ q.file.name }} • {{ q.sizeText }} • {{ q.extension }}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        :disabled="isUploadingAsset"
+                                        @click="removeFromQueue(idx)"
+                                        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-40"
+                                        title="Hapus dari daftar"
+                                    >
+                                        <Trash2 class="w-4 h-4" />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Penandaan Pemakaian Logo (khusus kategori Logo) -->
+                        <div v-if="uploadCategory === 'logo' && logoSlotsMeta.length" class="space-y-1.5">
+                            <label class="block font-bold text-slate-800">Tandai Peran / Pemakaian Logo (Opsional)</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <button
+                                    v-for="sm in logoSlotsMeta"
+                                    :key="sm.key"
+                                    type="button"
+                                    :disabled="isUploadingAsset"
+                                    @click="toggleUsageSlot(uploadUsageSlots, sm.key)"
+                                    :class="[
+                                        'p-2 rounded-xl border text-left text-[11px] font-bold transition cursor-pointer flex items-center gap-2',
+                                        uploadUsageSlots.includes(sm.key)
+                                            ? 'bg-indigo-50 border-indigo-400 text-indigo-900'
+                                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50',
+                                    ]"
+                                >
+                                    <CheckCircle2 v-if="uploadUsageSlots.includes(sm.key)" class="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                    <Tag v-else class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span class="truncate">{{ sm.label }}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Optional Description -->
+                        <div class="space-y-1">
+                            <label class="block font-bold text-slate-800">Keterangan / Catatan (Opsional)</label>
+                            <textarea
+                                v-model="uploadDescription"
+                                :disabled="isUploadingAsset"
+                                rows="2"
+                                maxlength="500"
+                                placeholder="Catatan penggunaan, ukuran cetak, atau lokasi pemasangan..."
+                                class="w-full text-xs rounded-xl border border-slate-300 p-2.5 focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                            ></textarea>
+                        </div>
+
+                        <!-- Progress -->
+                        <div v-if="isUploadingAsset" class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 space-y-1.5">
+                            <div class="flex items-center justify-between font-bold text-indigo-900">
+                                <span>Mengunggah ke penyimpanan SPPG...</span>
+                                <span>{{ uploadProgressPct }}%</span>
+                            </div>
+                            <div class="w-full h-2 rounded-full bg-indigo-200 overflow-hidden">
+                                <div class="h-full bg-indigo-600 transition-all duration-200" :style="{ width: `${uploadProgressPct}%` }"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2.5 shrink-0 text-xs">
+                        <button
+                            type="button"
+                            :disabled="isUploadingAsset"
+                            @click="closeUploadModal"
+                            class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="isUploadingAsset || uploadQueue.length === 0 || hasInvalidQueueTitle"
+                            @click="submitUploadModal"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white font-bold shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            <Loader2 v-if="isUploadingAsset" class="h-4 w-4 animate-spin" />
+                            <UploadCloud v-else class="h-4 w-4" />
+                            <span>{{ isUploadingAsset ? 'Mengunggah...' : `Unggah ${uploadQueue.length || ''} Berkas` }}</span>
+                        </button>
                     </div>
                 </div>
             </div>
+        </Teleport>
 
+        <!-- ════════════════════════════════════════════════════════════════════ -->
+        <!-- MODAL 2: EDIT INFORMASI & KATEGORI ASET -->
+        <!-- ════════════════════════════════════════════════════════════════════ -->
+        <Teleport to="body">
+            <div
+                v-if="isEditModalOpen && editingItem"
+                @click.self="closeEditModal"
+                class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+            >
+                <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden my-auto text-xs">
+                    <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-2.5">
+                            <div class="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
+                                <Pencil class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900">Edit Informasi Aset</h3>
+                                <p class="text-[11px] font-mono text-slate-500 truncate max-w-[280px]">{{ editingItem.filename }}</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            :disabled="isSavingEdit"
+                            @click="closeEditModal"
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        >
+                            <X class="h-5 w-5" />
+                        </button>
+                    </div>
 
-        </div>
+                    <div class="p-5 space-y-4">
+                        <div v-if="editError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2">
+                            <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                            <p class="text-[11px] font-semibold">{{ editError }}</p>
+                        </div>
 
-        <!-- ─── LIGHTBOX PREVIEW MODAL ───────────────────────────────────────── -->
+                        <div class="space-y-1">
+                            <label class="block font-bold text-slate-800">Judul Tampilan Aset <span class="text-rose-500">*</span></label>
+                            <input
+                                type="text"
+                                v-model="editForm.title"
+                                maxlength="160"
+                                placeholder="Masukkan judul aset..."
+                                class="w-full rounded-xl border border-slate-300 p-2.5 text-xs font-semibold focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                            />
+                        </div>
+
+                        <div class="space-y-1">
+                            <label class="block font-bold text-slate-800">Kategori Aset <span class="text-rose-500">*</span></label>
+                            <select
+                                v-model="editForm.category"
+                                class="w-full rounded-xl border border-slate-300 p-2.5 text-xs font-semibold focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                            >
+                                <option v-for="t in typeTabs" :key="t.id" :value="t.id">{{ t.label }}</option>
+                            </select>
+                        </div>
+
+                        <!-- Penandaan Pemakaian Logo (khusus kategori Logo & berkas gambar) -->
+                        <div v-if="editForm.category === 'logo' && !editingItem.is_pdf && logoSlotsMeta.length" class="space-y-1.5">
+                            <label class="block font-bold text-slate-800">Tandai Peran / Pemakaian Logo</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <button
+                                    v-for="sm in logoSlotsMeta"
+                                    :key="sm.key"
+                                    type="button"
+                                    :disabled="isSavingEdit"
+                                    @click="toggleUsageSlot(editForm.usage_slots, sm.key)"
+                                    :class="[
+                                        'p-2 rounded-xl border text-left text-[11px] font-bold transition cursor-pointer flex items-center gap-2',
+                                        editForm.usage_slots.includes(sm.key)
+                                            ? 'bg-indigo-50 border-indigo-400 text-indigo-900'
+                                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50',
+                                    ]"
+                                >
+                                    <CheckCircle2 v-if="editForm.usage_slots.includes(sm.key)" class="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                    <Tag v-else class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span class="truncate">{{ sm.short_label }}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="space-y-1">
+                            <label class="block font-bold text-slate-800">Keterangan / Catatan</label>
+                            <textarea
+                                v-model="editForm.description"
+                                rows="3"
+                                maxlength="500"
+                                placeholder="Tambahkan catatan (opsional)..."
+                                class="w-full rounded-xl border border-slate-300 p-2.5 text-xs focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                            ></textarea>
+                        </div>
+                    </div>
+
+                    <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            :disabled="isSavingEdit"
+                            @click="closeEditModal"
+                            class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="isSavingEdit || !String(editForm.title || '').trim()"
+                            @click="submitEditModal"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white font-bold shadow-2xs transition cursor-pointer disabled:opacity-40"
+                        >
+                            <Loader2 v-if="isSavingEdit" class="h-4 w-4 animate-spin" />
+                            <CheckCircle2 v-else class="h-4 w-4" />
+                            <span>Simpan Perubahan</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- ════════════════════════════════════════════════════════════════════ -->
+        <!-- MODAL 3: PRATINJAU LIGHTBOX -->
+        <!-- ════════════════════════════════════════════════════════════════════ -->
         <Teleport to="body">
             <Transition
                 enter-active-class="transition duration-200 ease-out"
@@ -766,21 +2066,69 @@ const pageTitle = computed(() => {
                     class="fixed inset-0 z-[999999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
                     @click.self="closePreview"
                 >
-                    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden transform transition-all">
-                        <!-- Modal Header -->
+                    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
                         <div class="p-4 sm:px-6 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-4 bg-slate-50/70">
                             <div class="min-w-0">
-                                <h3 class="font-bold text-sm sm:text-base text-slate-900 truncate">
-                                    {{ selectedPreviewItem.title }}
-                                </h3>
-                                <p class="text-xs text-slate-500 truncate">
-                                    {{ selectedPreviewItem.filename }} • {{ selectedPreviewItem.size }} • {{ selectedPreviewItem.extension }}
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+                                        {{ categoryLabel(selectedPreviewItem.category) }}
+                                    </span>
+                                    <span
+                                        v-if="selectedPreviewItem.is_readonly || !selectedPreviewItem.is_tenant_owned"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        title="Aset Publik Global (hanya dapat dilihat dan diunduh)"
+                                    >
+                                        <Globe class="w-3 h-3" />
+                                        <span>Publik</span>
+                                    </span>
+                                    <span
+                                        v-else
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border bg-amber-50 text-amber-800 border-amber-200"
+                                        title="Aset Pribadi SPPG"
+                                    >
+                                        <Lock class="w-3 h-3" />
+                                        <span>Pribadi</span>
+                                    </span>
+                                    <h3 class="font-bold text-sm sm:text-base text-slate-900 truncate">
+                                        {{ selectedPreviewItem.title }}
+                                    </h3>
+                                </div>
+                                <p class="text-[11px] text-slate-500 truncate mt-0.5">
+                                    {{ selectedPreviewItem.filename }} • {{ selectedPreviewItem.size }} • {{ selectedPreviewItem.extension }} • {{ selectedPreviewItem.uploaded_at }}
                                 </p>
                             </div>
 
-                            <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                                <button
+                                    v-if="selectedPreviewItem.is_public && selectedPreviewItem.public_url"
+                                    type="button"
+                                    @click="copyPublicUrl(selectedPreviewItem)"
+                                    class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                    <Check v-if="copiedUuid === selectedPreviewItem.id" class="w-3.5 h-3.5" />
+                                    <Link2 v-else class="w-3.5 h-3.5" />
+                                    <span class="hidden sm:inline">{{ copiedUuid === selectedPreviewItem.id ? 'Tersalin' : 'Salin Link' }}</span>
+                                </button>
+                                <button
+                                    v-if="selectedPreviewItem.is_tenant_owned && !selectedPreviewItem.is_readonly"
+                                    type="button"
+                                    @click="openEditFromPreview"
+                                    class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                    <Pencil class="w-3.5 h-3.5" />
+                                    <span class="hidden sm:inline">Edit</span>
+                                </button>
+                                <button
+                                    v-if="selectedPreviewItem.is_tenant_owned && !selectedPreviewItem.is_readonly"
+                                    type="button"
+                                    @click="openDeleteFromPreview"
+                                    class="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                    <Trash2 class="w-3.5 h-3.5" />
+                                    <span class="hidden sm:inline">Hapus</span>
+                                </button>
                                 <a
-                                    :href="selectedPreviewItem.url"
+                                    :href="selectedPreviewItem.download_url"
                                     :download="selectedPreviewItem.filename"
                                     class="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
                                 >
@@ -797,42 +2145,329 @@ const pageTitle = computed(() => {
                             </div>
                         </div>
 
-                        <!-- Modal Body (Preview Content) -->
-                        <div class="p-4 sm:p-6 overflow-y-auto flex-1 flex items-center justify-center bg-slate-900/5 min-h-[300px]">
+                        <div class="p-4 sm:p-6 overflow-y-auto flex-1 flex flex-col items-center justify-center bg-slate-900/5 min-h-[300px] gap-4">
                             <img
                                 v-if="selectedPreviewItem.is_image"
                                 :src="selectedPreviewItem.url"
                                 :alt="selectedPreviewItem.title"
-                                class="max-h-[65vh] max-w-full object-contain rounded-xl shadow-sm"
+                                class="max-h-[62vh] max-w-full object-contain rounded-xl shadow-sm"
                             />
 
                             <div
                                 v-else-if="selectedPreviewItem.is_pdf"
-                                class="w-full h-[65vh] rounded-xl overflow-hidden border border-slate-200 bg-white"
+                                class="w-full h-[62vh] rounded-xl overflow-hidden border border-slate-200 bg-white"
                             >
-                                <iframe
-                                    :src="selectedPreviewItem.url"
-                                    class="w-full h-full border-none"
-                                ></iframe>
+                                <iframe :src="selectedPreviewItem.url" class="w-full h-full border-none"></iframe>
                             </div>
 
                             <div v-else class="text-center p-8 text-slate-500">
                                 <FileText class="w-16 h-16 mx-auto mb-3 text-slate-400" />
                                 <p class="font-bold text-sm text-slate-800">{{ selectedPreviewItem.filename }}</p>
                                 <p class="text-xs text-slate-500 mt-1">Pratinjau langsung tidak didukung untuk format ini.</p>
-                                <a
-                                    :href="selectedPreviewItem.url"
-                                    :download="selectedPreviewItem.filename"
-                                    class="inline-flex items-center gap-2 mt-4 px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold shadow-xs"
-                                >
-                                    <Download class="w-4 h-4" />
-                                    <span>Unduh Berkas Sekarang</span>
-                                </a>
+                            </div>
+
+                            <div
+                                v-if="selectedPreviewItem.description"
+                                class="w-full max-w-2xl p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-700"
+                            >
+                                <span class="font-bold text-slate-900">Keterangan:</span> {{ selectedPreviewItem.description }}
                             </div>
                         </div>
                     </div>
                 </div>
             </Transition>
+        </Teleport>
+
+        <!-- ════════════════════════════════════════════════════════════════════ -->
+        <!-- MODAL 4: KONFIRMASI HAPUS ASET -->
+        <!-- ════════════════════════════════════════════════════════════════════ -->
+        <Teleport to="body">
+            <div
+                v-if="isDeleteModalOpen && itemToDelete"
+                @click.self="closeDeleteModal"
+                class="fixed inset-0 z-[999999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+            >
+                <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl p-5 space-y-4 my-auto text-xs">
+                    <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+                        <div class="flex items-center gap-2.5 text-rose-600">
+                            <div class="p-2 rounded-xl bg-rose-100 shrink-0">
+                                <Trash2 class="h-5 w-5 text-rose-600" />
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900">Hapus Aset Digital?</h3>
+                                <p class="text-[11px] text-slate-500">Berkas akan dihapus permanen dari penyimpanan SPPG.</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            :disabled="isDeletingAsset"
+                            @click="closeDeleteModal"
+                            class="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                        >
+                            <X class="h-5 w-5" />
+                        </button>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-lg bg-white border border-rose-200 flex items-center justify-center overflow-hidden shrink-0">
+                            <img v-if="itemToDelete.is_image" :src="itemToDelete.url" class="max-h-full max-w-full object-contain" />
+                            <FileText v-else class="w-6 h-6 text-rose-600" />
+                        </div>
+                        <div class="min-w-0">
+                            <p class="font-bold text-rose-950 truncate">{{ itemToDelete.title }}</p>
+                            <p class="font-mono text-[10.5px] text-rose-800 truncate">{{ itemToDelete.filename }}</p>
+                            <p class="text-[10.5px] text-rose-700">{{ categoryLabel(itemToDelete.category) }} • {{ itemToDelete.size }}</p>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            :disabled="isDeletingAsset"
+                            @click="closeDeleteModal"
+                            class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="isDeletingAsset"
+                            @click="confirmDeleteAsset"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"
+                        >
+                            <Loader2 v-if="isDeletingAsset" class="h-3.5 w-3.5 animate-spin" />
+                            <Trash2 v-else class="h-3.5 w-3.5" />
+                            <span>Ya, Hapus Permanen</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- ════════════════════════════════════════════════════════════════════ -->
+        <!-- MODAL 5: PILIH / UNGGAH LOGO UNTUK SLOT EKSPOR DOKUMEN & LABEL -->
+        <!-- ════════════════════════════════════════════════════════════════════ -->
+        <Teleport to="body">
+            <div
+                v-if="isSlotModalOpen && activeSlotMeta"
+                @click.self="closeSlotModal"
+                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+            >
+                <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh] text-xs">
+                    <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-2.5">
+                            <div class="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
+                                <Stamp class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900">Atur {{ activeSlotMeta.label }}</h3>
+                                <p class="text-[11px] text-slate-500">{{ activeSlotMeta.description }}</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            :disabled="isSavingSlot"
+                            @click="closeSlotModal"
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        >
+                            <X class="h-5 w-5" />
+                        </button>
+                    </div>
+
+                    <div class="px-5 pt-3 flex items-center gap-2 border-b border-slate-100 bg-slate-50/60 shrink-0">
+                        <button
+                            type="button"
+                            @click="slotModalMode = 'pick'"
+                            :class="[
+                                'px-3.5 py-2 rounded-t-xl font-bold text-xs border-b-2 transition cursor-pointer',
+                                slotModalMode === 'pick'
+                                    ? 'border-indigo-600 text-indigo-700 bg-white'
+                                    : 'border-transparent text-slate-500 hover:text-slate-800',
+                            ]"
+                        >
+                            Pilih dari Koleksi (Pribadi / Publik)
+                        </button>
+                        <button
+                            type="button"
+                            @click="slotModalMode = 'upload'"
+                            :class="[
+                                'px-3.5 py-2 rounded-t-xl font-bold text-xs border-b-2 transition cursor-pointer',
+                                slotModalMode === 'upload'
+                                    ? 'border-indigo-600 text-indigo-700 bg-white'
+                                    : 'border-transparent text-slate-500 hover:text-slate-800',
+                            ]"
+                        >
+                            Unggah Logo Baru ke Slot Ini
+                        </button>
+                    </div>
+
+                    <div class="p-5 overflow-y-auto space-y-4 flex-1">
+                        <div v-if="slotModalError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2">
+                            <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                            <p class="text-[11px] font-semibold">{{ slotModalError }}</p>
+                        </div>
+
+                        <!-- MODE 1: PILIH DARI KOLEKSI -->
+                        <div v-if="slotModalMode === 'pick'" class="space-y-4">
+                            <div class="p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200 text-[11px] text-indigo-900">
+                                Urutan prioritas sistem: <strong>Berkas Pribadi SPPG</strong> dicek terlebih dahulu; bila tidak ada atau dihapus, otomatis kembali memakai berkas <strong>Publik</strong>.
+                            </div>
+
+                            <!-- Berkas Pribadi Unit -->
+                            <div class="space-y-1.5">
+                                <p class="font-bold text-amber-800 flex items-center gap-1.5">
+                                    <Lock class="w-3.5 h-3.5" />
+                                    <span>1. Berkas Pribadi SPPG ({{ selectableLogoChoices.privs.length }})</span>
+                                </p>
+                                <div v-if="selectableLogoChoices.privs.length" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <button
+                                        v-for="opt in selectableLogoChoices.privs"
+                                        :key="opt.id"
+                                        type="button"
+                                        @click="slotSelectedChoice = { type: 'tenant', value: opt.uuid }"
+                                        :class="[
+                                            'p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition cursor-pointer',
+                                            slotSelectedChoice?.type === 'tenant' && slotSelectedChoice?.value === opt.uuid
+                                                ? 'bg-amber-50 border-amber-500 ring-1 ring-amber-400'
+                                                : 'bg-white border-slate-200 hover:bg-slate-50',
+                                        ]"
+                                    >
+                                        <img :src="opt.url" class="w-10 h-10 object-contain rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1" />
+                                        <div class="min-w-0 flex-1">
+                                            <div class="font-bold text-slate-900 truncate">{{ opt.title }}</div>
+                                            <div class="text-[10px] font-mono text-slate-400 truncate">{{ opt.filename }}</div>
+                                        </div>
+                                    </button>
+                                </div>
+                                <p v-else class="text-[11px] text-slate-400 italic">
+                                    Belum ada berkas logo berflag Pribadi. Gunakan tab "Unggah Logo Baru" jika SPPG memiliki logo khusus sendiri.
+                                </p>
+                            </div>
+
+                            <!-- Berkas Publik Unit -->
+                            <div v-if="selectableLogoChoices.pubUnit.length" class="space-y-1.5">
+                                <p class="font-bold text-emerald-800 flex items-center gap-1.5">
+                                    <Globe class="w-3.5 h-3.5" />
+                                    <span>2. Berkas Publik SPPG ({{ selectableLogoChoices.pubUnit.length }})</span>
+                                </p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <button
+                                        v-for="opt in selectableLogoChoices.pubUnit"
+                                        :key="opt.id"
+                                        type="button"
+                                        @click="slotSelectedChoice = { type: 'tenant', value: opt.uuid }"
+                                        :class="[
+                                            'p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition cursor-pointer',
+                                            slotSelectedChoice?.type === 'tenant' && slotSelectedChoice?.value === opt.uuid
+                                                ? 'bg-emerald-50 border-emerald-500 ring-1 ring-emerald-400'
+                                                : 'bg-white border-slate-200 hover:bg-slate-50',
+                                        ]"
+                                    >
+                                        <img :src="opt.url" class="w-10 h-10 object-contain rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1" />
+                                        <div class="min-w-0 flex-1">
+                                            <div class="font-bold text-slate-900 truncate">{{ opt.title }}</div>
+                                            <div class="text-[10px] font-mono text-slate-400 truncate">{{ opt.filename }}</div>
+                                        </div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Berkas Publik Global -->
+                            <div class="space-y-1.5">
+                                <p class="font-bold text-emerald-800 flex items-center gap-1.5">
+                                    <Globe class="w-3.5 h-3.5" />
+                                    <span>{{ selectableLogoChoices.pubUnit.length ? '3.' : '2.' }} Logo Publik Global Bawaan Sistem ({{ selectableLogoChoices.pubGlobal.length }})</span>
+                                </p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <button
+                                        v-for="opt in selectableLogoChoices.pubGlobal"
+                                        :key="opt.id"
+                                        type="button"
+                                        @click="slotSelectedChoice = { type: 'global', value: opt.filename }"
+                                        :class="[
+                                            'p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition cursor-pointer',
+                                            slotSelectedChoice?.type === 'global' && slotSelectedChoice?.value === opt.filename
+                                                ? 'bg-emerald-50 border-emerald-500 ring-1 ring-emerald-400'
+                                                : 'bg-white border-slate-200 hover:bg-slate-50',
+                                        ]"
+                                    >
+                                        <img :src="opt.url" class="w-10 h-10 object-contain rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1" />
+                                        <div class="min-w-0 flex-1">
+                                            <div class="font-bold text-slate-900 truncate">{{ opt.title }}</div>
+                                            <div class="text-[10px] font-mono text-slate-400 truncate">{{ opt.filename }}</div>
+                                        </div>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- MODE 2: UNGGAH BARU LANGSUNG KE SLOT -->
+                        <div v-else class="space-y-4">
+                            <input
+                                ref="slotUploadInputRef"
+                                type="file"
+                                accept=".png,.jpg,.jpeg,.webp,.svg"
+                                class="hidden"
+                                @change="onSlotUploadFileChange"
+                            />
+                            <div
+                                class="border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-2xl p-5 text-center bg-slate-50/60 cursor-pointer transition"
+                                @click="!isSavingSlot && slotUploadInputRef?.click()"
+                            >
+                                <div v-if="slotUploadPreviewUrl" class="flex flex-col items-center gap-2">
+                                    <img :src="slotUploadPreviewUrl" class="h-20 w-auto object-contain rounded-lg bg-white p-1.5 border border-slate-200 shadow-2xs" />
+                                    <span class="font-bold text-slate-800">{{ slotUploadFile?.name }}</span>
+                                    <span class="text-[10.5px] text-indigo-600 font-semibold">Klik untuk mengganti gambar</span>
+                                </div>
+                                <div v-else class="space-y-1.5">
+                                    <UploadCloud class="w-8 h-8 text-indigo-500 mx-auto" />
+                                    <p class="font-bold text-slate-800">Klik untuk memilih gambar logo baru</p>
+                                    <p class="text-[10.5px] text-slate-500">PNG, JPG, JPEG, WEBP, atau SVG (Maks. 15 MB)</p>
+                                </div>
+                            </div>
+
+                            <div class="space-y-1">
+                                <label class="block font-bold text-slate-800">Judul Tampilan Logo</label>
+                                <input
+                                    type="text"
+                                    v-model="slotUploadTitle"
+                                    maxlength="160"
+                                    placeholder="Contoh: Logo Yayasan SPPG Tegallinggah"
+                                    class="w-full rounded-xl border border-slate-300 p-2.5 text-xs font-semibold focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                />
+                            </div>
+
+                            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-2 text-[11px]">
+                                <Lock class="w-4 h-4 text-amber-700 shrink-0" />
+                                <span>Logo yang diunggah akan otomatis tersimpan sebagai aset <strong>Pribadi</strong> milik <strong>{{ unitSppg?.nama }}</strong>.</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2 shrink-0">
+                        <button
+                            type="button"
+                            :disabled="isSavingSlot"
+                            @click="closeSlotModal"
+                            class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="isSavingSlot"
+                            @click="submitSlotModal"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white font-bold shadow-2xs transition cursor-pointer disabled:opacity-40"
+                        >
+                            <Loader2 v-if="isSavingSlot" class="h-4 w-4 animate-spin" />
+                            <CheckCircle2 v-else class="h-4 w-4" />
+                            <span>{{ slotModalMode === 'upload' ? 'Unggah & Tetapkan Slot' : 'Terapkan ke Slot' }}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
         </Teleport>
     </AppLayout>
 </template>

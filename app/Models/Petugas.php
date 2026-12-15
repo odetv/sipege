@@ -9,10 +9,12 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Petugas extends Model
 {
-    use HasFactory, BelongsToTenant, HasTenantFiles;
+    use HasFactory, BelongsToTenant, HasTenantFiles, SoftDeletes;
 
     public const JABATAN_ADMIN = 'admin';
     public const JABATAN_KEPALA_SPPG = 'kepala_sppg';
@@ -59,6 +61,8 @@ class Petugas extends Model
         return [
             'urutan' => 'integer',
             'tanggal_lahir' => 'date',
+            'tanggal_mulai_aktif' => 'date:Y-m-d',
+            'tanggal_nonaktif' => 'date:Y-m-d',
             'gaji_harian_bgn' => 'integer',
             'bonus_harian_mitra' => 'integer',
             'iuran_bpjs_tk' => 'integer',
@@ -71,6 +75,13 @@ class Petugas extends Model
     public function unitSppg(): BelongsTo
     {
         return $this->belongsTo(UnitSppg::class, 'unit_sppg_id');
+    }
+
+    public function histories(): HasMany
+    {
+        return $this->hasMany(PetugasHistory::class, 'petugas_id')
+            ->orderByDesc('berlaku_mulai')
+            ->orderByDesc('id');
     }
 
     /**

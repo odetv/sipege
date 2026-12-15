@@ -1,4 +1,4 @@
-import { LOGO_BGN_BASE64, LOGO_YAYASAN_BASE64 } from "@/Services/logoBase64Helper";
+import { getPlaceholderLogoSvgDataUrl, getResolvedLogoUrl } from "@/Services/unitLogoResolver";
 /**
  * Service & Helper Terpusat untuk Kop Dokumen Kedinasan SPPG (Universal Letterhead)
  * Digunakan oleh seluruh modul aplikasi (Aset Digital, Work Order, PO, Laporan, dsb)
@@ -32,8 +32,8 @@ export function getDefaultKopConfig(unitSppg = null) {
     const telepon = setting?.telepon || unitSppg?.telepon || '';
     const whatsapp = setting?.whatsapp || unitSppg?.whatsapp || '';
     const website = setting?.website || unitSppg?.website || '';
-    const logoKiri = setting?.logo_kiri_url || '/images/logo/BGN_LOGO_MAIN.png';
-    const logoKanan = setting?.logo_kanan_url || '/images/logo/Logo_Yayasan.png';
+    const logoKiri = getResolvedLogoUrl('kop_kiri');
+    const logoKanan = getResolvedLogoUrl('kop_kanan');
 
     return {
         nama_instansi_1: nama1,
@@ -144,8 +144,17 @@ function escapeKopHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
-function isSafeRasterDataUrl(url) {
-    return typeof url === 'string' && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(url.trim());
+function isSafeLogoSrc(url) {
+    if (typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    if (!trimmed) return false;
+    return (
+        /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(trimmed) ||
+        trimmed.startsWith('/files/') ||
+        trimmed.startsWith('/aset-digital/') ||
+        trimmed.startsWith('/images/logo/') ||
+        /^https?:\/\//i.test(trimmed)
+    );
 }
 
 export function generateKopHtml(customConfig = null, options = {}) {
@@ -181,8 +190,10 @@ export function generateKopHtml(customConfig = null, options = {}) {
 
     const kontakStr = contactParts.length > 0 ? contactParts.join(' | ') : (config.email ? `E-mail: ${escapeKopHtml(config.email)}` : '');
 
-    const logoKiriUrl = isSafeRasterDataUrl(config.logo_kiri_url) ? config.logo_kiri_url : LOGO_BGN_BASE64;
-    const logoKananUrl = isSafeRasterDataUrl(config.logo_kanan_url) ? config.logo_kanan_url : LOGO_YAYASAN_BASE64;
+    const resolvedKiri = getResolvedLogoUrl('kop_kiri');
+    const resolvedKanan = getResolvedLogoUrl('kop_kanan');
+    const logoKiriUrl = isSafeLogoSrc(resolvedKiri) ? resolvedKiri : getPlaceholderLogoSvgDataUrl('kop_kiri');
+    const logoKananUrl = isSafeLogoSrc(resolvedKanan) ? resolvedKanan : getPlaceholderLogoSvgDataUrl('kop_kanan');
     const layout = config.layout_logo || 'dual';
     const hasRightLogo = layout === 'dual' && Boolean(logoKananUrl);
 

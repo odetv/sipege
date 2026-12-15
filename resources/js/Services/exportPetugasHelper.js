@@ -1,12 +1,7 @@
 import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
-import { 
-    LOGO_BGN_BASE64,
-    LOGO_YAYASAN_BASE64,
-    LOGO_BGN_RAW_BASE64, 
-    LOGO_YAYASAN_RAW_BASE64 
-} from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 
 const MONTHS_INDO = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -768,6 +763,8 @@ export async function downloadBukuTandaTerimaHarianExcel({
     periode = null,
     user = null,
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Buku Tanda Terima Gaji Harian Excel");
+    if (!confirmed) return false;
     const finalPresensiMap = (presensiMap && Object.keys(presensiMap).length > 0) ? presensiMap : (kehadiranMap || {});
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE SPPG Buleleng';
@@ -776,14 +773,19 @@ export async function downloadBukuTandaTerimaHarianExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        logoBgnId = workbook.addImage({
-            base64: LOGO_BGN_RAW_BASE64,
-            extension: 'png',
-        });
-        logoYayasanId = workbook.addImage({
-            base64: LOGO_YAYASAN_RAW_BASE64,
-            extension: 'png',
-        });
+        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        if (kopLogos.kiri?.rawBase64) {
+            logoBgnId = workbook.addImage({
+                base64: kopLogos.kiri.rawBase64,
+                extension: kopLogos.kiri.extension || 'png',
+            });
+        }
+        if (kopLogos.kanan?.rawBase64) {
+            logoYayasanId = workbook.addImage({
+                base64: kopLogos.kanan.rawBase64,
+                extension: kopLogos.kanan.extension || 'png',
+            });
+        }
     } catch (e) {
         console.warn('Gagal memuat logo ke workbook Excel:', e);
     }
@@ -1215,6 +1217,8 @@ export async function downloadBukuTandaTerimaBonusHarianExcel({
     periode = null,
     user = null,
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Buku Tanda Terima Bonus Harian Excel");
+    if (!confirmed) return false;
     const finalPresensiMap = (presensiMap && Object.keys(presensiMap).length > 0) ? presensiMap : (kehadiranMap || {});
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE SPPG Buleleng';
@@ -1223,14 +1227,19 @@ export async function downloadBukuTandaTerimaBonusHarianExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        logoBgnId = workbook.addImage({
-            base64: LOGO_BGN_RAW_BASE64,
-            extension: 'png',
-        });
-        logoYayasanId = workbook.addImage({
-            base64: LOGO_YAYASAN_RAW_BASE64,
-            extension: 'png',
-        });
+        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        if (kopLogos.kiri?.rawBase64) {
+            logoBgnId = workbook.addImage({
+                base64: kopLogos.kiri.rawBase64,
+                extension: kopLogos.kiri.extension || 'png',
+            });
+        }
+        if (kopLogos.kanan?.rawBase64) {
+            logoYayasanId = workbook.addImage({
+                base64: kopLogos.kanan.rawBase64,
+                extension: kopLogos.kanan.extension || 'png',
+            });
+        }
     } catch (e) {
         console.warn('Gagal memuat logo ke workbook Excel:', e);
     }
@@ -2243,6 +2252,8 @@ export async function downloadRekapAbsenGajiExcel({
     modeHariKerja = 28,
     user = null,
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Rekap Absensi & Gaji Petugas Excel");
+    if (!confirmed) return false;
     const finalPresensiMap = (presensiMap && Object.keys(presensiMap).length > 0) ? presensiMap : (kehadiranMap || {});
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE SPPG Buleleng';
@@ -2251,14 +2262,19 @@ export async function downloadRekapAbsenGajiExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        logoBgnId = workbook.addImage({
-            base64: LOGO_BGN_RAW_BASE64,
-            extension: 'png',
-        });
-        logoYayasanId = workbook.addImage({
-            base64: LOGO_YAYASAN_RAW_BASE64,
-            extension: 'png',
-        });
+        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        if (kopLogos.kiri?.rawBase64) {
+            logoBgnId = workbook.addImage({
+                base64: kopLogos.kiri.rawBase64,
+                extension: kopLogos.kiri.extension || 'png',
+            });
+        }
+        if (kopLogos.kanan?.rawBase64) {
+            logoYayasanId = workbook.addImage({
+                base64: kopLogos.kanan.rawBase64,
+                extension: kopLogos.kanan.extension || 'png',
+            });
+        }
     } catch (e) {
         console.warn('Gagal memuat logo ke workbook Excel:', e);
     }
@@ -2856,6 +2872,9 @@ export async function downloadRekapBonusExcel({
     modeLabel = 'Bulanan (28 Hari Kerja)',
     user = null,
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Rekap Bonus Petugas Excel");
+    if (!confirmed) return false;
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE - SPPG System';
     workbook.created = new Date();
@@ -2863,11 +2882,12 @@ export async function downloadRekapBonusExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        if (LOGO_BGN_RAW_BASE64) {
-            logoBgnId = workbook.addImage({ base64: LOGO_BGN_RAW_BASE64, extension: 'png' });
+        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        if (kopLogos.kiri?.rawBase64) {
+            logoBgnId = workbook.addImage({ base64: kopLogos.kiri.rawBase64, extension: kopLogos.kiri.extension || 'png' });
         }
-        if (LOGO_YAYASAN_RAW_BASE64) {
-            logoYayasanId = workbook.addImage({ base64: LOGO_YAYASAN_RAW_BASE64, extension: 'png' });
+        if (kopLogos.kanan?.rawBase64) {
+            logoYayasanId = workbook.addImage({ base64: kopLogos.kanan.rawBase64, extension: kopLogos.kanan.extension || 'png' });
         }
     } catch (e) {
         console.warn('Gagal memuat logo:', e);
@@ -3141,210 +3161,6 @@ export function formatJabatanStandard(str) {
 }
 
 /**
- * Export File Excel untuk Rekapitulasi Iuran BPJS Ketenagakerjaan Petugas SPPG
- */
-export async function downloadRekapBpjsTkExcel({
-    petugas = [],
-    unitSppg = null,
-    user = null,
-}) {
-    const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'SIPEGE - SPPG System';
-    workbook.created = new Date();
-
-    let logoBgnId = null;
-    let logoYayasanId = null;
-    try {
-        if (LOGO_BGN_RAW_BASE64) {
-            logoBgnId = workbook.addImage({ base64: LOGO_BGN_RAW_BASE64, extension: 'png' });
-        }
-        if (LOGO_YAYASAN_RAW_BASE64) {
-            logoYayasanId = workbook.addImage({ base64: LOGO_YAYASAN_RAW_BASE64, extension: 'png' });
-        }
-    } catch (e) {
-        console.warn('Gagal memuat logo:', e);
-    }
-
-    const sheet = workbook.addWorksheet('Rekap BPJS TK', {
-        pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
-    });
-
-    const maxCols = 10;
-    sheet.columns = [
-        { width: 6 },   // 1: No
-        { width: 28 },  // 2: Nama Petugas
-        { width: 22 },  // 3: NIK (KTP)
-        { width: 8 },   // 4: L/P
-        { width: 16 },  // 5: Tgl Lahir
-        { width: 8 },   // 6: Usia
-        { width: 24 },  // 7: Divisi / Jabatan
-        { width: 14 },  // 8: Status
-        { width: 20 },  // 9: Iuran BPJS TK (Rp)
-        { width: 22 },  // 10: Program Jaminan
-    ];
-
-    applyKopSurat(sheet, maxCols, logoBgnId, logoYayasanId, unitSppg);
-
-    sheet.addRow([]);
-    sheet.getRow(5).height = 10;
-
-    const rJudul = sheet.addRow(['REKAPITULASI IURAN KEPESERTAAN BPJS KETENAGAKERJAAN PETUGAS SPPG']);
-    sheet.mergeCells(`A${rJudul.number}:J${rJudul.number}`);
-    rJudul.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF0F172A' } };
-    rJudul.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    rJudul.height = 22;
-
-    const rSub = sheet.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah'} | Program: JKK (Jaminan Kecelakaan Kerja) & JKM (Jaminan Kematian)`
-    ]);
-    sheet.mergeCells(`A${rSub.number}:J${rSub.number}`);
-    rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
-    rSub.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
-    rSub.height = 18;
-
-    sheet.addRow([]);
-    sheet.getRow(8).height = 8;
-
-    const rHeader = sheet.addRow([
-        'No',
-        'Nama Petugas',
-        'NIK (KTP)',
-        'L/P',
-        'Tanggal Lahir',
-        'Usia',
-        'Divisi / Jabatan',
-        'Status',
-        'Iuran Premi / Bulan',
-        'Cakupan Program'
-    ]);
-    rHeader.height = 24;
-
-    const headerBorder = {
-        top: { style: 'medium', color: { argb: 'FF0369A1' } },
-        bottom: { style: 'medium', color: { argb: 'FF0369A1' } },
-        left: { style: 'thin', color: { argb: 'FF075985' } },
-        right: { style: 'thin', color: { argb: 'FF075985' } },
-    };
-
-    rHeader.eachCell({ includeEmpty: true }, cell => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0284C7' } };
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        cell.border = headerBorder;
-    });
-
-    const borderThin = {
-        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-    };
-
-    let startDataRow = 10;
-    let sumIuran = 0;
-
-    petugas.forEach((p, idx) => {
-        const iuran = parseInt(p.iuran_bpjs_tk) || 0;
-        if (p.status === 'Aktif') {
-            sumIuran += iuran;
-        }
-
-        const row = sheet.addRow([
-            idx + 1,
-            p.nama || '-',
-            p.nik ? `'${p.nik}` : '-',
-            p.jenis_kelamin || '-',
-            p.tanggal_lahir ? formatTanggalIndo(p.tanggal_lahir) : '-',
-            p.umur ? `${p.umur} th` : '-',
-            formatJabatanStandard(p.jabatan),
-            p.status || 'Aktif',
-            iuran,
-            iuran > 0 ? 'JKK & JKM (Aktif)' : 'Belum Didaftarkan',
-        ]);
-        row.height = 20;
-
-        const isEven = idx % 2 === 1;
-        const rowBg = isEven ? 'FFF0F9FF' : 'FFFFFFFF';
-
-        row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            cell.font = { name: 'Arial', size: 9 };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
-            cell.border = borderThin;
-            cell.alignment = { vertical: 'middle' };
-
-            if (colNumber === 1 || colNumber === 4 || colNumber === 6 || colNumber === 8) {
-                cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            } else if (colNumber === 2) {
-                cell.font = { name: 'Arial', size: 9, bold: true };
-            } else if (colNumber === 9) {
-                cell.numFmt = '#,##0';
-                cell.alignment = { horizontal: 'right', vertical: 'middle' };
-                cell.font = { name: 'Arial', size: 9, bold: true };
-            } else if (colNumber === 10) {
-                cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            }
-        });
-    });
-
-    // Baris Total Iuran
-    const rTot = sheet.addRow([
-        '',
-        `TOTAL IURAN PREMI (${petugas.length} Petugas)`,
-        '',
-        '',
-        '',
-        '',
-        '',
-        '',
-        sumIuran,
-        'Per Bulan'
-    ]);
-    rTot.height = 22;
-    rTot.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-        cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF0369A1' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
-        cell.border = {
-            top: { style: 'medium', color: { argb: 'FF0284C7' } },
-            bottom: { style: 'medium', color: { argb: 'FF0284C7' } },
-            left: { style: 'thin', color: { argb: 'FFBAE6FD' } },
-            right: { style: 'thin', color: { argb: 'FFBAE6FD' } },
-        };
-        cell.alignment = { vertical: 'middle' };
-        if (colNumber === 9) {
-            cell.numFmt = '#,##0';
-            cell.alignment = { horizontal: 'right', vertical: 'middle' };
-        } else if (colNumber === 10) {
-            cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        }
-    });
-
-    applyLembarPengesahan(sheet, {
-        maxCols: 10,
-        leftStartCol: 2,
-        leftEndCol: 4,
-        rightColsWidth: 4,
-        unitSppg,
-        petugas,
-        user,
-        tanggal: new Date(),
-    });
-
-    const nowStr = new Date().toISOString().substring(0, 10);
-    const filename = `Rekap_BPJS_Ketenagakerjaan_Petugas_SPPG_${nowStr}.xlsx`;
-
-    const buffer = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-}
-
-/**
  * Helper format rupiah & ribuan
  */
 export function formatRupiah(val) {
@@ -3405,7 +3221,11 @@ export async function downloadSlipGajiPdf({
         throw new Error('Tidak ada data petugas untuk dicetak slip gaji.');
     }
 
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Slip Gaji Petugas PDF");
+    if (!confirmed) return false;
+
     const kopConfig = getActiveKopConfig(unitSppg);
+    const kopLogos = await resolveKopLogosForExport(kopConfig, "Slip Gaji / Bonus Petugas PDF");
     const penandatangan = getPenandatanganSppg(petugas, user);
 
     const doc = new jsPDF({
@@ -3468,16 +3288,16 @@ export async function downloadSlipGajiPdf({
         doc.setLineWidth(0.4);
         doc.roundedRect(12, 12, 186, 273, 2.5, 2.5, 'FD');
 
-        // 2. Kop Surat SPPG
+        // 2. Kop Surat SPPG (cek Pribadi -> Publik)
         try {
-            if (LOGO_BGN_BASE64) {
-                doc.addImage(LOGO_BGN_BASE64, 'PNG', 15, 15.5, 19, 19);
+            if (kopLogos.kiri?.dataUrl) {
+                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 15, 15.5, 19, 19);
             }
         } catch (e) {}
 
         try {
-            if (LOGO_YAYASAN_BASE64) {
-                doc.addImage(LOGO_YAYASAN_BASE64, 'PNG', 178, 17, 16, 16);
+            if (kopLogos.kanan?.dataUrl) {
+                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 178, 17, 16, 16);
             }
         } catch (e) {}
 
@@ -3774,7 +3594,11 @@ export async function downloadSlipBonusPdf({
         throw new Error('Tidak ada data petugas untuk dicetak slip bonus.');
     }
 
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Slip Bonus Petugas PDF");
+    if (!confirmed) return false;
+
     const kopConfig = getActiveKopConfig(unitSppg);
+    const kopLogos = await resolveKopLogosForExport(kopConfig, "Slip Gaji / Bonus Petugas PDF");
     const penandatangan = getPenandatanganSppg(petugas, user);
 
     const doc = new jsPDF({
@@ -3836,17 +3660,16 @@ export async function downloadSlipBonusPdf({
         doc.setLineWidth(0.4);
         doc.roundedRect(12, 12, 186, 273, 2.5, 2.5, 'FD');
 
-        // 2. Kop Surat SPPG
+        // 2. Kop Surat SPPG (cek Pribadi -> Publik)
         try {
-            if (LOGO_BGN_BASE64) {
-                // Perbesar proporsi agar setara dan seimbang visual dengan logo yayasan di kanan
-                doc.addImage(LOGO_BGN_BASE64, 'PNG', 15, 15.5, 19, 19);
+            if (kopLogos.kiri?.dataUrl) {
+                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 15, 15.5, 19, 19);
             }
         } catch (e) {}
 
         try {
-            if (LOGO_YAYASAN_BASE64) {
-                doc.addImage(LOGO_YAYASAN_BASE64, 'PNG', 178, 17, 16, 16);
+            if (kopLogos.kanan?.dataUrl) {
+                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 178, 17, 16, 16);
             }
         } catch (e) {}
 

@@ -768,7 +768,7 @@ async function downloadHariIniDirect() {
             label: "1",
         }];
 
-        await downloadBukuTandaTerimaBonusHarianExcel({
+        const ok = await downloadBukuTandaTerimaBonusHarianExcel({
             petugas: props.petugas,
             presensiMap: matrixPresensi.value,
             kehadiranMap: matrixPresensi.value,
@@ -780,6 +780,7 @@ async function downloadHariIniDirect() {
             periode: activePeriode,
             user: page.props.auth?.user,
         });
+        if (ok === false) return;
 
         showToast(`Buku Tanda Terima Bonus Hari Ini (${formatTanggalIndo(todayStr.value)}) berhasil didownload!`);
     } catch (e) {
@@ -817,7 +818,7 @@ async function handleExecuteExport() {
         const endStr = tanggalSelesai.value;
 
         if (exportDocType.value === "ttd_harian") {
-            await downloadBukuTandaTerimaBonusHarianExcel({
+            const ok = await downloadBukuTandaTerimaBonusHarianExcel({
                 petugas: props.petugas,
                 presensiMap: matrixPresensi.value,
                 kehadiranMap: matrixPresensi.value,
@@ -829,12 +830,13 @@ async function handleExecuteExport() {
                 periode: activePeriode,
                 user: page.props.auth?.user,
             });
+            if (ok === false) return;
             const labelHasil = days === 1 
                 ? `Hari Ini (${formatTanggalIndo(startStr)})` 
                 : `${days} Hari (Pisah Sheet DD-MM-YYYY)`;
             showToast(`Buku Tanda Terima Bonus Harian (${labelHasil}) berhasil didownload!`);
         } else if (exportDocType.value === "slip_bonus_pdf") {
-            await downloadSlipBonusPdf({
+            const ok = await downloadSlipBonusPdf({
                 petugas: filteredPetugas.value,
                 presensiMap: matrixPresensi.value,
                 presensiDetailsMap: props.initialPresensiDetailsMap,
@@ -845,10 +847,11 @@ async function handleExecuteExport() {
                 periode: activePeriode,
                 user: page.props.auth?.user,
             });
+            if (ok === false) return;
             const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
             showToast(`Slip Bonus Mitra PDF (${labelHasil}) berhasil didownload!`);
         } else {
-            await downloadRekapBonusExcel({
+            const ok = await downloadRekapBonusExcel({
                 petugas: props.petugas,
                 presensiMap: matrixPresensi.value,
                 presensiDetailsMap: props.initialPresensiDetailsMap,
@@ -860,6 +863,7 @@ async function handleExecuteExport() {
                 modeLabel: modeSkala.value === "periodik" ? "Periodik (14 Hari Kerja)" : "Bulanan (28 Hari Kerja)",
                 user: page.props.auth?.user,
             });
+            if (ok === false) return;
             const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
             showToast(`File Excel Rekap Bonus (${labelHasil}) berhasil didownload!`);
         }
@@ -892,7 +896,7 @@ async function downloadSlipBonusDirect() {
         const startStr = tanggalMulai.value;
         const endStr = tanggalSelesai.value;
 
-        await downloadSlipBonusPdf({
+        const ok = await downloadSlipBonusPdf({
             petugas: filteredPetugas.value,
             presensiMap: matrixPresensi.value,
             presensiDetailsMap: props.initialPresensiDetailsMap,
@@ -903,6 +907,7 @@ async function downloadSlipBonusDirect() {
             periode: activePeriode,
             user: page.props.auth?.user,
         });
+        if (ok === false) return;
 
         const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
         showToast(`Slip Bonus Mitra PDF (${labelHasil}) berhasil didownload!`);
@@ -926,7 +931,7 @@ async function downloadSlipBonusSinglePetugas(p) {
             dayNum: dt.dayNum,
             label: String(dt.index),
         }));
-        await downloadSlipBonusPdf({
+        const ok = await downloadSlipBonusPdf({
             petugas: [p],
             presensiMap: matrixPresensi.value,
             presensiDetailsMap: props.initialPresensiDetailsMap,
@@ -937,6 +942,7 @@ async function downloadSlipBonusSinglePetugas(p) {
             periode: activePeriode,
             user: page.props.auth?.user,
         });
+        if (ok === false) return;
         showToast(`Slip Bonus PDF untuk ${p.nama} berhasil didownload!`);
     } catch (e) {
         showToast("Gagal mengunduh Slip Bonus PDF: " + (e?.message || e));

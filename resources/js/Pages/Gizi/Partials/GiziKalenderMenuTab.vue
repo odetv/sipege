@@ -788,7 +788,7 @@ async function handleDownloadExcel() {
             return;
         }
 
-        await exportSiklusMenuExcel({
+        const ok = await exportSiklusMenuExcel({
             unitSppg: props.unitSppg,
             periode: currentPeriode.value,
             workOrdersList: props.workOrdersList,
@@ -804,6 +804,7 @@ async function handleDownloadExcel() {
             },
         });
 
+        if (ok === false) return;
         showDownloadModal.value = false;
     } catch (err) {
         console.error("Gagal mendownload Excel siklus menu:", err);

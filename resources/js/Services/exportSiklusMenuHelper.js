@@ -1,9 +1,6 @@
 import ExcelJS from "exceljs";
 import { applyKopSurat, colToLetter } from "@/Services/exportPetugasHelper";
-import {
-    LOGO_BGN_RAW_BASE64,
-    LOGO_YAYASAN_RAW_BASE64,
-} from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 
 const DAYS_INDO = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const MONTHS_SHORT = [
@@ -450,24 +447,28 @@ export async function exportSiklusMenuExcel({
     pejabatSppg = {},
     customFilename = null,
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Jadwal Siklus Menu Excel");
+    if (!confirmed) return false;
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = "SIPEGE SPPG Buleleng";
     workbook.created = new Date();
 
-    // Embed Logos
+    // Embed Logos (cek Pribadi -> Publik)
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        if (LOGO_BGN_RAW_BASE64) {
+        const kopLogos = await resolveKopLogosForExport(unitSppg);
+        if (kopLogos.kiri?.rawBase64) {
             logoBgnId = workbook.addImage({
-                base64: LOGO_BGN_RAW_BASE64,
-                extension: "png",
+                base64: kopLogos.kiri.rawBase64,
+                extension: kopLogos.kiri.extension || "png",
             });
         }
-        if (LOGO_YAYASAN_RAW_BASE64) {
+        if (kopLogos.kanan?.rawBase64) {
             logoYayasanId = workbook.addImage({
-                base64: LOGO_YAYASAN_RAW_BASE64,
-                extension: "png",
+                base64: kopLogos.kanan.rawBase64,
+                extension: kopLogos.kanan.extension || "png",
             });
         }
     } catch {

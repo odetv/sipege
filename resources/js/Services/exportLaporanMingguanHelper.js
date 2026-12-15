@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { LOGO_BGN_BASE64 } from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, resolveLogoForExport } from "@/Services/unitLogoResolver";
 
 const DAYS_ID = [
     "Minggu",
@@ -862,7 +863,17 @@ export async function generateLaporanMingguanPdf({
     penutupText = "",
     woNotesMap = {},
     kendalaRows = [],
+    skipLogoConfirm = false,
 }) {
+    if (!skipLogoConfirm) {
+        const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri"], "Laporan Mingguan PDF");
+        if (!confirmed) return null;
+    }
+    const resolvedCoverLogo = await resolveLogoForExport("kop_kiri", {
+        fallbackDataUrl: LOGO_BGN_BASE64,
+        enforceRequired: false,
+    });
+
     const doc = new jsPDF({
         orientation: "portrait",
         unit: "mm",
@@ -1026,19 +1037,21 @@ export async function generateLaporanMingguanPdf({
     });
     doc.text(namaSppgUpper, pageWidth / 2, 48, { align: "center" });
 
-    // Logo BGN di tengah sampul
-    try {
-        const logoSize = 84;
-        doc.addImage(
-            LOGO_BGN_BASE64,
-            "PNG",
-            (pageWidth - logoSize) / 2,
-            98,
-            logoSize,
-            logoSize,
-        );
-    } catch {
-        // Skip jika logo gagal dimuat
+    // Logo di tengah sampul (kosong / clear bila belum diisi)
+    if (resolvedCoverLogo?.dataUrl && !resolvedCoverLogo?.isBlank) {
+        try {
+            const logoSize = 84;
+            doc.addImage(
+                resolvedCoverLogo.dataUrl,
+                resolvedCoverLogo.format,
+                (pageWidth - logoSize) / 2,
+                98,
+                logoSize,
+                logoSize,
+            );
+        } catch {
+            // Skip jika logo gagal dimuat
+        }
     }
 
     doc.setFont("times", "bold");

@@ -21,6 +21,7 @@ class WorkOrderKelompok extends Model
         'total_penerima' => 'integer',
         'rincian' => 'array',
         'detail_alergi' => 'array',
+        'snapshot_kelompok' => 'array',
     ];
 
     public function workOrder(): BelongsTo
@@ -30,6 +31,6 @@ class WorkOrderKelompok extends Model
 
     public function kelompok(): BelongsTo
     {
-        return $this->belongsTo(KelompokPenerimaManfaat::class, 'kelompok_id');
+        return $this->belongsTo(KelompokPenerimaManfaat::class, 'kelompok_id')->withTrashed();
     }
 }

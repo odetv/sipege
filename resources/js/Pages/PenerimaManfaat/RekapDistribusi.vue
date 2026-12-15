@@ -605,7 +605,7 @@ async function handleExecuteExport(typeOrDate = null, customStart = null, custom
         const days = dateColumns.value.length;
 
         if (targetDocType === "ttd_harian") {
-            await downloadBukuTandaTerimaDistribusiHarianExcel({
+            const ok = await downloadBukuTandaTerimaDistribusiHarianExcel({
                 distribusiList: filteredItems.value,
                 matrixDistribusi: matrixDistribusi.value,
                 matrixDetailMap: props.matrixDetailMap,
@@ -619,12 +619,13 @@ async function handleExecuteExport(typeOrDate = null, customStart = null, custom
                 user: props.user,
                 komponenSekolah: selectedKomponenSekolah.value,
             });
+            if (ok === false) return;
             const labelHasil = sDate === eDate 
                 ? `Hari Ini (${formatTanggalIndo(sDate)})` 
                 : `${days} Hari (Pisah Sheet DD-MM-YYYY)`;
             showToast(`Buku Tanda Terima Distribusi Harian (${labelHasil}) berhasil didownload!`);
         } else if (targetDocType === "bukti_distribusi_pdf") {
-            await downloadBuktiDistribusiPdf({
+            const ok = await downloadBuktiDistribusiPdf({
                 distribusiList: filteredItems.value,
                 matrixDistribusi: matrixDistribusi.value,
                 matrixDetailMap: props.matrixDetailMap,
@@ -638,10 +639,11 @@ async function handleExecuteExport(typeOrDate = null, customStart = null, custom
                 user: props.user,
                 komponenSekolah: selectedKomponenSekolah.value,
             });
+            if (ok === false) return;
             const labelHasil = sDate === eDate ? `Hari Ini (${formatTanggalIndo(sDate)})` : `${days} Hari`;
             showToast(`Bukti Tanda Terima Distribusi PDF (${labelHasil}) berhasil didownload!`);
         } else {
-            await downloadRekapDistribusiExcel({
+            const ok = await downloadRekapDistribusiExcel({
                 distribusiList: filteredItems.value,
                 matrixDistribusi: matrixDistribusi.value,
                 matrixDetailMap: props.matrixDetailMap,
@@ -657,6 +659,7 @@ async function handleExecuteExport(typeOrDate = null, customStart = null, custom
                 user: props.user,
                 komponenSekolah: selectedKomponenSekolah.value,
             });
+            if (ok === false) return;
             const labelHasil = sDate === eDate ? `Hari Ini (${formatTanggalIndo(sDate)})` : `${days} Hari`;
             showToast(`File Excel Rekap Matriks Distribusi (${labelHasil}) berhasil didownload!`);
         }
@@ -698,7 +701,7 @@ async function downloadTandaTerimaHarianDirect() {
             label: `${d}/${m}`,
         }];
 
-        await downloadBukuTandaTerimaDistribusiHarianExcel({
+        const ok = await downloadBukuTandaTerimaDistribusiHarianExcel({
             distribusiList: filteredItems.value,
             matrixDistribusi: matrixDistribusi.value,
             matrixDetailMap: props.matrixDetailMap,
@@ -712,6 +715,7 @@ async function downloadTandaTerimaHarianDirect() {
             user: props.user,
             komponenSekolah: selectedKomponenSekolah.value,
         });
+        if (ok === false) return;
 
         showToast(`Buku Tanda Terima Distribusi Hari Ini (${formatTanggalIndo(todayStr.value)}) berhasil didownload!`);
     } catch (e) {
@@ -731,7 +735,7 @@ async function downloadBuktiDistribusiDirect() {
         }
 
         const days = dateColumns.value.length;
-        await downloadBuktiDistribusiPdf({
+        const ok = await downloadBuktiDistribusiPdf({
             distribusiList: filteredItems.value,
             matrixDistribusi: matrixDistribusi.value,
             matrixDetailMap: props.matrixDetailMap,
@@ -745,6 +749,7 @@ async function downloadBuktiDistribusiDirect() {
             user: props.user,
             komponenSekolah: selectedKomponenSekolah.value,
         });
+        if (ok === false) return;
 
         const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(tanggalMulai.value)})` : `${days} Hari`;
         showToast(`Bukti Tanda Terima Distribusi PDF (${labelHasil}) berhasil didownload!`);

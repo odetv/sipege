@@ -30,6 +30,14 @@ import {
     getKopBorderStyle,
     getDefaultKopConfig,
 } from "@/Services/kopDokumenHelper";
+import {
+    confirmLogoWarningIfNeeded,
+    getPlaceholderLogoSvgDataUrl,
+    getResolvedLogoUrl,
+} from "@/Services/unitLogoResolver";
+
+const kopKiriPlaceholder = getPlaceholderLogoSvgDataUrl("kop_kiri");
+const kopKananPlaceholder = getPlaceholderLogoSvgDataUrl("kop_kanan");
 
 const props = defineProps({
     kopConfig: {
@@ -62,8 +70,8 @@ const form = useForm({
     whatsapp: activeConfig.whatsapp || "",
     email: activeConfig.email || "sppgsukasadategallinggah@gmail.com",
     website: activeConfig.website || "",
-    logo_kiri_url: activeConfig.logo_kiri_url || "/images/logo/BGN_LOGO_MAIN.png",
-    logo_kanan_url: activeConfig.logo_kanan_url || "/images/logo/Logo_Yayasan.png",
+    logo_kiri_url: getResolvedLogoUrl("kop_kiri"),
+    logo_kanan_url: getResolvedLogoUrl("kop_kanan"),
     layout_logo: activeConfig.layout_logo || "dual",
     gaya_garis: activeConfig.gaya_garis || "ganda_kedinasan",
     template_style: activeConfig.template_style || "klasik_formal",
@@ -176,11 +184,17 @@ function handleLogoUpload(event, position = "kiri") {
         });
 }
 
-function printKopPreview() {
+async function printKopPreview() {
+    const req = form.layout_logo === "dual" ? ["kop_kiri", "kop_kanan"] : ["kop_kiri"];
+    const confirmed = await confirmLogoWarningIfNeeded(req, "Cetak Template Kop Resmi");
+    if (!confirmed) return;
     window.open(route("aset-digital.kop-dokumen.download-template", { format: "print", orientation: previewOrientation.value }), "_blank");
 }
 
-function downloadDocxTemplate() {
+async function downloadDocxTemplate() {
+    const req = form.layout_logo === "dual" ? ["kop_kiri", "kop_kanan"] : ["kop_kiri"];
+    const confirmed = await confirmLogoWarningIfNeeded(req, "Template Kop Resmi Word (.docx)");
+    if (!confirmed) return;
     window.location.href = route("aset-digital.kop-dokumen.download-template", { format: "docx", orientation: previewOrientation.value });
 }
 
@@ -547,7 +561,7 @@ const fontClass = computed(() => {
                                             :src="form.logo_kiri_url"
                                             alt="Logo Kiri"
                                             class="max-w-full max-h-full object-contain"
-                                            @error="$event.target.src = '/images/logo/BGN_LOGO_MAIN.png'"
+                                            @error="$event.target.src = kopKiriPlaceholder"
                                         />
                                     </div>
                                     <div class="flex-1 space-y-1">
@@ -745,7 +759,7 @@ const fontClass = computed(() => {
                                             :src="form.logo_kiri_url"
                                             alt="Logo Kiri BGN"
                                             class="h-16 w-16 object-contain mx-auto"
-                                            @error="$event.target.src = '/images/logo/BGN_LOGO_MAIN.png'"
+                                            @error="$event.target.src = kopKiriPlaceholder"
                                         />
                                     </td>
 
@@ -775,7 +789,7 @@ const fontClass = computed(() => {
                                             :src="form.logo_kanan_url"
                                             alt="Logo Kanan"
                                             class="h-16 w-16 object-contain mx-auto"
-                                            @error="$event.target.src = '/images/logo/Logo_Yayasan.png'"
+                                            @error="$event.target.src = kopKananPlaceholder"
                                         />
                                         <div v-else class="w-16"></div>
                                     </td>

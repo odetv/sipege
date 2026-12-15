@@ -32,14 +32,14 @@ const emit = defineEmits(["close", "confirm"]);
             </div>
             <div class="text-center space-y-1">
                 <h3 class="text-base font-bold text-slate-900">
-                    Hapus Kelompok Penerima Manfaat?
+                    Arsipkan Kelompok Penerima Manfaat?
                 </h3>
                 <p class="text-xs text-slate-500 leading-relaxed">
-                    Anda yakin ingin menghapus data kelompok
+                    Kelompok
                     <strong class="text-slate-800"
                         >"{{ deletingKelompok.nama_kelompok }}"</strong
-                    >? Seluruh rincian jumlah penerima manfaat terkait juga
-                    akan dihapus permanen.
+                    >
+                    akan dinonaktifkan &amp; diarsipkan. Seluruh catatan Work Order, Rekap Distribusi, dan Pembayaran Insentif terdahulu tetap utuh.
                 </p>
             </div>
 
@@ -61,7 +61,7 @@ const emit = defineEmits(["close", "confirm"]);
                     :disabled="isDeleting"
                     className="bg-rose-600 hover:bg-rose-700 text-white"
                 >
-                    {{ isDeleting ? "Menghapus..." : "Ya, Hapus Kelompok" }}
+                    {{ isDeleting ? "Mengarsipkan..." : "Ya, Arsipkan" }}
                 </Button>
             </div>
         </div>

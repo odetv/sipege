@@ -1,9 +1,6 @@
 import ExcelJS from "exceljs";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
-import { 
-    LOGO_BGN_RAW_BASE64, 
-    LOGO_YAYASAN_RAW_BASE64 
-} from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 
 const MONTHS_INDO = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -41,6 +38,9 @@ export async function downloadRekapInsentifExcel({
     endDate = null,
     unitSppg = null,
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Rekap Insentif Tunai PM Excel");
+    if (!confirmed) return false;
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE SPPG Buleleng';
     workbook.created = new Date();
@@ -48,14 +48,19 @@ export async function downloadRekapInsentifExcel({
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        logoBgnId = workbook.addImage({
-            base64: LOGO_BGN_RAW_BASE64,
-            extension: 'png',
-        });
-        logoYayasanId = workbook.addImage({
-            base64: LOGO_YAYASAN_RAW_BASE64,
-            extension: 'png',
-        });
+        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(unitSppg));
+        if (kopLogos.kiri?.rawBase64) {
+            logoBgnId = workbook.addImage({
+                base64: kopLogos.kiri.rawBase64,
+                extension: kopLogos.kiri.extension || 'png',
+            });
+        }
+        if (kopLogos.kanan?.rawBase64) {
+            logoYayasanId = workbook.addImage({
+                base64: kopLogos.kanan.rawBase64,
+                extension: kopLogos.kanan.extension || 'png',
+            });
+        }
     } catch (e) {
         console.warn('Gagal memuat logo ke workbook Excel:', e);
     }

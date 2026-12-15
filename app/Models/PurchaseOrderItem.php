@@ -22,6 +22,7 @@ class PurchaseOrderItem extends Model
         'harga_aktual' => 'float',
         'subtotal_aktual' => 'float',
         'perlu_npo' => 'boolean',
+        'snapshot_supplier' => 'array',
     ];
 
     public function purchaseOrder(): BelongsTo
@@ -36,6 +37,6 @@ class PurchaseOrderItem extends Model
 
     public function supplier(): BelongsTo
     {
-        return $this->belongsTo(Supplier::class, 'supplier_id');
+        return $this->belongsTo(Supplier::class, 'supplier_id')->withTrashed();
     }
 }

@@ -1,5 +1,9 @@
 <script setup>
 import { computed } from "vue";
+import { getPlaceholderLogoSvgDataUrl, getResolvedLogoUrl } from "@/Services/unitLogoResolver";
+
+const labelLogoPlaceholder = getPlaceholderLogoSvgDataUrl("label_template_1");
+const labelLogoSrc = computed(() => getResolvedLogoUrl("label_template_1"));
 
 const props = defineProps({
     unitSppg: {
@@ -541,10 +545,10 @@ const resolvedGizi = computed(() => {
                     marginBottom: dyn.headerMarginBottom,
                 }"
             >
-                <!-- Kiri: Logo Resmi BGN Bergambar + Teks (BGN_LOGOTYPE_MAIN.png) -->
+                <!-- Kiri: Logo Label Kemasan Template 1 (Cek Pribadi -> Publik) -->
                 <div style="display: flex; align-items: center">
                     <img
-                        src="/images/logo/BGN_LOGOTYPE_MAIN.png"
+                        :src="labelLogoSrc"
                         alt="Badan Gizi Nasional"
                         :style="{
                             height: dyn.logoHeight,
@@ -552,7 +556,7 @@ const resolvedGizi = computed(() => {
                             objectFit: 'contain',
                             objectPosition: 'left center',
                         }"
-                        onerror="this.src = '/images/logo/BGN_LOGO_MAIN.png'"
+                        @error="$event.target.src = labelLogoPlaceholder"
                     />
                 </div>
 

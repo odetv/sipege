@@ -11,6 +11,7 @@ use App\Models\WorkOrderItem;
 use App\Models\WorkOrderKelompok;
 use App\Models\Periode;
 use App\Models\Resep;
+use App\Services\MasterHistoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -971,22 +972,15 @@ class GiziController extends Controller
 
         $kepalaSppg = null;
         $pengawasGizi = null;
+        $pejabatHistory = null;
         if ($unitSppg) {
-            $kepalaSppg = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->where('jabatan', 'like', '%Kepala SPPG%')
-                ->first();
-            $pengawasGizi = Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->where(function ($q) {
-                    $q->where('jabatan', 'like', '%Pengawas Gizi%')
-                      ->orWhere('jabatan', 'like', '%Ahli Gizi%')
-                      ->orWhere('jabatan', 'like', '%Gizi%');
-                })
-                ->first();
+            $pejabatDate = $request->query('tanggal') ?: now()->toDateString();
+            $pejabatHistory = MasterHistoryService::pejabatAsOf($unitSppg->id, $pejabatDate);
         }
 
         $pejabatSppg = [
-            'kepala_sppg' => $kepalaSppg ? $kepalaSppg->nama : ($unitSppg?->nama_kepala ?? ''),
-            'pengawas_gizi' => $pengawasGizi ? $pengawasGizi->nama : '',
+            'kepala_sppg' => !empty($pejabatHistory['kepala_sppg']) ? $pejabatHistory['kepala_sppg'] : ($unitSppg?->nama_kepala ?? ''),
+            'pengawas_gizi' => $pejabatHistory['pengawas_gizi'] ?? '',
             'kota' => $unitSppg?->kabupaten ?? 'Buleleng',
         ];
 

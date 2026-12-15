@@ -1,9 +1,6 @@
 import ExcelJS from "exceljs";
 import { applyKopSurat } from "@/Services/exportPetugasHelper";
-import {
-    LOGO_BGN_RAW_BASE64,
-    LOGO_YAYASAN_RAW_BASE64,
-} from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 
 const MONTHS_INDO = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -50,6 +47,9 @@ export async function exportKeamananExcel({
     petugasKeamanan = [],
     pejabatSppg = {},
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Laporan Mutasi Keamanan Excel");
+    if (!confirmed) return false;
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = "SIPEGE SPPG";
     workbook.created = new Date();
@@ -58,11 +58,12 @@ export async function exportKeamananExcel({
     let logoYayasanId = null;
 
     try {
-        if (LOGO_BGN_RAW_BASE64) {
-            logoBgnId = workbook.addImage({ base64: LOGO_BGN_RAW_BASE64, extension: 'png' });
+        const kopLogos = await resolveKopLogosForExport(unitSppg);
+        if (kopLogos.kiri?.rawBase64) {
+            logoBgnId = workbook.addImage({ base64: kopLogos.kiri.rawBase64, extension: kopLogos.kiri.extension || 'png' });
         }
-        if (LOGO_YAYASAN_RAW_BASE64) {
-            logoYayasanId = workbook.addImage({ base64: LOGO_YAYASAN_RAW_BASE64, extension: 'png' });
+        if (kopLogos.kanan?.rawBase64) {
+            logoYayasanId = workbook.addImage({ base64: kopLogos.kanan.rawBase64, extension: kopLogos.kanan.extension || 'png' });
         }
     } catch {
         // Fallback jika logo gagal decode

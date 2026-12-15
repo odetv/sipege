@@ -31,6 +31,7 @@ import {
     parseWorkOrderForWeekly,
     generateLaporanMingguanPdf,
 } from "@/Services/exportLaporanMingguanHelper";
+import { confirmLogoWarningIfNeeded } from "@/Services/unitLogoResolver";
 import {
     MAX_PHOTO_SIZE_BYTES,
     formatFileSize,
@@ -607,15 +608,20 @@ async function buildPdfResult({ requireCompletePhotos = true } = {}) {
             permasalahan: r.permasalahan,
             penanganan: r.penanganan,
         })),
+        skipLogoConfirm: true,
     });
 }
 
 async function handlePreviewPdf() {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri"], "Pratinjau Laporan Mingguan PDF");
+    if (!confirmed) return;
+
     isGeneratingPdf.value = true;
     pdfError.value = "";
     try {
         revokePreviewUrl();
         const result = await buildPdfResult({ requireCompletePhotos: false });
+        if (!result) return;
         pdfPreviewUrl.value = result.blobUrl;
         pdfFilename.value = result.filename;
         activeTab.value = "preview";
@@ -627,10 +633,14 @@ async function handlePreviewPdf() {
 }
 
 async function handleDownloadPdf() {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri"], "Laporan Mingguan PDF");
+    if (!confirmed) return;
+
     isGeneratingPdf.value = true;
     pdfError.value = "";
     try {
         const result = await buildPdfResult({ requireCompletePhotos: true });
+        if (!result) return;
         revokePreviewUrl();
         pdfPreviewUrl.value = result.blobUrl;
         pdfFilename.value = result.filename;

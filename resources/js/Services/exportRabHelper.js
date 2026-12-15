@@ -1,9 +1,6 @@
 import ExcelJS from "exceljs";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
-import { 
-    LOGO_BGN_RAW_BASE64, 
-    LOGO_YAYASAN_RAW_BASE64 
-} from "@/Services/logoBase64Helper";
+import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 import { DEFAULT_TABEL_BANTU_OPERASIONAL } from "@/Services/operasionalBantuHelper";
 
 const MONTH_NAMES = [
@@ -107,6 +104,9 @@ export async function downloadRabBulananExcel({
     rekeningUtama = null,
     kopDokumen = null,
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "RAB Bulanan Excel");
+    if (!confirmed) return false;
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE - BGN SPPG';
     workbook.created = new Date();
@@ -115,15 +115,16 @@ export async function downloadRabBulananExcel({
     const sheet = workbook.addWorksheet(`RAB ${monthName}`);
     sheet.views = [{ showGridLines: true }];
 
-    // Siapkan Logo KOP
+    // Siapkan Logo KOP (cek Pribadi -> Publik)
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        if (LOGO_BGN_RAW_BASE64) {
-            logoBgnId = workbook.addImage({ base64: LOGO_BGN_RAW_BASE64, extension: 'png' });
+        const kopLogos = await resolveKopLogosForExport(kopDokumen || getActiveKopConfig(unitSppg));
+        if (kopLogos.kiri?.rawBase64) {
+            logoBgnId = workbook.addImage({ base64: kopLogos.kiri.rawBase64, extension: kopLogos.kiri.extension || 'png' });
         }
-        if (LOGO_YAYASAN_RAW_BASE64) {
-            logoYayasanId = workbook.addImage({ base64: LOGO_YAYASAN_RAW_BASE64, extension: 'png' });
+        if (kopLogos.kanan?.rawBase64) {
+            logoYayasanId = workbook.addImage({ base64: kopLogos.kanan.rawBase64, extension: kopLogos.kanan.extension || 'png' });
         }
     } catch (e) {
         console.warn('Gagal load logo ke excel:', e);
@@ -1002,19 +1003,23 @@ export async function downloadRabTahunanExcel({
     rekeningUtama = null,
     kopDokumen = null,
 }) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "RAB Tahunan Excel");
+    if (!confirmed) return false;
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE - BGN SPPG';
     workbook.created = new Date();
 
-    // Siapkan Logo KOP
+    // Siapkan Logo KOP (cek Pribadi -> Publik)
     let logoBgnId = null;
     let logoYayasanId = null;
     try {
-        if (LOGO_BGN_RAW_BASE64) {
-            logoBgnId = workbook.addImage({ base64: LOGO_BGN_RAW_BASE64, extension: 'png' });
+        const kopLogos = await resolveKopLogosForExport(kopDokumen || getActiveKopConfig(unitSppg));
+        if (kopLogos.kiri?.rawBase64) {
+            logoBgnId = workbook.addImage({ base64: kopLogos.kiri.rawBase64, extension: kopLogos.kiri.extension || 'png' });
         }
-        if (LOGO_YAYASAN_RAW_BASE64) {
-            logoYayasanId = workbook.addImage({ base64: LOGO_YAYASAN_RAW_BASE64, extension: 'png' });
+        if (kopLogos.kanan?.rawBase64) {
+            logoYayasanId = workbook.addImage({ base64: kopLogos.kanan.rawBase64, extension: kopLogos.kanan.extension || 'png' });
         }
     } catch (e) {
         console.warn('Gagal load logo ke excel:', e);

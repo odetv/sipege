@@ -32,6 +32,7 @@ class RabAnggaran extends Model
         'nama_yayasan',
         'nomor_rekening_yayasan',
         'npwp',
+        'snapshot_master',
     ];
 
     protected $casts = [
@@ -45,6 +46,7 @@ class RabAnggaran extends Model
         'total_biaya_per_hari' => 'decimal:2',
         'total_biaya_2mingguan' => 'decimal:2',
         'total_biaya_per_bulan' => 'decimal:2',
+        'snapshot_master' => 'array',
     ];
 
     public function unitSppg(): BelongsTo

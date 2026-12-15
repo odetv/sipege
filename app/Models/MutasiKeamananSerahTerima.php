@@ -21,6 +21,7 @@ class MutasiKeamananSerahTerima extends Model
             'tanggal' => 'date',
             'latitude' => 'float',
             'longitude' => 'float',
+            'snapshot_petugas' => 'array',
         ];
     }
 
@@ -31,7 +32,7 @@ class MutasiKeamananSerahTerima extends Model
 
     public function petugas(): BelongsTo
     {
-        return $this->belongsTo(Petugas::class, 'petugas_id');
+        return $this->belongsTo(Petugas::class, 'petugas_id')->withTrashed();
     }
 }
 

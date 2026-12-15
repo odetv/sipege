@@ -1,32 +1,31 @@
 <script setup>
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { Head, useForm, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import MasterEffectiveDateBox from "@/Components/MasterEffectiveDateBox.vue";
+import MasterHistoryTimelineModal from "@/Components/MasterHistoryTimelineModal.vue";
+import MasterAsOfDateBar from "@/Components/MasterAsOfDateBar.vue";
 import {
     Store,
     Plus,
     Pencil,
     Trash2,
     Search,
-    Filter,
     Building2,
     Phone,
     User,
     MapPin,
-    Tag,
     X,
     Check,
     AlertCircle,
+    AlertTriangle,
     CheckCircle2,
     Boxes,
-    ShoppingBag,
-    HelpCircle,
-    ExternalLink,
-    RefreshCw,
+    RotateCcw,
     Briefcase,
-    FileText,
-    ChevronDown,
     Loader2,
+    History,
+    Power,
 } from "lucide-vue-next";
 import {
     getProvinces,
@@ -40,9 +39,48 @@ const props = defineProps({
     suppliers: { type: Array, default: () => [] },
     summary: { type: Object, default: () => ({}) },
     unitSppg: { type: Object, default: null },
+    asOfDate: { type: String, default: null },
 });
 
+function todayIso() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function handleAsOfDateChange(tgl) {
+    router.get(
+        route("supplier.index"),
+        tgl ? { tanggal: tgl } : {},
+        { preserveState: true, preserveScroll: true }
+    );
+}
+
+const historyModalTarget = ref(null);
+const togglingSupplierId = ref(null);
+
+function openHistoryModal(supplier) {
+    historyModalTarget.value = supplier;
+}
+function toggleSupplierStatus(supplier) {
+    if (togglingSupplierId.value) return;
+    togglingSupplierId.value = supplier.id;
+    router.patch(
+        route("supplier.toggle-status", supplier.id),
+        { berlaku_mulai: todayIso() },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                togglingSupplierId.value = null;
+            },
+        },
+    );
+}
+
 const page = usePage();
+const user = computed(() => page.props.auth?.user ?? null);
 const flash = computed(() => page.props.flash ?? {});
 
 // ─── Helper Pembersihan Nama Kabupaten / Kota ─────────────────────────────────
@@ -55,6 +93,7 @@ function cleanKabupatenName(name) {
 const searchQuery = ref("");
 const selectedJenis = ref("all");
 const selectedKomoditasFilter = ref("all");
+const selectedStatusFilter = ref("all");
 
 const jenisOptions = [
     { value: "KDMP", label: "KDMP" },
@@ -144,7 +183,13 @@ const filteredSuppliers = computed(() => {
             (Array.isArray(s.komoditas) &&
                 s.komoditas.includes(selectedKomoditasFilter.value));
 
-        return matchesQuery && matchesJenis && matchesKomoditas;
+        const isAktif = s.is_aktif !== false && s.is_aktif !== 0;
+        const matchesStatus =
+            selectedStatusFilter.value === "all" ||
+            (selectedStatusFilter.value === "aktif" && isAktif) ||
+            (selectedStatusFilter.value === "nonaktif" && !isAktif);
+
+        return matchesQuery && matchesJenis && matchesKomoditas && matchesStatus;
     });
 });
 
@@ -190,6 +235,7 @@ const currentKomoditasInput = ref("");
 const rawPhone = ref("");
 
 const form = useForm({
+    is_aktif: true,
     jenis_supplier: "",
     nama_usaha: "",
     nama_pemilik: "",
@@ -201,6 +247,9 @@ const form = useForm({
     kelurahan: "",
     alamat_lengkap: "",
     kode_pos: "",
+    history_mode: "versioned",
+    berlaku_mulai: todayIso(),
+    alasan_perubahan: "",
 });
 
 // Phone Handler
@@ -329,6 +378,7 @@ function openCreateModal() {
     currentKomoditasInput.value = "";
 
     // Default semua field KOSONG 100%
+    form.is_aktif = true;
     form.jenis_supplier = "";
     form.nama_usaha = "";
     form.nama_pemilik = "";
@@ -340,6 +390,9 @@ function openCreateModal() {
     form.kelurahan = "";
     form.alamat_lengkap = "";
     form.kode_pos = "";
+    form.history_mode = "versioned";
+    form.berlaku_mulai = todayIso();
+    form.alasan_perubahan = "";
 
     selectedProvinceCode.value = "";
     selectedRegencyCode.value = "";
@@ -358,6 +411,7 @@ async function openEditModal(supplier) {
     editingId.value = supplier.id;
     form.clearErrors();
 
+    form.is_aktif = supplier.is_aktif !== false && supplier.is_aktif !== 0;
     form.jenis_supplier = supplier.jenis_supplier || "KDMP";
     form.nama_usaha = supplier.nama_usaha || "";
     form.nama_pemilik = supplier.nama_pemilik || "";
@@ -370,6 +424,9 @@ async function openEditModal(supplier) {
     form.kelurahan = supplier.kelurahan || "";
     form.alamat_lengkap = supplier.alamat_lengkap || "";
     form.kode_pos = supplier.kode_pos || "";
+    form.history_mode = "versioned";
+    form.berlaku_mulai = todayIso();
+    form.alasan_perubahan = "";
 
     // Format phone untuk display
     let p = String(supplier.no_telp || "").replace(/\D/g, "");
@@ -461,6 +518,7 @@ function submitForm() {
 // ─── Modal Delete Confirmation ───────────────────────────────────────────────
 const isDeleteModalOpen = ref(false);
 const supplierToDelete = ref(null);
+const isDeleting = ref(false);
 
 function confirmDelete(supplier) {
     supplierToDelete.value = supplier;
@@ -468,19 +526,59 @@ function confirmDelete(supplier) {
 }
 
 function closeDeleteModal() {
+    if (isDeleting.value) return;
     isDeleteModalOpen.value = false;
     supplierToDelete.value = null;
 }
 
 function submitDelete() {
-    if (!supplierToDelete.value) return;
+    if (!supplierToDelete.value || isDeleting.value) return;
+    isDeleting.value = true;
     router.delete(route("supplier.destroy", supplierToDelete.value.id), {
         preserveScroll: true,
         onSuccess: () => {
-            closeDeleteModal();
+            isDeleting.value = false;
+            isDeleteModalOpen.value = false;
+            supplierToDelete.value = null;
+        },
+        onError: () => {
+            isDeleting.value = false;
+        },
+        onFinish: () => {
+            isDeleting.value = false;
         },
     });
 }
+
+// ─── Global Key & Body Scroll Lock ────────────────────────────────────────────
+function handleModalEscape(e) {
+    if (e.key !== "Escape") return;
+    if (isDeleteModalOpen.value) {
+        closeDeleteModal();
+    } else if (isModalOpen.value && !form.processing) {
+        closeModal();
+    }
+}
+
+watch(
+    () => isModalOpen.value || isDeleteModalOpen.value,
+    (open) => {
+        if (typeof document !== "undefined") {
+            document.body.style.overflow = open ? "hidden" : "";
+        }
+    },
+);
+
+onMounted(() => {
+    window.addEventListener("keydown", handleModalEscape);
+});
+
+onUnmounted(() => {
+    window.removeEventListener("keydown", handleModalEscape);
+    if (typeof document !== "undefined") {
+        document.body.style.overflow = "";
+    }
+});
 </script>
 
 <template>
@@ -492,203 +590,207 @@ function submitDelete() {
     >
         <Head title="Supplier - SIPEGE" />
 
-        <div class="space-y-6 pb-16">
+        <div class="space-y-5 pb-16">
             <!-- ─── FLASH ALERTS ────────────────────────────────────────────── -->
             <div
                 v-if="flash.success"
-                class="flex items-center gap-3 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 shadow-sm animate-in fade-in"
+                class="flex items-center gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 shadow-2xs"
             >
-                <CheckCircle2 class="w-5 h-5 text-emerald-600 shrink-0" />
-                <p class="text-sm font-medium">{{ flash.success }}</p>
+                <CheckCircle2 class="w-4 h-4 text-emerald-600 shrink-0" />
+                <p class="text-xs sm:text-sm font-semibold">{{ flash.success }}</p>
             </div>
             <div
                 v-if="flash.error"
-                class="flex items-center gap-3 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 shadow-sm animate-in fade-in"
+                class="flex items-center gap-3 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 shadow-2xs"
             >
-                <AlertCircle class="w-5 h-5 text-rose-600 shrink-0" />
-                <p class="text-sm font-medium">{{ flash.error }}</p>
+                <AlertCircle class="w-4 h-4 text-rose-600 shrink-0" />
+                <p class="text-xs sm:text-sm font-semibold">{{ flash.error }}</p>
             </div>
 
-            <!-- ─── HEADER & CTA ────────────────────────────────────────────── -->
+            <!-- ─── 1. HERO HEADER BANNER ────────────────────────────────────── -->
             <div
-                class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm"
+                class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden"
             >
-                <div class="flex items-start gap-4">
+                <div class="flex items-start gap-3.5 max-w-2xl">
                     <div
-                        class="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0 shadow-xs"
+                        class="w-11 h-11 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0"
                     >
-                        <Store class="w-6 h-6" />
+                        <Store class="w-5 h-5" />
                     </div>
-                    <div>
+                    <div class="space-y-1">
                         <h1
-                            class="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2"
+                            class="text-xl sm:text-2xl font-black tracking-tight text-slate-900"
                         >
-                            Daftar Supplier & Rekanan SPPG
-                            <span
-                                class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold border border-slate-200"
-                            >
-                                {{ suppliers.length }} Vendor
-                            </span>
+                            Daftar Supplier
                         </h1>
-                        <p class="text-xs sm:text-sm text-slate-500 mt-1">
+                        <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
                             Penyedia bahan baku pangan lokal (KDMP, Koperasi,
-                            BUMDes, UMKM) & vendor operasional unit SPPG.
+                            BUMDes, UMKM) serta vendor operasional untuk mendukung
+                            kebutuhan SPPG.
                         </p>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-3 shrink-0">
+                <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
                     <button
+                        v-if="!asOfDate"
                         type="button"
                         @click="openCreateModal"
-                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/95 text-white text-sm font-semibold shadow-sm transition-all duration-150 cursor-pointer active:scale-98"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer active:scale-98"
                     >
                         <Plus class="w-4 h-4" />
-                        Tambah Supplier Baru
+                        <span>Tambah Supplier Baru</span>
                     </button>
                 </div>
             </div>
 
-            <!-- ─── METRIC CARDS ────────────────────────────────────────────── -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <MasterAsOfDateBar
+                :as-of-date="asOfDate"
+                entity-label="Supplier Rekanan"
+                @change="handleAsOfDateChange"
+                @reset="handleAsOfDateChange('')"
+            />
+
+            <!-- ─── 2. METRIC CARDS ──────────────────────────────────────────── -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <!-- Card 1: Total Supplier -->
                 <div
-                    class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm relative overflow-hidden flex flex-col justify-between"
+                    class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3"
                 >
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <span
-                            class="text-xs font-semibold text-slate-500 uppercase tracking-wider"
+                            class="text-[11px] font-bold text-slate-500 uppercase tracking-wider leading-tight"
                             >Total Supplier</span
                         >
                         <div
-                            class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100"
+                            class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-200/70 shrink-0"
                         >
-                            <Store class="w-5 h-5" />
+                            <Store class="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                     </div>
-                    <div class="mt-4">
+                    <div>
                         <div class="text-2xl font-black text-slate-900">
                             {{ summary.total_supplier || 0 }}
                         </div>
-                        <p class="text-xs text-slate-500 mt-1">
-                            Rekanan terdaftar di sistem
+                        <p class="text-[11px] text-slate-500 mt-0.5">
+                            Rekanan terdaftar di SPPG
                         </p>
                     </div>
                 </div>
 
                 <!-- Card 2: KDMP, Koperasi & BUMDes -->
                 <div
-                    class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm relative overflow-hidden flex flex-col justify-between"
+                    class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3"
                 >
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <span
-                            class="text-xs font-semibold text-slate-500 uppercase tracking-wider"
-                            >KDMP, Koperasi & BUMDes</span
+                            class="text-[11px] font-bold text-slate-500 uppercase tracking-wider leading-tight"
+                            >KDMP, Koperasi &amp; BUMDes</span
                         >
                         <div
-                            class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100"
+                            class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200/70 shrink-0"
                         >
-                            <Building2 class="w-5 h-5" />
+                            <Building2 class="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                     </div>
-                    <div class="mt-4">
+                    <div>
                         <div class="text-2xl font-black text-emerald-600">
                             {{ summary.total_kdmp_koperasi || 0 }}
                         </div>
-                        <p class="text-xs text-slate-500 mt-1">
-                            Lembaga ekonomi desa & kolektif
+                        <p class="text-[11px] text-slate-500 mt-0.5">
+                            Lembaga ekonomi desa &amp; kolektif
                         </p>
                     </div>
                 </div>
 
                 <!-- Card 3: UMKM & Swasta -->
                 <div
-                    class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm relative overflow-hidden flex flex-col justify-between"
+                    class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3"
                 >
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <span
-                            class="text-xs font-semibold text-slate-500 uppercase tracking-wider"
+                            class="text-[11px] font-bold text-slate-500 uppercase tracking-wider leading-tight"
                             >Pelaku Usaha UMKM</span
                         >
                         <div
-                            class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100"
+                            class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200/70 shrink-0"
                         >
-                            <Briefcase class="w-5 h-5" />
+                            <Briefcase class="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                     </div>
-                    <div class="mt-4">
+                    <div>
                         <div class="text-2xl font-black text-amber-600">
                             {{ summary.total_umkm || 0 }}
                         </div>
-                        <p class="text-xs text-slate-500 mt-1">
-                            Usaha mikro & toko lokal
+                        <p class="text-[11px] text-slate-500 mt-0.5">
+                            Usaha mikro &amp; toko lokal
                         </p>
                     </div>
                 </div>
 
                 <!-- Card 4: Ragam Komoditas -->
                 <div
-                    class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm relative overflow-hidden flex flex-col justify-between"
+                    class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3"
                 >
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <span
-                            class="text-xs font-semibold text-slate-500 uppercase tracking-wider"
+                            class="text-[11px] font-bold text-slate-500 uppercase tracking-wider leading-tight"
                             >Ragam Komoditas</span
                         >
                         <div
-                            class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center border border-violet-100"
+                            class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center border border-violet-200/70 shrink-0"
                         >
-                            <Boxes class="w-5 h-5" />
+                            <Boxes class="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                     </div>
-                    <div class="mt-4">
+                    <div>
                         <div class="text-2xl font-black text-violet-600">
                             {{ summary.total_komoditas || 0 }}
                         </div>
-                        <p class="text-xs text-slate-500 mt-1">
+                        <p class="text-[11px] text-slate-500 mt-0.5">
                             Jenis bahan baku dipasok
                         </p>
                     </div>
                 </div>
             </div>
 
-            <!-- ─── TOOLBAR & FILTERS ───────────────────────────────────────── -->
+            <!-- ─── 3. TOOLBAR & FILTERS ────────────────────────────────────── -->
             <div
-                class="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex flex-col lg:flex-row gap-3 items-center justify-between"
+                class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3"
             >
-                <!-- Search Box -->
-                <div class="relative w-full lg:w-96">
-                    <Search
-                        class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"
-                    />
-                    <input
-                        v-model="searchQuery"
-                        type="text"
-                        placeholder="Cari nama toko, pemilik, no. telp, wilayah..."
-                        class="w-full pl-10 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400"
-                    />
-                    <button
-                        v-if="searchQuery"
-                        @click="searchQuery = ''"
-                        class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                    >
-                        <X class="w-4 h-4" />
-                    </button>
-                </div>
-
-                <!-- Filter Dropdowns -->
                 <div
-                    class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto"
+                    class="flex flex-col lg:flex-row gap-3 lg:items-center justify-between"
                 >
-                    <!-- Filter Jenis Supplier -->
-                    <div class="flex items-center gap-1.5">
-                        <span
-                            class="text-xs font-semibold text-slate-500 hidden sm:inline"
-                            >Jenis:</span
+                    <!-- Search Box -->
+                    <div class="relative w-full lg:w-96">
+                        <Search
+                            class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        />
+                        <input
+                            v-model="searchQuery"
+                            type="text"
+                            placeholder="Cari nama toko, pemilik, no. telp, wilayah, komoditas..."
+                            class="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400"
+                        />
+                        <button
+                            v-if="searchQuery"
+                            type="button"
+                            @click="searchQuery = ''"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 flex items-center justify-center transition-colors cursor-pointer"
+                            title="Hapus pencarian"
                         >
+                            <X class="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+
+                    <!-- Filter Dropdowns -->
+                    <div
+                        class="flex flex-wrap items-center gap-2 w-full lg:w-auto"
+                    >
+                        <!-- Filter Jenis Supplier -->
                         <select
                             v-model="selectedJenis"
-                            class="text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700"
+                            class="text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white py-2 px-3 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 cursor-pointer transition-colors"
                         >
                             <option value="all">Semua Jenis</option>
                             <option
@@ -699,20 +801,12 @@ function submitDelete() {
                                 {{ opt.label }}
                             </option>
                         </select>
-                    </div>
 
-                    <!-- Filter Komoditas -->
-                    <div
-                        v-if="allKomoditasList.length > 0"
-                        class="flex items-center gap-1.5"
-                    >
-                        <span
-                            class="text-xs font-semibold text-slate-500 hidden sm:inline"
-                            >Komoditas:</span
-                        >
+                        <!-- Filter Komoditas -->
                         <select
+                            v-if="allKomoditasList.length > 0"
                             v-model="selectedKomoditasFilter"
-                            class="text-xs sm:text-sm font-medium rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-3 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 max-w-[180px] truncate"
+                            class="text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white py-2 px-3 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 max-w-[190px] truncate cursor-pointer transition-colors"
                         >
                             <option value="all">Semua Komoditas</option>
                             <option
@@ -723,49 +817,93 @@ function submitDelete() {
                                 {{ k }}
                             </option>
                         </select>
-                    </div>
 
-                    <!-- Reset Filter Button -->
-                    <button
-                        v-if="
-                            searchQuery ||
-                            selectedJenis !== 'all' ||
-                            selectedKomoditasFilter !== 'all'
-                        "
-                        @click="
-                            searchQuery = '';
-                            selectedJenis = 'all';
-                            selectedKomoditasFilter = 'all';
-                        "
-                        class="text-xs font-semibold text-rose-600 hover:text-rose-700 px-2.5 py-1.5 rounded-lg hover:bg-rose-50 transition-colors"
+                        <!-- Filter Status -->
+                        <select
+                            v-model="selectedStatusFilter"
+                            class="text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white py-2 px-3 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 cursor-pointer transition-colors"
+                        >
+                            <option value="all">Semua Status</option>
+                            <option value="aktif">Aktif</option>
+                            <option value="nonaktif">Nonaktif</option>
+                        </select>
+
+                        <!-- Reset Filter Button -->
+                        <button
+                            v-if="
+                                searchQuery ||
+                                selectedJenis !== 'all' ||
+                                selectedKomoditasFilter !== 'all' ||
+                                selectedStatusFilter !== 'all'
+                            "
+                            type="button"
+                            @click="
+                                searchQuery = '';
+                                selectedJenis = 'all';
+                                selectedKomoditasFilter = 'all';
+                                selectedStatusFilter = 'all';
+                            "
+                            class="inline-flex items-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-xl transition-colors cursor-pointer"
+                        >
+                            <RotateCcw class="w-3.5 h-3.5" />
+                            <span>Reset</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div
+                    class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap text-xs text-slate-500"
+                >
+                    <span>
+                        Menampilkan
+                        <strong class="text-slate-800">{{
+                            filteredSuppliers.length
+                        }}</strong>
+                        dari
+                        <strong class="text-slate-800">{{
+                            suppliers.length
+                        }}</strong>
+                        supplier terdaftar
+                    </span>
+                    <span
+                        v-if="asOfDate"
+                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold"
                     >
-                        Reset Filter
-                    </button>
+                        Mode Arsip Per Tanggal: {{ asOfDate }}
+                    </span>
                 </div>
             </div>
 
-            <!-- ─── SUPPLIERS TABLE ─────────────────────────────────────────── -->
+            <!-- ─── 4. SUPPLIERS DATA (DESKTOP TABLE & MOBILE CARDS) ───────── -->
             <div
-                class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden"
+                class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden"
             >
-                <div class="overflow-x-auto">
+                <!-- Desktop Table View -->
+                <div
+                    v-if="filteredSuppliers.length > 0"
+                    class="hidden md:block overflow-x-auto"
+                >
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr
-                                class="border-b border-slate-100 bg-slate-50/60 text-slate-600 text-xs font-bold uppercase tracking-wider"
+                                class="border-b border-slate-200/80 bg-slate-50/90 text-slate-500 text-[11px] font-bold uppercase tracking-wider"
                             >
-                                <th class="py-3.5 px-4 w-12 text-center">No</th>
-                                <th class="py-3.5 px-4 min-w-[200px]">
-                                    Toko / Usaha & Pemilik
+                                <th class="py-3.5 px-4 w-12 text-center">
+                                    No
                                 </th>
-                                <th class="py-3.5 px-4 w-36">Jenis Supplier</th>
-                                <th class="py-3.5 px-4 min-w-[220px]">
+                                <th class="py-3.5 px-4 min-w-[230px]">
+                                    Toko / Usaha &amp; Kontak
+                                </th>
+                                <th class="py-3.5 px-4 w-36">
+                                    Jenis Supplier
+                                </th>
+                                <th class="py-3.5 px-4 min-w-[210px]">
                                     Komoditas Bahan Baku
                                 </th>
                                 <th class="py-3.5 px-4 min-w-[220px]">
-                                    Alamat & Wilayah
+                                    Alamat &amp; Wilayah
                                 </th>
-                                <th class="py-3.5 px-4 w-28 text-right">
+                                <th class="py-3.5 px-4 w-44 text-right">
                                     Aksi
                                 </th>
                             </tr>
@@ -776,57 +914,99 @@ function submitDelete() {
                             <tr
                                 v-for="(sup, idx) in filteredSuppliers"
                                 :key="sup.id"
-                                class="hover:bg-slate-50/70 transition-colors group"
+                                :class="[
+                                    'transition-colors group',
+                                    sup.is_aktif !== false && sup.is_aktif !== 0
+                                        ? 'hover:bg-slate-50/80'
+                                        : 'bg-slate-50/40 hover:bg-slate-100/60 opacity-85',
+                                ]"
                             >
                                 <!-- No -->
                                 <td
-                                    class="py-4 px-4 text-center font-medium text-slate-400"
+                                    class="py-4 px-4 align-top text-center font-bold text-slate-400 text-xs"
                                 >
                                     {{ idx + 1 }}
                                 </td>
 
                                 <!-- Nama Toko / Usaha & Pemilik -->
-                                <td class="py-4 px-4">
-                                    <div
-                                        class="font-bold text-slate-900 text-sm flex items-center gap-1.5"
-                                    >
-                                        <Store
-                                            class="w-4 h-4 text-primary shrink-0"
-                                        />
-                                        <span>{{ sup.nama_usaha }}</span>
-                                    </div>
-                                    <div
-                                        class="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"
-                                    >
-                                        <span
-                                            v-if="sup.nama_pemilik"
-                                            class="flex items-center gap-1"
+                                <td class="py-4 px-4 align-top">
+                                    <div class="flex items-start gap-3">
+                                        <div
+                                            class="w-9 h-9 rounded-xl bg-primary/10 border border-primary/15 text-primary flex items-center justify-center shrink-0 mt-0.5"
                                         >
-                                            <User
-                                                class="w-3.5 h-3.5 text-slate-400"
-                                            />
-                                            {{ sup.nama_pemilik }}
-                                        </span>
-                                        <a
-                                            v-if="sup.no_telp"
-                                            :href="`https://wa.me/${sup.no_telp.replace(/[^0-9]/g, '')}`"
-                                            target="_blank"
-                                            class="flex items-center gap-1 text-primary hover:underline font-semibold"
-                                            title="Hubungi via WhatsApp"
-                                        >
-                                            <Phone
-                                                class="w-3.5 h-3.5 text-emerald-500"
-                                            />
-                                            +{{ sup.no_telp }}
-                                        </a>
+                                            <Store class="w-4 h-4" />
+                                        </div>
+                                        <div class="min-w-0 space-y-1.5">
+                                            <div
+                                                class="font-bold text-slate-900 text-sm flex items-center gap-2 flex-wrap"
+                                            >
+                                                <span class="break-words">{{
+                                                    sup.nama_usaha
+                                                }}</span>
+                                                <span
+                                                    :class="[
+                                                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0',
+                                                        sup.is_aktif !== false &&
+                                                        sup.is_aktif !== 0
+                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                            : 'bg-slate-100 text-slate-600 border-slate-300',
+                                                    ]"
+                                                >
+                                                    <span
+                                                        :class="[
+                                                            'w-1.5 h-1.5 rounded-full',
+                                                            sup.is_aktif !==
+                                                                false &&
+                                                            sup.is_aktif !== 0
+                                                                ? 'bg-emerald-500'
+                                                                : 'bg-slate-400',
+                                                        ]"
+                                                    ></span>
+                                                    {{
+                                                        sup.is_aktif !==
+                                                            false &&
+                                                        sup.is_aktif !== 0
+                                                            ? "Aktif"
+                                                            : "Nonaktif"
+                                                    }}
+                                                </span>
+                                            </div>
+
+                                            <div
+                                                class="text-xs text-slate-500 flex flex-wrap items-center gap-x-2.5 gap-y-1"
+                                            >
+                                                <span
+                                                    v-if="sup.nama_pemilik"
+                                                    class="inline-flex items-center gap-1 font-medium text-slate-600"
+                                                >
+                                                    <User
+                                                        class="w-3.5 h-3.5 text-slate-400 shrink-0"
+                                                    />
+                                                    {{ sup.nama_pemilik }}
+                                                </span>
+                                                <a
+                                                    v-if="sup.no_telp"
+                                                    :href="`https://wa.me/${sup.no_telp.replace(/[^0-9]/g, '')}`"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold transition-colors"
+                                                    title="Hubungi via WhatsApp"
+                                                >
+                                                    <Phone
+                                                        class="w-3 h-3 text-emerald-600 shrink-0"
+                                                    />
+                                                    +{{ sup.no_telp }}
+                                                </a>
+                                            </div>
+                                        </div>
                                     </div>
                                 </td>
 
                                 <!-- Jenis Supplier Badge -->
-                                <td class="py-4 px-4">
+                                <td class="py-4 px-4 align-top">
                                     <span
                                         :class="[
-                                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border',
+                                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border whitespace-nowrap',
                                             jenisColors[sup.jenis_supplier]
                                                 ?.bg ||
                                                 'bg-slate-50 text-slate-700 border-slate-200',
@@ -844,7 +1024,7 @@ function submitDelete() {
                                 </td>
 
                                 <!-- Komoditas Bahan -->
-                                <td class="py-4 px-4">
+                                <td class="py-4 px-4 align-top">
                                     <div
                                         v-if="
                                             Array.isArray(sup.komoditas) &&
@@ -855,7 +1035,7 @@ function submitDelete() {
                                         <span
                                             v-for="(kom, kIdx) in sup.komoditas"
                                             :key="kIdx"
-                                            class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                            class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80"
                                         >
                                             {{ kom }}
                                         </span>
@@ -868,8 +1048,14 @@ function submitDelete() {
                                 </td>
 
                                 <!-- Alamat & Wilayah -->
-                                <td class="py-4 px-4">
+                                <td class="py-4 px-4 align-top">
                                     <div
+                                        v-if="
+                                            sup.alamat_lengkap ||
+                                            sup.kelurahan ||
+                                            sup.kecamatan ||
+                                            sup.kabupaten
+                                        "
                                         class="text-xs text-slate-700 leading-relaxed font-medium"
                                     >
                                         <span v-if="sup.alamat_lengkap"
@@ -886,8 +1072,18 @@ function submitDelete() {
                                         }}</span>
                                     </div>
                                     <div
-                                        class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1"
+                                        v-else
+                                        class="text-xs text-slate-400 italic"
                                     >
+                                        Alamat belum dilengkapi
+                                    </div>
+                                    <div
+                                        v-if="sup.provinsi || sup.kode_pos"
+                                        class="text-[11px] text-slate-500 mt-1 flex items-center gap-1 flex-wrap"
+                                    >
+                                        <MapPin
+                                            class="w-3 h-3 text-slate-400 shrink-0"
+                                        />
                                         <span v-if="sup.provinsi">{{
                                             sup.provinsi
                                         }}</span>
@@ -898,14 +1094,52 @@ function submitDelete() {
                                 </td>
 
                                 <!-- Aksi -->
-                                <td class="py-4 px-4 text-right">
+                                <td class="py-4 px-4 align-top text-right">
                                     <div
-                                        class="flex items-center justify-end gap-1.5"
+                                        v-if="!asOfDate"
+                                        class="inline-flex items-center justify-end gap-1.5"
                                     >
                                         <button
                                             type="button"
+                                            @click="openHistoryModal(sup)"
+                                            class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 hover:border-indigo-200 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
+                                            title="Riwayat Perubahan"
+                                        >
+                                            <History class="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="toggleSupplierStatus(sup)"
+                                            :disabled="
+                                                togglingSupplierId === sup.id
+                                            "
+                                            :class="[
+                                                'w-8 h-8 rounded-xl border flex items-center justify-center transition-all cursor-pointer shadow-2xs disabled:opacity-60',
+                                                sup.is_aktif !== false &&
+                                                sup.is_aktif !== 0
+                                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                                    : 'border-slate-200 bg-slate-100 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700',
+                                            ]"
+                                            :title="
+                                                sup.is_aktif !== false &&
+                                                sup.is_aktif !== 0
+                                                    ? 'Nonaktifkan Supplier'
+                                                    : 'Aktifkan Kembali'
+                                            "
+                                        >
+                                            <Loader2
+                                                v-if="
+                                                    togglingSupplierId ===
+                                                    sup.id
+                                                "
+                                                class="w-4 h-4 animate-spin"
+                                            />
+                                            <Power v-else class="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
                                             @click="openEditModal(sup)"
-                                            class="p-1.5 rounded-lg text-slate-600 hover:text-primary hover:bg-primary/10 transition-colors"
+                                            class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-primary hover:bg-primary/10 hover:border-primary/30 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
                                             title="Edit Supplier"
                                         >
                                             <Pencil class="w-4 h-4" />
@@ -913,599 +1147,930 @@ function submitDelete() {
                                         <button
                                             type="button"
                                             @click="confirmDelete(sup)"
-                                            class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                                            title="Hapus Supplier"
+                                            class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
+                                            title="Arsipkan Supplier"
                                         >
                                             <Trash2 class="w-4 h-4" />
                                         </button>
                                     </div>
-                                </td>
-                            </tr>
-
-                            <!-- Empty State -->
-                            <tr v-if="filteredSuppliers.length === 0">
-                                <td colspan="6" class="py-12 px-4 text-center">
-                                    <div
-                                        class="max-w-sm mx-auto flex flex-col items-center"
+                                    <span
+                                        v-else
+                                        class="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200"
                                     >
-                                        <div
-                                            class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3"
-                                        >
-                                            <Store class="w-6 h-6" />
-                                        </div>
-                                        <h3
-                                            class="text-sm font-bold text-slate-800"
-                                        >
-                                            Tidak ada supplier ditemukan
-                                        </h3>
-                                        <p class="text-xs text-slate-500 mt-1">
-                                            {{
-                                                searchQuery ||
-                                                selectedJenis !== "all"
-                                                    ? "Coba ubah kata kunci pencarian atau filter Anda."
-                                                    : "Belum ada data supplier rekanan. Tambahkan supplier baru sekarang."
-                                            }}
-                                        </p>
-                                        <button
-                                            v-if="
-                                                !searchQuery &&
-                                                selectedJenis === 'all'
-                                            "
-                                            type="button"
-                                            @click="openCreateModal"
-                                            class="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-white text-xs font-semibold shadow-sm hover:bg-primary/95 transition-all"
-                                        >
-                                            <Plus class="w-3.5 h-3.5" />
-                                            Tambah Supplier Pertama
-                                        </button>
-                                    </div>
+                                        Arsip {{ asOfDate }}
+                                    </span>
                                 </td>
                             </tr>
                         </tbody>
                     </table>
+                </div>
+
+                <!-- Mobile Card List View -->
+                <div
+                    v-if="filteredSuppliers.length > 0"
+                    class="md:hidden divide-y divide-slate-100"
+                >
+                    <div
+                        v-for="(sup, idx) in filteredSuppliers"
+                        :key="sup.id"
+                        class="p-4 space-y-3"
+                    >
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-start gap-2.5 min-w-0">
+                                <div
+                                    class="w-9 h-9 rounded-xl bg-primary/10 border border-primary/15 text-primary flex items-center justify-center shrink-0 mt-0.5"
+                                >
+                                    <Store class="w-4 h-4" />
+                                </div>
+                                <div class="min-w-0">
+                                    <div
+                                        class="flex items-center gap-1.5 flex-wrap"
+                                    >
+                                        <span
+                                            class="text-[11px] font-bold text-slate-400"
+                                            >#{{ idx + 1 }}</span
+                                        >
+                                        <h3
+                                            class="text-sm font-bold text-slate-900 break-words"
+                                        >
+                                            {{ sup.nama_usaha }}
+                                        </h3>
+                                    </div>
+                                    <div
+                                        class="flex items-center gap-1.5 flex-wrap mt-1"
+                                    >
+                                        <span
+                                            :class="[
+                                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                                                jenisColors[sup.jenis_supplier]
+                                                    ?.bg ||
+                                                    'bg-slate-50 text-slate-700 border-slate-200',
+                                            ]"
+                                        >
+                                            <span
+                                                :class="[
+                                                    'w-1.5 h-1.5 rounded-full',
+                                                    jenisColors[
+                                                        sup.jenis_supplier
+                                                    ]?.dot || 'bg-slate-400',
+                                                ]"
+                                            ></span>
+                                            {{ sup.jenis_supplier }}
+                                        </span>
+                                        <span
+                                            :class="[
+                                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                                                sup.is_aktif !== false &&
+                                                sup.is_aktif !== 0
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                    : 'bg-slate-100 text-slate-600 border-slate-300',
+                                            ]"
+                                        >
+                                            {{
+                                                sup.is_aktif !== false &&
+                                                sup.is_aktif !== 0
+                                                    ? "Aktif"
+                                                    : "Nonaktif"
+                                            }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Pemilik & WhatsApp -->
+                        <div
+                            v-if="sup.nama_pemilik || sup.no_telp"
+                            class="flex flex-wrap items-center gap-2 text-xs text-slate-600"
+                        >
+                            <span
+                                v-if="sup.nama_pemilik"
+                                class="inline-flex items-center gap-1 font-medium"
+                            >
+                                <User class="w-3.5 h-3.5 text-slate-400" />
+                                {{ sup.nama_pemilik }}
+                            </span>
+                            <a
+                                v-if="sup.no_telp"
+                                :href="`https://wa.me/${sup.no_telp.replace(/[^0-9]/g, '')}`"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold"
+                            >
+                                <Phone class="w-3 h-3 text-emerald-600" />
+                                +{{ sup.no_telp }}
+                            </a>
+                        </div>
+
+                        <!-- Komoditas -->
+                        <div
+                            v-if="
+                                Array.isArray(sup.komoditas) &&
+                                sup.komoditas.length > 0
+                            "
+                            class="flex flex-wrap gap-1.5"
+                        >
+                            <span
+                                v-for="(kom, kIdx) in sup.komoditas"
+                                :key="kIdx"
+                                class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80"
+                            >
+                                {{ kom }}
+                            </span>
+                        </div>
+
+                        <!-- Alamat -->
+                        <div
+                            v-if="
+                                sup.alamat_lengkap ||
+                                sup.kelurahan ||
+                                sup.kecamatan ||
+                                sup.kabupaten ||
+                                sup.provinsi
+                            "
+                            class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-[11px] text-slate-600 leading-relaxed"
+                        >
+                            <span v-if="sup.alamat_lengkap"
+                                >{{ sup.alamat_lengkap }},
+                            </span>
+                            <span v-if="sup.kelurahan"
+                                >{{ sup.kelurahan }},
+                            </span>
+                            <span v-if="sup.kecamatan"
+                                >Kec. {{ sup.kecamatan }},
+                            </span>
+                            <span v-if="sup.kabupaten">{{
+                                cleanKabupatenName(sup.kabupaten)
+                            }}</span>
+                            <span v-if="sup.provinsi">
+                                • {{ sup.provinsi }}</span
+                            >
+                            <span v-if="sup.kode_pos">
+                                • {{ sup.kode_pos }}</span
+                            >
+                        </div>
+
+                        <!-- Mobile Actions -->
+                        <div
+                            v-if="!asOfDate"
+                            class="flex items-center gap-2 pt-1 flex-wrap"
+                        >
+                            <button
+                                type="button"
+                                @click="openHistoryModal(sup)"
+                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-bold cursor-pointer"
+                            >
+                                <History class="w-3.5 h-3.5" />
+                                <span>Riwayat</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="toggleSupplierStatus(sup)"
+                                :disabled="togglingSupplierId === sup.id"
+                                :class="[
+                                    'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer disabled:opacity-60',
+                                    sup.is_aktif !== false &&
+                                    sup.is_aktif !== 0
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                        : 'border-slate-200 bg-slate-100 text-slate-600',
+                                ]"
+                            >
+                                <Loader2
+                                    v-if="togglingSupplierId === sup.id"
+                                    class="w-3.5 h-3.5 animate-spin"
+                                />
+                                <Power v-else class="w-3.5 h-3.5" />
+                                <span>{{
+                                    sup.is_aktif !== false &&
+                                    sup.is_aktif !== 0
+                                        ? "Aktif"
+                                        : "Nonaktif"
+                                }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="openEditModal(sup)"
+                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-primary/10 hover:text-primary text-[11px] font-bold cursor-pointer"
+                            >
+                                <Pencil class="w-3.5 h-3.5" />
+                                <span>Edit</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="confirmDelete(sup)"
+                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 text-[11px] font-bold cursor-pointer ml-auto"
+                            >
+                                <Trash2 class="w-3.5 h-3.5" />
+                                <span>Arsipkan</span>
+                            </button>
+                        </div>
+                        <div v-else class="pt-1">
+                            <span
+                                class="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200"
+                            >
+                                Arsip {{ asOfDate }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Empty State (Desktop & Mobile) -->
+                <div
+                    v-if="filteredSuppliers.length === 0"
+                    class="py-14 px-4 text-center"
+                >
+                    <div class="max-w-sm mx-auto flex flex-col items-center">
+                        <div
+                            class="w-14 h-14 rounded-2xl bg-slate-100 border border-slate-200/80 text-slate-400 flex items-center justify-center mb-3"
+                        >
+                            <Store class="w-7 h-7" />
+                        </div>
+                        <h3 class="text-sm sm:text-base font-bold text-slate-800">
+                            Tidak ada supplier ditemukan
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                            {{
+                                searchQuery ||
+                                selectedJenis !== "all" ||
+                                selectedKomoditasFilter !== "all" ||
+                                selectedStatusFilter !== "all"
+                                    ? "Tidak ada data yang cocok dengan kata kunci atau filter saat ini."
+                                    : "Belum ada data supplier rekanan di SPPG ini. Tambahkan supplier baru untuk mulai mencatat."
+                            }}
+                        </p>
+                        <button
+                            v-if="
+                                !asOfDate &&
+                                !searchQuery &&
+                                selectedJenis === 'all' &&
+                                selectedKomoditasFilter === 'all' &&
+                                selectedStatusFilter === 'all'
+                            "
+                            type="button"
+                            @click="openCreateModal"
+                            class="mt-4 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-white text-xs font-bold shadow-xs hover:bg-primary/90 transition-all cursor-pointer"
+                        >
+                            <Plus class="w-4 h-4" />
+                            <span>Tambah Supplier Pertama</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
 
         <!-- ─── MODAL FORM TAMBAH / EDIT SUPPLIER ───────────────────────────── -->
         <Teleport to="body">
-            <div
-                v-if="isModalOpen"
-                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+            <Transition
+                enter-active-class="transition duration-200 ease-out"
+                enter-from-class="opacity-0"
+                enter-to-class="opacity-100"
+                leave-active-class="transition duration-150 ease-in"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0"
             >
                 <div
-                    class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl overflow-hidden my-8 max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-150"
+                    v-if="isModalOpen"
+                    @click.self="!form.processing && closeModal()"
+                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
                 >
-                    <!-- Modal Header -->
                     <div
-                        class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60 shrink-0"
+                        class="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-3xl overflow-hidden max-h-[90vh] flex flex-col my-auto"
                     >
-                        <div class="flex items-center gap-3">
-                            <div
-                                class="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold"
-                            >
-                                <Store class="w-5 h-5" />
-                            </div>
-                            <div>
-                                <h2 class="text-base font-bold text-slate-900">
-                                    {{
-                                        isEditing
-                                            ? "Edit Data Supplier Rekanan"
-                                            : "Tambah Supplier Rekanan Baru"
-                                    }}
-                                </h2>
-                                <p class="text-xs text-slate-500">
-                                    Lengkapi profil toko, penyedia bahan baku
-                                    pangan lokal, atau vendor operasional SPPG.
-                                </p>
-                            </div>
-                        </div>
-                        <button
-                            @click="closeModal"
-                            type="button"
-                            class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                        <!-- Modal Header -->
+                        <div
+                            class="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0"
                         >
-                            <X class="w-4 h-4" />
-                        </button>
-                    </div>
-
-                    <!-- Modal Body -->
-                    <div
-                        class="p-6 overflow-y-auto space-y-6 text-xs sm:text-sm"
-                    >
-                        <!-- SECTION 1: INFORMASI USAHA & KONTAK -->
-                        <div class="space-y-4">
-                            <div
-                                class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 pb-1 border-b border-slate-100"
-                            >
-                                <Briefcase class="w-4 h-4 text-primary" />
-                                <span>1. Profil Toko & Usaha Supplier</span>
-                            </div>
-
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <!-- Jenis Supplier -->
-                                <div class="space-y-1">
-                                    <label
-                                        class="block text-xs font-bold text-slate-700"
-                                    >
-                                        Jenis Supplier
-                                        <span class="text-rose-500">*</span>
-                                    </label>
-                                    <select
-                                        v-model="form.jenis_supplier"
-                                        class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-                                    >
-                                        <option value="" disabled>
-                                            -- Pilih Jenis Supplier --
-                                        </option>
-                                        <option value="KDMP">
-                                            KDMP (Kelompok Dapur Mandiri Pangan)
-                                        </option>
-                                        <option value="Koperasi">
-                                            Koperasi
-                                        </option>
-                                        <option value="Bumdes">
-                                            BUMDes (Badan Usaha Milik Desa)
-                                        </option>
-                                        <option value="Bumdesma">
-                                            BUMDesma (BUMDes Bersama)
-                                        </option>
-                                        <option value="UMKM">
-                                            UMKM (Usaha Mikro, Kecil, Menengah)
-                                        </option>
-                                        <option value="UD">
-                                            UD (Usaha Dagang)
-                                        </option>
-                                        <option value="CV">
-                                            CV (Commanditaire Vennootschap)
-                                        </option>
-                                        <option value="PT">
-                                            PT (Perseroan Terbatas)
-                                        </option>
-                                        <option value="Lainnya">
-                                            Lainnya / Vendor Swasta
-                                        </option>
-                                    </select>
-                                    <p
-                                        v-if="form.errors.jenis_supplier"
-                                        class="text-[11px] text-rose-600"
-                                    >
-                                        {{ form.errors.jenis_supplier }}
-                                    </p>
-                                </div>
-
-                                <!-- Nama Dagang Usaha / Toko -->
-                                <div class="space-y-1">
-                                    <label
-                                        class="block text-xs font-bold text-slate-700"
-                                    >
-                                        Nama Dagang Toko / Usaha
-                                        <span class="text-rose-500">*</span>
-                                    </label>
-                                    <input
-                                        v-model="form.nama_usaha"
-                                        type="text"
-                                        placeholder="Contoh: Toko Tani Berkah / KDMP Sukamaju"
-                                        class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-                                    />
-                                    <p
-                                        v-if="form.errors.nama_usaha"
-                                        class="text-[11px] text-rose-600"
-                                    >
-                                        {{ form.errors.nama_usaha }}
-                                    </p>
-                                </div>
-
-                                <!-- Nama Pemilik Usaha -->
-                                <div class="space-y-1">
-                                    <label
-                                        class="block text-xs font-bold text-slate-700"
-                                    >
-                                        Nama Pemilik Usaha / Penanggung Jawab
-                                    </label>
-                                    <input
-                                        v-model="form.nama_pemilik"
-                                        type="text"
-                                        placeholder="Contoh: H. Ahmad Subarjo"
-                                        class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-                                    />
-                                    <p
-                                        v-if="form.errors.nama_pemilik"
-                                        class="text-[11px] text-rose-600"
-                                    >
-                                        {{ form.errors.nama_pemilik }}
-                                    </p>
-                                </div>
-
-                                <!-- No. Telepon / WhatsApp dengan Panduan +62 -->
-                                <div class="space-y-1">
-                                    <label
-                                        class="block text-xs font-bold text-slate-700"
-                                    >
-                                        No. Telp / WhatsApp
-                                    </label>
-                                    <div
-                                        class="flex items-stretch rounded-xl overflow-hidden border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all"
-                                    >
-                                        <div
-                                            class="flex items-center justify-center px-3.5 bg-slate-100/80 border-r border-slate-200 text-slate-700 font-bold text-xs select-none tracking-wide shrink-0"
-                                        >
-                                            +62
-                                        </div>
-                                        <input
-                                            :value="rawPhone"
-                                            @input="handlePhoneInput"
-                                            type="tel"
-                                            placeholder="85738291029 (tanpa 0 atau +62)"
-                                            class="w-full min-w-0 bg-transparent py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none placeholder:text-slate-400"
-                                        />
-                                    </div>
-                                    <p
-                                        class="text-[10.5px] text-slate-400 mt-0.5"
-                                    >
-                                        Mulai langsung dengan angka 8...
-                                        Disimpan di sistem sebagai
-                                        <span class="font-mono text-slate-600"
-                                            >62{{ rawPhone || "8..." }}</span
-                                        >
-                                    </p>
-                                    <p
-                                        v-if="form.errors.no_telp"
-                                        class="text-[11px] text-rose-600"
-                                    >
-                                        {{ form.errors.no_telp }}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- SECTION 2: KOMODITAS BAHAN YANG DISEDIAKAN -->
-                        <div class="space-y-4">
-                            <div
-                                class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 pb-1 border-b border-slate-100"
-                            >
-                                <Boxes class="w-4 h-4 text-primary" />
-                                <span
-                                    >2. Komoditas Bahan Yang Disediakan Supplier
-                                    (Bisa Lebih Dari 1)</span
-                                >
-                            </div>
-
-                            <!-- Input komoditas custom -->
-                            <div class="space-y-2">
-                                <div class="flex gap-2">
-                                    <input
-                                        v-model="currentKomoditasInput"
-                                        @keydown.enter.prevent="addKomoditas()"
-                                        type="text"
-                                        placeholder="Ketik komoditas (misal: Beras Premium, Daging Ayam, Sayuran) lalu tekan Enter / Tambah"
-                                        class="flex-1 rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
-                                    />
-                                    <button
-                                        type="button"
-                                        @click="addKomoditas()"
-                                        class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
-                                    >
-                                        + Tambah
-                                    </button>
-                                </div>
-
-                                <!-- List Komoditas Terpilih -->
+                            <div class="flex items-center gap-3 min-w-0">
                                 <div
-                                    v-if="form.komoditas.length > 0"
-                                    class="p-3 bg-slate-50 rounded-xl border border-slate-200/70 flex flex-wrap gap-2"
+                                    class="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shrink-0"
                                 >
-                                    <span
-                                        v-for="(item, idx) in form.komoditas"
-                                        :key="idx"
-                                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 animate-in fade-in"
-                                    >
-                                        {{ item }}
-                                        <button
-                                            type="button"
-                                            @click="removeKomoditas(idx)"
-                                            class="hover:text-rose-600 transition-colors p-0.5 rounded-full cursor-pointer"
-                                        >
-                                            <X class="w-3.5 h-3.5" />
-                                        </button>
-                                    </span>
+                                    <Store class="w-5 h-5" />
                                 </div>
-
-                                <!-- Quick Suggestions -->
-                                <div>
-                                    <span
-                                        class="text-[11px] font-semibold text-slate-400 block mb-1.5"
-                                        >Saran Cepat:</span
+                                <div class="min-w-0">
+                                    <h2
+                                        class="text-base font-bold text-slate-900 truncate"
                                     >
-                                    <div class="flex flex-wrap gap-1.5">
-                                        <button
-                                            v-for="sug in komoditasSuggestions"
-                                            :key="sug"
-                                            type="button"
-                                            @click="addKomoditas(sug)"
-                                            :disabled="
-                                                form.komoditas.includes(sug)
-                                            "
-                                            :class="[
-                                                'text-[11px] px-2 py-0.5 rounded-md border font-medium transition-colors cursor-pointer',
-                                                form.komoditas.includes(sug)
-                                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                                                    : 'bg-white hover:bg-primary/10 hover:text-primary hover:border-primary/30 text-slate-600 border-slate-200',
-                                            ]"
-                                        >
-                                            + {{ sug }}
-                                        </button>
-                                    </div>
+                                        {{
+                                            isEditing
+                                                ? "Edit Data Supplier Rekanan"
+                                                : "Tambah Supplier Rekanan Baru"
+                                        }}
+                                    </h2>
+                                    <p class="text-xs text-slate-500 truncate">
+                                        Lengkapi profil toko, komoditas bahan
+                                        baku, atau vendor operasional SPPG.
+                                    </p>
                                 </div>
                             </div>
-                        </div>
-
-                        <!-- SECTION 3: WILAYAH ADMINISTRASI & ALAMAT -->
-                        <div class="space-y-4">
-                            <div
-                                class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 pb-1 border-b border-slate-100"
+                            <button
+                                @click="closeModal"
+                                :disabled="form.processing"
+                                type="button"
+                                class="w-8 h-8 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                             >
-                                <MapPin class="w-4 h-4 text-primary" />
-                                <span
-                                    >3. Wilayah Administrasi & Alamat
-                                    Lengkap</span
-                                >
-                            </div>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <!-- Provinsi -->
-                                <div class="space-y-1">
-                                    <label
-                                        class="block text-xs font-bold text-slate-700"
-                                        >Provinsi</label
-                                    >
-                                    <div class="relative">
-                                        <select
-                                            :value="form.provinsi"
-                                            @change="
-                                                onProvinceChange(
-                                                    $event.target.value,
-                                                )
-                                            "
-                                            :disabled="isLoadingProvinces"
-                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100"
-                                        >
-                                            <option value="">
-                                                -- Pilih Provinsi --
-                                            </option>
-                                            <option
-                                                v-for="prov in provinces"
-                                                :key="prov.code"
-                                                :value="prov.name"
-                                            >
-                                                {{ prov.name }}
-                                            </option>
-                                        </select>
-                                        <Loader2
-                                            v-if="isLoadingProvinces"
-                                            class="w-4 h-4 text-slate-400 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <!-- Kabupaten / Kota -->
-                                <div class="space-y-1">
-                                    <label
-                                        class="block text-xs font-bold text-slate-700"
-                                        >Kabupaten / Kota</label
-                                    >
-                                    <div class="relative">
-                                        <select
-                                            :value="form.kabupaten"
-                                            @change="
-                                                onRegencyChange(
-                                                    $event.target.value,
-                                                )
-                                            "
-                                            :disabled="
-                                                isLoadingRegencies ||
-                                                !form.provinsi
-                                            "
-                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100"
-                                        >
-                                            <option value="">
-                                                -- Pilih Kab/Kota --
-                                            </option>
-                                            <option
-                                                v-for="reg in regencies"
-                                                :key="reg.code"
-                                                :value="reg.displayName"
-                                            >
-                                                {{ reg.displayName }}
-                                            </option>
-                                        </select>
-                                        <Loader2
-                                            v-if="isLoadingRegencies"
-                                            class="w-4 h-4 text-slate-400 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <!-- Kecamatan -->
-                                <div class="space-y-1">
-                                    <label
-                                        class="block text-xs font-bold text-slate-700"
-                                        >Kecamatan</label
-                                    >
-                                    <div class="relative">
-                                        <select
-                                            :value="form.kecamatan"
-                                            @change="
-                                                onDistrictChange(
-                                                    $event.target.value,
-                                                )
-                                            "
-                                            :disabled="
-                                                isLoadingDistricts ||
-                                                !form.kabupaten
-                                            "
-                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100"
-                                        >
-                                            <option value="">
-                                                -- Pilih Kecamatan --
-                                            </option>
-                                            <option
-                                                v-for="dist in districts"
-                                                :key="dist.code"
-                                                :value="dist.name"
-                                            >
-                                                {{ dist.name }}
-                                            </option>
-                                        </select>
-                                        <Loader2
-                                            v-if="isLoadingDistricts"
-                                            class="w-4 h-4 text-slate-400 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                                        />
-                                    </div>
-                                </div>
-
-                                <!-- Kelurahan / Desa -->
-                                <div class="space-y-1">
-                                    <label
-                                        class="block text-xs font-bold text-slate-700"
-                                        >Kelurahan / Desa</label
-                                    >
-                                    <div class="relative">
-                                        <select
-                                            :value="form.kelurahan"
-                                            @change="
-                                                onVillageChange(
-                                                    $event.target.value,
-                                                )
-                                            "
-                                            :disabled="
-                                                isLoadingVillages ||
-                                                !form.kecamatan
-                                            "
-                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100"
-                                        >
-                                            <option value="">
-                                                -- Pilih Kelurahan/Desa --
-                                            </option>
-                                            <option
-                                                v-for="vil in villages"
-                                                :key="vil.code"
-                                                :value="vil.name"
-                                            >
-                                                {{ vil.name }}
-                                            </option>
-                                        </select>
-                                        <Loader2
-                                            v-if="isLoadingVillages"
-                                            class="w-4 h-4 text-slate-400 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Alamat Lengkap -->
-                            <div class="space-y-1">
-                                <label
-                                    class="block text-xs font-bold text-slate-700"
-                                    >Alamat Lengkap / Jalan / RT RW</label
-                                >
-                                <textarea
-                                    v-model="form.alamat_lengkap"
-                                    rows="2"
-                                    placeholder="Contoh: Jl. Diponegoro No. 12, RT 02 / RW 04"
-                                    class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none"
-                                ></textarea>
-                            </div>
-
-                            <!-- Kode Pos -->
-                            <div class="space-y-1">
-                                <label
-                                    class="block text-xs font-bold text-slate-700"
-                                    >Kode Pos</label
-                                >
-                                <input
-                                    v-model="form.kode_pos"
-                                    type="text"
-                                    placeholder="Contoh: 81119"
-                                    class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                                />
-                            </div>
+                                <X class="w-4 h-4" />
+                            </button>
                         </div>
-                    </div>
 
-                    <!-- Modal Footer -->
-                    <div
-                        class="px-6 py-4 border-t border-slate-100 bg-slate-50/60 flex items-center justify-end gap-3 shrink-0"
-                    >
-                        <button
-                            type="button"
-                            @click="closeModal"
-                            class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                        <!-- Modal Body -->
+                        <div
+                            class="p-5 sm:p-6 overflow-y-auto space-y-5 bg-slate-50/40 text-xs sm:text-sm"
                         >
-                            Batal
-                        </button>
-                        <button
-                            type="button"
-                            @click="submitForm"
-                            :disabled="form.processing"
-                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/95 text-white text-xs sm:text-sm font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                            <!-- SECTION 1: INFORMASI USAHA & KONTAK -->
+                            <div
+                                class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4"
+                            >
+                                <div
+                                    class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 pb-2.5 border-b border-slate-100"
+                                >
+                                    <span
+                                        class="w-5 h-5 rounded-md bg-primary/10 text-primary flex items-center justify-center text-[11px] font-black"
+                                        >1</span
+                                    >
+                                    <span>Profil Toko &amp; Usaha Supplier</span>
+                                </div>
+
+                                <div
+                                    class="grid grid-cols-1 md:grid-cols-2 gap-4"
+                                >
+                                    <!-- Jenis Supplier -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            Jenis Supplier
+                                            <span class="text-rose-500">*</span>
+                                        </label>
+                                        <select
+                                            v-model="form.jenis_supplier"
+                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all cursor-pointer"
+                                        >
+                                            <option value="" disabled>
+                                                -- Pilih Jenis Supplier --
+                                            </option>
+                                            <option value="KDMP">
+                                                KDMP (Kelompok Dapur Mandiri Pangan)
+                                            </option>
+                                            <option value="Koperasi">
+                                                Koperasi
+                                            </option>
+                                            <option value="Bumdes">
+                                                BUMDes (Badan Usaha Milik Desa)
+                                            </option>
+                                            <option value="Bumdesma">
+                                                BUMDesma (BUMDes Bersama)
+                                            </option>
+                                            <option value="UMKM">
+                                                UMKM (Usaha Mikro, Kecil, Menengah)
+                                            </option>
+                                            <option value="UD">
+                                                UD (Usaha Dagang)
+                                            </option>
+                                            <option value="CV">
+                                                CV (Commanditaire Vennootschap)
+                                            </option>
+                                            <option value="PT">
+                                                PT (Perseroan Terbatas)
+                                            </option>
+                                            <option value="Lainnya">
+                                                Lainnya / Vendor Swasta
+                                            </option>
+                                        </select>
+                                        <p
+                                            v-if="form.errors.jenis_supplier"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ form.errors.jenis_supplier }}
+                                        </p>
+                                    </div>
+
+                                    <!-- Nama Dagang Usaha / Toko -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            Nama Dagang Toko / Usaha
+                                            <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            v-model="form.nama_usaha"
+                                            type="text"
+                                            placeholder="Contoh: Toko Tani Berkah / KDMP Sukamaju"
+                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                        />
+                                        <p
+                                            v-if="form.errors.nama_usaha"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ form.errors.nama_usaha }}
+                                        </p>
+                                    </div>
+
+                                    <!-- Nama Pemilik Usaha -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            Nama Pemilik / Penanggung Jawab
+                                        </label>
+                                        <input
+                                            v-model="form.nama_pemilik"
+                                            type="text"
+                                            placeholder="Contoh: H. Ahmad Subarjo"
+                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                        />
+                                        <p
+                                            v-if="form.errors.nama_pemilik"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ form.errors.nama_pemilik }}
+                                        </p>
+                                    </div>
+
+                                    <!-- No. Telepon / WhatsApp dengan Panduan +62 -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            No. Telp / WhatsApp
+                                        </label>
+                                        <div
+                                            class="flex items-stretch rounded-xl overflow-hidden border border-slate-200 bg-slate-50/60 focus-within:bg-white focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary transition-all"
+                                        >
+                                            <div
+                                                class="flex items-center justify-center px-3.5 bg-slate-100 border-r border-slate-200 text-slate-700 font-bold text-xs select-none tracking-wide shrink-0"
+                                            >
+                                                +62
+                                            </div>
+                                            <input
+                                                :value="rawPhone"
+                                                @input="handlePhoneInput"
+                                                type="tel"
+                                                placeholder="85738291029 (tanpa 0 atau +62)"
+                                                class="w-full min-w-0 border-0 bg-transparent py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-0 focus:shadow-none placeholder:text-slate-400"
+                                            />
+                                        </div>
+                                        <p class="text-[10.5px] text-slate-400">
+                                            Mulai langsung dengan angka 8...
+                                            Disimpan sebagai
+                                            <span
+                                                class="font-mono text-slate-600 font-semibold"
+                                                >62{{ rawPhone || "8..." }}</span
+                                            >
+                                        </p>
+                                        <p
+                                            v-if="form.errors.no_telp"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ form.errors.no_telp }}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SECTION 2: KOMODITAS BAHAN YANG DISEDIAKAN -->
+                            <div
+                                class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4"
+                            >
+                                <div
+                                    class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 flex-wrap"
+                                >
+                                    <div
+                                        class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700"
+                                    >
+                                        <span
+                                            class="w-5 h-5 rounded-md bg-primary/10 text-primary flex items-center justify-center text-[11px] font-black"
+                                            >2</span
+                                        >
+                                        <span>Komoditas Bahan Baku Supplier</span>
+                                    </div>
+                                    <span
+                                        class="text-[11px] font-semibold text-slate-400"
+                                        >Bisa lebih dari 1 item</span
+                                    >
+                                </div>
+
+                                <!-- Input komoditas custom -->
+                                <div class="space-y-3">
+                                    <div class="flex flex-col sm:flex-row gap-2">
+                                        <input
+                                            v-model="currentKomoditasInput"
+                                            @keydown.enter.prevent="
+                                                addKomoditas()
+                                            "
+                                            type="text"
+                                            placeholder="Ketik nama komoditas (misal: Beras Premium, Daging Ayam) lalu Enter"
+                                            class="flex-1 rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                        />
+                                        <button
+                                            type="button"
+                                            @click="addKomoditas()"
+                                            class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+                                        >
+                                            <Plus class="w-3.5 h-3.5" />
+                                            <span>Tambah</span>
+                                        </button>
+                                    </div>
+
+                                    <!-- List Komoditas Terpilih -->
+                                    <div
+                                        v-if="form.komoditas.length > 0"
+                                        class="p-3 bg-emerald-50/40 rounded-xl border border-emerald-200/70 flex flex-wrap gap-2"
+                                    >
+                                        <span
+                                            v-for="(item, idx) in form.komoditas"
+                                            :key="idx"
+                                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300/80"
+                                        >
+                                            {{ item }}
+                                            <button
+                                                type="button"
+                                                @click="removeKomoditas(idx)"
+                                                class="hover:text-rose-600 transition-colors p-0.5 rounded-full cursor-pointer"
+                                                title="Hapus komoditas"
+                                            >
+                                                <X class="w-3.5 h-3.5" />
+                                            </button>
+                                        </span>
+                                    </div>
+
+                                    <!-- Quick Suggestions -->
+                                    <div>
+                                        <span
+                                            class="text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-2"
+                                            >Saran Cepat:</span
+                                        >
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <button
+                                                v-for="sug in komoditasSuggestions"
+                                                :key="sug"
+                                                type="button"
+                                                @click="addKomoditas(sug)"
+                                                :disabled="
+                                                    form.komoditas.includes(sug)
+                                                "
+                                                :class="[
+                                                    'text-[11px] px-2.5 py-1 rounded-lg border font-semibold transition-colors',
+                                                    form.komoditas.includes(sug)
+                                                        ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                                                        : 'bg-white hover:bg-primary/10 hover:text-primary hover:border-primary/30 text-slate-600 border-slate-200 cursor-pointer',
+                                                ]"
+                                            >
+                                                + {{ sug }}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SECTION 3: WILAYAH ADMINISTRASI & ALAMAT -->
+                            <div
+                                class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4"
+                            >
+                                <div
+                                    class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 pb-2.5 border-b border-slate-100"
+                                >
+                                    <span
+                                        class="w-5 h-5 rounded-md bg-primary/10 text-primary flex items-center justify-center text-[11px] font-black"
+                                        >3</span
+                                    >
+                                    <span>Wilayah Administrasi &amp; Alamat Lengkap</span>
+                                </div>
+
+                                <div
+                                    class="grid grid-cols-1 sm:grid-cols-2 gap-4"
+                                >
+                                    <!-- Provinsi -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                            >Provinsi</label
+                                        >
+                                        <div class="relative">
+                                            <select
+                                                :value="form.provinsi"
+                                                @change="
+                                                    onProvinceChange(
+                                                        $event.target.value,
+                                                    )
+                                                "
+                                                :disabled="isLoadingProvinces"
+                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
+                                            >
+                                                <option value="">
+                                                    -- Pilih Provinsi --
+                                                </option>
+                                                <option
+                                                    v-for="prov in provinces"
+                                                    :key="prov.code"
+                                                    :value="prov.name"
+                                                >
+                                                    {{ prov.name }}
+                                                </option>
+                                            </select>
+                                            <Loader2
+                                                v-if="isLoadingProvinces"
+                                                class="w-4 h-4 text-slate-400 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <!-- Kabupaten / Kota -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                            >Kabupaten / Kota</label
+                                        >
+                                        <div class="relative">
+                                            <select
+                                                :value="form.kabupaten"
+                                                @change="
+                                                    onRegencyChange(
+                                                        $event.target.value,
+                                                    )
+                                                "
+                                                :disabled="
+                                                    isLoadingRegencies ||
+                                                    !form.provinsi
+                                                "
+                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
+                                            >
+                                                <option value="">
+                                                    -- Pilih Kab/Kota --
+                                                </option>
+                                                <option
+                                                    v-for="reg in regencies"
+                                                    :key="reg.code"
+                                                    :value="reg.displayName"
+                                                >
+                                                    {{ reg.displayName }}
+                                                </option>
+                                            </select>
+                                            <Loader2
+                                                v-if="isLoadingRegencies"
+                                                class="w-4 h-4 text-slate-400 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <!-- Kecamatan -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                            >Kecamatan</label
+                                        >
+                                        <div class="relative">
+                                            <select
+                                                :value="form.kecamatan"
+                                                @change="
+                                                    onDistrictChange(
+                                                        $event.target.value,
+                                                    )
+                                                "
+                                                :disabled="
+                                                    isLoadingDistricts ||
+                                                    !form.kabupaten
+                                                "
+                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
+                                            >
+                                                <option value="">
+                                                    -- Pilih Kecamatan --
+                                                </option>
+                                                <option
+                                                    v-for="dist in districts"
+                                                    :key="dist.code"
+                                                    :value="dist.name"
+                                                >
+                                                    {{ dist.name }}
+                                                </option>
+                                            </select>
+                                            <Loader2
+                                                v-if="isLoadingDistricts"
+                                                class="w-4 h-4 text-slate-400 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <!-- Kelurahan / Desa -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                            >Kelurahan / Desa</label
+                                        >
+                                        <div class="relative">
+                                            <select
+                                                :value="form.kelurahan"
+                                                @change="
+                                                    onVillageChange(
+                                                        $event.target.value,
+                                                    )
+                                                "
+                                                :disabled="
+                                                    isLoadingVillages ||
+                                                    !form.kecamatan
+                                                "
+                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
+                                            >
+                                                <option value="">
+                                                    -- Pilih Kelurahan/Desa --
+                                                </option>
+                                                <option
+                                                    v-for="vil in villages"
+                                                    :key="vil.code"
+                                                    :value="vil.name"
+                                                >
+                                                    {{ vil.name }}
+                                                </option>
+                                            </select>
+                                            <Loader2
+                                                v-if="isLoadingVillages"
+                                                class="w-4 h-4 text-slate-400 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Alamat Lengkap -->
+                                <div class="space-y-1.5">
+                                    <label
+                                        class="block text-xs font-bold text-slate-700"
+                                        >Alamat Lengkap / Jalan / RT RW</label
+                                    >
+                                    <textarea
+                                        v-model="form.alamat_lengkap"
+                                        rows="2"
+                                        placeholder="Contoh: Jl. Diponegoro No. 12, RT 02 / RW 04"
+                                        class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none"
+                                    ></textarea>
+                                </div>
+
+                                <!-- Kode Pos & Status -->
+                                <div
+                                    class="grid grid-cols-1 md:grid-cols-2 gap-4"
+                                >
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                            >Kode Pos</label
+                                        >
+                                        <input
+                                            v-model="form.kode_pos"
+                                            type="text"
+                                            placeholder="Contoh: 81119"
+                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                        />
+                                    </div>
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                            >Status Mitra Supplier</label
+                                        >
+                                        <select
+                                            v-model="form.is_aktif"
+                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary cursor-pointer"
+                                        >
+                                            <option :value="true">
+                                                Aktif (Memasok)
+                                            </option>
+                                            <option :value="false">
+                                                Nonaktif
+                                            </option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <MasterEffectiveDateBox
+                                :is-editing="isEditing"
+                                v-model:history-mode="form.history_mode"
+                                v-model:berlaku-mulai="form.berlaku_mulai"
+                                v-model:alasan-perubahan="form.alasan_perubahan"
+                                entity-label="supplier"
+                            />
+                        </div>
+
+                        <!-- Modal Footer -->
+                        <div
+                            class="px-5 sm:px-6 py-4 border-t border-slate-100 bg-white flex items-center justify-end gap-2.5 shrink-0"
                         >
-                            <Check class="w-4 h-4" />
-                            {{
-                                form.processing
-                                    ? "Menyimpan..."
-                                    : isEditing
-                                      ? "Simpan Perubahan"
-                                      : "Tambah Supplier"
-                            }}
-                        </button>
+                            <button
+                                type="button"
+                                @click="closeModal"
+                                :disabled="form.processing"
+                                class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                @click="submitForm"
+                                :disabled="form.processing"
+                                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                            >
+                                <Loader2
+                                    v-if="form.processing"
+                                    class="w-4 h-4 animate-spin"
+                                />
+                                <Check v-else class="w-4 h-4" />
+                                <span>{{
+                                    form.processing
+                                        ? "Menyimpan..."
+                                        : isEditing
+                                          ? "Simpan Perubahan"
+                                          : "Tambah Supplier"
+                                }}</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </Transition>
         </Teleport>
 
         <!-- ─── MODAL CONFIRM DELETE ────────────────────────────────────────── -->
         <Teleport to="body">
-            <div
-                v-if="isDeleteModalOpen"
-                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+            <Transition
+                enter-active-class="transition duration-200 ease-out"
+                enter-from-class="opacity-0"
+                enter-to-class="opacity-100"
+                leave-active-class="transition duration-150 ease-in"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0"
             >
                 <div
-                    class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6 animate-in zoom-in-95 duration-150"
+                    v-if="isDeleteModalOpen"
+                    @click.self="closeDeleteModal"
+                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
                 >
                     <div
-                        class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mb-4 border border-rose-100"
+                        class="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-md p-6 my-auto"
                     >
-                        <Trash2 class="w-6 h-6" />
-                    </div>
-                    <h3 class="text-base font-bold text-slate-900">
-                        Hapus Data Supplier Rekanan?
-                    </h3>
-                    <p class="text-xs sm:text-sm text-slate-600 mt-2">
-                        Apakah Anda yakin ingin menghapus data supplier
-                        <span class="font-bold text-slate-800"
-                            >"{{ supplierToDelete?.nama_usaha }}"</span
-                        >? Tindakan ini tidak dapat dibatalkan.
-                    </p>
+                        <div class="flex items-start gap-3.5">
+                            <div
+                                class="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200/80 shrink-0"
+                            >
+                                <AlertTriangle class="w-5 h-5" />
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="text-base font-bold text-slate-900">
+                                    Arsipkan Data Supplier?
+                                </h3>
+                                <p
+                                    class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed"
+                                >
+                                    Supplier
+                                    <span class="font-bold text-slate-900"
+                                        >"{{
+                                            supplierToDelete?.nama_usaha
+                                        }}"</span
+                                    >
+                                    akan dinonaktifkan &amp; diarsipkan. Seluruh
+                                    catatan PO, transaksi keuangan, dan
+                                    penerimaan barang terdahulu tetap aman.
+                                </p>
+                            </div>
+                        </div>
 
-                    <div class="mt-6 flex items-center justify-end gap-3">
-                        <button
-                            type="button"
-                            @click="closeDeleteModal"
-                            class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                        <div
+                            class="mt-6 flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100"
                         >
-                            Batal
-                        </button>
-                        <button
-                            type="button"
-                            @click="submitDelete"
-                            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer"
-                        >
-                            Ya, Hapus Data
-                        </button>
+                            <button
+                                type="button"
+                                @click="closeDeleteModal"
+                                :disabled="isDeleting"
+                                class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                @click="submitDelete"
+                                :disabled="isDeleting"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                <Loader2
+                                    v-if="isDeleting"
+                                    class="w-4 h-4 animate-spin"
+                                />
+                                <Trash2 v-else class="w-4 h-4" />
+                                <span>{{
+                                    isDeleting
+                                        ? "Mengarsipkan..."
+                                        : "Ya, Arsipkan"
+                                }}</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </Transition>
         </Teleport>
+
+        <MasterHistoryTimelineModal
+            :show="Boolean(historyModalTarget)"
+            entity-type="supplier"
+            :title="`Riwayat Perubahan Supplier`"
+            :subtitle="historyModalTarget?.nama_usaha || ''"
+            :histories="historyModalTarget?.histories || []"
+            @close="historyModalTarget = null"
+        />
     </AppLayout>
 </template>

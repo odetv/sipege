@@ -1,4 +1,14 @@
 <script setup>
+import { computed } from "vue";
+import { usePage } from "@inertiajs/vue3";
+import { getResolvedLogoUrl } from "@/Services/unitLogoResolver";
+
+const page = usePage();
+const footerLogoSrc = computed(() => {
+    const entry = page.props?.resolvedLogos?.web_logo;
+    return (entry?.is_filled && entry?.url) ? entry.url : getResolvedLogoUrl("web_logo");
+});
+
 defineProps({
     appName: {
         type: String,
@@ -23,9 +33,10 @@ defineProps({
             </p>
             <div class="flex items-center gap-1.5 text-slate-400 text-[11px] sm:text-xs">
                 <img
-                    src="/images/logo/BGN_LOGO_MAIN.png"
+                    :src="footerLogoSrc"
                     alt="Logo BGN"
                     class="h-3.5 w-3.5 object-contain opacity-75"
+                    onerror="this.src = '/images/logo/BGN_LOGO_MAIN.png'"
                 />
                 <span>{{ organization }}</span>
             </div>

@@ -24,7 +24,7 @@ class AbsensiPetugas extends Model
 
     public function petugas(): BelongsTo
     {
-        return $this->belongsTo(Petugas::class, 'petugas_id');
+        return $this->belongsTo(Petugas::class, 'petugas_id')->withTrashed();
     }
 
     public function unitSppg(): BelongsTo

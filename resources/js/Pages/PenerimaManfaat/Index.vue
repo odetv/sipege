@@ -30,6 +30,8 @@ import PenerimaManfaatFilterBar from "@/Pages/PenerimaManfaat/Partials/PenerimaM
 import PenerimaManfaatTable from "@/Pages/PenerimaManfaat/Partials/PenerimaManfaatTable.vue";
 import PenerimaManfaatDetailModal from "@/Pages/PenerimaManfaat/Partials/PenerimaManfaatDetailModal.vue";
 import PenerimaManfaatDeleteModal from "@/Pages/PenerimaManfaat/Partials/PenerimaManfaatDeleteModal.vue";
+import MasterHistoryTimelineModal from "@/Components/MasterHistoryTimelineModal.vue";
+import MasterAsOfDateBar from "@/Components/MasterAsOfDateBar.vue";
 
 const props = defineProps({
     user: {
@@ -43,6 +45,10 @@ const props = defineProps({
     kelompokList: {
         type: Array,
         default: () => [],
+    },
+    asOfDate: {
+        type: String,
+        default: null,
     },
     stats: {
         type: Object,
@@ -452,6 +458,19 @@ const isDeleteOpen = ref(false);
 const deletingKelompok = ref(null);
 const isDeleting = ref(false);
 
+// History modal & asOfDate navigation
+const historyModalTarget = ref(null);
+function openHistory(item) {
+    historyModalTarget.value = item;
+}
+function handleAsOfDateChange(tgl) {
+    router.get(
+        route("penerima-manfaat.index"),
+        tgl ? { tanggal: tgl } : {},
+        { preserveState: true, preserveScroll: true }
+    );
+}
+
 function resetFilters() {
     searchQuery.value = "";
     selectedKategori.value = "";
@@ -543,6 +562,13 @@ function executeDelete() {
             </div>
 
             <!-- ================= 5 RINGKASAN UTAMA METRIC CARDS ================= -->
+            <MasterAsOfDateBar
+                :as-of-date="asOfDate"
+                entity-label="Kelompok Penerima Manfaat"
+                @change="handleAsOfDateChange"
+                @reset="handleAsOfDateChange('')"
+            />
+
             <PenerimaManfaatStats
                 :stats="stats"
                 :kelompok-list="kelompokList"
@@ -582,7 +608,7 @@ function executeDelete() {
                         </CardDescription>
                     </div>
 
-                    <div class="shrink-0 w-full sm:w-auto pl-10.5 sm:pl-0">
+                    <div v-if="!asOfDate" class="shrink-0 w-full sm:w-auto pl-10.5 sm:pl-0">
                         <Link
                             :href="route('penerima-manfaat.create')"
                             class="inline-flex items-center justify-center gap-2 h-10 px-4 w-full sm:w-auto text-xs font-semibold rounded-lg bg-primary hover:bg-primary/90 text-white shadow-xs transition-colors cursor-pointer"
@@ -613,7 +639,9 @@ function executeDelete() {
                         :filtered-kelompok-list="filteredKelompokList"
                         :visible-columns="visibleColumns"
                         :visible-column-count="visibleColumnCount"
+                        :as-of-date="asOfDate"
                         @open-detail="openDetail"
+                        @open-history="openHistory"
                         @confirm-delete="confirmDelete"
                         @toggle-status="handleToggleStatus"
                         @reset-filters="resetFilters"
@@ -636,6 +664,15 @@ function executeDelete() {
             :is-deleting="isDeleting"
             @close="closeDeleteModal"
             @confirm="executeDelete"
+        />
+
+        <MasterHistoryTimelineModal
+            :show="Boolean(historyModalTarget)"
+            entity-type="kpm"
+            title="Riwayat Perubahan Penerima Manfaat"
+            :subtitle="historyModalTarget?.nama_kelompok || ''"
+            :histories="historyModalTarget?.histories || []"
+            @close="historyModalTarget = null"
         />
     </AppLayout>
 </template>
