@@ -367,6 +367,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/sop', [PetunjukController::class, 'sop'])->name('sop');
         Route::get('/juknis', [PetunjukController::class, 'juknis'])->name('juknis');
         Route::get('/pedoman', [PetunjukController::class, 'pedoman'])->name('pedoman');
+        Route::get('/sistem', [PetunjukController::class, 'sistem'])->name('sistem');
         Route::get('/stream/{type}/{filename}', [PetunjukController::class, 'stream'])->name('stream');
         Route::get('/download/{type}/{filename}', [PetunjukController::class, 'download'])->name('download');
     });

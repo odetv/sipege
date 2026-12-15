@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\SystemGuideCatalog;
 use App\Services\TenantPathResolver;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\File;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -45,11 +47,27 @@ class PetunjukController extends Controller
     }
 
     /**
-     * Stream / Preview dokumen PDF secara inline di browser.
+     * Sub-menu Sistem (Panduan Tata Cara Penggunaan Fitur SIPEGE).
      */
-    public function stream(string $type, string $filename): BinaryFileResponse
+    public function sistem(Request $request): Response
+    {
+        return $this->renderPetunjukView('sistem', $request);
+    }
+
+    /**
+     * Stream / Preview dokumen secara inline di browser.
+     */
+    public function stream(string $type, string $filename): BinaryFileResponse|HttpResponse
     {
         $cleanType = strtolower($type);
+        if ($cleanType === 'sistem') {
+            $guide = SystemGuideCatalog::findBySlug($filename);
+            if (!$guide) {
+                abort(404, 'Panduan sistem tidak ditemukan.');
+            }
+            return response()->view('petunjuk.sistem-guide', ['guide' => $guide]);
+        }
+
         if (!in_array($cleanType, ['sop', 'juknis', 'pedoman'])) {
             abort(404, 'Kategori petunjuk tidak valid.');
         }
@@ -70,11 +88,24 @@ class PetunjukController extends Controller
     }
 
     /**
-     * Download dokumen PDF.
+     * Download dokumen PDF / Panduan Sistem.
      */
-    public function download(string $type, string $filename): BinaryFileResponse
+    public function download(string $type, string $filename): BinaryFileResponse|HttpResponse
     {
         $cleanType = strtolower($type);
+        if ($cleanType === 'sistem') {
+            $guide = SystemGuideCatalog::findBySlug($filename);
+            if (!$guide) {
+                abort(404, 'Panduan sistem tidak ditemukan.');
+            }
+            $html = view('petunjuk.sistem-guide', ['guide' => $guide])->render();
+            $downloadName = $guide['code'] . ' - ' . $guide['short_title'] . '.html';
+            return response($html, 200, [
+                'Content-Type' => 'text/html; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="' . $downloadName . '"',
+            ]);
+        }
+
         if (!in_array($cleanType, ['sop', 'juknis', 'pedoman'])) {
             abort(404, 'Kategori petunjuk tidak valid.');
         }
@@ -131,9 +162,14 @@ class PetunjukController extends Controller
             }
         }
 
-        // Urutkan dokumen: SOP urut nomor, Juknis & Pedoman sesuai urutan
+        // 4. Panduan Sistem SIPEGE (Publik Terstruktur)
+        foreach (SystemGuideCatalog::all() as $guide) {
+            $allDocuments[] = $guide;
+        }
+
+        // Urutkan dokumen: SOP urut nomor, Juknis, Pedoman, dan Sistem sesuai urutan
         usort($allDocuments, function ($a, $b) {
-            $typePriority = ['sop' => 1, 'juknis' => 2, 'pedoman' => 3];
+            $typePriority = ['sop' => 1, 'juknis' => 2, 'pedoman' => 3, 'sistem' => 4];
             $pA = $typePriority[$a['type']] ?? 99;
             $pB = $typePriority[$b['type']] ?? 99;
             if ($pA !== $pB) {
@@ -146,6 +182,7 @@ class PetunjukController extends Controller
         $sopCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'sop'));
         $juknisCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'juknis'));
         $pedomanCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'pedoman'));
+        $sistemCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'sistem'));
 
         // Hitung kategori untuk filter
         $categories = [
@@ -166,6 +203,7 @@ class PetunjukController extends Controller
             'total_sop' => $sopCount,
             'total_juknis' => $juknisCount,
             'total_pedoman' => $pedomanCount,
+            'total_sistem' => $sistemCount,
             'standar' => 'BGN & Kemenkes RI',
             'status' => 'Terverifikasi & Berlaku',
         ];
