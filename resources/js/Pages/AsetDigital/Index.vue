@@ -34,11 +34,24 @@ import {
     RotateCcw,
     Tag,
     FolderOpen,
+    HardDrive,
+    Minimize2,
+    Sparkles,
+    Cloud,
 } from "lucide-vue-next";
+import {
+    ASSET_MAX_IMAGE_BYTES,
+    ASSET_MAX_PDF_BYTES,
+    compressAssetFileToMaxBytes,
+    compressImageToMaxBytes,
+    formatBytesReadable,
+} from "@/Services/fileCompressionHelper";
 
-const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
+const MAX_IMAGE_BYTES = ASSET_MAX_IMAGE_BYTES; // 100 KB
+const MAX_PDF_BYTES = ASSET_MAX_PDF_BYTES; // 5 MB
 const MAX_BATCH_FILES = 20;
-const ALLOWED_EXTS = ["png", "jpg", "jpeg", "webp", "svg", "pdf"];
+const IMAGE_EXTS = ["png", "jpg", "jpeg", "webp", "svg"];
+const ALLOWED_EXTS = [...IMAGE_EXTS, "pdf"];
 
 const props = defineProps({
     activeTab: {
@@ -93,6 +106,30 @@ const props = defineProps({
             total_all: 0,
             total_public: 0,
             total_private: 0,
+        }),
+    },
+    quota: {
+        type: Object,
+        default: () => ({
+            used_files: 0,
+            max_files: null,
+            remaining_files: null,
+            files_percent: 0,
+            used_bytes: 0,
+            max_bytes: 104857600,
+            remaining_bytes: 104857600,
+            used_mb: 0,
+            max_mb: 100,
+            remaining_mb: 100,
+            size_percent: 0,
+            is_file_limit_reached: false,
+            is_size_limit_reached: false,
+            is_limit_reached: false,
+            limit_reason: null,
+            is_cloud_active: true,
+            storage_driver: "cloud",
+            storage_provider: "Cloudflare R2",
+            storage_bucket: null,
         }),
     },
 });
@@ -216,6 +253,8 @@ function filterList(list) {
         result = result.filter((item) => item.visibility === "public");
     } else if (visibilityFilter.value === "private") {
         result = result.filter((item) => item.visibility !== "public");
+    } else if (visibilityFilter.value === "oversized") {
+        result = result.filter((item) => item.is_tenant_owned && item.is_oversized);
     }
     if (!searchQuery.value.trim()) return result;
     const q = searchQuery.value.toLowerCase();
@@ -223,9 +262,25 @@ function filterList(list) {
         (item) =>
             item.title?.toLowerCase().includes(q) ||
             item.filename?.toLowerCase().includes(q) ||
-            item.description?.toLowerCase().includes(q),
+            item.description?.toLowerCase().includes(q) ||
+            item.source_label?.toLowerCase().includes(q),
     );
 }
+
+const allTenantAssets = computed(() =>
+    [
+        ...(props.logos || []),
+        ...(props.denahs || []),
+        ...(props.strukturs || []),
+        ...(props.plangs || []),
+        ...(props.posters || []),
+        ...(props.lainnyas || []),
+    ].filter((item) => Boolean(item?.is_tenant_owned)),
+);
+
+const oversizedTenantAssets = computed(() =>
+    allTenantAssets.value.filter((item) => item.is_oversized && item.can_compress),
+);
 
 const activeTabInfo = computed(
     () => typeTabs.value.find((t) => t.id === currentTab.value) || typeTabs.value[0],
@@ -253,10 +308,12 @@ const currentTabRawItems = computed(() => {
 const tabVisibilityCounts = computed(() => {
     const items = currentTabRawItems.value;
     const pub = items.filter((item) => item.visibility === "public").length;
+    const oversized = items.filter((item) => item.is_tenant_owned && item.is_oversized).length;
     return {
         all: items.length,
         public: pub,
         private: items.length - pub,
+        oversized,
     };
 });
 
@@ -331,11 +388,147 @@ const uploadCategory = ref("logo");
 const uploadVisibility = ref("private");
 const uploadUsageSlots = ref([]);
 const uploadDescription = ref("");
-const uploadQueue = ref([]); // [{ id, file, title, sizeText, isImage, previewUrl, error }]
+const uploadQueue = ref([]); // [{ id, file, title, sizeText, isImage, previewUrl, compressedFromText }]
+const pendingCompressQueue = ref([]); // [{ id, file, isImage, extension, sizeText, maxBytes, maxLabel, error, isCompressing }]
+const isCompressingUploadQueue = ref(false);
 const uploadError = ref("");
 const isDraggingOver = ref(false);
 const isUploadingAsset = ref(false);
 const uploadProgressPct = ref(0);
+
+// ─── KOMPRESI ULANG ASET TERLANJUR MELEBIHI BATAS ────────────────────────────
+const compressingExistingUuids = ref({});
+const bulkCompressProgress = ref({
+    active: false,
+    total: 0,
+    done: 0,
+    succeeded: 0,
+    failed: 0,
+    currentTitle: "",
+});
+
+async function compressAndReplaceExistingItem(item, { reloadAfter = true } = {}) {
+    if (!item?.uuid || !item.can_compress || compressingExistingUuids.value[item.uuid]) {
+        return { ok: false, error: "Berkas tidak dapat dikompres." };
+    }
+    compressingExistingUuids.value = { ...compressingExistingUuids.value, [item.uuid]: true };
+    try {
+        const fetchUrl = item.download_url || item.url;
+        const response = await fetch(fetchUrl, { credentials: "same-origin" });
+        if (!response.ok) {
+            throw new Error(`Gagal mengunduh berkas asli (${response.status}).`);
+        }
+        const blob = await response.blob();
+        const mimeType =
+            blob.type ||
+            (item.is_pdf ? "application/pdf" : `image/${(item.extension || "jpeg").toLowerCase()}`);
+        const originalFile = new File([blob], item.filename || `asset.${(item.extension || "bin").toLowerCase()}`, {
+            type: mimeType,
+        });
+
+        const compressedRes = await compressAssetFileToMaxBytes(originalFile);
+        const targetMax = compressedRes.maxBytes;
+        if (compressedRes.file.size > targetMax) {
+            throw new Error(
+                `Hasil kompresi (${formatBytesReadable(compressedRes.file.size)}) masih melebihi batas ${formatBytesReadable(targetMax)}.`,
+            );
+        }
+
+        const fd = new FormData();
+        fd.append("file", compressedRes.file, compressedRes.file.name);
+
+        const axiosRes = await window.axios.post(
+            route("aset-digital.replace-compressed", { uuid: item.uuid }),
+            fd,
+            { headers: { "Content-Type": "multipart/form-data" } },
+        );
+
+        if (reloadAfter) {
+            showToast(
+                "success",
+                `"${item.title}" dikompres dari ${formatBytesReadable(compressedRes.originalBytes)} → ${formatBytesReadable(compressedRes.compressedBytes)}.`,
+            );
+            router.reload({
+                preserveScroll: true,
+                onSuccess: () => {
+                    if (selectedPreviewItem.value?.uuid === item.uuid && axiosRes?.data?.file) {
+                        selectedPreviewItem.value = axiosRes.data.file;
+                    }
+                },
+            });
+        }
+        return { ok: true, data: axiosRes?.data, compressedRes };
+    } catch (err) {
+        const msg =
+            err?.response?.data?.message ||
+            err?.message ||
+            `Gagal mengompres "${item.title}".`;
+        if (reloadAfter) showToast("error", msg);
+        return { ok: false, error: msg };
+    } finally {
+        const nextMap = { ...compressingExistingUuids.value };
+        delete nextMap[item.uuid];
+        compressingExistingUuids.value = nextMap;
+    }
+}
+
+async function compressAllExistingOversizedAssets() {
+    const targets = [...oversizedTenantAssets.value];
+    if (!targets.length || bulkCompressProgress.value.active) return;
+
+    bulkCompressProgress.value = {
+        active: true,
+        total: targets.length,
+        done: 0,
+        succeeded: 0,
+        failed: 0,
+        currentTitle: targets[0]?.title || "",
+    };
+
+    for (const item of targets) {
+        bulkCompressProgress.value.currentTitle = item.title || item.filename;
+        const res = await compressAndReplaceExistingItem(item, { reloadAfter: false });
+        if (res.ok) {
+            bulkCompressProgress.value.succeeded += 1;
+        } else {
+            bulkCompressProgress.value.failed += 1;
+        }
+        bulkCompressProgress.value.done += 1;
+    }
+
+    const { succeeded, failed } = bulkCompressProgress.value;
+    bulkCompressProgress.value.active = false;
+
+    if (failed === 0) {
+        showToast("success", `Semua ${succeeded} berkas berhasil dikompres sesuai batas ukuran.`);
+    } else if (succeeded > 0) {
+        showToast("success", `${succeeded} berkas dikompres, ${failed} berkas masih perlu peninjauan manual.`);
+    } else {
+        showToast("error", "Belum ada berkas yang berhasil dikompres otomatis.");
+    }
+
+    router.reload({ preserveScroll: true });
+}
+
+function focusOversizedFilter() {
+    if (tabVisibilityCounts.value.oversized > 0) {
+        visibilityFilter.value = "oversized";
+        return;
+    }
+    const tabWithOversized = typeTabs.value.find((tab) => {
+        if (tab.id === "logo") return props.logos.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "denah") return props.denahs.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "struktur") return props.strukturs.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "plang-ruangan") return props.plangs.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "poster") return props.posters.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "lainnya") return props.lainnyas.some((i) => i.is_tenant_owned && i.is_oversized);
+        return false;
+    });
+    if (tabWithOversized) {
+        switchTab(tabWithOversized.id);
+        visibilityFilter.value = "oversized";
+    }
+}
 
 function formatBytesClient(bytes) {
     if (bytes >= 1048576) return (bytes / 1048576).toFixed(2) + " MB";
@@ -348,9 +541,23 @@ function stripExtension(name) {
     return idx > 0 ? name.slice(0, idx) : name;
 }
 
+const queuedBytesTotal = computed(() =>
+    uploadQueue.value.reduce((acc, q) => acc + (Number(q.file?.size) || 0), 0),
+);
+const remainingQuotaBytes = computed(() =>
+    Math.max(0, Number(props.quota?.remaining_bytes ?? 104857600)),
+);
+
 function openUploadModal() {
     if (!props.unitSppg?.id) {
         showToast("error", "Akun belum terhubung ke Unit SPPG.");
+        return;
+    }
+    if (props.quota?.is_limit_reached) {
+        showToast(
+            "error",
+            `Kapasitas penyimpanan SPPG penuh: telah mencapai batas maksimal ${props.quota.max_mb} MB per SPPG. Hapus atau kompres aset lama terlebih dahulu.`,
+        );
         return;
     }
     uploadCategory.value = currentTab.value || "logo";
@@ -376,7 +583,22 @@ function clearUploadQueue() {
         if (q.previewUrl) URL.revokeObjectURL(q.previewUrl);
     }
     uploadQueue.value = [];
+    pendingCompressQueue.value = [];
     if (uploadFileInputRef.value) uploadFileInputRef.value.value = "";
+}
+
+function appendReadyFileToQueue(file, ext, compressedFromText = "") {
+    const isImage = IMAGE_EXTS.includes(ext);
+    uploadQueue.value.push({
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        file,
+        title: stripExtension(file.name),
+        extension: ext.toUpperCase(),
+        sizeText: formatBytesClient(file.size),
+        compressedFromText,
+        isImage,
+        previewUrl: isImage ? URL.createObjectURL(file) : null,
+    });
 }
 
 function validateAndAppendFiles(fileList) {
@@ -385,8 +607,11 @@ function validateAndAppendFiles(fileList) {
     if (!incoming.length) return;
 
     const rejected = [];
+    let runningQueueBytes = queuedBytesTotal.value;
+
     for (const file of incoming) {
-        if (uploadQueue.value.length >= MAX_BATCH_FILES) {
+        const totalSelectedCount = uploadQueue.value.length + pendingCompressQueue.value.length;
+        if (totalSelectedCount >= MAX_BATCH_FILES) {
             rejected.push(`${file.name} (maksimal ${MAX_BATCH_FILES} berkas per unggahan)`);
             continue;
         }
@@ -399,8 +624,33 @@ function validateAndAppendFiles(fileList) {
             rejected.push(`${file.name} (berkas kosong / rusak)`);
             continue;
         }
-        if (file.size > MAX_FILE_BYTES) {
-            rejected.push(`${file.name} (melebihi 15 MB: ${formatBytesClient(file.size)})`);
+
+        const isImage = IMAGE_EXTS.includes(ext);
+        const maxBytes = isImage ? MAX_IMAGE_BYTES : MAX_PDF_BYTES;
+        const maxLabel = isImage ? "100 KB" : "5 MB";
+
+        if (file.size > maxBytes) {
+            const dupPending = pendingCompressQueue.value.some(
+                (p) => p.file.name === file.name && p.file.size === file.size,
+            );
+            if (!dupPending) {
+                pendingCompressQueue.value.push({
+                    id: `cmp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                    file,
+                    isImage,
+                    extension: ext.toUpperCase(),
+                    sizeText: formatBytesClient(file.size),
+                    maxBytes,
+                    maxLabel,
+                    error: "",
+                    isCompressing: false,
+                });
+            }
+            continue;
+        }
+
+        if (runningQueueBytes + file.size > remainingQuotaBytes.value) {
+            rejected.push(`${file.name} (melebihi sisa kapasitas 100 MB per SPPG)`);
             continue;
         }
 
@@ -409,22 +659,56 @@ function validateAndAppendFiles(fileList) {
         );
         if (isDuplicate) continue;
 
-        const isImage = ["png", "jpg", "jpeg", "webp", "svg"].includes(ext);
-        uploadQueue.value.push({
-            id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-            file,
-            title: stripExtension(file.name),
-            extension: ext.toUpperCase(),
-            sizeText: formatBytesClient(file.size),
-            isImage,
-            previewUrl: isImage ? URL.createObjectURL(file) : null,
-        });
+        runningQueueBytes += file.size;
+        appendReadyFileToQueue(file, ext);
     }
 
     if (rejected.length > 0) {
         uploadError.value =
             "Sebagian berkas ditolak validasi: " + rejected.slice(0, 4).join("; ") + (rejected.length > 4 ? ` (+${rejected.length - 4} lainnya)` : "");
     }
+}
+
+async function compressPendingQueueItem(pendingItem) {
+    if (!pendingItem || pendingItem.isCompressing) return;
+    pendingItem.isCompressing = true;
+    pendingItem.error = "";
+    uploadError.value = "";
+    try {
+        const res = await compressAssetFileToMaxBytes(pendingItem.file);
+        if (res.file.size > pendingItem.maxBytes) {
+            pendingItem.error = `Ukuran hasil (${formatBytesClient(res.file.size)}) masih melebihi batas ${pendingItem.maxLabel}.`;
+            return;
+        }
+        if (queuedBytesTotal.value + res.file.size > remainingQuotaBytes.value) {
+            pendingItem.error = "Ukuran hasil melebihi sisa kapasitas 100 MB per SPPG.";
+            return;
+        }
+        const outExt = (res.file.name.split(".").pop() || pendingItem.extension).toLowerCase();
+        appendReadyFileToQueue(res.file, outExt, pendingItem.sizeText);
+        pendingCompressQueue.value = pendingCompressQueue.value.filter((p) => p.id !== pendingItem.id);
+    } catch (err) {
+        pendingItem.error = err?.message || "Gagal mengompres berkas secara otomatis.";
+    } finally {
+        pendingItem.isCompressing = false;
+    }
+}
+
+async function compressAllPendingQueue() {
+    if (isCompressingUploadQueue.value || !pendingCompressQueue.value.length) return;
+    isCompressingUploadQueue.value = true;
+    try {
+        const snapshot = [...pendingCompressQueue.value];
+        for (const item of snapshot) {
+            await compressPendingQueueItem(item);
+        }
+    } finally {
+        isCompressingUploadQueue.value = false;
+    }
+}
+
+function dismissPendingCompressItem(id) {
+    pendingCompressQueue.value = pendingCompressQueue.value.filter((p) => p.id !== id);
 }
 
 function onUploadFileSelect(event) {
@@ -712,12 +996,16 @@ function closeSlotModal() {
     clearSlotUploadFile();
 }
 
+const pendingSlotOversized = ref(null);
+const isCompressingSlotFile = ref(false);
+
 function clearSlotUploadFile() {
     if (slotUploadPreviewUrl.value) {
         URL.revokeObjectURL(slotUploadPreviewUrl.value);
     }
     slotUploadFile.value = null;
     slotUploadPreviewUrl.value = null;
+    pendingSlotOversized.value = null;
     if (slotUploadInputRef.value) slotUploadInputRef.value.value = "";
 }
 
@@ -726,12 +1014,23 @@ function onSlotUploadFileChange(e) {
     const file = e.target?.files?.[0];
     if (!file) return;
     const ext = (file.name.split(".").pop() || "").toLowerCase();
-    if (!["png", "jpg", "jpeg", "webp", "svg"].includes(ext)) {
+    if (!IMAGE_EXTS.includes(ext)) {
         slotModalError.value = "Logo slot harus berupa gambar (PNG, JPG, JPEG, WEBP, atau SVG).";
         return;
     }
-    if (file.size > MAX_FILE_BYTES) {
-        slotModalError.value = "Ukuran berkas melebihi batas maksimal 15 MB.";
+    if (file.size > MAX_IMAGE_BYTES) {
+        clearSlotUploadFile();
+        pendingSlotOversized.value = {
+            file,
+            name: file.name,
+            sizeText: formatBytesClient(file.size),
+            error: "",
+        };
+        if (slotUploadInputRef.value) slotUploadInputRef.value.value = "";
+        return;
+    }
+    if (file.size > remainingQuotaBytes.value) {
+        slotModalError.value = `Ukuran berkas melebihi sisa kapasitas Aset Digital (${props.quota?.remaining_mb} MB tersisa dari batas 100 MB).`;
         return;
     }
     clearSlotUploadFile();
@@ -739,6 +1038,35 @@ function onSlotUploadFileChange(e) {
     slotUploadPreviewUrl.value = URL.createObjectURL(file);
     if (!slotUploadTitle.value.trim()) {
         slotUploadTitle.value = `${activeSlotMeta.value?.short_label || "Logo"} - ${stripExtension(file.name)}`;
+    }
+}
+
+async function compressPendingSlotFile() {
+    if (!pendingSlotOversized.value?.file || isCompressingSlotFile.value) return;
+    isCompressingSlotFile.value = true;
+    pendingSlotOversized.value.error = "";
+    slotModalError.value = "";
+    try {
+        const res = await compressImageToMaxBytes(pendingSlotOversized.value.file, MAX_IMAGE_BYTES);
+        if (res.file.size > MAX_IMAGE_BYTES) {
+            pendingSlotOversized.value.error = `Hasil kompresi (${formatBytesClient(res.file.size)}) masih melebihi batas 100 KB.`;
+            return;
+        }
+        if (res.file.size > remainingQuotaBytes.value) {
+            pendingSlotOversized.value.error = `Ukuran hasil melebihi sisa kapasitas Aset Digital (${props.quota?.remaining_mb} MB tersisa dari 100 MB).`;
+            return;
+        }
+        const compressedFile = res.file;
+        pendingSlotOversized.value = null;
+        slotUploadFile.value = compressedFile;
+        slotUploadPreviewUrl.value = URL.createObjectURL(compressedFile);
+        if (!slotUploadTitle.value.trim()) {
+            slotUploadTitle.value = `${activeSlotMeta.value?.short_label || "Logo"} - ${stripExtension(compressedFile.name)}`;
+        }
+    } catch (err) {
+        pendingSlotOversized.value.error = err?.message || "Gagal mengompres gambar logo secara otomatis.";
+    } finally {
+        isCompressingSlotFile.value = false;
     }
 }
 
@@ -926,11 +1254,12 @@ const pageTitle = computed(() => {
                     <button
                         type="button"
                         @click="openUploadModal"
-                        :disabled="!unitSppg?.id"
-                        class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
+                        :disabled="!unitSppg?.id || quota.is_limit_reached"
+                        :title="quota.is_limit_reached ? 'Kapasitas Aset Digital penuh (100 MB). Hapus atau kompres berkas lama terlebih dahulu.' : 'Unggah aset digital baru'"
+                        class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <UploadCloud class="w-4 h-4" />
-                        <span>Unggah Aset</span>
+                        <span>{{ quota.is_limit_reached ? 'Kapasitas Penuh' : 'Unggah Aset' }}</span>
                     </button>
 
                     <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80">
@@ -963,6 +1292,155 @@ const pageTitle = computed(() => {
                             <List class="w-4 h-4" />
                             <span class="hidden sm:inline">List</span>
                         </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ─── 1B. PANEL INDIKATOR KUOTA PENYIMPANAN ASET SPPG (UNLIMITED FILE / 100 MB) ─ -->
+            <div
+                :class="[
+                    'p-4 rounded-2xl border shadow-2xs space-y-3',
+                    quota.is_limit_reached
+                        ? 'bg-rose-50/90 border-rose-200'
+                        : 'bg-white border-slate-200/80',
+                ]"
+            >
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 flex-wrap text-xs font-extrabold text-slate-800">
+                        <HardDrive class="w-4 h-4 text-primary shrink-0" />
+                        <span>Kuota Penyimpanan SPPG</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                            File Unlimited • Maks. {{ quota.max_mb }} MB per SPPG
+                        </span>
+                        <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            Gambar ≤ 100 KB • PDF ≤ 5 MB
+                        </span>
+                        <span
+                            :class="[
+                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border',
+                                quota.is_cloud_active
+                                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200',
+                            ]"
+                            :title="quota.storage_bucket ? `Bucket: ${quota.storage_bucket}` : 'Penyimpanan Aktif'"
+                        >
+                            <Cloud class="w-3 h-3 shrink-0" />
+                            <span>{{ quota.storage_provider || 'Cloudflare R2' }}</span>
+                        </span>
+                    </div>
+                    <span
+                        v-if="quota.is_limit_reached"
+                        class="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-700"
+                    >
+                        <AlertTriangle class="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                            Kapasitas tercapai ({{ quota.max_mb }} MB Penuh) — hapus atau kompres berkas lama untuk mengunggah baru
+                        </span>
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                    <!-- Ringkasan Jumlah File (Unlimited) -->
+                    <div class="p-3 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1.5 flex flex-col justify-between">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-slate-700">Jumlah Berkas Pribadi</span>
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-mono font-black text-slate-900">
+                                    {{ quota.used_files }} File
+                                </span>
+                                <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
+                                    Unlimited
+                                </span>
+                            </div>
+                        </div>
+                        <p class="text-[10.5px] text-slate-500">
+                            Mencakup berkas Aset Digital dan unggahan dari fitur lainnya. Jumlah file tidak dibatasi, hanya mengikuti batas kapasitas penyimpanan.
+                        </p>
+                    </div>
+
+                    <!-- Limit Ukuran Penyimpanan -->
+                    <div class="p-3 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-slate-700">Kapasitas Penyimpanan</span>
+                            <span class="font-mono font-black" :class="quota.is_size_limit_reached ? 'text-rose-600' : 'text-slate-900'">
+                                {{ quota.used_mb }} MB / {{ quota.max_mb }} MB
+                            </span>
+                        </div>
+                        <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                                class="h-full rounded-full transition-all duration-300"
+                                :class="quota.is_size_limit_reached ? 'bg-rose-500' : (quota.size_percent >= 80 ? 'bg-amber-500' : 'bg-emerald-500')"
+                                :style="{ width: `${quota.size_percent}%` }"
+                            ></div>
+                        </div>
+                        <p class="text-[10.5px] text-slate-500">
+                            Tersisa <strong>{{ quota.remaining_mb }} MB</strong> lagi
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ─── 1C. BANNER KOMPRESI BERKAS TERLANJUR MELEBIHI BATAS ────────── -->
+            <div
+                v-if="oversizedTenantAssets.length > 0 || bulkCompressProgress.active"
+                class="p-4 rounded-2xl bg-amber-50/90 border border-amber-200 shadow-2xs space-y-3"
+            >
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-start gap-2.5 text-xs text-amber-950">
+                        <div class="p-2 rounded-xl bg-amber-100 text-amber-700 border border-amber-200 shrink-0">
+                            <Minimize2 class="w-4 h-4" />
+                        </div>
+                        <div class="space-y-0.5">
+                            <p class="font-extrabold">
+                                {{ oversizedTenantAssets.length }} Berkas Aset SPPG Melebihi Batas Ukuran Baru
+                            </p>
+                            <p class="text-[11px] text-amber-800">
+                                Ketentuan baru membatasi <strong>Gambar maks. 100 KB</strong> dan <strong>PDF maks. 5 MB</strong>.
+                                Anda dapat langsung mengompres berkas lama tanpa kehilangan riwayat atau menimpa ulang secara manual.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                        <button
+                            type="button"
+                            :disabled="bulkCompressProgress.active"
+                            @click="focusOversizedFilter"
+                            class="px-3 py-2 rounded-xl border border-amber-300 bg-white hover:bg-amber-100/60 text-amber-900 font-bold text-xs cursor-pointer transition disabled:opacity-50"
+                        >
+                            Lihat Berkas ({{ oversizedTenantAssets.length }})
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="bulkCompressProgress.active"
+                            @click="compressAllExistingOversizedAssets"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-2xs cursor-pointer transition disabled:opacity-60"
+                        >
+                            <Loader2 v-if="bulkCompressProgress.active" class="w-3.5 h-3.5 animate-spin" />
+                            <Sparkles v-else class="w-3.5 h-3.5" />
+                            <span>
+                                {{
+                                    bulkCompressProgress.active
+                                        ? `Mengompres (${bulkCompressProgress.done}/${bulkCompressProgress.total})...`
+                                        : `Kompres Semua (${oversizedTenantAssets.length})`
+                                }}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <div v-if="bulkCompressProgress.active" class="space-y-1.5 pt-1">
+                    <div class="flex items-center justify-between text-[11px] font-semibold text-amber-900">
+                        <span class="truncate max-w-md">Memproses: {{ bulkCompressProgress.currentTitle }}</span>
+                        <span class="font-mono">{{ bulkCompressProgress.done }} / {{ bulkCompressProgress.total }}</span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-amber-200/70 overflow-hidden">
+                        <div
+                            class="h-full bg-amber-600 rounded-full transition-all duration-200"
+                            :style="{
+                                width: `${bulkCompressProgress.total > 0 ? Math.round((bulkCompressProgress.done / bulkCompressProgress.total) * 100) : 0}%`,
+                            }"
+                        ></div>
                     </div>
                 </div>
             </div>
@@ -1365,6 +1843,21 @@ const pageTitle = computed(() => {
                             <span>Pribadi</span>
                             <span class="text-[10px] opacity-80">({{ tabVisibilityCounts.private }})</span>
                         </button>
+                        <button
+                            v-if="tabVisibilityCounts.oversized > 0 || visibilityFilter === 'oversized'"
+                            type="button"
+                            @click="visibilityFilter = 'oversized'"
+                            :class="[
+                                'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1',
+                                visibilityFilter === 'oversized'
+                                    ? 'bg-rose-600 text-white shadow-xs'
+                                    : 'text-rose-700 hover:bg-rose-50',
+                            ]"
+                        >
+                            <Minimize2 class="w-3 h-3" />
+                            <span>Melebihi Batas</span>
+                            <span class="text-[10px] opacity-80">({{ tabVisibilityCounts.oversized }})</span>
+                        </button>
                     </div>
                 </div>
 
@@ -1424,11 +1917,11 @@ const pageTitle = computed(() => {
                                 </span>
                             </div>
 
-                            <!-- Flag Visibilitas (Global Publik Read-Only vs Pribadi Milik Unit) -->
+                            <!-- Flag Visibilitas (Global/Publik vs Pribadi Milik Unit) -->
                             <span
-                                v-if="item.is_readonly || !item.is_tenant_owned"
+                                v-if="item.visibility === 'public' || !item.is_tenant_owned"
                                 class="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border shadow-2xs backdrop-blur-xs bg-emerald-50/95 text-emerald-700 border-emerald-200"
-                                title="Aset Publik Global (hanya dapat dilihat dan diunduh)"
+                                :title="!item.is_tenant_owned ? 'Aset Publik Global (hanya dapat dilihat dan diunduh)' : 'Aset Publik SPPG'"
                             >
                                 <Globe class="w-3 h-3" />
                                 <span>Publik</span>
@@ -1450,6 +1943,24 @@ const pageTitle = computed(() => {
                         <!-- Card Info & Actions -->
                         <div class="p-4 space-y-3 flex-1 flex flex-col justify-between">
                             <div class="space-y-1">
+                                <div v-if="item.is_external_source || item.is_oversized" class="flex flex-wrap gap-1 mb-1">
+                                    <span
+                                        v-if="item.is_external_source && item.source_label"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9.5px] font-extrabold"
+                                        :title="item.description || item.source_label"
+                                    >
+                                        <Layers class="w-2.5 h-2.5 shrink-0" />
+                                        <span>{{ item.source_label }}</span>
+                                    </span>
+                                    <span
+                                        v-if="item.is_oversized"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[9.5px] font-extrabold"
+                                        :title="`Melebihi batas maksimal ${item.max_allowed_label}`"
+                                    >
+                                        <AlertTriangle class="w-2.5 h-2.5 shrink-0" />
+                                        <span>Melebihi {{ item.max_allowed_label }}</span>
+                                    </span>
+                                </div>
                                 <h3
                                     class="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 leading-snug group-hover:text-primary transition-colors cursor-pointer"
                                     :title="item.title"
@@ -1476,11 +1987,28 @@ const pageTitle = computed(() => {
                             </div>
 
                             <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                                <span class="text-[11px] font-bold text-slate-500 font-mono">
+                                <span
+                                    :class="[
+                                        'text-[11px] font-bold font-mono',
+                                        item.is_oversized ? 'text-rose-600' : 'text-slate-500',
+                                    ]"
+                                >
                                     {{ item.size }}
                                 </span>
 
-                                <div class="flex items-center gap-1">
+                                <div class="flex items-center gap-1 flex-wrap justify-end">
+                                    <button
+                                        v-if="item.can_compress && item.is_oversized"
+                                        type="button"
+                                        :disabled="Boolean(compressingExistingUuids[item.uuid]) || bulkCompressProgress.active"
+                                        @click="compressAndReplaceExistingItem(item)"
+                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-extrabold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 transition cursor-pointer disabled:opacity-50"
+                                        :title="`Kompres ke ≤ ${item.max_allowed_label}`"
+                                    >
+                                        <Loader2 v-if="compressingExistingUuids[item.uuid]" class="w-3 h-3 animate-spin" />
+                                        <Minimize2 v-else class="w-3 h-3" />
+                                        <span>{{ compressingExistingUuids[item.uuid] ? "..." : "Kompres" }}</span>
+                                    </button>
                                     <button
                                         v-if="item.is_public && item.public_url"
                                         type="button"
@@ -1573,11 +2101,27 @@ const pageTitle = computed(() => {
                                         </div>
                                     </td>
                                     <td class="py-2.5 px-4">
-                                        <div
-                                            class="font-bold text-slate-900 hover:text-primary cursor-pointer transition"
-                                            @click="openPreview(item)"
-                                        >
-                                            {{ item.title }}
+                                        <div class="flex flex-wrap items-center gap-1 mb-0.5">
+                                            <div
+                                                class="font-bold text-slate-900 hover:text-primary cursor-pointer transition"
+                                                @click="openPreview(item)"
+                                            >
+                                                {{ item.title }}
+                                            </div>
+                                            <span
+                                                v-if="item.is_external_source && item.source_label"
+                                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9.5px] font-extrabold"
+                                            >
+                                                <Layers class="w-2.5 h-2.5 shrink-0" />
+                                                <span>{{ item.source_label }}</span>
+                                            </span>
+                                            <span
+                                                v-if="item.is_oversized"
+                                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[9.5px] font-extrabold"
+                                            >
+                                                <AlertTriangle class="w-2.5 h-2.5 shrink-0" />
+                                                <span>Melebihi {{ item.max_allowed_label }}</span>
+                                            </span>
                                         </div>
                                         <p v-if="item.description" class="text-[11px] text-slate-500 line-clamp-1">
                                             {{ item.description }}
@@ -1601,9 +2145,9 @@ const pageTitle = computed(() => {
                                     </td>
                                     <td class="py-2.5 px-4">
                                         <span
-                                            v-if="item.is_readonly || !item.is_tenant_owned"
+                                            v-if="item.visibility === 'public' || !item.is_tenant_owned"
                                             class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
-                                            title="Aset Publik Global (hanya dapat dilihat dan diunduh)"
+                                            :title="!item.is_tenant_owned ? 'Aset Publik Global (hanya dapat dilihat dan diunduh)' : 'Aset Publik SPPG'"
                                         >
                                             <Globe class="w-3 h-3" />
                                             <span>Publik</span>
@@ -1617,7 +2161,7 @@ const pageTitle = computed(() => {
                                             <span>Pribadi</span>
                                         </span>
                                     </td>
-                                    <td class="py-2.5 px-4 font-mono font-semibold text-slate-600">
+                                    <td class="py-2.5 px-4 font-mono font-semibold" :class="item.is_oversized ? 'text-rose-600' : 'text-slate-600'">
                                         {{ item.size }}
                                     </td>
                                     <td class="py-2.5 px-4 font-mono text-[11px] text-slate-500">
@@ -1625,6 +2169,18 @@ const pageTitle = computed(() => {
                                     </td>
                                     <td class="py-2.5 px-4 text-right">
                                         <div class="flex items-center justify-end gap-1.5">
+                                            <button
+                                                v-if="item.can_compress && item.is_oversized"
+                                                type="button"
+                                                :disabled="Boolean(compressingExistingUuids[item.uuid]) || bulkCompressProgress.active"
+                                                @click="compressAndReplaceExistingItem(item)"
+                                                class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-extrabold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 cursor-pointer disabled:opacity-50"
+                                                :title="`Kompres otomatis ke ≤ ${item.max_allowed_label}`"
+                                            >
+                                                <Loader2 v-if="compressingExistingUuids[item.uuid]" class="w-3 h-3 animate-spin" />
+                                                <Minimize2 v-else class="w-3 h-3" />
+                                                <span>{{ compressingExistingUuids[item.uuid] ? "..." : "Kompres" }}</span>
+                                            </button>
                                             <button
                                                 v-if="item.is_public && item.public_url"
                                                 type="button"
@@ -1697,8 +2253,10 @@ const pageTitle = computed(() => {
                         <p class="text-xs text-slate-500">
                             {{ searchQuery
                                 ? `Tidak ada berkas yang cocok dengan kata kunci "${searchQuery}".`
-                                : visibilityFilter !== 'all'
-                                    ? `Belum ada berkas ${activeTabInfo.label.toLowerCase()} dengan status ${visibilityFilter === 'public' ? 'Publik' : 'Pribadi'}.`
+                                    : visibilityFilter !== 'all'
+                                    ? (visibilityFilter === 'oversized'
+                                        ? `Tidak ada berkas ${activeTabInfo.label.toLowerCase()} yang melebihi batas ukuran.`
+                                        : `Belum ada berkas ${activeTabInfo.label.toLowerCase()} dengan status ${visibilityFilter === 'public' ? 'Publik' : 'Pribadi'}.`)
                                     : `${activeTabInfo.description}. Silakan unggah berkas khusus untuk SPPG Anda.` }}
                         </p>
                     </div>
@@ -1797,7 +2355,7 @@ const pageTitle = computed(() => {
                                     Tarik &amp; lepas berkas ke sini, atau klik untuk memilih
                                 </p>
                                 <p class="text-[11px] text-slate-500">
-                                    Format: PNG, JPG, JPEG, WEBP, SVG, PDF • Maks. 15 MB/berkas • Maks. {{ MAX_BATCH_FILES }} berkas
+                                    Format: PNG, JPG, JPEG, WEBP, SVG, PDF • Gambar maks. <strong>100 KB</strong> • PDF maks. <strong>5 MB</strong> • Sisa kapasitas: {{ Math.max(0, (remainingQuotaBytes - queuedBytesTotal) / (1024 * 1024)).toFixed(2) }} MB
                                 </p>
                             </div>
                         </div>
@@ -1806,6 +2364,72 @@ const pageTitle = computed(() => {
                         <div v-if="uploadError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2">
                             <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
                             <p class="text-[11px] font-semibold">{{ uploadError }}</p>
+                        </div>
+
+                        <!-- Offer Kompresi untuk Berkas Melebihi Batas (100 KB Gambar / 5 MB PDF) -->
+                        <div
+                            v-if="pendingCompressQueue.length > 0"
+                            class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5"
+                        >
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div class="flex items-start gap-2 text-amber-950">
+                                    <AlertTriangle class="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                                    <div>
+                                        <p class="font-extrabold text-xs">
+                                            {{ pendingCompressQueue.length }} Berkas Melebihi Batas Ukuran
+                                        </p>
+                                        <p class="text-[10.5px] text-amber-800">
+                                            Gambar dibatasi <strong>100 KB</strong> dan PDF dibatasi <strong>5 MB</strong>. Klik kompres langsung di bawah agar siap diunggah.
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    :disabled="isCompressingUploadQueue || isUploadingAsset"
+                                    @click="compressAllPendingQueue"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shadow-2xs cursor-pointer shrink-0 disabled:opacity-60"
+                                >
+                                    <Loader2 v-if="isCompressingUploadQueue" class="w-3.5 h-3.5 animate-spin" />
+                                    <Sparkles v-else class="w-3.5 h-3.5" />
+                                    <span>{{ isCompressingUploadQueue ? "Mengompres..." : "Kompres Semua" }}</span>
+                                </button>
+                            </div>
+
+                            <div class="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                                <div
+                                    v-for="p in pendingCompressQueue"
+                                    :key="p.id"
+                                    class="p-2 rounded-lg bg-white border border-amber-200 flex items-center justify-between gap-2.5"
+                                >
+                                    <div class="min-w-0 flex-1">
+                                        <p class="font-bold text-slate-900 truncate text-[11px]">{{ p.file.name }}</p>
+                                        <p class="text-[10px] font-mono text-rose-600">
+                                            {{ p.sizeText }} (melebihi {{ p.maxLabel }}) • {{ p.extension }}
+                                        </p>
+                                        <p v-if="p.error" class="text-[10px] font-semibold text-rose-700 mt-0.5">{{ p.error }}</p>
+                                    </div>
+                                    <div class="flex items-center gap-1 shrink-0">
+                                        <button
+                                            type="button"
+                                            :disabled="p.isCompressing || isCompressingUploadQueue || isUploadingAsset"
+                                            @click="compressPendingQueueItem(p)"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10.5px] cursor-pointer disabled:opacity-50"
+                                        >
+                                            <Loader2 v-if="p.isCompressing" class="w-3 h-3 animate-spin" />
+                                            <Minimize2 v-else class="w-3 h-3" />
+                                            <span>{{ p.isCompressing ? "..." : "Kompres" }}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            :disabled="p.isCompressing || isUploadingAsset"
+                                            @click="dismissPendingCompressItem(p.id)"
+                                            class="px-2 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold text-[10.5px] cursor-pointer"
+                                        >
+                                            Lewati
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Queue List -->
@@ -1843,6 +2467,9 @@ const pageTitle = computed(() => {
                                         />
                                         <p class="text-[10.5px] text-slate-500 font-mono truncate">
                                             {{ q.file.name }} • {{ q.sizeText }} • {{ q.extension }}
+                                            <span v-if="q.compressedFromText" class="text-emerald-700 font-sans font-bold">
+                                                • Dikompres dari {{ q.compressedFromText }}
+                                            </span>
                                         </p>
                                     </div>
                                     <button
@@ -2074,9 +2701,9 @@ const pageTitle = computed(() => {
                                         {{ categoryLabel(selectedPreviewItem.category) }}
                                     </span>
                                     <span
-                                        v-if="selectedPreviewItem.is_readonly || !selectedPreviewItem.is_tenant_owned"
+                                        v-if="selectedPreviewItem.visibility === 'public' || !selectedPreviewItem.is_tenant_owned"
                                         class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
-                                        title="Aset Publik Global (hanya dapat dilihat dan diunduh)"
+                                        :title="!selectedPreviewItem.is_tenant_owned ? 'Aset Publik Global (hanya dapat dilihat dan diunduh)' : 'Aset Publik SPPG'"
                                     >
                                         <Globe class="w-3 h-3" />
                                         <span>Publik</span>
@@ -2089,6 +2716,20 @@ const pageTitle = computed(() => {
                                         <Lock class="w-3 h-3" />
                                         <span>Pribadi</span>
                                     </span>
+                                    <span
+                                        v-if="selectedPreviewItem.is_external_source && selectedPreviewItem.source_label"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 shrink-0"
+                                    >
+                                        <Layers class="w-3 h-3" />
+                                        <span>{{ selectedPreviewItem.source_label }}</span>
+                                    </span>
+                                    <span
+                                        v-if="selectedPreviewItem.is_oversized"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0"
+                                    >
+                                        <AlertTriangle class="w-3 h-3" />
+                                        <span>Melebihi {{ selectedPreviewItem.max_allowed_label }}</span>
+                                    </span>
                                     <h3 class="font-bold text-sm sm:text-base text-slate-900 truncate">
                                         {{ selectedPreviewItem.title }}
                                     </h3>
@@ -2099,6 +2740,17 @@ const pageTitle = computed(() => {
                             </div>
 
                             <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                                <button
+                                    v-if="selectedPreviewItem.can_compress && selectedPreviewItem.is_oversized"
+                                    type="button"
+                                    :disabled="Boolean(compressingExistingUuids[selectedPreviewItem.uuid]) || bulkCompressProgress.active"
+                                    @click="compressAndReplaceExistingItem(selectedPreviewItem)"
+                                    class="px-3 py-1.5 rounded-xl bg-amber-100 border border-amber-300 hover:bg-amber-200 text-amber-900 text-xs font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                >
+                                    <Loader2 v-if="compressingExistingUuids[selectedPreviewItem.uuid]" class="w-3.5 h-3.5 animate-spin" />
+                                    <Minimize2 v-else class="w-3.5 h-3.5" />
+                                    <span>{{ compressingExistingUuids[selectedPreviewItem.uuid] ? "Mengompres..." : "Kompres Sekarang" }}</span>
+                                </button>
                                 <button
                                     v-if="selectedPreviewItem.is_public && selectedPreviewItem.public_url"
                                     type="button"
@@ -2424,7 +3076,48 @@ const pageTitle = computed(() => {
                                 <div v-else class="space-y-1.5">
                                     <UploadCloud class="w-8 h-8 text-indigo-500 mx-auto" />
                                     <p class="font-bold text-slate-800">Klik untuk memilih gambar logo baru</p>
-                                    <p class="text-[10.5px] text-slate-500">PNG, JPG, JPEG, WEBP, atau SVG (Maks. 15 MB)</p>
+                                    <p class="text-[10.5px] text-slate-500">PNG, JPG, JPEG, WEBP, atau SVG (Maks. 100 KB)</p>
+                                </div>
+                            </div>
+
+                            <!-- Offer Kompresi Langsung Slot Logo jika > 100 KB -->
+                            <div
+                                v-if="pendingSlotOversized"
+                                class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5"
+                            >
+                                <div class="flex items-start gap-2 text-amber-950">
+                                    <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                    <div class="text-[11px] space-y-0.5">
+                                        <p class="font-extrabold">
+                                            {{ pendingSlotOversized.name }} ({{ pendingSlotOversized.sizeText }}) melebihi batas 100 KB
+                                        </p>
+                                        <p class="text-amber-800">
+                                            Klik <strong>Kompres Otomatis (≤ 100 KB)</strong> untuk mengecilkan gambar sebelum ditetapkan ke slot logo.
+                                        </p>
+                                        <p v-if="pendingSlotOversized.error" class="text-rose-700 font-bold">
+                                            {{ pendingSlotOversized.error }}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-end gap-2">
+                                    <button
+                                        type="button"
+                                        :disabled="isCompressingSlotFile"
+                                        @click="pendingSlotOversized = null"
+                                        class="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/60 text-amber-900 font-bold text-[11px] cursor-pointer"
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="button"
+                                        :disabled="isCompressingSlotFile"
+                                        @click="compressPendingSlotFile"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-60"
+                                    >
+                                        <Loader2 v-if="isCompressingSlotFile" class="w-3.5 h-3.5 animate-spin" />
+                                        <Sparkles v-else class="w-3.5 h-3.5" />
+                                        <span>{{ isCompressingSlotFile ? "Mengompres..." : "Kompres Otomatis (≤ 100 KB)" }}</span>
+                                    </button>
                                 </div>
                             </div>
 

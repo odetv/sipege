@@ -590,6 +590,38 @@ class KeuanganController extends Controller
     }
 
     /**
+     * Hapus banyak transaksi manual sekaligus.
+     */
+    public function bulkDestroyTransaksi(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer'],
+        ], [
+            'ids.required' => 'Pilih minimal satu transaksi untuk dihapus.',
+            'ids.min' => 'Pilih minimal satu transaksi untuk dihapus.',
+        ]);
+
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+
+        $items = TransaksiKeuangan::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+            ->whereIn('id', $validated['ids'])
+            ->get();
+
+        $deletedCount = DB::transaction(function () use ($items) {
+            $count = 0;
+            foreach ($items as $item) {
+                $item->delete();
+                $count++;
+            }
+            return $count;
+        });
+
+        return back()->with('success', "{$deletedCount} transaksi berhasil dihapus sekaligus.");
+    }
+
+    /**
      * Perbarui status transaksi langsung (Setujui / Tunda / Tolak / Batalkan).
      */
     public function updateStatusTransaksi(Request $request, $id): RedirectResponse

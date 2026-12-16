@@ -226,6 +226,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/transaksi', [KeuanganController::class, 'transaksi'])->name('transaksi');
         Route::post('/transaksi', [KeuanganController::class, 'storeTransaksi'])->name('transaksi.store');
         Route::post('/transaksi/batch', [KeuanganController::class, 'storeTransaksiBatch'])->name('transaksi.store-batch');
+        Route::post('/transaksi/bulk-destroy', [KeuanganController::class, 'bulkDestroyTransaksi'])->name('transaksi.bulk-destroy');
         Route::put('/transaksi/{id}', [KeuanganController::class, 'updateTransaksi'])->name('transaksi.update');
         Route::patch('/transaksi/{id}/status', [KeuanganController::class, 'updateStatusTransaksi'])->name('transaksi.update-status');
         Route::delete('/transaksi/{id}', [KeuanganController::class, 'destroyTransaksi'])->name('transaksi.destroy');
@@ -343,6 +344,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/laporan-harian', [LaporanController::class, 'harianLintasSektor'])->name('laporan-harian');
         Route::get('/harian', [LaporanController::class, 'harianLintasSektor'])->name('harian');
         Route::get('/harian-lintas-sektor', [LaporanController::class, 'harianLintasSektor'])->name('harian-lintas-sektor');
+        Route::post('/harian/desain-menu/{workOrder}', [LaporanController::class, 'saveDesainMenu'])->name('harian.desain-menu.save');
         Route::get('/laporan-mingguan', [LaporanController::class, 'laporanMingguan'])->name('laporan-mingguan');
         Route::get('/mingguan', [LaporanController::class, 'laporanMingguan'])->name('mingguan');
         Route::post('/laporan-mingguan/dokumentasi/{workOrder}', [LaporanController::class, 'uploadDokumentasi'])->name('mingguan.dokumentasi.upload');
@@ -392,6 +394,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::patch('/item/{uuid}', [AsetDigitalController::class, 'updateAsset'])->name('update-item');
         Route::put('/item/{uuid}', [AsetDigitalController::class, 'updateAsset'])->name('update-item.put');
         Route::patch('/item/{uuid}/visibility', [AsetDigitalController::class, 'toggleVisibility'])->name('toggle-visibility');
+        Route::post('/item/{uuid}/replace-compressed', [AsetDigitalController::class, 'replaceCompressedAsset'])->name('replace-compressed');
         Route::delete('/item/{uuid}', [AsetDigitalController::class, 'destroyAsset'])->name('destroy-item');
         Route::post('/logo-slots', [AsetDigitalController::class, 'saveLogoSlot'])->name('save-logo-slot');
         Route::delete('/logo-slots/{slot}', [AsetDigitalController::class, 'resetLogoSlot'])->name('reset-logo-slot');

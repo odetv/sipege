@@ -7,8 +7,8 @@ import {
     Landmark,
     Image as ImageIcon,
     Camera,
+    Store,
     ArrowRight,
-    X,
     BellRing,
     CheckCircle2,
 } from "lucide-vue-next";
@@ -98,7 +98,43 @@ const warningItems = computed(() => {
         });
     }
 
-    // 4. Peringatan Dokumentasi Foto Laporan Harian Belum Lengkap (Periode Aktif)
+    // 4. Peringatan Data Supplier Kosong / Belum Lengkap
+    const supWarn = page.props?.supplierWarning;
+    if (supWarn && supWarn.has_warning) {
+        if (supWarn.is_empty) {
+            items.push({
+                id: "supplier",
+                title: "Data Supplier Masih Kosong",
+                badge: "Wajib",
+                tone: "rose",
+                description:
+                    "Belum ada data supplier/rekanan terdaftar untuk SPPG ini. Tambahkan minimal satu supplier lengkap beserta NIB, NPWP, dan data rekening.",
+                actionLabel: "Tambah Data Supplier",
+                routeName: "supplier.index",
+                routeParams: {},
+                icon: Store,
+            });
+        } else if (Number(supWarn.incomplete_count || 0) > 0) {
+            const names = Array.isArray(supWarn.incomplete_names) ? supWarn.incomplete_names.filter(Boolean) : [];
+            const extraCount = Number(supWarn.incomplete_count) - names.length;
+            const previewNames = names.length > 0
+                ? `: ${names.join(", ")}${extraCount > 0 ? ` (+${extraCount} lainnya)` : ""}`
+                : "";
+            items.push({
+                id: "supplier",
+                title: `${supWarn.incomplete_count} Data Supplier Belum Lengkap`,
+                badge: `${supWarn.incomplete_count} Belum Lengkap`,
+                tone: "amber",
+                description: `Terdapat ${supWarn.incomplete_count} supplier dengan kolom/berkas wajib belum lengkap (NIB, PDF NIB, Nama Sesuai NIB, NPWP, PDF NPWP, Bank, No. Rekening, atau Pemilik Rekening)${previewNames}.`,
+                actionLabel: "Lengkapi Supplier",
+                routeName: "supplier.index",
+                routeParams: { status: "incomplete" },
+                icon: Store,
+            });
+        }
+    }
+
+    // 5. Peringatan Dokumentasi Foto Laporan Harian Belum Lengkap (Periode Aktif)
     const lapWarn = page.props?.laporanHarianWarning;
     if (lapWarn && Number(lapWarn.incomplete_count || 0) > 0) {
         const periodeLabel = lapWarn.periode_nomor
@@ -143,15 +179,8 @@ function navigateToWarning(item) {
     }
 }
 
-function handleKeydown(e) {
-    if (e.key === "Escape" && showModal.value) {
-        closeModal();
-    }
-}
-
 onMounted(() => {
     if (typeof window === "undefined") return;
-    window.addEventListener("keydown", handleKeydown);
 
     if (!page.props?.auth?.user || warningItems.value.length === 0) {
         return;
@@ -178,9 +207,6 @@ onUnmounted(() => {
         clearTimeout(openTimer);
         openTimer = null;
     }
-    if (typeof window !== "undefined") {
-        window.removeEventListener("keydown", handleKeydown);
-    }
 });
 </script>
 
@@ -197,7 +223,6 @@ onUnmounted(() => {
             <div
                 v-if="showModal && warningItems.length > 0"
                 class="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs overflow-y-auto overscroll-contain"
-                @click.self="closeModal"
             >
                 <Transition
                     enter-active-class="transition duration-250 ease-out transform"
@@ -215,17 +240,7 @@ onUnmounted(() => {
                         <div class="relative px-4 py-4 sm:px-6 sm:py-5 bg-gradient-to-br from-amber-500 via-orange-500 to-rose-600 text-white shrink-0 overflow-hidden">
                             <div class="absolute -top-10 -right-10 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
 
-                            <button
-                                type="button"
-                                @click="closeModal"
-                                class="absolute top-3 right-3 sm:top-4 sm:right-4 p-1.5 rounded-full bg-black/20 hover:bg-black/35 text-white/90 hover:text-white transition cursor-pointer z-10"
-                                title="Tutup pengingat"
-                                aria-label="Tutup pengingat"
-                            >
-                                <X class="h-4 w-4 sm:h-5 sm:w-5" />
-                            </button>
-
-                            <div class="flex items-start gap-3 sm:gap-4 pr-8 relative z-10">
+                            <div class="flex items-start gap-3 sm:gap-4 relative z-10">
                                 <div class="h-11 w-11 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0 shadow-sm">
                                     <BellRing class="h-5 w-5 sm:h-6 sm:w-6 text-white" />
                                 </div>

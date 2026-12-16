@@ -26,6 +26,25 @@ const isRekeningBankMissing = computed(() =>
 const rekeningBankWarningTooltip = computed(() =>
     isRekeningBankMissing.value ? "Rekening Bank SPPG wajib diisi" : "",
 );
+const supplierWarning = computed(() => sidebarPage.props?.supplierWarning || null);
+const hasSupplierWarning = computed(() => Boolean(supplierWarning.value?.has_warning));
+const isSupplierEmpty = computed(() => Boolean(supplierWarning.value?.is_empty));
+const supplierIncompleteCount = computed(() =>
+    Number(supplierWarning.value?.incomplete_count || 0),
+);
+const supplierWarningTooltip = computed(() => {
+    if (!hasSupplierWarning.value) return "";
+    if (isSupplierEmpty.value) {
+        return "Data Supplier masih kosong, tambahkan minimal 1 supplier";
+    }
+    return `${supplierIncompleteCount.value} data supplier belum melengkapi kolom wajib (NIB, NPWP, atau rekening)`;
+});
+const dataMasterWarningCount = computed(
+    () => (isRekeningBankMissing.value ? 1 : 0) + (hasSupplierWarning.value ? 1 : 0),
+);
+const dataMasterWarningTooltip = computed(() =>
+    [rekeningBankWarningTooltip.value, supplierWarningTooltip.value].filter(Boolean).join(" • "),
+);
 const laporanHarianIncompleteCount = computed(() =>
     Number(sidebarPage.props?.laporanHarianWarning?.incomplete_count || 0),
 );
@@ -708,7 +727,7 @@ function closeMobile() {
                     <button
                         type="button"
                         @click="toggleDataMasterMenu"
-                        :title="rekeningBankWarningTooltip || (isCollapsed ? 'Data Master' : '')"
+                        :title="dataMasterWarningTooltip || (isCollapsed ? 'Data Master' : '')"
                         :class="[
                             'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
                             isDataMasterActive
@@ -722,7 +741,7 @@ function closeMobile() {
                         <div class="relative shrink-0">
                             <Database class="h-4 w-4 shrink-0" />
                             <span
-                                v-if="isRekeningBankMissing"
+                                v-if="dataMasterWarningCount > 0"
                                 :class="[
                                     'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white animate-pulse',
                                     isCollapsed ? 'hidden lg:inline-block' : 'hidden',
@@ -737,15 +756,15 @@ function closeMobile() {
                             >Data Master</span
                         >
                         <span
-                            v-if="isRekeningBankMissing && !isDataMasterExpanded"
-                            :title="rekeningBankWarningTooltip"
+                            v-if="dataMasterWarningCount > 0 && !isDataMasterExpanded"
+                            :title="dataMasterWarningTooltip"
                             :class="[
                                 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0',
                                 isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
                             ]"
                         >
                             <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
-                            <span>1</span>
+                            <span>{{ dataMasterWarningCount }}</span>
                         </span>
                         <ChevronDown
                             :class="[
@@ -940,15 +959,34 @@ function closeMobile() {
                         <!-- 3. Supplier -->
                         <Link
                             :href="route('supplier.index')"
+                            :title="supplierWarningTooltip || 'Supplier'"
                             :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
                                 isSupplierActive
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
-                            <Store class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Supplier</span>
+                            <div class="flex items-center gap-2 min-w-0">
+                                <Store class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">Supplier</span>
+                            </div>
+                            <span
+                                v-if="isSupplierEmpty"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                :title="supplierWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                <span>Kosong</span>
+                            </span>
+                            <span
+                                v-else-if="supplierIncompleteCount > 0"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200 shrink-0"
+                                :title="supplierWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                                <span>{{ supplierIncompleteCount }}</span>
+                            </span>
                         </Link>
 
                         <!-- 4. Periode -->

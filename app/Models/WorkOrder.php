@@ -51,6 +51,7 @@ class WorkOrder extends Model
         'sub_menus' => 'array',
         'akg_alergi' => 'array',
         'catatan' => 'array',
+        'desain_menu_config' => 'array',
         'jadwal_operasional' => 'array',
         'porsi_tambahan' => 'array',
         'snapshot_pejabat' => 'array',

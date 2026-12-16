@@ -17,16 +17,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class TenantFileService
 {
     /**
-     * Kuota storage default per paket langganan SaaS (dalam bytes).
+     * Kuota penyimpanan standar per SPPG (dalam bytes) = 100 MB per SPPG.
      */
-    private const PLAN_QUOTAS = [
-        User::PAKET_FREE => 100 * 1024 * 1024,       // 100 MB
-        User::PAKET_BASIC => 500 * 1024 * 1024,      // 500 MB
-        User::PAKET_STANDART => 2 * 1024 * 1024 * 1024, // 2 GB
-        User::PAKET_PRO => 10 * 1024 * 1024 * 1024,  // 10 GB
-    ];
+    public const SPPG_STORAGE_QUOTA_BYTES = 100 * 1024 * 1024; // 100 MB per SPPG
 
-    private const DEFAULT_QUOTA = 5 * 1024 * 1024 * 1024; // 5 GB
+    private const DEFAULT_QUOTA = self::SPPG_STORAGE_QUOTA_BYTES;
 
     /**
      * Simpan file upload user ke storage aktif (Lokal / Cloudflare R2) dengan deduplikasi & cek kuota.
@@ -385,14 +380,7 @@ class TenantFileService
 
     public function getQuotaBytesForUnit(?int $unitSppgId): int
     {
-        if (!$unitSppgId) {
-            return self::DEFAULT_QUOTA;
-        }
-
-        $unit = UnitSppg::with('user')->find($unitSppgId);
-        $paket = $unit?->user?->paket_langganan;
-
-        return self::PLAN_QUOTAS[$paket] ?? self::DEFAULT_QUOTA;
+        return self::SPPG_STORAGE_QUOTA_BYTES;
     }
 
     public function getUsedBytes(?int $unitSppgId): int
@@ -413,7 +401,7 @@ class TenantFileService
         if (($used + $incomingBytes) > $quota) {
             $quotaFmt = TenantFile::formatBytes($quota);
             $usedFmt = TenantFile::formatBytes($used);
-            throw new RuntimeException("Kuota penyimpanan unit terlampaui ({$usedFmt} terpakai dari batas {$quotaFmt}).");
+            throw new RuntimeException("Kuota penyimpanan SPPG terlampaui ({$usedFmt} terpakai dari batas {$quotaFmt} per SPPG). Hapus atau kompres berkas lama terlebih dahulu.");
         }
     }
 

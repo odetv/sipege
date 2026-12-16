@@ -41,6 +41,7 @@ class TenantPathResolver
         'penerimaan_foto' => 'operasional/penerimaan/foto',
         'keamanan' => 'operasional/keamanan',
         'dokumen_petugas' => 'operasional/petugas',
+        'dokumen_supplier' => 'operasional/supplier',
         'distribusi' => 'operasional/distribusi',
         'export_payroll' => 'exports/payroll',
         'export_dokumen' => 'exports/dokumen',

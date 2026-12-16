@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Supplier;
+use App\Models\TenantFile;
 use App\Services\MasterHistoryService;
+use App\Services\TenantFileService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -84,6 +86,39 @@ class SupplierController extends Controller
                 return $s->jenis_supplier === 'UMKM';
             })->count();
             $summary['total_komoditas'] = count($allKomoditas);
+
+            $fileUuids = $suppliers
+                ->flatMap(fn ($s) => [$s->nib_file_uuid, $s->npwp_file_uuid])
+                ->filter()
+                ->unique()
+                ->values();
+
+            $fileMetaMap = [];
+            if ($fileUuids->isNotEmpty()) {
+                $files = TenantFile::whereIn('uuid', $fileUuids)->get([
+                    'uuid',
+                    'original_name',
+                    'size_bytes',
+                    'mime_type',
+                    'created_at',
+                ]);
+                foreach ($files as $tf) {
+                    $fileMetaMap[$tf->uuid] = [
+                        'uuid' => $tf->uuid,
+                        'original_name' => $tf->original_name,
+                        'size_bytes' => (int) $tf->size_bytes,
+                        'size_kb' => round(((int) $tf->size_bytes) / 1024, 1),
+                        'stream_url' => route('files.stream', ['uuid' => $tf->uuid]),
+                        'download_url' => route('files.download', ['uuid' => $tf->uuid]),
+                    ];
+                }
+            }
+
+            $suppliers = $suppliers->map(function ($s) use ($fileMetaMap) {
+                $s->setAttribute('nib_file', $s->nib_file_uuid ? ($fileMetaMap[$s->nib_file_uuid] ?? null) : null);
+                $s->setAttribute('npwp_file', $s->npwp_file_uuid ? ($fileMetaMap[$s->npwp_file_uuid] ?? null) : null);
+                return $s;
+            });
         }
 
         return Inertia::render('Supplier/Index', [
@@ -97,8 +132,11 @@ class SupplierController extends Controller
     /**
      * Validasi atribut supplier untuk store dan update secara seragam.
      */
-    private function validateSupplierPayload(Request $request, bool $isUpdate = false): array
+    private function validateSupplierPayload(Request $request, bool $isUpdate = false, ?Supplier $existing = null): array
     {
+        $requireNibPdf = !$isUpdate || empty($existing?->nib_file_uuid);
+        $requireNpwpPdf = !$isUpdate || empty($existing?->npwp_file_uuid);
+
         $rules = [
             'is_aktif' => ['nullable', 'boolean'],
             'jenis_supplier' => ['required', 'string', 'in:KDMP,Koperasi,Bumdes,Bumdesma,UMKM,UD,CV,PT,Lainnya'],
@@ -106,8 +144,10 @@ class SupplierController extends Controller
             'nama_pemilik' => ['nullable', 'string', 'max:255'],
             'no_telp' => ['nullable', 'string', 'regex:/^[0-9]+$/', 'max:30'],
             'nib' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50'],
+            'nib_file' => [$requireNibPdf ? 'required' : 'nullable', 'file', 'mimes:pdf', 'max:1024'],
             'nama_sesuai_nib' => ['required', 'string', 'max:255'],
             'npwp' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50'],
+            'npwp_file' => [$requireNpwpPdf ? 'required' : 'nullable', 'file', 'mimes:pdf', 'max:1024'],
             'nama_bank' => ['required', 'string', 'max:100'],
             'nomor_rekening' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50'],
             'nama_pemilik_rekening' => ['required', 'string', 'max:255'],
@@ -132,9 +172,17 @@ class SupplierController extends Controller
             'no_telp.regex' => 'No. Telp / WhatsApp hanya boleh berisi angka.',
             'nib.required' => 'NIB wajib diisi.',
             'nib.regex' => 'NIB hanya boleh berisi angka.',
+            'nib_file.required' => 'File PDF NIB wajib diunggah.',
+            'nib_file.file' => 'File NIB tidak valid.',
+            'nib_file.mimes' => 'File NIB harus berformat PDF (.pdf).',
+            'nib_file.max' => 'Ukuran file PDF NIB maksimal 1 MB.',
             'nama_sesuai_nib.required' => 'Nama sesuai NIB wajib diisi.',
             'npwp.required' => 'NPWP wajib diisi.',
             'npwp.regex' => 'NPWP hanya boleh berisi angka.',
+            'npwp_file.required' => 'File PDF NPWP wajib diunggah.',
+            'npwp_file.file' => 'File NPWP tidak valid.',
+            'npwp_file.mimes' => 'File NPWP harus berformat PDF (.pdf).',
+            'npwp_file.max' => 'Ukuran file PDF NPWP maksimal 1 MB.',
             'nama_bank.required' => 'Nama bank wajib dipilih atau diisi.',
             'nomor_rekening.required' => 'Nomor rekening wajib diisi.',
             'nomor_rekening.regex' => 'Nomor rekening hanya boleh berisi angka.',
@@ -148,13 +196,51 @@ class SupplierController extends Controller
             }
         }
 
+        unset($validated['nib_file'], $validated['npwp_file']);
+
         return $validated;
+    }
+
+    /**
+     * Simpan file PDF legalitas supplier ke storage tenant aktif (Lokal / Cloudflare R2).
+     */
+    private function storeLegalPdfForSupplier(
+        Request $request,
+        Supplier $supplier,
+        string $inputKey,
+        string $docType,
+        int $unitId,
+        ?int $userId,
+        TenantFileService $fileService
+    ): ?string {
+        if (!$request->hasFile($inputKey)) {
+            return null;
+        }
+
+        $record = $fileService->storeUploadedFile(
+            $request->file($inputKey),
+            'dokumen_supplier',
+            [
+                'unit_sppg_id' => $unitId,
+                'uploaded_by' => $userId,
+                'visibility' => 'private',
+                'date_partition' => true,
+                'optimize_image' => false,
+                'fileable' => $supplier,
+                'metadata' => [
+                    'supplier_id' => $supplier->id,
+                    'dokumen' => $docType,
+                ],
+            ]
+        );
+
+        return $record->uuid;
     }
 
     /**
      * Menyimpan data supplier baru.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
@@ -172,9 +258,21 @@ class SupplierController extends Controller
         $validated['unit_sppg_id'] = $unitSppg->id;
         $validated['is_aktif'] = array_key_exists('is_aktif', $validated) ? (bool) $validated['is_aktif'] : true;
 
-        DB::transaction(function () use ($validated, $effectiveDate, $alasan, $user) {
+        DB::transaction(function () use ($request, $validated, $effectiveDate, $alasan, $user, $unitSppg, $fileService) {
             $supplier = Supplier::create($validated);
-            MasterHistoryService::recordSupplierVersion($supplier, $effectiveDate, 'versioned', $alasan, $user->id);
+
+            $updates = [];
+            if ($nibUuid = $this->storeLegalPdfForSupplier($request, $supplier, 'nib_file', 'nib', $unitSppg->id, $user->id, $fileService)) {
+                $updates['nib_file_uuid'] = $nibUuid;
+            }
+            if ($npwpUuid = $this->storeLegalPdfForSupplier($request, $supplier, 'npwp_file', 'npwp', $unitSppg->id, $user->id, $fileService)) {
+                $updates['npwp_file_uuid'] = $npwpUuid;
+            }
+            if (!empty($updates)) {
+                $supplier->update($updates);
+            }
+
+            MasterHistoryService::recordSupplierVersion($supplier->fresh(), $effectiveDate, 'versioned', $alasan, $user->id);
         });
 
         return back()->with('success', 'Data Supplier Rekanan berhasil ditambahkan.');
@@ -183,7 +281,7 @@ class SupplierController extends Controller
     /**
      * Memperbarui data supplier.
      */
-    public function update(Request $request, $id): RedirectResponse
+    public function update(Request $request, $id, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
@@ -194,7 +292,7 @@ class SupplierController extends Controller
 
         $supplier = Supplier::where('unit_sppg_id', $unitSppg->id)->findOrFail($id);
 
-        $validated = $this->validateSupplierPayload($request, true);
+        $validated = $this->validateSupplierPayload($request, true, $supplier);
 
         $historyMode = $validated['history_mode'] ?? 'versioned';
         $effectiveDate = MasterHistoryService::normalizeDate($validated['berlaku_mulai'] ?? null);
@@ -207,7 +305,14 @@ class SupplierController extends Controller
             $validated['is_aktif'] = (bool) ($supplier->is_aktif ?? true);
         }
 
-        DB::transaction(function () use ($supplier, $validated, $effectiveDate, $historyMode, $alasan, $user) {
+        DB::transaction(function () use ($request, $supplier, $validated, $effectiveDate, $historyMode, $alasan, $user, $unitSppg, $fileService) {
+            if ($nibUuid = $this->storeLegalPdfForSupplier($request, $supplier, 'nib_file', 'nib', $unitSppg->id, $user->id, $fileService)) {
+                $validated['nib_file_uuid'] = $nibUuid;
+            }
+            if ($npwpUuid = $this->storeLegalPdfForSupplier($request, $supplier, 'npwp_file', 'npwp', $unitSppg->id, $user->id, $fileService)) {
+                $validated['npwp_file_uuid'] = $npwpUuid;
+            }
+
             $supplier->update($validated);
             MasterHistoryService::recordSupplierVersion($supplier->fresh(), $effectiveDate, $historyMode, $alasan, $user->id);
         });

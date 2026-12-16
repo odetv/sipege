@@ -11,6 +11,10 @@ const props = defineProps({
         type: String,
         default: "Foto Langsung dari Kamera",
     },
+    zIndexClass: {
+        type: String,
+        default: "z-50",
+    },
 });
 
 const emit = defineEmits(["close", "capture", "fallback-file"]);
@@ -143,7 +147,10 @@ onBeforeUnmount(() => {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs"
+            :class="[
+                'fixed inset-0 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs',
+                zIndexClass,
+            ]"
             @click.self="handleClose"
         >
             <div class="w-full max-w-lg rounded-2xl bg-slate-900 border border-white/15 shadow-2xl overflow-hidden text-white">

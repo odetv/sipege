@@ -29,10 +29,12 @@ import {
     Image as ImageIcon,
     X,
     Loader2,
+    Sparkles,
 } from "lucide-vue-next";
 import Button from "@/Components/ui/Button.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
 import WoDokumentasiPanel from "@/Components/Laporan/WoDokumentasiPanel.vue";
+import MenuDesignGeneratorModal from "@/Components/Laporan/MenuDesignGeneratorModal.vue";
 import { MIN_PHOTO_COUNT } from "@/Services/imageCompressionHelper";
 
 const props = defineProps({
@@ -849,6 +851,86 @@ const subMenuNormalList = computed(() => {
           ? [wo.nama_menu]
           : ["Nasi Putih", "Lauk Utama", "Lauk Pendamping", "Sayur", "Buah"];
 });
+
+const menuNormalText = computed(() => {
+    const raw = (props.workOrder?.nama_menu || "").trim();
+    const subs = subMenuNormalList.value || [];
+    if (subs.length > 1) {
+        return subs.join(", ");
+    }
+    return raw || subs[0] || "-";
+});
+
+const posterRecipientSummary = computed(() => {
+    const groupNames = [
+        ...sekolahList.value.map((s) => s.nama),
+        ...posyanduList.value.map((p) => p.nama),
+    ].filter(Boolean);
+
+    let tkPaud = 0;
+    let sdMi = 0;
+    let smpMts = 0;
+    let smaMa = 0;
+    let posyandu3B = 0;
+
+    kelompokMenerima.value.forEach((k) => {
+        const kel = k.kelompok || {};
+        const katRaw = `${k.kategori || kel.kategori || ""} ${k.nama_kelompok || kel.nama_kelompok || ""}`.toLowerCase();
+        const rincian = getValidRincian(k);
+        const totFromRincian = Array.isArray(rincian)
+            ? rincian.reduce((sum, r) => {
+                  if (r.is_menerima === false) return sum;
+                  const t =
+                      Number(
+                          r.total ??
+                              Number(r.jumlah_laki_laki || 0) +
+                                  Number(r.jumlah_perempuan || 0),
+                      ) || 0;
+                  return sum + t;
+              }, 0)
+            : 0;
+        const tot = Number(k.total_penerima ?? totFromRincian) || totFromRincian || 0;
+
+        if (
+            katRaw.includes("posyandu") ||
+            katRaw.includes("3b") ||
+            katRaw.includes("bumil") ||
+            katRaw.includes("busui") ||
+            katRaw.includes("balita")
+        ) {
+            posyandu3B += tot;
+        } else if (
+            /\b(paud|tk|ra|kb|tpa|sps)\b/.test(katRaw) ||
+            katRaw.includes("kanak")
+        ) {
+            tkPaud += tot;
+        } else if (/\b(sd|sdn|sdit|sdi|mi|min|mis)\b/.test(katRaw) || katRaw.includes("sekolah dasar")) {
+            sdMi += tot;
+        } else if (/\b(smp|smpn|smpit|mts|sltp)\b/.test(katRaw)) {
+            smpMts += tot;
+        } else if (
+            /\b(sma|sman|smk|smkn|ma|man|mas|slta|pesantren|pondok|pkbm)\b/.test(katRaw)
+        ) {
+            smaMa += tot;
+        } else {
+            sdMi += tot;
+        }
+    });
+
+    return {
+        groupNames,
+        tkPaud,
+        sdMi,
+        smpMts,
+        smaMa,
+        posyandu3B,
+    };
+});
+
+const isMenuDesignModalOpen = ref(false);
+function openMenuDesignModal() {
+    isMenuDesignModalOpen.value = true;
+}
 
 function hasNutrisi(gizi) {
     if (!gizi || typeof gizi !== "object") return false;
@@ -2052,6 +2134,22 @@ function handleDokumentasiFilesChanged() {
     });
 }
 
+function handleDesainMenuSaved(payload) {
+    if (localDokumentasiWorkOrder.value) {
+        if (Array.isArray(payload?.dokumentasi_files)) {
+            localDokumentasiWorkOrder.value.dokumentasi_files = [...payload.dokumentasi_files];
+        }
+        if (payload?.desain_menu_config) {
+            localDokumentasiWorkOrder.value.desain_menu_config = payload.desain_menu_config;
+        }
+    }
+    router.reload({
+        only: ["workOrder", "laporanHarianWarning", "calendarWorkOrders"],
+        preserveState: true,
+        preserveScroll: true,
+    });
+}
+
 const selectedDateDokumentasiWarning = computed(() => {
     if (!localDokumentasiWorkOrder.value) return null;
     const count = currentDokumentasiCount.value;
@@ -2288,7 +2386,18 @@ function scrollToDokumentasiSection() {
                 </div>
 
                 <!-- Arahkan Edit Data ke Rancang Menu sesuai WO tanggal terpilih -->
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button
+                        v-if="workOrder"
+                        type="button"
+                        @click="openMenuDesignModal"
+                        title="Buat atau Edit Desain Gambar Menu Harian (Portrait 4:5 • 1080 × 1350 .JPG)"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer"
+                    >
+                        <Sparkles class="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                        <span>{{ (localDokumentasiWorkOrder || workOrder)?.desain_menu_config?.poster_file_uuid ? "Edit Desain Menu" : "Desain Menu (.JPG)" }}</span>
+                    </button>
+
                     <button
                         type="button"
                         @click="openWorkOrderInRancangMenu"
@@ -3665,5 +3774,22 @@ function scrollToDokumentasiSection() {
                 </div>
             </div>
         </Teleport>
+
+        <!-- MODAL BUAT DESAIN GAMBAR MENU HARIAN (PORTRAIT 4:5 • 1080 × 1350 .JPG) -->
+        <MenuDesignGeneratorModal
+            :show="isMenuDesignModalOpen"
+            :work-order="localDokumentasiWorkOrder || workOrder"
+            :selected-date="selectedDate"
+            :nama-sppg="namaSppgDb"
+            :nama-yayasan="namaYayasanDb"
+            :menu-normal-text="menuNormalText"
+            :menu-items="subMenuNormalList"
+            :recipient-summary="posterRecipientSummary"
+            :akg-p-b="akgPB"
+            :akg-p-k="akgPK"
+            :total-penerima-normal="totalPorsiKeseluruhan"
+            @close="isMenuDesignModalOpen = false"
+            @saved="handleDesainMenuSaved"
+        />
     </AppLayout>
 </template>

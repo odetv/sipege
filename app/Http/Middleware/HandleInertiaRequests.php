@@ -131,6 +131,51 @@ class HandleInertiaRequests extends Middleware
             }) : [],
             'periodeAlert' => fn () => $user ? $this->getPeriodeExpirationAlert($unitId) : null,
             'laporanHarianWarning' => fn () => $user ? $this->getLaporanHarianDokumentasiWarning($unitId) : null,
+            'supplierWarning' => fn () => $user ? $this->getSupplierWarning($unitId) : null,
+        ];
+    }
+
+    /**
+     * Hitung status kelengkapan Data Master Supplier untuk SPPG aktif.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function getSupplierWarning(?int $unitId = null): ?array
+    {
+        if (!$unitId) {
+            return null;
+        }
+
+        $suppliers = \App\Models\Supplier::where('unit_sppg_id', $unitId)
+            ->get([
+                'id',
+                'nama_usaha',
+                'jenis_supplier',
+                'nib',
+                'nib_file_uuid',
+                'nama_sesuai_nib',
+                'npwp',
+                'npwp_file_uuid',
+                'nama_bank',
+                'nomor_rekening',
+                'nama_pemilik_rekening',
+            ]);
+
+        $totalCount = $suppliers->count();
+        $incompleteNames = [];
+        foreach ($suppliers as $supplier) {
+            if (count(\App\Models\Supplier::missingRequiredFieldsFor($supplier)) > 0) {
+                $incompleteNames[] = trim((string) ($supplier->nama_usaha ?: ('Supplier #' . $supplier->id)));
+            }
+        }
+        $incompleteCount = count($incompleteNames);
+
+        return [
+            'has_warning' => ($totalCount === 0 || $incompleteCount > 0),
+            'is_empty' => ($totalCount === 0),
+            'total_count' => $totalCount,
+            'incomplete_count' => $incompleteCount,
+            'incomplete_names' => array_slice($incompleteNames, 0, 5),
         ];
     }
 

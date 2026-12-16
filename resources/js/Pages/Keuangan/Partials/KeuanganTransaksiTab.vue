@@ -33,6 +33,7 @@ import {
     ClipboardPaste,
     Sparkles,
     Check,
+    MoreHorizontal,
 } from "lucide-vue-next";
 import jsPDF from "jspdf";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
@@ -962,13 +963,29 @@ function onSupplierSelectChange() {
     }
 }
 
+// State Modal Aksi Baris Transaksi (Ringkas)
+const showRowActionModal = ref(false);
+const actionTargetTrx = ref(null);
+
+function openRowActionModal(trx) {
+    actionTargetTrx.value = trx;
+    showRowActionModal.value = true;
+}
+
+function closeRowActionModal() {
+    showRowActionModal.value = false;
+}
+
 // State Modal Detail
 const showDetailModal = ref(false);
 const selectedTrx = ref(null);
 
-// State Modal Konfirmasi Hapus
+// State Modal Konfirmasi Hapus (Tunggal & Massal)
 const showDeleteModal = ref(false);
 const itemToDelete = ref(null);
+const selectedManualIds = ref([]);
+const showBulkDeleteModal = ref(false);
+const isBulkDeleting = ref(false);
 
 // State Dropdown & Modal Download (Nota PO & Kuitansi)
 const showDownloadDropdown = ref(false);
@@ -1463,6 +1480,74 @@ const totalNominalTabel = computed(() => {
     );
 });
 
+// ─── Seleksi / Centang Hapus Sekaligus (Hanya Transaksi Manual) ──────────────
+function getDeletableManualId(trx) {
+    if (!trx || trx.source_type !== "manual") return null;
+    const rawId = trx.manual_id || trx.db_id;
+    return rawId ? Number(rawId) : null;
+}
+
+const selectableFilteredTransactions = computed(() => {
+    return filteredTransactions.value.filter((trx) => Boolean(getDeletableManualId(trx)));
+});
+
+const selectedTransactions = computed(() => {
+    const idSet = new Set(selectedManualIds.value);
+    return selectableFilteredTransactions.value.filter((trx) => idSet.has(getDeletableManualId(trx)));
+});
+
+const selectedTotalNominal = computed(() => {
+    return selectedTransactions.value.reduce((sum, trx) => sum + (Number(trx.nominal) || 0), 0);
+});
+
+const isAllSelected = computed(() => {
+    if (selectableFilteredTransactions.value.length === 0) return false;
+    const idSet = new Set(selectedManualIds.value);
+    return selectableFilteredTransactions.value.every((trx) => idSet.has(getDeletableManualId(trx)));
+});
+
+const isPartiallySelected = computed(() => {
+    if (isAllSelected.value || selectableFilteredTransactions.value.length === 0) return false;
+    const idSet = new Set(selectedManualIds.value);
+    return selectableFilteredTransactions.value.some((trx) => idSet.has(getDeletableManualId(trx)));
+});
+
+watch(
+    selectableFilteredTransactions,
+    (list) => {
+        const validIds = new Set(list.map((trx) => getDeletableManualId(trx)));
+        const filtered = selectedManualIds.value.filter((id) => validIds.has(id));
+        if (filtered.length !== selectedManualIds.value.length) {
+            selectedManualIds.value = filtered;
+        }
+    },
+    { flush: "post" },
+);
+
+function toggleSelectAll() {
+    if (isAllSelected.value) {
+        selectedManualIds.value = [];
+    } else {
+        selectedManualIds.value = selectableFilteredTransactions.value
+            .map((trx) => getDeletableManualId(trx))
+            .filter(Boolean);
+    }
+}
+
+function toggleSelectRow(trx) {
+    const id = getDeletableManualId(trx);
+    if (!id) return;
+    if (selectedManualIds.value.includes(id)) {
+        selectedManualIds.value = selectedManualIds.value.filter((x) => x !== id);
+    } else {
+        selectedManualIds.value = [...selectedManualIds.value, id];
+    }
+}
+
+function clearSelection() {
+    selectedManualIds.value = [];
+}
+
 // Buka Modal Tambah Transaksi
 function openAddManualModal() {
     isEditing.value = false;
@@ -1675,12 +1760,47 @@ function executeDelete() {
         onSuccess: () => {
             isSubmitting.value = false;
             showDeleteModal.value = false;
+            selectedManualIds.value = selectedManualIds.value.filter((id) => id !== Number(targetId));
             itemToDelete.value = null;
         },
         onError: () => {
             isSubmitting.value = false;
         },
     });
+}
+
+function openBulkDeleteModal() {
+    if (selectedTransactions.value.length === 0) return;
+    showBulkDeleteModal.value = true;
+}
+
+function closeBulkDeleteModal() {
+    if (isBulkDeleting.value) return;
+    showBulkDeleteModal.value = false;
+}
+
+function executeBulkDelete() {
+    const ids = selectedTransactions.value
+        .map((trx) => getDeletableManualId(trx))
+        .filter(Boolean);
+    if (ids.length === 0 || isBulkDeleting.value) return;
+
+    isBulkDeleting.value = true;
+    router.post(
+        "/keuangan/transaksi/bulk-destroy",
+        { ids },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                isBulkDeleting.value = false;
+                showBulkDeleteModal.value = false;
+                selectedManualIds.value = [];
+            },
+            onError: () => {
+                isBulkDeleting.value = false;
+            },
+        },
+    );
 }
 
 // ─── Setujui Cepat Transaksi (Ditunda -> Disetujui) ─────────────────────────
@@ -2456,16 +2576,69 @@ onUnmounted(() => {
                         Menampilkan transaksi dari Rancang Menu Otomatis & transaksi pencatatan yang disetujui / ditolak.
                     </CardDescription>
                 </div>
-                <div class="text-right">
-                    <span class="text-[11px] uppercase font-bold text-slate-400 block">Total Transaksi Sesuai Filter</span>
-                    <span class="text-base sm:text-lg font-black text-slate-900">{{ formatRupiah(totalNominalTabel) }}</span>
+                <div class="flex flex-wrap items-center gap-3 sm:gap-4 justify-between sm:justify-end">
+                    <button
+                        v-if="selectableFilteredTransactions.length > 0 && selectedTransactions.length === 0"
+                        type="button"
+                        @click="toggleSelectAll"
+                        class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold transition-colors cursor-pointer shadow-2xs"
+                    >
+                        Pilih Semua ({{ selectableFilteredTransactions.length }})
+                    </button>
+                    <div class="text-right">
+                        <span class="text-[11px] uppercase font-bold text-slate-400 block">Total Transaksi Sesuai Filter</span>
+                        <span class="text-base sm:text-lg font-black text-slate-900">{{ formatRupiah(totalNominalTabel) }}</span>
+                    </div>
                 </div>
             </CardHeader>
+
+            <!-- Bar Aksi Seleksi Hapus Sekaligus -->
+            <div
+                v-if="selectedTransactions.length > 0"
+                class="px-4 sm:px-5 py-2.5 bg-rose-50/90 border-b border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-in fade-in"
+            >
+                <div class="flex items-center gap-2 flex-wrap text-xs">
+                    <span class="px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-extrabold">
+                        {{ selectedTransactions.length }} Dipilih
+                    </span>
+                    <span class="font-semibold text-rose-900">
+                        Total nominal terpilih: <strong class="font-black">{{ formatRupiah(selectedTotalNominal) }}</strong>
+                    </span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button
+                        type="button"
+                        @click="clearSelection"
+                        class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                    >
+                        Batal Pilih
+                    </button>
+                    <button
+                        type="button"
+                        @click="openBulkDeleteModal"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                    >
+                        <Trash2 class="h-3.5 w-3.5" />
+                        <span>Hapus Sekaligus ({{ selectedTransactions.length }})</span>
+                    </button>
+                </div>
+            </div>
 
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs border-collapse min-w-[950px]">
                     <thead class="bg-slate-50 text-slate-700 font-extrabold uppercase text-[10.5px] border-b border-slate-200">
                         <tr>
+                            <th class="p-3.5 text-center w-11">
+                                <input
+                                    type="checkbox"
+                                    :checked="isAllSelected"
+                                    :indeterminate.prop="isPartiallySelected"
+                                    :disabled="selectableFilteredTransactions.length === 0"
+                                    @change="toggleSelectAll"
+                                    class="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                    title="Pilih Semua Transaksi Manual"
+                                />
+                            </th>
                             <th class="p-3.5 text-center w-12">No</th>
                             <th class="p-3.5 whitespace-nowrap">Tanggal</th>
                             <th class="p-3.5 whitespace-nowrap">No. Transaksi</th>
@@ -2485,8 +2658,32 @@ onUnmounted(() => {
                         <tr
                             v-for="(trx, idx) in filteredTransactions"
                             :key="trx.id || idx"
-                            class="hover:bg-slate-50/70 transition-colors"
+                            :class="[
+                                'transition-colors',
+                                getDeletableManualId(trx) && selectedManualIds.includes(getDeletableManualId(trx))
+                                    ? 'bg-rose-50/50 hover:bg-rose-50/70'
+                                    : 'hover:bg-slate-50/70',
+                            ]"
                         >
+                            <!-- 0. Checkbox Seleksi -->
+                            <td class="p-3.5 text-center">
+                                <input
+                                    v-if="getDeletableManualId(trx)"
+                                    type="checkbox"
+                                    :checked="selectedManualIds.includes(getDeletableManualId(trx))"
+                                    @change="toggleSelectRow(trx)"
+                                    class="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                                    :aria-label="`Pilih transaksi ${trx.nama_transaksi || trx.nomor_transaksi}`"
+                                />
+                                <input
+                                    v-else
+                                    type="checkbox"
+                                    disabled
+                                    class="h-4 w-4 rounded border-slate-200 bg-slate-100 opacity-40 cursor-not-allowed"
+                                    title="Transaksi sumber PO otomatis tidak dapat dihapus langsung"
+                                />
+                            </td>
+
                             <!-- 1. No -->
                             <td class="p-3.5 text-center font-bold text-slate-400">
                                 {{ idx + 1 }}
@@ -2632,126 +2829,23 @@ onUnmounted(() => {
                                 </span>
                             </td>
 
-                            <!-- 11. Aksi -->
+                            <!-- 11. Aksi (Ringkas via Modal Aksi) -->
                             <td class="p-3.5 text-center whitespace-nowrap">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    <!-- 0. Quick Approve jika Status Ditunda -->
-                                    <button
-                                        v-if="trx.status === 'Ditunda'"
-                                        type="button"
-                                        @click="quickApproveTrx(trx)"
-                                        :disabled="isUpdatingStatus"
-                                        class="p-1.5 rounded-lg text-emerald-700 bg-emerald-50/80 hover:bg-emerald-100 hover:text-emerald-800 border border-emerald-200/80 transition-all cursor-pointer shadow-2xs"
-                                        title="Setujui Transaksi (Ditunda -> Disetujui)"
-                                    >
-                                        <Check class="h-3.5 w-3.5" />
-                                    </button>
-
-                                    <!-- 1. Lihat Detail -->
-                                    <button
-                                        type="button"
-                                        @click="openDetail(trx)"
-                                        class="p-1.5 rounded-lg text-blue-600 bg-blue-50/80 hover:bg-blue-100 hover:text-blue-700 border border-blue-200/80 transition-all cursor-pointer shadow-2xs"
-                                        title="Lihat Detail Transaksi"
-                                    >
-                                        <Eye class="h-3.5 w-3.5" />
-                                    </button>
-
-                                    <!-- 2. Dropdown Download (Kuitansi PDF & Nota PO Excel) -->
-                                    <div class="relative inline-block text-left">
-                                        <!-- Backdrop Click Outside -->
-                                        <div
-                                            v-if="activeRowDropdownId === trx.id"
-                                            class="fixed inset-0 z-40 cursor-default"
-                                            @click.stop="activeRowDropdownId = null"
-                                        ></div>
-
-                                        <button
-                                            type="button"
-                                            @click.stop="toggleRowDropdown(trx.id)"
-                                            class="p-1.5 rounded-lg text-emerald-700 bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200/80 transition-all cursor-pointer shadow-2xs flex items-center gap-0.5"
-                                            :class="{ 'bg-emerald-100 ring-2 ring-emerald-400/30': activeRowDropdownId === trx.id }"
-                                            title="Download Dokumen Transaksi (Kuitansi / Nota PO)"
-                                        >
-                                            <Download class="h-3.5 w-3.5 text-emerald-700" />
-                                            <ChevronDown class="h-2.5 w-2.5 text-emerald-600" />
-                                        </button>
-
-                                        <!-- Dropdown Menu -->
-                                        <div
-                                            v-if="activeRowDropdownId === trx.id"
-                                            :class="[
-                                                'absolute right-0 w-48 rounded-xl bg-white shadow-xl border border-slate-200 py-1.5 z-50 text-left',
-                                                idx >= filteredTransactions.length - 2 && filteredTransactions.length > 2
-                                                    ? 'bottom-full mb-1.5'
-                                                    : 'top-full mt-1.5'
-                                            ]"
-                                        >
-                                            <div class="px-3 py-1 border-b border-slate-100 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">
-                                                Download Dokumen
-                                            </div>
-
-                                            <!-- Download Kuitansi (PDF) -->
-                                            <button
-                                                type="button"
-                                                @click="handleDownloadKuitansiSingleDirect(trx); activeRowDropdownId = null"
-                                                class="w-full px-3 py-2 text-left text-xs font-bold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2 cursor-pointer transition-colors"
-                                            >
-                                                <div class="h-6 w-6 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                                                    <Receipt class="h-3.5 w-3.5" />
-                                                </div>
-                                                <div>
-                                                    <div class="leading-tight font-bold">Kuitansi (PDF)</div>
-                                                    <div class="text-[10px] font-normal text-slate-400">Tanda terima resmi SPPG</div>
-                                                </div>
-                                            </button>
-
-                                            <!-- Download Nota PO (Excel) -->
-                                            <button
-                                                v-if="trx.perlu_npo"
-                                                type="button"
-                                                @click="handleDownloadNotaPoSingle(trx); activeRowDropdownId = null"
-                                                class="w-full px-3 py-2 text-left text-xs font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-800 flex items-center gap-2 cursor-pointer transition-colors border-t border-slate-100"
-                                            >
-                                                <div class="h-6 w-6 rounded-md bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
-                                                    <FileSpreadsheet class="h-3.5 w-3.5" />
-                                                </div>
-                                                <div>
-                                                    <div class="leading-tight font-bold">Nota PO (Excel)</div>
-                                                    <div class="text-[10px] font-normal text-slate-400">Format pesanan supplier</div>
-                                                </div>
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <!-- 3. Edit Transaksi (Hanya Transaksi Manual) -->
-                                    <button
-                                        v-if="trx.source_type === 'manual'"
-                                        type="button"
-                                        @click="openEditManualModal(trx)"
-                                        class="p-1.5 rounded-lg text-amber-700 bg-amber-50/80 hover:bg-amber-100 hover:text-amber-800 border border-amber-200/80 transition-all cursor-pointer shadow-2xs"
-                                        title="Edit Transaksi"
-                                    >
-                                        <Edit3 class="h-3.5 w-3.5" />
-                                    </button>
-
-                                    <!-- 4. Hapus Transaksi (Hanya Transaksi Manual) -->
-                                    <button
-                                        v-if="trx.source_type === 'manual'"
-                                        type="button"
-                                        @click="confirmDelete(trx)"
-                                        class="p-1.5 rounded-lg text-rose-700 bg-rose-50/80 hover:bg-rose-100 hover:text-rose-800 border border-rose-200/80 transition-all cursor-pointer shadow-2xs"
-                                        title="Hapus Transaksi"
-                                    >
-                                        <Trash2 class="h-3.5 w-3.5" />
-                                    </button>
-                                </div>
+                                <button
+                                    type="button"
+                                    @click="openRowActionModal(trx)"
+                                    class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-primary hover:text-white text-slate-700 border border-slate-200 hover:border-primary text-[11px] font-bold transition-all cursor-pointer shadow-2xs"
+                                    title="Buka Menu Aksi Transaksi"
+                                >
+                                    <MoreHorizontal class="h-3.5 w-3.5" />
+                                    <span>Aksi</span>
+                                </button>
                             </td>
                         </tr>
 
                         <!-- Empty State -->
                         <tr v-if="filteredTransactions.length === 0">
-                            <td colspan="12" class="py-12 text-center text-slate-400">
+                            <td colspan="14" class="py-12 text-center text-slate-400">
                                 <Receipt class="h-10 w-10 mx-auto text-slate-300 mb-2" />
                                 <p class="text-sm font-bold text-slate-600">Tidak ada data transaksi</p>
                                 <p class="text-xs text-slate-400 mt-0.5">
@@ -3705,6 +3799,121 @@ onUnmounted(() => {
             </div>
         </Modal>
 
+        <!-- MODAL AKSI BARIS TRANSAKSI -->
+        <Modal :show="showRowActionModal" @close="closeRowActionModal" max-width="sm">
+            <div v-if="actionTargetTrx" class="p-5 space-y-4 text-xs">
+                <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-extrabold text-slate-900">Aksi Transaksi</h3>
+                        <p class="text-[11px] font-mono text-slate-500 mt-0.5 truncate">
+                            {{ actionTargetTrx.nomor_transaksi || "-" }} • {{ formatRupiah(actionTargetTrx.nominal) }}
+                        </p>
+                        <p class="text-xs font-bold text-slate-800 mt-1 line-clamp-2">
+                            {{ actionTargetTrx.nama_transaksi }}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="closeRowActionModal"
+                        class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer shrink-0"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div class="space-y-2">
+                    <button
+                        v-if="actionTargetTrx.status === 'Ditunda'"
+                        type="button"
+                        @click="closeRowActionModal(); quickApproveTrx(actionTargetTrx);"
+                        :disabled="isUpdatingStatus"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 flex items-center gap-3 text-left transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        <div class="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <Check class="h-4 w-4" />
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-xs">Setujui Transaksi</div>
+                            <div class="text-[10.5px] text-emerald-700/80">Ubah status Ditunda menjadi Disetujui</div>
+                        </div>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="closeRowActionModal(); openDetail(actionTargetTrx);"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-blue-50/70 hover:bg-blue-100/80 border border-blue-200 text-blue-900 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                    >
+                        <div class="h-8 w-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+                            <Eye class="h-4 w-4" />
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-xs">Lihat Detail</div>
+                            <div class="text-[10.5px] text-blue-700/80">Tampilkan rincian lengkap &amp; status transaksi</div>
+                        </div>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="closeRowActionModal(); handleDownloadKuitansiSingleDirect(actionTargetTrx);"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-200 text-slate-800 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                    >
+                        <div class="h-8 w-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                            <Receipt class="h-4 w-4" />
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-xs">Download Kuitansi (PDF)</div>
+                            <div class="text-[10.5px] text-slate-500">Unduh tanda terima resmi SPPG</div>
+                        </div>
+                    </button>
+
+                    <button
+                        v-if="actionTargetTrx.perlu_npo"
+                        type="button"
+                        @click="closeRowActionModal(); handleDownloadNotaPoSingle(actionTargetTrx);"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-slate-800 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                    >
+                        <div class="h-8 w-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                            <FileSpreadsheet class="h-4 w-4" />
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-xs">Download Nota PO (Excel)</div>
+                            <div class="text-[10.5px] text-slate-500">Format pesanan resmi ke supplier</div>
+                        </div>
+                    </button>
+
+                    <button
+                        v-if="actionTargetTrx.source_type === 'manual'"
+                        type="button"
+                        @click="closeRowActionModal(); openEditManualModal(actionTargetTrx);"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-amber-50/70 hover:bg-amber-100 border border-amber-200 text-amber-900 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                    >
+                        <div class="h-8 w-8 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0">
+                            <Edit3 class="h-4 w-4" />
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-xs">Edit Transaksi</div>
+                            <div class="text-[10.5px] text-amber-700/80">Ubah nominal, supplier, atau uraian transaksi</div>
+                        </div>
+                    </button>
+
+                    <button
+                        v-if="actionTargetTrx.source_type === 'manual'"
+                        type="button"
+                        @click="closeRowActionModal(); confirmDelete(actionTargetTrx);"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-rose-50/80 hover:bg-rose-100 border border-rose-200 text-rose-800 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                    >
+                        <div class="h-8 w-8 rounded-lg bg-rose-600 text-white flex items-center justify-center shrink-0">
+                            <Trash2 class="h-4 w-4" />
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-xs">Hapus Transaksi</div>
+                            <div class="text-[10.5px] text-rose-700/80">Hapus transaksi manual ini secara permanen</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
         <!-- MODAL DETAIL TRANSAKSI -->
         <Modal :show="showDetailModal" @close="showDetailModal = false" max-width="md">
             <div v-if="selectedTrx" class="p-5 sm:p-6 space-y-4 text-xs">
@@ -3890,6 +4099,67 @@ onUnmounted(() => {
                         class="px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl cursor-pointer disabled:opacity-50"
                     >
                         {{ isSubmitting ? 'Menghapus...' : 'Ya, Hapus' }}
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- MODAL KONFIRMASI HAPUS SEKALIGUS -->
+        <Modal :show="showBulkDeleteModal" @close="closeBulkDeleteModal" max-width="md">
+            <div class="p-5 sm:p-6 space-y-4 text-xs">
+                <div class="flex items-start gap-3">
+                    <div class="h-11 w-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                        <Trash2 class="h-5 w-5" />
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="text-base font-extrabold text-slate-900">
+                            Hapus {{ selectedTransactions.length }} Transaksi Terpilih?
+                        </h3>
+                        <p class="text-slate-500 mt-0.5 leading-relaxed">
+                            Seluruh transaksi di bawah ini akan dihapus permanen dari riwayat transaksi keuangan.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
+                    <span class="font-bold text-rose-900">Total Nominal ({{ selectedTransactions.length }} Data)</span>
+                    <span class="font-black text-sm text-rose-700">{{ formatRupiah(selectedTotalNominal) }}</span>
+                </div>
+
+                <div class="max-h-48 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-slate-50/60">
+                    <div
+                        v-for="trx in selectedTransactions"
+                        :key="`bulk-del-${getDeletableManualId(trx)}`"
+                        class="px-3 py-2 flex items-center justify-between gap-3"
+                    >
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-800 truncate">{{ trx.nama_transaksi }}</p>
+                            <p class="text-[10.5px] text-slate-500 font-mono">
+                                {{ trx.nomor_transaksi || "-" }} • {{ trx.status }}
+                            </p>
+                        </div>
+                        <span class="font-extrabold text-slate-900 whitespace-nowrap shrink-0">
+                            {{ formatRupiah(trx.nominal) }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="closeBulkDeleteModal"
+                        :disabled="isBulkDeleting"
+                        class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer disabled:opacity-50"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="executeBulkDelete"
+                        :disabled="isBulkDeleting || selectedTransactions.length === 0"
+                        class="px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl cursor-pointer disabled:opacity-50"
+                    >
+                        {{ isBulkDeleting ? "Menghapus..." : `Ya, Hapus ${selectedTransactions.length} Transaksi` }}
                     </button>
                 </div>
             </div>

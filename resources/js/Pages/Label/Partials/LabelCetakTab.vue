@@ -3553,17 +3553,69 @@ const distinctWaktuList = computed(() => {
     }
 
     return Array.from(map.values())
-        .map((e) => ({
-            jam: e.jam,
-            jamClean: e.jamClean,
-            totalLabel: e.totalLabel,
-            kelompokList: Array.from(e.kelompokSet),
-        }))
+        .map((e) => {
+            const itemsForJam = expandedPrintableItemsA4.value.filter(
+                (it) => (it.jamExpired || "11:00") === e.jam,
+            );
+            const totalLembarA4 = itemsForJam.length > 0
+                ? calculateA4TotalPages(itemsForJam, itemsForJam.length, 9)
+                : 0;
+            return {
+                jam: e.jam,
+                jamClean: e.jamClean,
+                totalLabel: e.totalLabel,
+                totalLembarA4,
+                itemsForJam,
+                kelompokList: Array.from(e.kelompokSet),
+            };
+        })
         .sort((a, b) => a.jam.localeCompare(b.jam));
 });
 
 const showWaktuDownloadModal = ref(false);
 const pendingDownloadFormat = ref("single");
+
+const currentScopeA4Pages = computed(() => {
+    const list = expandedPrintableItemsA4.value;
+    if (!list || list.length === 0) return 0;
+    if (downloadFormatOption.value === "custom") {
+        const customTotal = parseInt(customLabelCount.value, 10) || list.length;
+        return calculateA4TotalPages(list, customTotal, 9);
+    }
+    return calculateA4TotalPages(list, list.length, 9);
+});
+
+const totalCombinedLembarA4 = computed(() => {
+    const list = expandedPrintableItemsA4.value;
+    if (!list || list.length === 0) return 0;
+    if (pendingDownloadFormat.value === "custom") {
+        const customTotal = parseInt(customLabelCount.value, 10) || list.length;
+        return calculateA4TotalPages(list, customTotal, 9);
+    }
+    return calculateA4TotalPages(list, list.length, 9);
+});
+
+const isPendingA4GridFormat = computed(
+    () =>
+        pendingDownloadFormat.value === "a4" ||
+        pendingDownloadFormat.value === "custom",
+);
+
+function getModalLabelCountForWaktu(w) {
+    if (pendingDownloadFormat.value === "custom") {
+        return parseInt(customLabelCount.value, 10) || w.totalLabel;
+    }
+    return w.totalLabel;
+}
+
+function getModalSheetCountForWaktu(w) {
+    if (pendingDownloadFormat.value === "custom") {
+        const list = w.itemsForJam || [];
+        const customTotal = parseInt(customLabelCount.value, 10) || list.length;
+        return list.length > 0 ? calculateA4TotalPages(list, customTotal, 9) : 0;
+    }
+    return w.totalLembarA4;
+}
 
 function getPreviewFilenameForJam(jam) {
     const selectedType = pendingDownloadFormat.value || downloadFormatOption.value || "single";
@@ -3695,18 +3747,23 @@ async function startDownload(type = null, targetJam = null) {
                       ? "Porsi PM Saja"
                       : "Semua Porsi";
 
+    const computedTotalPages =
+        selectedType === "a4" || selectedType === "custom"
+            ? calculateA4TotalPages(itemsToPrint, totalCount, 9)
+            : totalCount;
+
     downloadProgress.value = {
         current: 0,
         total: totalCount,
-        totalPages:
-            selectedType === "a4" || selectedType === "custom"
-                ? calculateA4TotalPages(itemsToPrint, totalCount, 9)
-                : totalCount,
+        totalPages: computedTotalPages,
         currentPage: 1,
         percentage: 0,
         etaText: "Menyiapkan render...",
         speedText: "",
-        message: `Menyiapkan ${totalCount} kartu label resmi BGN (${tipeDesc})...`,
+        message:
+            selectedType === "a4" || selectedType === "custom"
+                ? `Menyiapkan ${computedTotalPages} Lembar A4 (${totalCount} label, 9 per lembar • ${tipeDesc})...`
+                : `Menyiapkan ${totalCount} kartu label resmi BGN (${tipeDesc})...`,
     };
 
     try {
@@ -4228,6 +4285,17 @@ async function startPrintDirect() {
                                         >pcs</span
                                     >
                                 </div>
+                                <span
+                                    v-if="
+                                        (downloadFormatOption === 'a4' ||
+                                            downloadFormatOption === 'custom') &&
+                                        currentScopeA4Pages > 0
+                                    "
+                                    class="inline-flex items-center px-2 h-8 sm:h-9 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-extrabold whitespace-nowrap"
+                                    :title="`Total ${downloadFormatOption === 'custom' ? (customLabelCount || expandedPrintableItemsA4.length) : expandedPrintableItemsA4.length} stiker label disusun 9 label per lembar A4`"
+                                >
+                                    {{ currentScopeA4Pages }} Lembar A4
+                                </span>
                                 <Button
                                     type="button"
                                     @click="handleDownloadClick(downloadFormatOption)"
@@ -6645,7 +6713,12 @@ async function startPrintDirect() {
                             <span>Silakan tentukan waktu yang ingin diunduh terlebih dahulu:</span>
                         </p>
                         <p class="text-[11px] text-amber-800 leading-relaxed">
-                            File PDF akan otomatis dipisahkan dan diberi nama spesifik sesuai waktu batas makan yang Anda pilih.
+                            <template v-if="isPendingA4GridFormat">
+                                Format aktif: <strong>Lembar A4 (9 Label/Halaman)</strong>. Setiap 1 lembar A4 berisi maksimal 9 label, sehingga jumlah lembar PDF jauh lebih ringkas daripada total porsi.
+                            </template>
+                            <template v-else>
+                                File PDF akan otomatis dipisahkan dan diberi nama spesifik sesuai waktu batas makan yang Anda pilih.
+                            </template>
                         </p>
                     </div>
 
@@ -6656,13 +6729,19 @@ async function startPrintDirect() {
                             :key="w.jam"
                             class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-primary/50 transition-all space-y-2"
                         >
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center gap-2">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <div class="flex items-center gap-2 flex-wrap">
                                     <span class="px-2.5 py-1 rounded-xl text-xs font-black bg-amber-500 text-white shadow-2xs flex items-center gap-1">
                                         <Clock class="h-3.5 w-3.5" />
                                         <span>Waktu {{ w.jam }} WITA</span>
                                     </span>
-                                    <span class="text-xs font-extrabold text-slate-700">
+                                    <span v-if="isPendingA4GridFormat" class="text-xs font-extrabold text-slate-800">
+                                        {{ getModalSheetCountForWaktu(w) }} Lembar A4
+                                        <span class="text-[11px] font-semibold text-slate-500">
+                                            ({{ getModalLabelCountForWaktu(w) }} label • 9/lembar)
+                                        </span>
+                                    </span>
+                                    <span v-else class="text-xs font-extrabold text-slate-700">
                                         {{ w.totalLabel }} Label
                                     </span>
                                 </div>
@@ -6694,13 +6773,18 @@ async function startPrintDirect() {
                                 className="w-full h-8.5 bg-primary hover:bg-primary/90 text-white font-bold text-xs rounded-xl shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
                             >
                                 <Download class="h-3.5 w-3.5" />
-                                <span>Download Waktu {{ w.jam }} ({{ w.totalLabel }} Label)</span>
+                                <span v-if="isPendingA4GridFormat">
+                                    Download Waktu {{ w.jam }} ({{ getModalSheetCountForWaktu(w) }} Lembar A4)
+                                </span>
+                                <span v-else>
+                                    Download Waktu {{ w.jam }} ({{ w.totalLabel }} Label)
+                                </span>
                             </Button>
                         </div>
                     </div>
 
                     <!-- Pilihan Alternatif: Download Semua Waktu Sekaligus -->
-                    <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
                         <Button
                             type="button"
                             variant="outline"
@@ -6708,7 +6792,12 @@ async function startPrintDirect() {
                             className="text-xs font-bold text-slate-700 border-slate-300 hover:bg-slate-100 rounded-xl cursor-pointer"
                             title="Download seluruh label dari semua waktu batas makan sekaligus ke dalam satu file PDF"
                         >
-                            <span>Download Semua Waktu (Gabungan)</span>
+                            <span v-if="isPendingA4GridFormat">
+                                Download Semua Waktu ({{ totalCombinedLembarA4 }} Lembar A4)
+                            </span>
+                            <span v-else>
+                                Download Semua Waktu ({{ expandedPrintableItems.length }} Label)
+                            </span>
                         </Button>
                         <Button
                             type="button"
@@ -6815,21 +6904,28 @@ async function startPrintDirect() {
                                     (Render Desain)</span
                                 >
                             </span>
+                            <span
+                                v-else-if="
+                                    downloadType === 'a4' ||
+                                    downloadType === 'custom'
+                                "
+                            >
+                                Hal. {{ downloadProgress.currentPage || 1 }} dari
+                                {{ downloadProgress.totalPages || 1 }} Lembar A4
+                                <span
+                                    class="text-slate-400 font-sans font-normal"
+                                >
+                                    ({{ downloadProgress.current }}/{{
+                                        downloadProgress.total
+                                    }}
+                                    label)</span
+                                >
+                            </span>
                             <span v-else>
                                 {{ downloadProgress.current }} dari
                                 {{ downloadProgress.total }} Label
                                 <span
                                     v-if="
-                                        (downloadType === 'a4' ||
-                                            downloadType === 'custom') &&
-                                        downloadProgress.totalPages > 1
-                                    "
-                                    class="text-slate-400 font-sans font-normal"
-                                >
-                                    ({{ downloadProgress.totalPages }} Hal A4)
-                                </span>
-                                <span
-                                    v-else-if="
                                         (downloadType === 'single' ||
                                             downloadType === 'print') &&
                                         downloadProgress.totalPages > 1

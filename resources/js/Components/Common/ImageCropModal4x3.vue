@@ -41,6 +41,18 @@ const props = defineProps({
         type: Number,
         default: 900,
     },
+    title: {
+        type: String,
+        default: "Sesuaikan & Crop Foto Unit SPPG",
+    },
+    subtitle: {
+        type: String,
+        default: "Geser dan atur perbesaran foto sebelum disimpan",
+    },
+    zIndexClass: {
+        type: String,
+        default: "z-50",
+    },
 });
 
 const emit = defineEmits(["close", "confirm"]);
@@ -262,7 +274,10 @@ onBeforeUnmount(() => {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in duration-150"
+            :class="[
+                'fixed inset-0 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in duration-150',
+                zIndexClass,
+            ]"
         >
             <div
                 class="w-full max-w-xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
@@ -279,10 +294,10 @@ onBeforeUnmount(() => {
                         </div>
                         <div>
                             <h3 class="text-sm font-bold text-slate-900">
-                                Sesuaikan &amp; Crop Foto Unit SPPG
+                                {{ title }}
                             </h3>
                             <p class="text-[11px] text-slate-500">
-                                Geser dan atur perbesaran foto sebelum disimpan
+                                {{ subtitle }}
                             </p>
                         </div>
                     </div>

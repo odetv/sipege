@@ -76,6 +76,7 @@ class LaporanController extends Controller
                 $this->resolveAkgNormalForWo($workOrder);
                 $workOrder->akg_alergi = $this->calculateAkgAlergiForWo($workOrder);
                 $workOrder->setAttribute('dokumentasi_files', $this->formatDokumentasiFiles($workOrder));
+                $workOrder->setAttribute('desain_menu_config', $this->enrichDesainMenuConfig($workOrder));
             }
         }
 
@@ -414,6 +415,16 @@ class LaporanController extends Controller
 
         $fileService->deleteFile($file);
 
+        if ($file->fileable_id) {
+            $wo = WorkOrder::find($file->fileable_id);
+            if ($wo && is_array($wo->desain_menu_config) && ($wo->desain_menu_config['poster_file_uuid'] ?? null) === $uuid) {
+                $cfg = $wo->desain_menu_config;
+                $cfg['poster_file_uuid'] = null;
+                $wo->desain_menu_config = $cfg;
+                $wo->save();
+            }
+        }
+
         return response()->json([
             'success' => true,
         ]);
@@ -439,14 +450,300 @@ class LaporanController extends Controller
             $deletedCount++;
         }
 
+        if (is_array($workOrder->desain_menu_config) && !empty($workOrder->desain_menu_config['poster_file_uuid'])) {
+            $cfg = $workOrder->desain_menu_config;
+            $cfg['poster_file_uuid'] = null;
+            $workOrder->desain_menu_config = $cfg;
+            $workOrder->save();
+        }
+
         return response()->json([
             'success' => true,
             'deleted_count' => $deletedCount,
         ]);
     }
 
+    /**
+     * Simpan / perbarui konfigurasi Desain Menu Harian per WO dan sinkronkan hasilnya ke Dokumentasi Foto WO.
+     */
+    public function saveDesainMenu(Request $request, WorkOrder $workOrder, TenantFileService $fileService): JsonResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+
+        if ($unitSppg && (int) $workOrder->unit_sppg_id !== (int) $unitSppg->id && !$user->isSuperAdmin()) {
+            abort(403, 'Anda tidak memiliki akses ke Work Order ini.');
+        }
+
+        $request->validate(
+            [
+                'poster_file' => 'required|image|mimes:jpg,jpeg,png,webp|max:100',
+                'pb_photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:100',
+                'pk_photo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:100',
+                'extra_logo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:100',
+                'clear_pb_photo' => 'nullable|boolean',
+                'clear_pk_photo' => 'nullable|boolean',
+                'clear_extra_logo' => 'nullable|boolean',
+                'config' => 'required',
+            ],
+            [
+                'poster_file.max' => 'Ukuran hasil gambar desain menu maksimal 100 KB untuk dokumentasi.',
+                'pb_photo.max' => 'Ukuran foto Porsi Besar maksimal 100 KB.',
+                'pk_photo.max' => 'Ukuran foto Porsi Kecil maksimal 100 KB.',
+                'extra_logo.max' => 'Ukuran logo tambahan maksimal 100 KB.',
+            ]
+        );
+
+        $rawConfig = $request->input('config');
+        $incomingConfig = is_string($rawConfig) ? (json_decode($rawConfig, true) ?: []) : (is_array($rawConfig) ? $rawConfig : []);
+        $oldConfig = is_array($workOrder->desain_menu_config) ? $workOrder->desain_menu_config : [];
+
+        // Cari file poster dokumentasi desain menu sebelumnya agar langsung tergantikan (update tanpa duplikat)
+        $oldPosterFile = null;
+        $prevPosterUuid = $oldConfig['poster_file_uuid'] ?? null;
+        if (!empty($prevPosterUuid)) {
+            $oldPosterFile = TenantFile::where('uuid', $prevPosterUuid)
+                ->where('category', 'wo_dokumentasi')
+                ->where('fileable_type', $workOrder->getMorphClass())
+                ->where('fileable_id', $workOrder->id)
+                ->first();
+        }
+        if (!$oldPosterFile) {
+            $oldPosterFile = $workOrder->filesByCategory('wo_dokumentasi')
+                ->get()
+                ->first(fn (TenantFile $tf) => ($tf->metadata['source'] ?? null) === 'desain_menu');
+        }
+
+        $existingDocsCount = $workOrder->filesByCategory('wo_dokumentasi')->count();
+        if (!$oldPosterFile && $existingDocsCount >= 8) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Slot Dokumentasi Foto penuh (maksimal 8 foto per Work Order). Hapus 1 foto lama terlebih dahulu sebelum memasukkan Desain Menu baru.',
+            ], 422);
+        }
+
+        try {
+            $tz = config('app.timezone', 'Asia/Makassar') ?: 'Asia/Makassar';
+
+            // 1. Simpan/update gambar hasil poster 3:4 ke wo_dokumentasi (Cloudflare R2 / penyimpanan aktif)
+            $posterUpload = $request->file('poster_file');
+            $posterExt = strtolower($posterUpload->getClientOriginalExtension() ?: 'jpg');
+            $woDate = $workOrder->tanggal_distribusi
+                ? Carbon::parse($workOrder->tanggal_distribusi)->format('Ymd')
+                : date('Ymd');
+            $posterFilename = "Desain_Menu_MBG_{$woDate}_{$workOrder->nomor_wo}.{$posterExt}";
+
+            $newPosterRecord = $fileService->storeUploadedFile(
+                $posterUpload,
+                'wo_dokumentasi',
+                [
+                    'unit_sppg_id' => $workOrder->unit_sppg_id,
+                    'uploaded_by' => $user->id,
+                    'visibility' => 'private',
+                    'fileable' => $workOrder,
+                    'optimize_image' => false,
+                    'skip_quota' => (bool) $oldPosterFile,
+                    'date_partition' => true,
+                    'custom_filename' => $posterFilename,
+                    'metadata' => [
+                        'source' => 'desain_menu',
+                        'title' => "Desain Menu MBG Harian ({$workOrder->nomor_wo})",
+                        'keterangan' => 'Desain gambar menu 4:5 portrait (1080x1350) yang dibuat pada Laporan Harian',
+                    ],
+                ]
+            );
+
+            if ($oldPosterFile && $oldPosterFile->uuid !== $newPosterRecord->uuid) {
+                $fileService->deleteFile($oldPosterFile);
+            }
+
+            // 2. Simpan/update komponen foto bahan agar bisa diedit ulang kapan saja
+            $pbPhotoUuid = $this->syncDesignAssetUpload(
+                $request->file('pb_photo'),
+                (bool) $request->boolean('clear_pb_photo'),
+                $oldConfig['pb_photo_uuid'] ?? null,
+                'pb_photo',
+                $workOrder,
+                $user->id,
+                $fileService
+            );
+            $pkPhotoUuid = $this->syncDesignAssetUpload(
+                $request->file('pk_photo'),
+                (bool) $request->boolean('clear_pk_photo'),
+                $oldConfig['pk_photo_uuid'] ?? null,
+                'pk_photo',
+                $workOrder,
+                $user->id,
+                $fileService
+            );
+            $extraLogoUuid = $this->syncDesignAssetUpload(
+                $request->file('extra_logo'),
+                (bool) $request->boolean('clear_extra_logo'),
+                $oldConfig['extra_logo_uuid'] ?? null,
+                'extra_logo',
+                $workOrder,
+                $user->id,
+                $fileService
+            );
+
+            // 3. Persist JSON konfigurasi harian di WorkOrder
+            $allowedKeys = [
+                'template_id',
+                'poster_title',
+                'nama_sppg',
+                'nama_yayasan',
+                'tanggal_label',
+                'date_prefix',
+                'menu_section_label',
+                'menu_text',
+                'pm_section_label',
+                'total_penerima',
+                'pm_unit_label',
+                'pb_title',
+                'pb_subtitle',
+                'pk_title',
+                'pk_subtitle',
+                'left_tags',
+                'right_sign_lines',
+                'nutrition_labels',
+            ];
+            $cleanConfig = [];
+            foreach ($allowedKeys as $key) {
+                if (array_key_exists($key, $incomingConfig)) {
+                    $cleanConfig[$key] = $incomingConfig[$key];
+                }
+            }
+            $cleanConfig['poster_file_uuid'] = $newPosterRecord->uuid;
+            $cleanConfig['pb_photo_uuid'] = $pbPhotoUuid;
+            $cleanConfig['pk_photo_uuid'] = $pkPhotoUuid;
+            $cleanConfig['extra_logo_uuid'] = $extraLogoUuid;
+            $cleanConfig['updated_at'] = Carbon::now($tz)->format('d M Y, H:i') . ' WITA';
+
+            $workOrder->desain_menu_config = $cleanConfig;
+            $workOrder->save();
+
+            $freshDocs = $workOrder->files()
+                ->where('category', 'wo_dokumentasi')
+                ->orderBy('id', 'asc')
+                ->get()
+                ->map(fn (TenantFile $file) => $this->formatSingleDokumentasiFile($file))
+                ->values()
+                ->all();
+
+            return response()->json([
+                'success' => true,
+                'message' => $oldPosterFile
+                    ? 'Desain menu berhasil diperbarui dan otomatis mengupdate foto di Dokumentasi Kegiatan.'
+                    : 'Desain menu berhasil disimpan dan otomatis ditambahkan ke Dokumentasi Kegiatan.',
+                'desain_menu_config' => $this->enrichDesainMenuConfig($workOrder),
+                'dokumentasi_files' => $freshDocs,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    private function syncDesignAssetUpload(
+        ?\Illuminate\Http\UploadedFile $uploadedFile,
+        bool $shouldClear,
+        ?string $existingUuid,
+        string $role,
+        WorkOrder $workOrder,
+        int $userId,
+        TenantFileService $fileService
+    ): ?string {
+        $oldFile = null;
+        if (!empty($existingUuid)) {
+            $oldFile = TenantFile::where('uuid', $existingUuid)
+                ->where('unit_sppg_id', $workOrder->unit_sppg_id)
+                ->first();
+        }
+
+        if ($uploadedFile) {
+            $ext = strtolower($uploadedFile->getClientOriginalExtension() ?: 'jpg');
+            $customName = "design_{$role}_{$workOrder->nomor_wo}_" . Str::lower(Str::random(5)) . ".{$ext}";
+            $newRecord = $fileService->storeUploadedFile(
+                $uploadedFile,
+                'desain_menu_asset',
+                [
+                    'unit_sppg_id' => $workOrder->unit_sppg_id,
+                    'uploaded_by' => $userId,
+                    'visibility' => 'private',
+                    'fileable' => $workOrder,
+                    'optimize_image' => false,
+                    'skip_quota' => (bool) $oldFile,
+                    'date_partition' => true,
+                    'custom_filename' => $customName,
+                    'metadata' => [
+                        'role' => $role,
+                        'title' => match ($role) {
+                            'pb_photo' => "Foto Menu PB - {$workOrder->nomor_wo}",
+                            'pk_photo' => "Foto Menu PK - {$workOrder->nomor_wo}",
+                            'extra_logo' => "Logo Tambahan Desain Menu - {$workOrder->nomor_wo}",
+                            default => "Aset Desain Menu - {$workOrder->nomor_wo}",
+                        },
+                        'keterangan' => "Komponen Desain Menu MBG Harian ({$workOrder->nomor_wo})",
+                    ],
+                ]
+            );
+            if ($oldFile && $oldFile->uuid !== $newRecord->uuid) {
+                $fileService->deleteFile($oldFile);
+            }
+            return $newRecord->uuid;
+        }
+
+        if ($shouldClear) {
+            if ($oldFile) {
+                $fileService->deleteFile($oldFile);
+            }
+            return null;
+        }
+
+        return $oldFile?->uuid;
+    }
+
+    private function enrichDesainMenuConfig(?WorkOrder $wo): ?array
+    {
+        if (!$wo || !is_array($wo->desain_menu_config) || empty($wo->desain_menu_config)) {
+            return null;
+        }
+
+        $cfg = $wo->desain_menu_config;
+        $uuids = array_values(array_filter([
+            $cfg['poster_file_uuid'] ?? null,
+            $cfg['pb_photo_uuid'] ?? null,
+            $cfg['pk_photo_uuid'] ?? null,
+            $cfg['extra_logo_uuid'] ?? null,
+        ]));
+
+        $existingMap = !empty($uuids)
+            ? TenantFile::whereIn('uuid', $uuids)->pluck('uuid')->flip()->all()
+            : [];
+
+        foreach ([
+            'poster_file_uuid' => 'poster_url',
+            'pb_photo_uuid' => 'pb_photo_url',
+            'pk_photo_uuid' => 'pk_photo_url',
+            'extra_logo_uuid' => 'extra_logo_url',
+        ] as $uuidKey => $urlKey) {
+            $u = $cfg[$uuidKey] ?? null;
+            if ($u && isset($existingMap[$u])) {
+                $cfg[$urlKey] = route('files.stream', $u, false);
+            } else {
+                $cfg[$uuidKey] = null;
+                $cfg[$urlKey] = null;
+            }
+        }
+
+        return $cfg;
+    }
+
     private function formatSingleDokumentasiFile(TenantFile $file): array
     {
+        $meta = is_array($file->metadata) ? $file->metadata : [];
         return [
             'uuid' => $file->uuid,
             'original_name' => $file->original_name,
@@ -454,6 +751,8 @@ class LaporanController extends Controller
             'size_bytes' => (int) $file->size_bytes,
             'size_formatted' => $file->size_formatted,
             'stream_url' => route('files.stream', $file->uuid),
+            'source' => $meta['source'] ?? null,
+            'title' => $meta['title'] ?? null,
         ];
     }
 

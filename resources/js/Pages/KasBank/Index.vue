@@ -60,6 +60,7 @@ const activeRekeningCount = computed(() =>
             Boolean(r.nomor_virtual_account || r.nomor_rekening),
     ).length,
 );
+const hasRekening = computed(() => (props.rekeningList || []).length >= 1);
 const isRekeningMissing = computed(() => activeRekeningCount.value === 0);
 const primaryRekening = computed(() =>
     (props.rekeningList || []).find((r) => r.is_utama) || (props.rekeningList || [])[0] || null,
@@ -158,6 +159,10 @@ function handleRekeningNumericInput(field, e) {
 
 function openTambahModal() {
     currentTab.value = "rekening";
+    if (hasRekening.value && primaryRekening.value) {
+        openEditModal(primaryRekening.value);
+        return;
+    }
     isEditing.value = false;
     editingId.value = null;
     rekeningErrors.value = {};
@@ -167,7 +172,7 @@ function openTambahModal() {
         nama_rekening: "",
         nomor_virtual_account: "",
         kantor_cabang: "",
-        is_utama: props.rekeningList.length === 0,
+        is_utama: true,
     };
     showModal.value = true;
 }
@@ -467,15 +472,26 @@ function executeTarikSaldoAwal() {
                 </div>
 
                 <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                    <button
-                        v-if="currentTab === 'rekening'"
-                        type="button"
-                        @click="openTambahModal"
-                        class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer"
-                    >
-                        <Plus class="h-4 w-4" />
-                        <span>Tambah Rekening Bank</span>
-                    </button>
+                    <template v-if="currentTab === 'rekening'">
+                        <button
+                            v-if="!hasRekening"
+                            type="button"
+                            @click="openTambahModal"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer"
+                        >
+                            <Plus class="h-4 w-4" />
+                            <span>Tambah Rekening Bank</span>
+                        </button>
+                        <button
+                            v-else-if="primaryRekening"
+                            type="button"
+                            @click="openEditModal(primaryRekening)"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold transition-all shadow-2xs cursor-pointer"
+                        >
+                            <Edit3 class="h-4 w-4 text-primary" />
+                            <span>Ubah Rekening Bank</span>
+                        </button>
+                    </template>
 
                     <template v-else-if="props.saldoAwal">
                         <button
@@ -555,13 +571,13 @@ function executeTarikSaldoAwal() {
                     <span
                         v-else
                         :class="[
-                            'px-2 py-0.5 text-[11px] font-extrabold rounded-full',
+                            'px-2 py-0.5 text-[10.5px] font-extrabold rounded-full border',
                             currentTab === 'rekening'
-                                ? 'bg-white/20 text-white'
-                                : 'bg-slate-100 text-slate-600 border border-slate-200',
+                                ? 'bg-emerald-500/30 text-white border-white/30'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200',
                         ]"
                     >
-                        {{ props.rekeningList.length }}
+                        Aktif
                     </span>
                 </button>
 
@@ -598,139 +614,122 @@ function executeTarikSaldoAwal() {
             <!-- TAB 1: REKENING BANK                                           -->
             <!-- ══════════════════════════════════════════════════════════════ -->
             <div v-if="currentTab === 'rekening'" class="space-y-5">
-                <!-- STATS MINI BANNER -->
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs flex items-center gap-3.5">
-                        <div class="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-                            <CreditCard class="h-5 w-5" />
-                        </div>
-                        <div>
-                            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Rekening Bank</div>
-                            <div class="text-lg font-black text-slate-900 mt-0.5">
-                                {{ props.rekeningList.length }} <span class="text-xs font-semibold text-slate-500">Rekening</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs flex items-center gap-3.5">
-                        <div class="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
-                            <Star class="h-5 w-5" />
-                        </div>
-                        <div class="min-w-0">
-                            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Rekening Utama</div>
-                            <div
-                                :class="[
-                                    'text-sm font-bold mt-0.5 truncate',
-                                    primaryRekening ? 'text-slate-900' : 'text-rose-600',
-                                ]"
-                            >
-                                {{ primaryRekening?.nama_rekening || "Wajib diisi" }}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs flex items-center gap-3.5">
-                        <div class="h-10 w-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100">
-                            <Building2 class="h-5 w-5" />
-                        </div>
-                        <div class="min-w-0">
-                            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">SPPG</div>
-                            <div class="text-sm font-bold text-slate-900 mt-0.5 truncate">
-                                {{ props.unitSppg?.nama || "SPPG Mandiri" }}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- DAFTAR REKENING BANK -->
+                <!-- KARTU SHOWCASE REKENING BANK RESMI SPPG (FULL-WIDTH PROPORTIONAL) -->
                 <div
                     v-if="props.rekeningList && props.rekeningList.length > 0"
-                    class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+                    class="space-y-4"
                 >
                     <div
                         v-for="rek in props.rekeningList"
                         :key="rek.id"
-                        :class="[
-                            'rounded-2xl border p-5 transition-all duration-200 relative bg-white shadow-2xs hover:shadow-md flex flex-col justify-between',
-                            rek.is_utama ? 'border-primary ring-1 ring-primary/20 bg-gradient-to-b from-primary/5 via-white to-white' : 'border-slate-200/80',
-                        ]"
+                        class="rounded-2xl border border-primary/25 bg-white overflow-hidden shadow-2xs"
                     >
-                        <div>
-                            <div class="flex items-center justify-between gap-2 mb-3">
-                                <span :class="['px-2.5 py-1 rounded-lg text-xs font-black uppercase tracking-wider border', getBankBadgeStyle(rek.jenis_bank)]">
-                                    {{ rek.jenis_bank === 'Lainnya' ? rek.nama_bank_lainnya : rek.jenis_bank }}
-                                </span>
-                                <div class="flex items-center gap-1.5">
-                                    <span
-                                        v-if="rek.is_utama"
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300"
-                                    >
-                                        <Star class="h-3 w-3 fill-emerald-600 text-emerald-600" /> Utama
-                                    </span>
-                                    <button
-                                        v-else
-                                        type="button"
-                                        @click="setAsUtama(rek)"
-                                        class="text-[11px] text-slate-500 hover:text-primary hover:underline font-semibold cursor-pointer"
-                                        title="Jadikan sebagai rekening utama"
-                                    >
-                                        Set Utama
-                                    </button>
-                                </div>
-                            </div>
+                        <div class="p-5 sm:p-7 bg-gradient-to-br from-primary/8 via-blue-50/35 to-white">
+                            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
+                                <!-- Kiri: Identitas Bank, VA Besar & Atas Nama -->
+                                <div class="lg:col-span-7 space-y-4 min-w-0">
+                                    <div class="flex items-center gap-2.5 flex-wrap">
+                                        <span :class="['px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider border shadow-2xs', getBankBadgeStyle(rek.jenis_bank)]">
+                                            {{ rek.jenis_bank === 'Lainnya' ? rek.nama_bank_lainnya : rek.jenis_bank }}
+                                        </span>
+                                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                            <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
+                                            <span>Rekening Resmi SPPG</span>
+                                        </span>
+                                    </div>
 
-                            <div class="mb-3">
-                                <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Atas Nama Rekening</p>
-                                <p class="text-sm font-bold text-slate-900 leading-snug break-words" :title="rek.nama_rekening">
-                                    {{ rek.nama_rekening }}
-                                </p>
-                            </div>
-
-                            <div class="bg-slate-50/80 p-3 rounded-xl border border-slate-100">
-                                <div class="flex items-center justify-between gap-2">
-                                    <div class="min-w-0">
-                                        <span class="text-[10px] font-bold text-primary uppercase">Virtual Account (VA)</span>
-                                        <p class="text-xs sm:text-sm font-black font-mono text-primary tracking-wider break-all">
-                                            {{ rek.nomor_virtual_account || rek.nomor_rekening }}
+                                    <div>
+                                        <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                                            Atas Nama Rekening
+                                        </p>
+                                        <p class="text-lg sm:text-xl font-black text-slate-900 leading-snug break-words mt-0.5">
+                                            {{ rek.nama_rekening }}
                                         </p>
                                     </div>
-                                    <button
-                                        type="button"
-                                        @click="copyToClipboard(rek.nomor_virtual_account || rek.nomor_rekening, `va-${rek.id}`)"
-                                        class="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 transition-colors cursor-pointer shrink-0"
-                                        title="Salin Nomor Virtual Account"
-                                    >
-                                        <Check v-if="copiedText === `va-${rek.id}`" class="h-3.5 w-3.5 text-emerald-600" />
-                                        <Copy v-else class="h-3.5 w-3.5" />
-                                    </button>
-                                </div>
-                            </div>
 
-                            <div v-if="rek.kantor_cabang" class="mt-2.5 text-[11px] text-slate-500">
-                                <p class="flex items-center gap-1.5">
-                                    <MapPin class="h-3 w-3 text-slate-400 shrink-0" />
-                                    <span class="truncate">Cabang: {{ rek.kantor_cabang }}</span>
-                                </p>
+                                    <div class="bg-white/90 p-3.5 sm:p-4 rounded-2xl border border-primary/20 shadow-2xs">
+                                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <div class="min-w-0">
+                                                <span class="text-[10.5px] font-bold text-primary uppercase tracking-wider block">
+                                                    Nomor Virtual Account (VA)
+                                                </span>
+                                                <p class="text-xl sm:text-2xl font-black font-mono text-primary tracking-wider break-all mt-0.5">
+                                                    {{ rek.nomor_virtual_account || rek.nomor_rekening }}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                @click="copyToClipboard(rek.nomor_virtual_account || rek.nomor_rekening, `va-${rek.id}`)"
+                                                class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-primary hover:text-white text-slate-700 border border-slate-200 hover:border-primary text-xs font-bold transition-colors cursor-pointer shrink-0"
+                                                title="Salin Nomor Virtual Account"
+                                            >
+                                                <Check v-if="copiedText === `va-${rek.id}`" class="h-3.5 w-3.5 text-emerald-500" />
+                                                <Copy v-else class="h-3.5 w-3.5" />
+                                                <span>{{ copiedText === `va-${rek.id}` ? 'Tersalin' : 'Salin VA' }}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Kanan: Panel Rincian Unit & Aksi -->
+                                <div class="lg:col-span-5 bg-white/95 p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3.5">
+                                    <div class="space-y-2.5 text-xs">
+                                        <div class="flex items-start justify-between gap-3 pb-2.5 border-b border-slate-100">
+                                            <span class="text-slate-400 font-semibold flex items-center gap-1.5 shrink-0">
+                                                <Building2 class="h-3.5 w-3.5 text-indigo-500" />
+                                                <span>Unit SPPG</span>
+                                            </span>
+                                            <span class="font-bold text-slate-800 text-right break-words">
+                                                {{ props.unitSppg?.nama || "SPPG Mandiri" }}
+                                            </span>
+                                        </div>
+
+                                        <div class="flex items-start justify-between gap-3 pb-2.5 border-b border-slate-100">
+                                            <span class="text-slate-400 font-semibold flex items-center gap-1.5 shrink-0">
+                                                <Landmark class="h-3.5 w-3.5 text-blue-500" />
+                                                <span>Bank Penyelenggara</span>
+                                            </span>
+                                            <span class="font-bold text-slate-800 text-right">
+                                                {{ rek.jenis_bank === 'Lainnya' ? rek.nama_bank_lainnya : rek.jenis_bank }}
+                                            </span>
+                                        </div>
+
+                                        <div class="flex items-start justify-between gap-3">
+                                            <span class="text-slate-400 font-semibold flex items-center gap-1.5 shrink-0">
+                                                <MapPin class="h-3.5 w-3.5 text-amber-500" />
+                                                <span>Kantor Cabang</span>
+                                            </span>
+                                            <span class="font-bold text-slate-800 text-right break-words">
+                                                {{ rek.kantor_cabang || "-" }}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div class="pt-3 border-t border-slate-100 grid grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            @click="openEditModal(rek)"
+                                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                                        >
+                                            <Edit3 class="h-3.5 w-3.5 text-slate-600" />
+                                            <span>Edit Rekening</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="confirmDelete(rek)"
+                                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+                                        >
+                                            <Trash2 class="h-3.5 w-3.5 text-rose-600" />
+                                            <span>Hapus</span>
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-end gap-1.5">
-                            <button
-                                type="button"
-                                @click="openEditModal(rek)"
-                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                            >
-                                <Edit3 class="h-3.5 w-3.5 text-slate-600" />
-                                <span>Edit</span>
-                            </button>
-                            <button
-                                type="button"
-                                @click="confirmDelete(rek)"
-                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors cursor-pointer"
-                            >
-                                <Trash2 class="h-3.5 w-3.5 text-rose-600" />
-                                <span>Hapus</span>
-                            </button>
+                        <div class="px-5 sm:px-7 py-3.5 bg-blue-50/40 border-t border-slate-200/70 flex items-center gap-2 text-xs text-slate-600">
+                            <Info class="h-4 w-4 shrink-0 text-primary" />
+                            <span>Rekening Virtual Account (VA) ini digunakan sebagai acuan resmi dropping anggaran, penerimaan dana, dan dokumen keuangan SPPG.</span>
                         </div>
                     </div>
                 </div>
@@ -747,7 +746,7 @@ function executeTarikSaldoAwal() {
                         Belum Ada Rekening Bank Ditambahkan
                     </h3>
                     <p class="text-xs text-slate-500 max-w-md mb-4 leading-relaxed">
-                        Tambahkan rekening bank operasional dan Virtual Account (VA) SPPG untuk keperluan pencatatan transaksi, penyaluran insentif, dan penerimaan anggaran.
+                        Tambahkan 1 rekening bank operasional dan Virtual Account (VA) SPPG untuk keperluan pencatatan transaksi, penyaluran insentif, dan penerimaan anggaran.
                     </p>
                     <button
                         type="button"
@@ -757,6 +756,48 @@ function executeTarikSaldoAwal() {
                         <Plus class="h-4 w-4" />
                         <span>Tambah Rekening Sekarang</span>
                     </button>
+                </div>
+
+                <!-- PANEL RINGKASAN & KETENTUAN REKENING (2 KOLOM SEIMBANG) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
+                        <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2 flex items-center gap-2">
+                            <ShieldCheck class="h-4 w-4 text-primary" />
+                            Ketentuan Rekening Bank SPPG
+                        </h3>
+                        <ul class="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
+                            <li>Setiap unit SPPG hanya menggunakan 1 Rekening Virtual Account (VA) resmi.</li>
+                            <li>Nomor Virtual Account digunakan otomatis pada lampiran RAB dan dokumen pertanggungjawaban keuangan.</li>
+                            <li>Data rekening dapat diperbarui atau diganti kapan saja melalui tombol Edit Rekening.</li>
+                        </ul>
+                    </div>
+
+                    <div class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3">
+                        <div>
+                            <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2 flex items-center gap-2">
+                                <Wallet class="h-4 w-4 text-emerald-600" />
+                                Keterkaitan Saldo Awal Kas &amp; Bank
+                            </h3>
+                            <p class="text-xs text-slate-600 leading-relaxed">
+                                <template v-if="props.saldoAwal">
+                                    Saldo awal SPPG saat ini aktif sebesar <strong class="text-emerald-700">{{ formatRupiah(props.saldoAwal.nominal) }}</strong> (per {{ formatTanggalIndo(props.saldoAwal.tanggal) }}).
+                                </template>
+                                <template v-else>
+                                    Saldo awal kas/bank belum ditetapkan. Lengkapi tab Saldo Awal agar perhitungan Buku Kas Umum (BKU) dan saldo akhir berjalan akurat.
+                                </template>
+                            </p>
+                        </div>
+                        <div>
+                            <button
+                                type="button"
+                                @click="switchTab('saldo-awal')"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                            >
+                                <Wallet class="h-3.5 w-3.5 text-emerald-600" />
+                                <span>{{ props.saldoAwal ? 'Lihat / Kelola Saldo Awal' : 'Tetapkan Saldo Awal Sekarang' }}</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -940,6 +981,13 @@ function executeTarikSaldoAwal() {
                 </div>
 
                 <form @submit.prevent="submitForm" class="space-y-4">
+                    <div
+                        v-if="rekeningErrors.limit"
+                        class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 flex items-start gap-2"
+                    >
+                        <AlertCircle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                        <span>{{ rekeningErrors.limit }}</span>
+                    </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">
@@ -1051,16 +1099,9 @@ function executeTarikSaldoAwal() {
                         </p>
                     </div>
 
-                    <div class="flex items-center gap-2 pt-1">
-                        <input
-                            v-model="form.is_utama"
-                            id="is_utama_check"
-                            type="checkbox"
-                            class="rounded border-slate-300 text-primary focus:ring-primary h-4 w-4"
-                        />
-                        <label for="is_utama_check" class="text-xs font-semibold text-slate-700 select-none cursor-pointer">
-                            Jadikan sebagai rekening utama SPPG
-                        </label>
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex items-center gap-2">
+                        <Info class="h-3.5 w-3.5 text-primary shrink-0" />
+                        <span>Setiap unit SPPG hanya menggunakan 1 Rekening Virtual Account (VA) resmi.</span>
                     </div>
 
                     <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">

@@ -1097,7 +1097,7 @@ export async function downloadPdfA4GridMode({
                 percentage,
                 etaText: formatDetailedEta(etaSec),
                 speedText: `${Math.round(speed)} label/dtk`,
-                message: `Menyusun lembar A4 label ${i + 1} dari ${total} (Hal. ${currentPage}/${totalPages}${phaseNote})...`,
+                message: `Menyusun Lembar A4 ke-${currentPage} dari ${totalPages} (${i + 1}/${total} label${phaseNote})...`,
             });
 
             await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1133,7 +1133,7 @@ export async function downloadPdfA4GridMode({
         percentage: 100,
         etaText: "Selesai!",
         speedText: "",
-        message: `File PDF Lembar A4 (${total} Label, ${totalPages} Hal) berhasil didownload!`,
+        message: `File PDF (${totalPages} Lembar A4, total ${total} label) berhasil didownload!`,
     });
 }
 
@@ -1632,7 +1632,7 @@ export async function downloadPdfTemplate02A4GridMode({
                 percentage,
                 etaText: formatDetailedEta(etaSec),
                 speedText: `${Math.round(speed)} label/dtk`,
-                message: `Menyusun teks vektor A4 label ${i + 1} dari ${total} (Hal. ${currentPage}/${totalPages})...`,
+                message: `Menyusun Lembar A4 ke-${currentPage} dari ${totalPages} (${i + 1}/${total} label)...`,
             });
 
             await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1668,7 +1668,7 @@ export async function downloadPdfTemplate02A4GridMode({
         percentage: 100,
         etaText: "Selesai!",
         speedText: "",
-        message: `File PDF Template 02 (${total} Label, ${totalPages} Hal) berhasil didownload!`,
+        message: `File PDF Template 02 (${totalPages} Lembar A4, total ${total} label) berhasil didownload!`,
     });
 }
 

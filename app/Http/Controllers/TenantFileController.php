@@ -8,6 +8,7 @@ use App\Models\Penerimaan;
 use App\Models\Petugas;
 use App\Models\PurchaseOrder;
 use App\Models\ResiduLimbah;
+use App\Models\Supplier;
 use App\Models\TenantFile;
 use App\Models\TransaksiKeuangan;
 use App\Models\UnitSppg;
@@ -29,6 +30,7 @@ class TenantFileController extends Controller
         'mutasi_keamanan' => MutasiKeamanan::class,
         'serah_terima' => MutasiKeamananSerahTerima::class,
         'petugas' => Petugas::class,
+        'supplier' => Supplier::class,
         'work_order' => WorkOrder::class,
         'unit_sppg' => UnitSppg::class,
     ];

@@ -6,6 +6,7 @@ use App\Models\KeuanganSaldoAwal;
 use App\Models\RekeningBank;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -93,7 +94,7 @@ class KasBankController extends Controller
     }
 
     /**
-     * Simpan Rekening Bank Baru.
+     * Simpan Rekening Bank Baru (maksimal 1 rekening per SPPG).
      */
     public function storeRekening(Request $request): RedirectResponse
     {
@@ -104,14 +105,13 @@ class KasBankController extends Controller
             return back()->with('error', 'Unit SPPG tidak ditemukan.');
         }
 
-        $validated = $this->validateRekeningPayload($request, false);
-
-        $hasExisting = RekeningBank::where('unit_sppg_id', $unitSppg->id)->exists();
-        $isUtama = !empty($validated['is_utama']) || !$hasExisting;
-
-        if ($isUtama) {
-            RekeningBank::where('unit_sppg_id', $unitSppg->id)->update(['is_utama' => false]);
+        if (RekeningBank::where('unit_sppg_id', $unitSppg->id)->exists()) {
+            throw ValidationException::withMessages([
+                'limit' => 'Setiap SPPG hanya dapat mengisi 1 rekening bank. Silakan ubah atau hapus rekening yang sudah ada.',
+            ]);
         }
+
+        $validated = $this->validateRekeningPayload($request, false);
 
         RekeningBank::create([
             'unit_sppg_id' => $unitSppg->id,
@@ -123,7 +123,7 @@ class KasBankController extends Controller
             'nomor_virtual_account' => trim($validated['nomor_virtual_account']),
             'kantor_cabang' => trim($validated['kantor_cabang']),
             'keterangan' => null,
-            'is_utama' => $isUtama,
+            'is_utama' => true,
             'status_aktif' => true,
         ]);
 
@@ -146,10 +146,6 @@ class KasBankController extends Controller
 
         $validated = $this->validateRekeningPayload($request, true);
 
-        if (!empty($validated['is_utama']) && !$rekening->is_utama) {
-            RekeningBank::where('unit_sppg_id', $unitSppg->id)->update(['is_utama' => false]);
-        }
-
         $rekening->update([
             'jenis_bank' => trim($validated['jenis_bank']),
             'nama_bank_lainnya' => $validated['jenis_bank'] === 'Lainnya' ? trim((string) ($validated['nama_bank_lainnya'] ?? '')) : null,
@@ -158,7 +154,7 @@ class KasBankController extends Controller
             'nomor_virtual_account' => trim($validated['nomor_virtual_account']),
             'kantor_cabang' => trim($validated['kantor_cabang']),
             'keterangan' => null,
-            'is_utama' => !empty($validated['is_utama']),
+            'is_utama' => true,
             'status_aktif' => $validated['status_aktif'] ?? $rekening->status_aktif,
         ]);
 

@@ -26,6 +26,9 @@ import {
     Loader2,
     History,
     Power,
+    FileText,
+    UploadCloud,
+    ExternalLink,
 } from "lucide-vue-next";
 import {
     getProvinces,
@@ -33,6 +36,11 @@ import {
     getDistricts,
     getVillages,
 } from "@/Services/wilayah";
+import {
+    compressPdfToMaxBytes,
+    SUPPLIER_MAX_PDF_BYTES,
+    formatBytesReadable,
+} from "@/Services/fileCompressionHelper";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 const props = defineProps({
@@ -155,6 +163,37 @@ const allKomoditasList = computed(() => {
     return Array.from(set).sort();
 });
 
+// ─── Kelengkapan Kolom Wajib Supplier ──────────────────────────────────────────
+const REQUIRED_SUPPLIER_FIELDS = [
+    { key: "jenis_supplier", label: "Jenis Supplier" },
+    { key: "nama_usaha", label: "Nama Usaha" },
+    { key: "nib", label: "NIB" },
+    { key: "nib_file_uuid", label: "File PDF NIB" },
+    { key: "nama_sesuai_nib", label: "Nama Sesuai NIB" },
+    { key: "npwp", label: "NPWP" },
+    { key: "npwp_file_uuid", label: "File PDF NPWP" },
+    { key: "nama_bank", label: "Bank" },
+    { key: "nomor_rekening", label: "No. Rekening" },
+    { key: "nama_pemilik_rekening", label: "Pemilik Rekening" },
+];
+
+function getMissingSupplierFields(sup) {
+    if (!sup) return [];
+    return REQUIRED_SUPPLIER_FIELDS.filter(
+        (item) => !String(sup[item.key] ?? "").trim(),
+    ).map((item) => item.label);
+}
+
+const incompleteSuppliers = computed(() =>
+    (props.suppliers || []).filter(
+        (sup) => getMissingSupplierFields(sup).length > 0,
+    ),
+);
+
+const isSupplierEmpty = computed(
+    () => !props.suppliers || props.suppliers.length === 0,
+);
+
 // Filtered Suppliers
 const filteredSuppliers = computed(() => {
     return props.suppliers.filter((s) => {
@@ -193,10 +232,12 @@ const filteredSuppliers = computed(() => {
                 s.komoditas.includes(selectedKomoditasFilter.value));
 
         const isAktif = s.is_aktif !== false && s.is_aktif !== 0;
+        const isIncomplete = getMissingSupplierFields(s).length > 0;
         const matchesStatus =
             selectedStatusFilter.value === "all" ||
             (selectedStatusFilter.value === "aktif" && isAktif) ||
-            (selectedStatusFilter.value === "nonaktif" && !isAktif);
+            (selectedStatusFilter.value === "nonaktif" && !isAktif) ||
+            (selectedStatusFilter.value === "incomplete" && isIncomplete);
 
         return matchesQuery && matchesJenis && matchesKomoditas && matchesStatus;
     });
@@ -262,6 +303,16 @@ const selectedBankOption = ref("");
 const customBankName = ref("");
 const clientErrors = ref({});
 const modalBodyRef = ref(null);
+const existingNibFile = ref(null);
+const existingNpwpFile = ref(null);
+const nibFileInputRef = ref(null);
+const npwpFileInputRef = ref(null);
+const MAX_LEGAL_PDF_BYTES = SUPPLIER_MAX_PDF_BYTES; // 1 MB
+const oversizedPdfOffer = ref({ nib_file: null, npwp_file: null });
+const compressingPdfState = ref({
+    nib_file: { active: false, label: "" },
+    npwp_file: { active: false, label: "" },
+});
 
 const form = useForm({
     is_aktif: true,
@@ -270,8 +321,10 @@ const form = useForm({
     nama_pemilik: "",
     no_telp: "",
     nib: "",
+    nib_file: null,
     nama_sesuai_nib: "",
     npwp: "",
+    npwp_file: null,
     nama_bank: "",
     nomor_rekening: "",
     nama_pemilik_rekening: "",
@@ -462,8 +515,19 @@ function openCreateModal() {
     form.nama_pemilik = "";
     form.no_telp = "";
     form.nib = "";
+    form.nib_file = null;
     form.nama_sesuai_nib = "";
     form.npwp = "";
+    form.npwp_file = null;
+    existingNibFile.value = null;
+    existingNpwpFile.value = null;
+    oversizedPdfOffer.value = { nib_file: null, npwp_file: null };
+    compressingPdfState.value = {
+        nib_file: { active: false, label: "" },
+        npwp_file: { active: false, label: "" },
+    };
+    if (nibFileInputRef.value) nibFileInputRef.value.value = "";
+    if (npwpFileInputRef.value) npwpFileInputRef.value.value = "";
     form.nama_bank = "";
     form.nomor_rekening = "";
     form.nama_pemilik_rekening = "";
@@ -501,8 +565,35 @@ async function openEditModal(supplier) {
     form.nama_usaha = supplier.nama_usaha || "";
     form.nama_pemilik = supplier.nama_pemilik || "";
     form.nib = supplier.nib || "";
+    form.nib_file = null;
     form.nama_sesuai_nib = supplier.nama_sesuai_nib || "";
     form.npwp = supplier.npwp || "";
+    form.npwp_file = null;
+    existingNibFile.value =
+        supplier.nib_file ||
+        (supplier.nib_file_uuid
+            ? {
+                  uuid: supplier.nib_file_uuid,
+                  original_name: "Dokumen_NIB.pdf",
+                  stream_url: route("files.stream", supplier.nib_file_uuid),
+              }
+            : null);
+    existingNpwpFile.value =
+        supplier.npwp_file ||
+        (supplier.npwp_file_uuid
+            ? {
+                  uuid: supplier.npwp_file_uuid,
+                  original_name: "Dokumen_NPWP.pdf",
+                  stream_url: route("files.stream", supplier.npwp_file_uuid),
+              }
+            : null);
+    oversizedPdfOffer.value = { nib_file: null, npwp_file: null };
+    compressingPdfState.value = {
+        nib_file: { active: false, label: "" },
+        npwp_file: { active: false, label: "" },
+    };
+    if (nibFileInputRef.value) nibFileInputRef.value.value = "";
+    if (npwpFileInputRef.value) npwpFileInputRef.value.value = "";
     form.nomor_rekening = supplier.nomor_rekening || "";
     form.nama_pemilik_rekening = supplier.nama_pemilik_rekening || "";
 
@@ -605,6 +696,111 @@ function closeModal() {
     customBankName.value = "";
 }
 
+function formatFileKb(bytes) {
+    return formatBytesReadable(bytes);
+}
+
+function handleLegalPdfChange(field, event) {
+    const file = event?.target?.files?.[0] || null;
+    const label = field === "nib_file" ? "File PDF NIB" : "File PDF NPWP";
+
+    if (!file) {
+        form[field] = null;
+        return;
+    }
+
+    const nameLower = String(file.name || "").toLowerCase();
+    const isPdfMime = file.type === "application/pdf";
+    const isPdfExt = nameLower.endsWith(".pdf");
+
+    if (!isPdfMime && !isPdfExt) {
+        form[field] = null;
+        oversizedPdfOffer.value = { ...oversizedPdfOffer.value, [field]: null };
+        if (event?.target) event.target.value = "";
+        clientErrors.value = {
+            ...clientErrors.value,
+            [field]: `${label} harus berformat PDF (.pdf).`,
+        };
+        return;
+    }
+
+    if (file.size > MAX_LEGAL_PDF_BYTES) {
+        form[field] = null;
+        oversizedPdfOffer.value = {
+            ...oversizedPdfOffer.value,
+            [field]: {
+                file,
+                name: file.name,
+                size: file.size,
+                sizeText: formatBytesReadable(file.size),
+            },
+        };
+        clearFieldError(field);
+        return;
+    }
+
+    oversizedPdfOffer.value = { ...oversizedPdfOffer.value, [field]: null };
+    form[field] = file;
+    clearFieldError(field);
+}
+
+async function compressOfferedSupplierPdf(field) {
+    const offer = oversizedPdfOffer.value?.[field];
+    if (!offer?.file || compressingPdfState.value[field]?.active) return;
+
+    compressingPdfState.value = {
+        ...compressingPdfState.value,
+        [field]: { active: true, label: "Memulai kompresi PDF..." },
+    };
+    clearFieldError(field);
+
+    try {
+        const res = await compressPdfToMaxBytes(
+            offer.file,
+            MAX_LEGAL_PDF_BYTES,
+            (p) => {
+                compressingPdfState.value = {
+                    ...compressingPdfState.value,
+                    [field]: {
+                        active: true,
+                        label: p.sampling
+                            ? `Menghitung tingkat kompresi optimal (${p.presetIndex}/${p.totalPresets})...`
+                            : `Mengompresi hal. ${p.page}/${p.totalPages} (tahap ${p.presetIndex}/${p.totalPresets})...`,
+                    },
+                };
+            },
+        );
+        form[field] = res.file;
+        oversizedPdfOffer.value = { ...oversizedPdfOffer.value, [field]: null };
+    } catch (err) {
+        clientErrors.value = {
+            ...clientErrors.value,
+            [field]: err?.message || "Gagal mengompresi PDF ke bawah 1 MB.",
+        };
+    } finally {
+        compressingPdfState.value = {
+            ...compressingPdfState.value,
+            [field]: { active: false, label: "" },
+        };
+    }
+}
+
+function cancelSupplierPdfOffer(field) {
+    oversizedPdfOffer.value = { ...oversizedPdfOffer.value, [field]: null };
+    clearSelectedPdf(field);
+}
+
+function clearSelectedPdf(field) {
+    form[field] = null;
+    oversizedPdfOffer.value = { ...oversizedPdfOffer.value, [field]: null };
+    if (field === "nib_file" && nibFileInputRef.value) {
+        nibFileInputRef.value.value = "";
+    }
+    if (field === "npwp_file" && npwpFileInputRef.value) {
+        npwpFileInputRef.value.value = "";
+    }
+}
+
 function validateRequiredFields() {
     const errs = {};
     const digitsOnly = /^\d+$/;
@@ -626,6 +822,14 @@ function validateRequiredFields() {
         errs.nib = "NIB hanya boleh berisi angka.";
     }
 
+    if (!form.nib_file && !(isEditing.value && existingNibFile.value?.uuid)) {
+        errs.nib_file = oversizedPdfOffer.value?.nib_file
+            ? "File PDF NIB masih melebihi 1 MB. Klik Kompres Otomatis terlebih dahulu."
+            : "File PDF NIB (maks. 1 MB) wajib diunggah.";
+    } else if (form.nib_file && form.nib_file.size > MAX_LEGAL_PDF_BYTES) {
+        errs.nib_file = "Ukuran File PDF NIB maksimal 1 MB.";
+    }
+
     if (!String(form.nama_sesuai_nib || "").trim()) {
         errs.nama_sesuai_nib = "Nama sesuai NIB wajib diisi.";
     }
@@ -635,6 +839,14 @@ function validateRequiredFields() {
         errs.npwp = "NPWP wajib diisi.";
     } else if (!digitsOnly.test(npwpVal)) {
         errs.npwp = "NPWP hanya boleh berisi angka.";
+    }
+
+    if (!form.npwp_file && !(isEditing.value && existingNpwpFile.value?.uuid)) {
+        errs.npwp_file = oversizedPdfOffer.value?.npwp_file
+            ? "File PDF NPWP masih melebihi 1 MB. Klik Kompres Otomatis terlebih dahulu."
+            : "File PDF NPWP (maks. 1 MB) wajib diunggah.";
+    } else if (form.npwp_file && form.npwp_file.size > MAX_LEGAL_PDF_BYTES) {
+        errs.npwp_file = "Ukuran File PDF NPWP maksimal 1 MB.";
     }
 
     if (!String(form.nama_bank || "").trim()) {
@@ -678,14 +890,19 @@ function submitForm() {
     }
 
     if (isEditing.value) {
-        form.put(route("supplier.update", editingId.value), {
+        form.transform((data) => ({
+            ...data,
+            _method: "put",
+        })).post(route("supplier.update", editingId.value), {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 closeModal();
             },
         });
     } else {
-        form.post(route("supplier.store"), {
+        form.transform((data) => data).post(route("supplier.store"), {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 closeModal();
@@ -750,6 +967,12 @@ watch(
 
 onMounted(() => {
     window.addEventListener("keydown", handleModalEscape);
+    if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("status") === "incomplete" && incompleteSuppliers.value.length > 0) {
+            selectedStatusFilter.value = "incomplete";
+        }
+    }
 });
 
 onUnmounted(() => {
@@ -829,6 +1052,78 @@ onUnmounted(() => {
                 @change="handleAsOfDateChange"
                 @reset="handleAsOfDateChange('')"
             />
+
+            <!-- ─── PERINGATAN DATA SUPPLIER KOSONG / BELUM LENGKAP ──────────── -->
+            <div
+                v-if="!asOfDate && isSupplierEmpty"
+                class="p-4 sm:p-5 rounded-2xl bg-rose-50 border border-rose-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 shadow-2xs"
+            >
+                <div class="flex items-start gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center shrink-0">
+                        <AlertTriangle class="w-5 h-5" />
+                    </div>
+                    <div class="space-y-0.5">
+                        <h3 class="text-xs sm:text-sm font-extrabold text-rose-900">
+                            Data Supplier Masih Kosong
+                        </h3>
+                        <p class="text-xs text-rose-700 leading-relaxed">
+                            SPPG ini belum memiliki data supplier/rekanan terdaftar sama sekali. Tambahkan minimal satu supplier lengkap beserta NIB, NPWP, file PDF NIB &amp; NPWP (maks. 1 MB), dan data rekening agar proses pengadaan PO &amp; penerimaan berjalan lancar.
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    @click="openCreateModal"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
+                >
+                    <Plus class="w-4 h-4" />
+                    <span>Tambah Supplier Sekarang</span>
+                </button>
+            </div>
+
+            <div
+                v-else-if="!asOfDate && incompleteSuppliers.length > 0"
+                class="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200/90 space-y-3 shadow-2xs"
+            >
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div class="flex items-start gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+                            <AlertTriangle class="w-5 h-5" />
+                        </div>
+                        <div class="space-y-0.5">
+                            <h3 class="text-xs sm:text-sm font-extrabold text-amber-950">
+                                Perhatian: Terdapat {{ incompleteSuppliers.length }} Supplier Belum Lengkap
+                            </h3>
+                            <p class="text-xs text-amber-800 leading-relaxed">
+                                Beberapa supplier masih belum mengisi kolom wajib (NIB, File PDF NIB, Nama Sesuai NIB, NPWP, File PDF NPWP, Bank, Nomor Rekening, atau Nama Pemilik Rekening). Klik nama supplier di bawah ini untuk langsung melengkapinya.
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="selectedStatusFilter = selectedStatusFilter === 'incomplete' ? 'all' : 'incomplete'"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-amber-100/70 text-amber-900 border border-amber-300 text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0"
+                    >
+                        <span>{{ selectedStatusFilter === 'incomplete' ? 'Tampilkan Semua Supplier' : `Filter Belum Lengkap (${incompleteSuppliers.length})` }}</span>
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        v-for="inc in incompleteSuppliers"
+                        :key="`inc-sup-${inc.id}`"
+                        type="button"
+                        @click="openEditModal(inc)"
+                        class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-amber-100/70 border border-amber-300 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs"
+                        :title="`Belum diisi: ${getMissingSupplierFields(inc).join(', ')}`"
+                    >
+                        <span class="truncate max-w-[200px]">{{ inc.nama_usaha }}</span>
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
+                            Kurang {{ getMissingSupplierFields(inc).length }}
+                        </span>
+                    </button>
+                </div>
+            </div>
 
             <!-- ─── 2. METRIC CARDS ──────────────────────────────────────────── -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1005,6 +1300,12 @@ onUnmounted(() => {
                             <option value="all">Semua Status</option>
                             <option value="aktif">Aktif</option>
                             <option value="nonaktif">Nonaktif</option>
+                            <option
+                                v-if="incompleteSuppliers.length > 0"
+                                value="incomplete"
+                            >
+                                Belum Lengkap ({{ incompleteSuppliers.length }})
+                            </option>
                         </select>
 
                         <!-- Reset Filter Button -->
@@ -1257,6 +1558,33 @@ onUnmounted(() => {
                                                     >{{ sup.npwp }}</span
                                                 >
                                             </div>
+                                            <div
+                                                v-if="sup.nib_file_uuid || sup.npwp_file_uuid"
+                                                class="flex flex-wrap items-center gap-1.5 pt-1"
+                                            >
+                                                <a
+                                                    v-if="sup.nib_file_uuid"
+                                                    :href="sup.nib_file?.stream_url || route('files.stream', sup.nib_file_uuid)"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[10px] font-bold transition-colors"
+                                                    title="Lihat File PDF NIB"
+                                                >
+                                                    <FileText class="w-3 h-3 shrink-0" />
+                                                    <span>PDF NIB</span>
+                                                </a>
+                                                <a
+                                                    v-if="sup.npwp_file_uuid"
+                                                    :href="sup.npwp_file?.stream_url || route('files.stream', sup.npwp_file_uuid)"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold transition-colors"
+                                                    title="Lihat File PDF NPWP"
+                                                >
+                                                    <FileText class="w-3 h-3 shrink-0" />
+                                                    <span>PDF NPWP</span>
+                                                </a>
+                                            </div>
                                         </div>
 
                                         <div
@@ -1297,12 +1625,18 @@ onUnmounted(() => {
                                             </div>
                                         </div>
                                     </div>
-                                    <span
-                                        v-else
-                                        class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"
+                                    <div
+                                        v-if="getMissingSupplierFields(sup).length > 0"
+                                        class="mt-2 p-2 rounded-lg bg-amber-50 border border-amber-200/90 text-[10.5px] text-amber-900 space-y-0.5"
                                     >
-                                        Belum dilengkapi
-                                    </span>
+                                        <div class="font-extrabold flex items-center gap-1 text-amber-800">
+                                            <AlertTriangle class="w-3 h-3 text-amber-600 shrink-0" />
+                                            <span>Belum Lengkap ({{ getMissingSupplierFields(sup).length }} kolom)</span>
+                                        </div>
+                                        <p class="leading-snug text-amber-800/90">
+                                            Kosong: {{ getMissingSupplierFields(sup).join(", ") }}
+                                        </p>
+                                    </div>
                                 </td>
 
                                 <!-- Komoditas Bahan -->
@@ -1582,6 +1916,31 @@ onUnmounted(() => {
                                 Nama NIB: {{ sup.nama_sesuai_nib }}
                             </div>
                             <div
+                                v-if="sup.nib_file_uuid || sup.npwp_file_uuid"
+                                class="flex flex-wrap items-center gap-1.5"
+                            >
+                                <a
+                                    v-if="sup.nib_file_uuid"
+                                    :href="sup.nib_file?.stream_url || route('files.stream', sup.nib_file_uuid)"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold"
+                                >
+                                    <FileText class="w-3 h-3 shrink-0" />
+                                    <span>PDF NIB</span>
+                                </a>
+                                <a
+                                    v-if="sup.npwp_file_uuid"
+                                    :href="sup.npwp_file?.stream_url || route('files.stream', sup.npwp_file_uuid)"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold"
+                                >
+                                    <FileText class="w-3 h-3 shrink-0" />
+                                    <span>PDF NPWP</span>
+                                </a>
+                            </div>
+                            <div
                                 v-if="sup.nama_bank || sup.nomor_rekening"
                                 class="pt-1 border-t border-slate-200/60 flex items-center gap-1.5 flex-wrap"
                             >
@@ -1604,6 +1963,20 @@ onUnmounted(() => {
                                     (a.n. {{ sup.nama_pemilik_rekening }})
                                 </span>
                             </div>
+                        </div>
+
+                        <!-- Peringatan Kelengkapan Data Supplier (Mobile) -->
+                        <div
+                            v-if="getMissingSupplierFields(sup).length > 0"
+                            class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1"
+                        >
+                            <div class="font-extrabold flex items-center gap-1.5 text-amber-800">
+                                <AlertTriangle class="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                <span>Data Belum Lengkap ({{ getMissingSupplierFields(sup).length }} kolom wajib)</span>
+                            </div>
+                            <p class="leading-snug text-amber-800/90">
+                                Kosong: {{ getMissingSupplierFields(sup).join(", ") }}
+                            </p>
                         </div>
 
                         <!-- Komoditas -->
@@ -2147,6 +2520,271 @@ onUnmounted(() => {
                                             class="text-[11px] font-medium text-rose-600"
                                         >
                                             {{ getFieldError("npwp") }}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Upload PDF NIB & NPWP (Wajib, Maks 1 MB) -->
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                                    <!-- File PDF NIB -->
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <label class="block text-xs font-bold text-slate-700">
+                                                File PDF NIB <span class="text-rose-500">*</span>
+                                            </label>
+                                            <span class="text-[10.5px] font-semibold text-slate-400">
+                                                PDF • Maks. 1 MB
+                                            </span>
+                                        </div>
+
+                                        <!-- File tersimpan sebelumnya saat Edit -->
+                                        <div
+                                            v-if="isEditing && existingNibFile && !form.nib_file"
+                                            class="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200 flex items-center justify-between gap-2"
+                                        >
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <FileText class="w-4 h-4 text-blue-600 shrink-0" />
+                                                <div class="min-w-0">
+                                                    <p class="text-[11px] font-bold text-blue-900 truncate">
+                                                        {{ existingNibFile.original_name || "Dokumen_NIB.pdf" }}
+                                                    </p>
+                                                    <p v-if="existingNibFile.size_kb" class="text-[10px] text-blue-700">
+                                                        {{ existingNibFile.size_kb }} KB • Sudah terunggah
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <a
+                                                :href="existingNibFile.stream_url || route('files.stream', existingNibFile.uuid)"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10.5px] font-bold shrink-0"
+                                            >
+                                                <ExternalLink class="w-3 h-3" />
+                                                <span>Lihat</span>
+                                            </a>
+                                        </div>
+
+                                        <!-- File baru dipilih -->
+                                        <div
+                                            v-if="form.nib_file"
+                                            class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2"
+                                        >
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <FileText class="w-4 h-4 text-emerald-600 shrink-0" />
+                                                <div class="min-w-0">
+                                                    <p class="text-[11px] font-bold text-emerald-900 truncate">
+                                                        {{ form.nib_file.name }}
+                                                    </p>
+                                                    <p class="text-[10px] text-emerald-700">
+                                                        {{ formatFileKb(form.nib_file.size) }} • Siap disimpan
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                @click="clearSelectedPdf('nib_file')"
+                                                class="p-1 rounded-lg hover:bg-emerald-100 text-emerald-700 cursor-pointer shrink-0"
+                                                title="Batalkan pilihan file"
+                                            >
+                                                <X class="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+
+                                        <!-- Tawaran Kompresi Otomatis bila PDF NIB > 1 MB -->
+                                        <div
+                                            v-if="oversizedPdfOffer.nib_file"
+                                            class="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2 text-[11px]"
+                                        >
+                                            <div class="flex items-start gap-2 text-amber-950">
+                                                <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                                <div class="min-w-0">
+                                                    <p class="font-extrabold">File melebihi batas 1 MB ({{ oversizedPdfOffer.nib_file.sizeText }})</p>
+                                                    <p class="text-amber-800 truncate">{{ oversizedPdfOffer.nib_file.name }}</p>
+                                                </div>
+                                            </div>
+                                            <p v-if="compressingPdfState.nib_file?.active" class="font-semibold text-amber-800 flex items-center gap-1.5">
+                                                <Loader2 class="w-3.5 h-3.5 animate-spin shrink-0" />
+                                                <span>{{ compressingPdfState.nib_file.label }}</span>
+                                            </p>
+                                            <div v-else class="flex items-center gap-2 flex-wrap">
+                                                <button
+                                                    type="button"
+                                                    @click="compressOfferedSupplierPdf('nib_file')"
+                                                    class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+                                                >
+                                                    Kompres Otomatis (≤ 1 MB)
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click="cancelSupplierPdfOffer('nib_file')"
+                                                    class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-semibold cursor-pointer"
+                                                >
+                                                    Batal
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <label
+                                            :class="[
+                                                'flex items-center justify-center gap-2 w-full rounded-xl border border-dashed py-2.5 px-3 text-xs font-bold cursor-pointer transition-all',
+                                                getFieldError('nib_file')
+                                                    ? 'border-rose-400 bg-rose-50/40 text-rose-700'
+                                                    : 'border-slate-300 bg-slate-50/60 hover:bg-blue-50/50 hover:border-primary/50 text-slate-700',
+                                            ]"
+                                        >
+                                            <UploadCloud class="w-4 h-4 text-primary shrink-0" />
+                                            <span>
+                                                {{
+                                                    form.nib_file || (isEditing && existingNibFile)
+                                                        ? "Ganti File PDF NIB"
+                                                        : "Pilih File PDF NIB (Maks. 1 MB)"
+                                                }}
+                                            </span>
+                                            <input
+                                                ref="nibFileInputRef"
+                                                type="file"
+                                                accept="application/pdf,.pdf"
+                                                class="hidden"
+                                                @change="handleLegalPdfChange('nib_file', $event)"
+                                            />
+                                        </label>
+
+                                        <p
+                                            v-if="getFieldError('nib_file')"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ getFieldError("nib_file") }}
+                                        </p>
+                                    </div>
+
+                                    <!-- File PDF NPWP -->
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <label class="block text-xs font-bold text-slate-700">
+                                                File PDF NPWP <span class="text-rose-500">*</span>
+                                            </label>
+                                            <span class="text-[10.5px] font-semibold text-slate-400">
+                                                PDF • Maks. 1 MB
+                                            </span>
+                                        </div>
+
+                                        <!-- File tersimpan sebelumnya saat Edit -->
+                                        <div
+                                            v-if="isEditing && existingNpwpFile && !form.npwp_file"
+                                            class="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200 flex items-center justify-between gap-2"
+                                        >
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <FileText class="w-4 h-4 text-blue-600 shrink-0" />
+                                                <div class="min-w-0">
+                                                    <p class="text-[11px] font-bold text-blue-900 truncate">
+                                                        {{ existingNpwpFile.original_name || "Dokumen_NPWP.pdf" }}
+                                                    </p>
+                                                    <p v-if="existingNpwpFile.size_kb" class="text-[10px] text-blue-700">
+                                                        {{ existingNpwpFile.size_kb }} KB • Sudah terunggah
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <a
+                                                :href="existingNpwpFile.stream_url || route('files.stream', existingNpwpFile.uuid)"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10.5px] font-bold shrink-0"
+                                            >
+                                                <ExternalLink class="w-3 h-3" />
+                                                <span>Lihat</span>
+                                            </a>
+                                        </div>
+
+                                        <!-- File baru dipilih -->
+                                        <div
+                                            v-if="form.npwp_file"
+                                            class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2"
+                                        >
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <FileText class="w-4 h-4 text-emerald-600 shrink-0" />
+                                                <div class="min-w-0">
+                                                    <p class="text-[11px] font-bold text-emerald-900 truncate">
+                                                        {{ form.npwp_file.name }}
+                                                    </p>
+                                                    <p class="text-[10px] text-emerald-700">
+                                                        {{ formatFileKb(form.npwp_file.size) }} • Siap disimpan
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                @click="clearSelectedPdf('npwp_file')"
+                                                class="p-1 rounded-lg hover:bg-emerald-100 text-emerald-700 cursor-pointer shrink-0"
+                                                title="Batalkan pilihan file"
+                                            >
+                                                <X class="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+
+                                        <!-- Tawaran Kompresi Otomatis bila PDF NPWP > 1 MB -->
+                                        <div
+                                            v-if="oversizedPdfOffer.npwp_file"
+                                            class="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2 text-[11px]"
+                                        >
+                                            <div class="flex items-start gap-2 text-amber-950">
+                                                <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                                <div class="min-w-0">
+                                                    <p class="font-extrabold">File melebihi batas 1 MB ({{ oversizedPdfOffer.npwp_file.sizeText }})</p>
+                                                    <p class="text-amber-800 truncate">{{ oversizedPdfOffer.npwp_file.name }}</p>
+                                                </div>
+                                            </div>
+                                            <p v-if="compressingPdfState.npwp_file?.active" class="font-semibold text-amber-800 flex items-center gap-1.5">
+                                                <Loader2 class="w-3.5 h-3.5 animate-spin shrink-0" />
+                                                <span>{{ compressingPdfState.npwp_file.label }}</span>
+                                            </p>
+                                            <div v-else class="flex items-center gap-2 flex-wrap">
+                                                <button
+                                                    type="button"
+                                                    @click="compressOfferedSupplierPdf('npwp_file')"
+                                                    class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+                                                >
+                                                    Kompres Otomatis (≤ 1 MB)
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click="cancelSupplierPdfOffer('npwp_file')"
+                                                    class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-semibold cursor-pointer"
+                                                >
+                                                    Batal
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <label
+                                            :class="[
+                                                'flex items-center justify-center gap-2 w-full rounded-xl border border-dashed py-2.5 px-3 text-xs font-bold cursor-pointer transition-all',
+                                                getFieldError('npwp_file')
+                                                    ? 'border-rose-400 bg-rose-50/40 text-rose-700'
+                                                    : 'border-slate-300 bg-slate-50/60 hover:bg-blue-50/50 hover:border-primary/50 text-slate-700',
+                                            ]"
+                                        >
+                                            <UploadCloud class="w-4 h-4 text-primary shrink-0" />
+                                            <span>
+                                                {{
+                                                    form.npwp_file || (isEditing && existingNpwpFile)
+                                                        ? "Ganti File PDF NPWP"
+                                                        : "Pilih File PDF NPWP (Maks. 1 MB)"
+                                                }}
+                                            </span>
+                                            <input
+                                                ref="npwpFileInputRef"
+                                                type="file"
+                                                accept="application/pdf,.pdf"
+                                                class="hidden"
+                                                @change="handleLegalPdfChange('npwp_file', $event)"
+                                            />
+                                        </label>
+
+                                        <p
+                                            v-if="getFieldError('npwp_file')"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ getFieldError("npwp_file") }}
                                         </p>
                                     </div>
                                 </div>

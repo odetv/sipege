@@ -9,14 +9,20 @@ use PhpOffice\PhpWord\SimpleType\JcTable;
 use PhpOffice\PhpWord\SimpleType\TblWidth;
 use PhpOffice\PhpWord\Shared\Converter;
 
+use App\Models\Supplier;
+use App\Models\SupplierHistory;
 use App\Models\UnitSppg;
 use App\Models\SettingKopDokumen;
 use App\Models\TenantFile;
 use App\Services\LogoResolverService;
+use App\Services\StorageConfigService;
 use App\Services\TenantFileService;
 use App\Services\TenantPathResolver;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -43,8 +49,275 @@ class AsetDigitalController extends Controller
         'lainnya' => 'lainnya',
     ];
 
-    public const MAX_FILE_SIZE_KB = 15360; // 15 MB per berkas
+    public const MAX_FILE_SIZE_KB = 5120; // Maks 5 MB untuk PDF
+    public const MAX_IMAGE_SIZE_KB = 100; // Maks 100 KB untuk seluruh file gambar
+    public const MAX_PDF_SIZE_KB = 5120;  // Maks 5 MB untuk file PDF
     public const MAX_BATCH_FILES = 20;
+    public const MAX_ASSET_TOTAL_BYTES = 104857600; // Maksimal 100 MB (100 * 1024 * 1024) total per SPPG
+
+    /**
+     * Hitung pemakaian kuota Aset Digital (seluruh berkas SPPG selain backup/restore_log) & total kapasitas 100 MB.
+     * Jumlah file tidak dibatasi (unlimited), hanya kapasitas penyimpanan maksimal 100 MB per SPPG.
+     *
+     * @return array<string, mixed>
+     */
+    public static function getAssetQuotaSummary(?int $unitId): array
+    {
+        $usedFiles = 0;
+        $usedBytes = 0;
+
+        if ($unitId) {
+            $agg = TenantFile::query()
+                ->where('unit_sppg_id', $unitId)
+                ->whereNotIn('category', ['backup', 'restore_log'])
+                ->selectRaw('COUNT(*) as file_count, COALESCE(SUM(size_bytes), 0) as total_bytes')
+                ->first();
+
+            $usedFiles = (int) ($agg->file_count ?? 0);
+            $usedBytes = (int) ($agg->total_bytes ?? 0);
+        }
+
+        $maxBytes = self::MAX_ASSET_TOTAL_BYTES;
+        $remainingBytes = max(0, $maxBytes - $usedBytes);
+        $isSizeLimitReached = $usedBytes >= $maxBytes;
+
+        StorageConfigService::applyConfig();
+        $storageMeta = StorageConfigService::getMeta();
+        $isCloudActive = (bool) ($storageMeta['cloud_active'] ?? false);
+
+        return [
+            'used_files' => $usedFiles,
+            'max_files' => null,
+            'remaining_files' => null,
+            'files_percent' => 0,
+            'used_bytes' => $usedBytes,
+            'max_bytes' => $maxBytes,
+            'remaining_bytes' => $remainingBytes,
+            'used_mb' => round($usedBytes / (1024 * 1024), 2),
+            'max_mb' => 100,
+            'remaining_mb' => round($remainingBytes / (1024 * 1024), 2),
+            'size_percent' => min(100, (int) round(($usedBytes / max(1, $maxBytes)) * 100)),
+            'is_file_limit_reached' => false,
+            'is_size_limit_reached' => $isSizeLimitReached,
+            'is_limit_reached' => $isSizeLimitReached,
+            'limit_reason' => $isSizeLimitReached ? 'size' : null,
+            'is_cloud_active' => $isCloudActive,
+            'storage_driver' => (string) ($storageMeta['driver'] ?? 'local'),
+            'storage_provider' => $isCloudActive ? 'Cloudflare R2' : 'Penyimpanan Lokal',
+            'storage_bucket' => $storageMeta['bucket'] ?? null,
+        ];
+    }
+
+    /**
+     * Validasi ketat sebelum menyimpan file Aset Digital baru berdasarkan batas kapasitas penyimpanan (100 MB per SPPG).
+     *
+     * @param array<int, \Illuminate\Http\UploadedFile> $incomingFiles
+     */
+    private function assertAssetQuotaAvailable(int $unitId, array $incomingFiles): void
+    {
+        $quota = self::getAssetQuotaSummary($unitId);
+        $incomingBytes = 0;
+        foreach ($incomingFiles as $f) {
+            if ($f) {
+                $incomingBytes += (int) ($f->getSize() ?: 0);
+            }
+        }
+
+        if ($quota['used_bytes'] >= self::MAX_ASSET_TOTAL_BYTES) {
+            throw new \RuntimeException(
+                "Batas kapasitas penyimpanan tercapai: maksimal 100 MB per SPPG (terpakai {$quota['used_mb']} MB / 100 MB). Hapus atau kompres berkas lama terlebih dahulu."
+            );
+        }
+
+        if ($quota['used_bytes'] + $incomingBytes > self::MAX_ASSET_TOTAL_BYTES) {
+            $incomingMb = round($incomingBytes / (1024 * 1024), 2);
+            throw new \RuntimeException(
+                "Total ukuran unggahan ({$incomingMb} MB) melebihi sisa kapasitas penyimpanan SPPG (tersisa {$quota['remaining_mb']} MB dari batas 100 MB per SPPG)."
+            );
+        }
+    }
+
+    /**
+     * Validasi batas ukuran per berkas di Aset Digital: gambar maks. 100 KB, PDF maks. 5 MB.
+     */
+    private function validateSingleUploadedAssetSize(UploadedFile $file): void
+    {
+        $name = $file->getClientOriginalName() ?: 'berkas';
+        $ext = strtolower($file->getClientOriginalExtension() ?: pathinfo($name, PATHINFO_EXTENSION));
+        $mime = strtolower((string) ($file->getMimeType() ?: $file->getClientMimeType() ?: ''));
+        $isPdf = $ext === 'pdf' || $mime === 'application/pdf';
+        $sizeBytes = (int) ($file->getSize() ?: 0);
+
+        if ($isPdf) {
+            $maxPdfBytes = self::MAX_PDF_SIZE_KB * 1024;
+            if ($sizeBytes > $maxPdfBytes) {
+                throw new \RuntimeException("Ukuran file PDF \"{$name}\" melebihi batas maksimal 5 MB. Kompres PDF terlebih dahulu sebelum mengunggah.");
+            }
+            return;
+        }
+
+        $maxImgBytes = self::MAX_IMAGE_SIZE_KB * 1024;
+        if ($sizeBytes > $maxImgBytes) {
+            throw new \RuntimeException("Ukuran file gambar \"{$name}\" melebihi batas maksimal 100 KB. Kompres gambar terlebih dahulu sebelum mengunggah.");
+        }
+    }
+
+    /**
+     * Deteksi keterangan sumber fitur lain untuk file tenant non-Aset-Digital agar muncul di kategori Lainnya.
+     *
+     * @return array{source_label: string, title_prefix: ?string, description: string}
+     */
+    private function resolveExternalSourceDetails(TenantFile $tf): array
+    {
+        $cat = (string) ($tf->category ?? '');
+        $meta = is_array($tf->metadata) ? $tf->metadata : [];
+        $fileable = null;
+        try {
+            $fileable = $tf->relationLoaded('fileable') ? $tf->fileable : null;
+        } catch (\Throwable $e) {
+            $fileable = null;
+        }
+
+        $sourceLabel = match ($cat) {
+            'dokumen_supplier' => 'Data Master -> Supplier',
+            'unit_sppg_photo', 'profil_unit' => 'Dashboard -> Profil Unit SPPG',
+            'kop_logo' => 'Kop Dokumen Resmi',
+            'wo_dokumentasi', 'laporan_harian' => 'Operasional -> Laporan Harian',
+            'desain_menu_asset' => 'Operasional -> Desain Menu Harian',
+            'laporan_mingguan' => 'Operasional -> Laporan Mingguan',
+            'penerimaan_foto' => 'Operasional -> Penerimaan',
+            'keamanan' => 'Operasional -> Keamanan',
+            'bukti_keuangan' => 'Operasional -> Keuangan (Transaksi)',
+            'bukti_po' => 'Operasional -> Keuangan (PO)',
+            'bukti_residu' => 'Operasional -> Residu',
+            'dokumen_petugas' => 'Data Master -> Petugas',
+            'profil_avatar' => 'Profil Akun Pengguna',
+            'distribusi' => 'Operasional -> Distribusi',
+            'export_payroll', 'export_dokumen' => 'Ekspor Dokumen / Penggajian',
+            default => 'Fitur ' . ucwords(str_replace('_', ' ', $cat ?: 'Lainnya')),
+        };
+
+        $detailParts = [];
+        $titlePrefix = null;
+
+        if ($cat === 'dokumen_supplier') {
+            $docType = strtoupper((string) ($meta['dokumen'] ?? 'PDF'));
+            $supName = $fileable?->nama_usaha ?? null;
+            $titlePrefix = "Dokumen {$docType} Supplier" . ($supName ? " - {$supName}" : '');
+            $detailParts[] = "Diunggah dari fitur {$sourceLabel}" . ($supName ? " ({$supName})" : '');
+        } elseif ($cat === 'wo_dokumentasi' || $cat === 'laporan_harian') {
+            $woNo = $fileable?->nomor_wo ?? null;
+            $woMenu = $fileable?->nama_menu ?? null;
+            $titlePrefix = 'Foto Dokumentasi' . ($woNo ? " ({$woNo})" : '');
+            $detailParts[] = "Diunggah dari fitur {$sourceLabel}" . ($woNo ? " — {$woNo}" . ($woMenu ? " ({$woMenu})" : '') : '');
+        } elseif ($cat === 'penerimaan_foto') {
+            $itemName = $fileable?->nama_barang ?? ($fileable?->supplier?->nama_usaha ?? null);
+            $titlePrefix = 'Foto Penerimaan' . ($itemName ? " - {$itemName}" : '');
+            $detailParts[] = "Diunggah dari fitur {$sourceLabel}" . ($itemName ? " ({$itemName})" : '');
+        } elseif ($cat === 'unit_sppg_photo' || $cat === 'profil_unit') {
+            $unitName = $fileable?->nama ?? null;
+            $titlePrefix = 'Foto Profil Unit SPPG';
+            $detailParts[] = "Diunggah dari fitur {$sourceLabel}" . ($unitName ? " ({$unitName})" : '');
+        } else {
+            $detailParts[] = "Diunggah dari fitur {$sourceLabel}";
+        }
+
+        if (!empty($meta['keterangan'])) {
+            $detailParts[] = trim((string) $meta['keterangan']);
+        } elseif (!empty($meta['description'])) {
+            $detailParts[] = trim((string) $meta['description']);
+        }
+
+        $joined = rtrim(implode('. ', array_filter($detailParts)), '. ');
+        return [
+            'source_label' => $sourceLabel,
+            'title_prefix' => $titlePrefix,
+            'description' => $joined !== '' ? ($joined . '.') : '',
+        ];
+    }
+
+    /**
+     * Format 1 entri TenantFile menjadi payload item Aset Digital (termasuk status sumber & oversize).
+     *
+     * @return array<string, mixed>
+     */
+    private function formatTenantAssetItem(TenantFile $tf, array $activeSlotsByUuid = []): array
+    {
+        $categoryToTab = array_flip(self::CATEGORY_MAP);
+        $isAsetDirect = array_key_exists($tf->category, $categoryToTab);
+        $tabKey = $isAsetDirect ? $categoryToTab[$tf->category] : 'lainnya';
+        $meta = is_array($tf->metadata) ? $tf->metadata : [];
+        $customTitle = trim((string) ($meta['title'] ?? ''));
+        $description = trim((string) ($meta['description'] ?? ''));
+        $visibility = $tf->visibility === 'public' ? 'public' : 'private';
+        $isPublic = $visibility === 'public';
+
+        $sourceLabel = 'Aset Digital SPPG';
+        $isExternalSource = !$isAsetDirect;
+        if ($isExternalSource) {
+            $extInfo = $this->resolveExternalSourceDetails($tf);
+            $sourceLabel = $extInfo['source_label'];
+            if ($customTitle === '' && !empty($extInfo['title_prefix'])) {
+                $customTitle = $extInfo['title_prefix'];
+            }
+            if ($description === '') {
+                $description = $extInfo['description'];
+            } else {
+                $description = "Sumber: {$sourceLabel} — {$description}";
+            }
+        }
+
+        $uploadedAtWita = $tf->created_at
+            ? $tf->created_at->copy()->timezone('Asia/Makassar')->format('d M Y, H:i') . ' WITA'
+            : '-';
+
+        $taggedSlots = array_values(array_unique(array_merge(
+            array_filter((array) ($meta['usage_slots'] ?? [])),
+            $activeSlotsByUuid[$tf->uuid] ?? []
+        )));
+
+        $sizeBytes = (int) $tf->size_bytes;
+        $isImage = $tf->isImage();
+        $isPdf = $tf->isPdf();
+        $maxAllowedBytes = $isPdf ? (self::MAX_PDF_SIZE_KB * 1024) : (self::MAX_IMAGE_SIZE_KB * 1024);
+        $isOversized = ($isImage || $isPdf) && ($sizeBytes > $maxAllowedBytes);
+
+        return [
+            'id' => $tf->uuid,
+            'uuid' => $tf->uuid,
+            'category' => $tabKey,
+            'raw_category' => $tf->category,
+            'title' => $customTitle !== '' ? $customTitle : pathinfo($tf->original_name, PATHINFO_FILENAME),
+            'description' => $description,
+            'source_label' => $sourceLabel,
+            'is_external_source' => $isExternalSource,
+            'filename' => $tf->original_name,
+            'size' => $tf->size_formatted,
+            'size_bytes' => $sizeBytes,
+            'mime' => $tf->mime_type,
+            'extension' => strtoupper((string) $tf->extension),
+            'visibility' => $visibility,
+            'is_public' => $isPublic,
+            'url' => $tf->stream_url,
+            'stream_url' => $tf->stream_url,
+            'download_url' => $tf->download_url,
+            'public_url' => $isPublic ? route('aset-digital.public-stream', $tf->uuid) : null,
+            'public_download_url' => $isPublic ? route('aset-digital.public-download', $tf->uuid) : null,
+            'uploaded_at' => $uploadedAtWita,
+            'uploader_name' => $tf->uploader?->nama ?? 'Admin SPPG',
+            'is_image' => $isImage,
+            'is_pdf' => $isPdf,
+            'is_oversized' => $isOversized,
+            'max_allowed_bytes' => $maxAllowedBytes,
+            'max_allowed_label' => $isPdf ? '5 MB' : '100 KB',
+            'scope' => 'tenant',
+            'is_tenant_owned' => true,
+            'is_global' => false,
+            'is_readonly' => $isExternalSource,
+            'can_compress' => $isOversized,
+            'usage_slots' => $tabKey === 'logo' ? $taggedSlots : [],
+        ];
+    }
 
     /**
      * Halaman Utama Menu Aset Digital.
@@ -189,63 +462,21 @@ class AsetDigitalController extends Controller
 
         if ($unitSppg) {
             $tenantFiles = TenantFile::query()
-                ->with('uploader:id,nama')
+                ->with(['uploader:id,nama', 'fileable'])
                 ->where('unit_sppg_id', $unitSppg->id)
-                ->whereIn('category', array_values(self::CATEGORY_MAP))
+                ->whereNotIn('category', ['backup', 'restore_log'])
                 ->latest()
                 ->get();
 
             foreach ($tenantFiles as $tf) {
-                $tabKey = $categoryToTab[$tf->category] ?? 'logo';
-                $meta = is_array($tf->metadata) ? $tf->metadata : [];
-                $customTitle = trim((string) ($meta['title'] ?? ''));
-                $description = trim((string) ($meta['description'] ?? ''));
-                $visibility = $tf->visibility === 'public' ? 'public' : 'private';
-                $isPublic = $visibility === 'public';
-                if ($isPublic) {
+                $item = $this->formatTenantAssetItem($tf, $activeSlotsByUuid);
+                if (!empty($item['is_public'])) {
                     $totalPublic++;
                 } else {
                     $totalPrivate++;
                 }
 
-                $uploadedAtWita = $tf->created_at
-                    ? $tf->created_at->copy()->timezone('Asia/Makassar')->format('d M Y, H:i') . ' WITA'
-                    : '-';
-
-                $taggedSlots = array_values(array_unique(array_merge(
-                    array_filter((array) ($meta['usage_slots'] ?? [])),
-                    $activeSlotsByUuid[$tf->uuid] ?? []
-                )));
-
-                $item = [
-                    'id' => $tf->uuid,
-                    'uuid' => $tf->uuid,
-                    'category' => $tabKey,
-                    'title' => $customTitle !== '' ? $customTitle : pathinfo($tf->original_name, PATHINFO_FILENAME),
-                    'description' => $description,
-                    'filename' => $tf->original_name,
-                    'size' => $tf->size_formatted,
-                    'size_bytes' => (int) $tf->size_bytes,
-                    'mime' => $tf->mime_type,
-                    'extension' => strtoupper((string) $tf->extension),
-                    'visibility' => $visibility,
-                    'is_public' => $isPublic,
-                    'url' => $tf->stream_url,
-                    'stream_url' => $tf->stream_url,
-                    'download_url' => $tf->download_url,
-                    'public_url' => $isPublic ? route('aset-digital.public-stream', $tf->uuid) : null,
-                    'public_download_url' => $isPublic ? route('aset-digital.public-download', $tf->uuid) : null,
-                    'uploaded_at' => $uploadedAtWita,
-                    'uploader_name' => $tf->uploader?->nama ?? 'Admin SPPG',
-                    'is_image' => $tf->isImage(),
-                    'is_pdf' => $tf->isPdf(),
-                    'scope' => 'tenant',
-                    'is_tenant_owned' => true,
-                    'is_global' => false,
-                    'is_readonly' => false,
-                    'usage_slots' => $tabKey === 'logo' ? $taggedSlots : [],
-                ];
-
+                $tabKey = $item['category'];
                 if ($tabKey === 'logo') {
                     $logoItems[] = $item;
                 } elseif ($tabKey === 'denah') {
@@ -256,7 +487,7 @@ class AsetDigitalController extends Controller
                     $plangItems[] = $item;
                 } elseif ($tabKey === 'poster') {
                     $posterItems[] = $item;
-                } elseif ($tabKey === 'lainnya') {
+                } else {
                     $lainnyaItems[] = $item;
                 }
             }
@@ -291,6 +522,7 @@ class AsetDigitalController extends Controller
                 'total_public' => $totalPublic,
                 'total_private' => $totalPrivate,
             ],
+            'quota' => self::getAssetQuotaSummary($unitSppg?->id),
         ]);
     }
 
@@ -380,8 +612,8 @@ class AsetDigitalController extends Controller
             'files.max' => 'Maksimal ' . self::MAX_BATCH_FILES . ' berkas dalam satu kali unggahan.',
             'file.mimes' => 'Format berkas harus PNG, JPG, JPEG, WEBP, SVG, atau PDF.',
             'files.*.mimes' => 'Semua berkas harus berformat PNG, JPG, JPEG, WEBP, SVG, atau PDF.',
-            'file.max' => 'Ukuran maksimal tiap berkas adalah 15 MB.',
-            'files.*.max' => 'Ukuran masing-masing berkas maksimal 15 MB.',
+            'file.max' => 'Ukuran maksimal tiap file PDF adalah 5 MB dan gambar adalah 100 KB.',
+            'files.*.max' => 'Ukuran maksimal tiap file PDF adalah 5 MB dan gambar adalah 100 KB.',
         ]);
 
         $uploadedFiles = $request->hasFile('files')
@@ -397,6 +629,13 @@ class AsetDigitalController extends Controller
         $savedRecords = [];
 
         try {
+            foreach ($uploadedFiles as $uf) {
+                if ($uf) {
+                    $this->validateSingleUploadedAssetSize($uf);
+                }
+            }
+            $this->assertAssetQuotaAvailable($unit->id, $uploadedFiles);
+
             foreach ($uploadedFiles as $idx => $uploadedFile) {
                 $itemTitle = trim((string) ($titlesInput[$idx] ?? ''));
                 if ($itemTitle === '' && count($uploadedFiles) === 1 && $singleTitle !== '') {
@@ -414,7 +653,7 @@ class AsetDigitalController extends Controller
                         'uploaded_by' => $request->user()?->id,
                         'visibility' => $visibility,
                         'fileable' => $unit,
-                        'optimize_image' => true,
+                        'optimize_image' => false,
                         'metadata' => [
                             'title' => $itemTitle,
                             'description' => $description,
@@ -639,7 +878,7 @@ class AsetDigitalController extends Controller
             'mode' => 'required|string|in:tenant,global,upload,reset',
             'file_uuid' => 'required_if:mode,tenant|nullable|string|uuid',
             'global_filename' => 'required_if:mode,global|nullable|string|max:255',
-            'file' => 'required_if:mode,upload|nullable|file|mimes:png,jpg,jpeg,webp,svg|max:' . self::MAX_FILE_SIZE_KB,
+            'file' => 'required_if:mode,upload|nullable|file|mimes:png,jpg,jpeg,webp,svg|max:' . self::MAX_IMAGE_SIZE_KB,
             'title' => 'nullable|string|max:160',
             'visibility' => 'nullable|string|in:private,public',
         ], [
@@ -648,7 +887,7 @@ class AsetDigitalController extends Controller
             'mode.required' => 'Metode pengaturan slot wajib dipilih.',
             'file.required_if' => 'Pilih berkas gambar logo untuk diunggah.',
             'file.mimes' => 'Logo slot dokumen/label harus berupa gambar (PNG, JPG, JPEG, WEBP, atau SVG).',
-            'file.max' => 'Ukuran maksimal logo adalah 15 MB.',
+            'file.max' => 'Ukuran maksimal gambar logo adalah 100 KB.',
         ]);
 
         $slotKey = $validated['slot'];
@@ -657,6 +896,8 @@ class AsetDigitalController extends Controller
         try {
             if ($validated['mode'] === 'upload') {
                 $uploadedFile = $request->file('file');
+                $this->validateSingleUploadedAssetSize($uploadedFile);
+                $this->assertAssetQuotaAvailable($unit->id, [$uploadedFile]);
                 $visibility = 'private'; // Unggahan slot unit selalu otomatis Pribadi SPPG
                 $title = trim((string) ($validated['title'] ?? ''));
                 if ($title === '') {
@@ -671,7 +912,7 @@ class AsetDigitalController extends Controller
                         'uploaded_by' => $request->user()?->id,
                         'visibility' => $visibility,
                         'fileable' => $unit,
-                        'optimize_image' => true,
+                        'optimize_image' => false,
                         'metadata' => [
                             'title' => $title,
                             'description' => "Ditetapkan untuk slot {$slotLabel}.",
@@ -808,10 +1049,126 @@ class AsetDigitalController extends Controller
                 'is_global' => true,
                 'is_readonly' => true,
                 'usage_slots' => array_values(array_unique((array) ($activeSlotsByGlobalName[$filename] ?? []))),
+                'source_label' => 'Sistem Publik Global',
+                'is_external_source' => false,
+                'is_oversized' => false,
+                'max_allowed_bytes' => ($ext === 'pdf' ? self::MAX_PDF_SIZE_KB : self::MAX_IMAGE_SIZE_KB) * 1024,
+                'max_allowed_label' => $ext === 'pdf' ? '5 MB' : '100 KB',
+                'can_compress' => false,
             ];
         }
 
         return $items;
+    }
+
+    /**
+     * Gantikan file Aset Digital (atau file fitur terkait) yang terlanjur melebihi batas ukuran dengan versi terkompresi.
+     */
+    public function replaceCompressedAsset(Request $request, string $uuid, TenantFileService $fileService): JsonResponse
+    {
+        $user = $request->user();
+        $unit = $user?->getCachedUnitSppg();
+        if (!$unit) {
+            return response()->json(['success' => false, 'message' => 'Unit SPPG aktif tidak ditemukan.'], 403);
+        }
+
+        $oldFile = TenantFile::query()
+            ->where('uuid', $uuid)
+            ->where('category', '!=', 'backup')
+            ->firstOrFail();
+
+        if ((int) $oldFile->unit_sppg_id !== (int) $unit->id && !$user?->isSuperAdmin()) {
+            return response()->json(['success' => false, 'message' => 'Aset ini bukan milik Unit SPPG Anda.'], 403);
+        }
+
+        $request->validate([
+            'file' => 'required|file|mimes:png,jpg,jpeg,webp,svg,pdf|max:' . self::MAX_PDF_SIZE_KB,
+        ], [
+            'file.required' => 'Berkas hasil kompresi wajib dilampirkan.',
+            'file.mimes' => 'Format berkas harus PNG, JPG, JPEG, WEBP, SVG, atau PDF.',
+            'file.max' => 'Ukuran hasil kompresi melebihi batas maksimal 5 MB.',
+        ]);
+
+        try {
+            $uploadedFile = $request->file('file');
+            $this->validateSingleUploadedAssetSize($uploadedFile);
+
+            $oldMeta = is_array($oldFile->metadata) ? $oldFile->metadata : [];
+            $newMeta = array_merge($oldMeta, [
+                'compressed_from_bytes' => (int) $oldFile->size_bytes,
+                'compressed_at' => now()->toIso8601String(),
+            ]);
+
+            $record = $fileService->storeUploadedFile(
+                $uploadedFile,
+                $oldFile->category,
+                [
+                    'unit_sppg_id' => $oldFile->unit_sppg_id,
+                    'uploaded_by' => $user?->id,
+                    'visibility' => $oldFile->visibility,
+                    'fileable_type' => $oldFile->fileable_type,
+                    'fileable_id' => $oldFile->fileable_id,
+                    'optimize_image' => false,
+                    'skip_quota' => true,
+                    'date_partition' => str_contains((string) $oldFile->path, '/' . date('Y') . '/'),
+                    'metadata' => $newMeta,
+                ]
+            );
+
+            // Sinkronisasi slot logo Unit SPPG bila file lama tertaut pada slot
+            foreach (LogoResolverService::SLOTS as $slotKey => $slotMeta) {
+                $col = $slotMeta['column'];
+                if ($unit->{$col} === $oldFile->uuid) {
+                    $unit->{$col} = $record->uuid;
+                }
+            }
+            if ($oldFile->category === 'unit_sppg_photo') {
+                $unit->photo = $record->stream_url;
+            }
+            $unit->save();
+
+            // Sinkronisasi cache unit & referensi UUID pada Supplier / SupplierHistory
+            Cache::forget("unit_sppg_user_{$user->id}");
+            foreach ($unit->users()->pluck('id') as $uid) {
+                Cache::forget("unit_sppg_user_{$uid}");
+            }
+
+            Supplier::where('unit_sppg_id', $unit->id)
+                ->where('nib_file_uuid', $oldFile->uuid)
+                ->update(['nib_file_uuid' => $record->uuid]);
+            Supplier::where('unit_sppg_id', $unit->id)
+                ->where('npwp_file_uuid', $oldFile->uuid)
+                ->update(['npwp_file_uuid' => $record->uuid]);
+            SupplierHistory::where('unit_sppg_id', $unit->id)
+                ->where('nib_file_uuid', $oldFile->uuid)
+                ->update(['nib_file_uuid' => $record->uuid]);
+            SupplierHistory::where('unit_sppg_id', $unit->id)
+                ->where('npwp_file_uuid', $oldFile->uuid)
+                ->update(['npwp_file_uuid' => $record->uuid]);
+
+            $fileService->deleteFile($oldFile, true);
+
+            $resolvedLogos = LogoResolverService::resolveAllForUnit($unit->id);
+            $activeSlotsByUuid = [];
+            foreach ($resolvedLogos as $sk => $entry) {
+                if (!empty($entry['file_uuid'])) {
+                    $activeSlotsByUuid[$entry['file_uuid']][] = $sk;
+                }
+            }
+
+            return response()->json([
+                'success' => true,
+                'replaced_uuid' => $uuid,
+                'file' => $this->formatTenantAssetItem($record->fresh('uploader', 'fileable'), $activeSlotsByUuid),
+                'quota' => self::getAssetQuotaSummary($unit->id),
+                'message' => 'Berkas berhasil dikompresi dan diperbarui.',
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
     }
 
     /**

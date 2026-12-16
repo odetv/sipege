@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Traits\BelongsToTenant;
+use App\Traits\HasTenantFiles;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Supplier extends Model
 {
-    use HasFactory, BelongsToTenant, SoftDeletes;
+    use HasFactory, BelongsToTenant, HasTenantFiles, SoftDeletes;
 
     protected $table = 'suppliers';
 
@@ -21,6 +22,40 @@ class Supplier extends Model
         'is_aktif' => 'boolean',
         'komoditas' => 'array',
     ];
+
+    /**
+     * Daftar kolom wajib legalitas & rekening pada data supplier.
+     *
+     * @var array<string, string>
+     */
+    public const REQUIRED_FIELD_LABELS = [
+        'jenis_supplier' => 'Jenis Supplier',
+        'nama_usaha' => 'Nama Usaha',
+        'nib' => 'NIB',
+        'nib_file_uuid' => 'File PDF NIB',
+        'nama_sesuai_nib' => 'Nama Sesuai NIB',
+        'npwp' => 'NPWP',
+        'npwp_file_uuid' => 'File PDF NPWP',
+        'nama_bank' => 'Bank Rekening',
+        'nomor_rekening' => 'Nomor Rekening',
+        'nama_pemilik_rekening' => 'Nama Pemilik Rekening',
+    ];
+
+    /**
+     * Ambil daftar label kolom wajib yang belum diisi pada supplier ini.
+     *
+     * @return array<int, string>
+     */
+    public static function missingRequiredFieldsFor(self $supplier): array
+    {
+        $missing = [];
+        foreach (self::REQUIRED_FIELD_LABELS as $field => $label) {
+            if (trim((string) ($supplier->{$field} ?? '')) === '') {
+                $missing[] = $label;
+            }
+        }
+        return $missing;
+    }
 
     public function unitSppg(): BelongsTo
     {
