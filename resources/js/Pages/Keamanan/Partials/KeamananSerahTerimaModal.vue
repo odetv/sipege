@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { X, ArrowLeftRight, Users, Clock, Building2, FileText, CheckCircle2 } from 'lucide-vue-next';
+import KeamananLivePhotoBox from './KeamananLivePhotoBox.vue';
 
 const props = defineProps({
     show: {
@@ -16,12 +17,25 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    sppgName: {
+        type: String,
+        default: '',
+    },
+    sppgAddress: {
+        type: String,
+        default: '',
+    },
+    logoUrl: {
+        type: String,
+        default: '/images/logo/BGN_LOGO_MAIN.png',
+    },
 });
 
 const emit = defineEmits(['close']);
 
 const isSubmitting = ref(false);
 const errorMsg = ref('');
+const fotoFile = ref(null);
 
 const form = ref({
     petugas_id: null,
@@ -38,6 +52,7 @@ watch(
     (val) => {
         if (val && props.serahTerima) {
             errorMsg.value = '';
+            fotoFile.value = null;
             form.value = {
                 petugas_id: props.serahTerima.petugas_id || null,
                 jenis: props.serahTerima.jenis || 'Masuk Jaga',
@@ -65,14 +80,23 @@ function submitEdit() {
         errorMsg.value = 'Waktu serah terima wajib diisi.';
         return;
     }
+    if (!fotoFile.value && !props.serahTerima?.foto_url && !props.serahTerima?.foto_uuid) {
+        errorMsg.value = 'Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB).';
+        return;
+    }
 
     isSubmitting.value = true;
     errorMsg.value = '';
 
-    router.put(
+    router.post(
         route('keamanan.serah-terima.update', props.serahTerima.id),
-        form.value,
         {
+            _method: 'put',
+            ...form.value,
+            foto: fotoFile.value,
+        },
+        {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -219,6 +243,22 @@ function submitEdit() {
                             class="w-full text-xs rounded-xl border border-slate-300 p-2.5 font-medium text-slate-800 bg-white focus:ring-2 focus:ring-indigo-500"
                         ></textarea>
                     </div>
+
+                    <!-- 6. Dokumentasi Foto Langsung -->
+                    <KeamananLivePhotoBox
+                        v-model="fotoFile"
+                        :existing-url="serahTerima?.foto_url || ''"
+                        label="6. Dokumentasi Foto Langsung Serah Terima"
+                        :stamp-category="`Serah Terima (${form.jenis || 'Jaga'})`"
+                        :sppg-name="sppgName"
+                        :sppg-address="sppgAddress"
+                        :logo-url="logoUrl"
+                        :lokasi="form.lokasi_nama || 'Pos Penjagaan SPPG'"
+                        :latitude="form.latitude"
+                        :longitude="form.longitude"
+                        :required="!(serahTerima?.foto_url || serahTerima?.foto_uuid)"
+                        z-index-class="z-[100001]"
+                    />
                 </div>
 
                 <!-- Modal Footer -->

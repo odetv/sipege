@@ -36,11 +36,16 @@ import {
     Truck,
 } from "lucide-vue-next";
 import MiniGoogleMap from "./Partials/MiniGoogleMap.vue";
+import KeamananLivePhotoBox from "./Partials/KeamananLivePhotoBox.vue";
 
 const props = defineProps({
     unitSppg: {
         type: Object,
         default: () => ({}),
+    },
+    bgnLogoUrl: {
+        type: String,
+        default: "/images/logo/BGN_LOGO_MAIN.png",
     },
     token: {
         type: String,
@@ -253,6 +258,7 @@ const formPengecekan = ref({
     lokasi_nama: "",
     latitude: null,
     longitude: null,
+    foto: null,
 });
 
 // State Error Validasi (Tanpa alert, langsung scroll & outline merah)
@@ -287,6 +293,10 @@ watch(
     () => formPengecekan.value.latitude,
     () => clearErrorPengecekan("lokasi"),
 );
+watch(
+    () => formPengecekan.value.foto,
+    () => clearErrorPengecekan("foto"),
+);
 
 // State Form Laporan Keluar Jaga - SEMUA KOSONG DIAWAL
 const formKeluarJaga = ref({
@@ -301,7 +311,10 @@ const formKeluarJaga = ref({
     lng_tujuan: null,
     lat_kembali: null,
     lng_kembali: null,
+    foto: null,
 });
+const formKembaliIzinFotos = ref({});
+const errorsKembaliIzinFoto = ref({});
 
 const errorsKeluarJaga = ref({});
 
@@ -341,6 +354,10 @@ watch(
     () => formKeluarJaga.value.lat_kembali,
     () => clearErrorKeluarJaga("lat_kembali"),
 );
+watch(
+    () => formKeluarJaga.value.foto,
+    () => clearErrorKeluarJaga("foto"),
+);
 
 // State Form Laporan Sedang Diluar - SEMUA KOSONG DIAWAL
 const formSedangDiluar = ref({
@@ -348,12 +365,14 @@ const formSedangDiluar = ref({
     lokasi_nama: "",
     latitude: null,
     longitude: null,
+    foto: null,
 });
 
 const errorsSedangDiluar = ref({
     petugas_id: "",
     lokasi_nama: "",
     lokasi: "",
+    foto: "",
 });
 
 function clearErrorSedangDiluar(field) {
@@ -373,6 +392,10 @@ watch(
 watch(
     () => formSedangDiluar.value.latitude,
     () => clearErrorSedangDiluar("lokasi"),
+);
+watch(
+    () => formSedangDiluar.value.foto,
+    () => clearErrorSedangDiluar("foto"),
 );
 
 // Smooth Scroll ke Element Pertama yang Bermasalah
@@ -434,6 +457,7 @@ const formSerahTerima = ref({
     lokasi_nama: "",
     latitude: null,
     longitude: null,
+    foto: null,
 });
 
 const errorsSerahTerima = ref({});
@@ -466,6 +490,10 @@ watch(
     () => formSerahTerima.value.latitude,
     () => clearErrorSerahTerima("lokasi"),
 );
+watch(
+    () => formSerahTerima.value.foto,
+    () => clearErrorSerahTerima("foto"),
+);
 
 // State Form Laporan Kembali Jaga - 3 Item (Petugas, Tempat Posisi Terakhir, Titik Lokasi Terakhir)
 const formKembaliJaga = ref({
@@ -473,6 +501,7 @@ const formKembaliJaga = ref({
     lokasi_nama: "",
     latitude: null,
     longitude: null,
+    foto: null,
 });
 
 const errorsKembaliJaga = ref({});
@@ -497,6 +526,10 @@ watch(
     () => formKembaliJaga.value.latitude,
     () => clearErrorKembaliJaga("lokasi"),
 );
+watch(
+    () => formKembaliJaga.value.foto,
+    () => clearErrorKembaliJaga("foto"),
+);
 
 function resetKembaliJaga() {
     formKembaliJaga.value = {
@@ -504,6 +537,7 @@ function resetKembaliJaga() {
         lokasi_nama: "",
         latitude: null,
         longitude: null,
+        foto: null,
     };
     errorsKembaliJaga.value = {};
 }
@@ -786,6 +820,13 @@ function validatePengecekan() {
             firstErrorElementId = "field-pengecekan-lokasi";
     }
 
+    if (!formPengecekan.value.foto) {
+        errs.foto =
+            "Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB)!";
+        if (!firstErrorElementId)
+            firstErrorElementId = "field-pengecekan-foto";
+    }
+
     errorsPengecekan.value = errs;
 
     if (firstErrorElementId) {
@@ -814,6 +855,7 @@ function executeSubmitPengecekan() {
             : null,
         latitude: formPengecekan.value.latitude,
         longitude: formPengecekan.value.longitude,
+        foto: formPengecekan.value.foto,
         data_pengecekan: {
             cuaca: formPengecekan.value.cuaca,
             pengecekan_umum: formPengecekan.value.pengecekan_umum,
@@ -829,6 +871,7 @@ function executeSubmitPengecekan() {
         route("keamanan.public-store-jam", { token: props.token }),
         payload,
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -859,6 +902,7 @@ function resetPengecekan() {
     formPengecekan.value.lokasi_nama = "";
     formPengecekan.value.latitude = null;
     formPengecekan.value.longitude = null;
+    formPengecekan.value.foto = null;
 }
 
 // Validasi Form Keluar Jaga Tanpa Alert (Arahkan Scroll & Tandai Merah)
@@ -892,6 +936,11 @@ function validateKeluarJaga() {
         errs.lokasi =
             'Titik Lokasi Pengecekan Terakhir (koordinat GPS) belum diambil! Klik "Ambil Lokasi".';
         if (!firstErrorElementId) firstErrorElementId = "field-keluar-lokasi";
+    }
+    if (!formKeluarJaga.value.foto) {
+        errs.foto =
+            "Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB)!";
+        if (!firstErrorElementId) firstErrorElementId = "field-keluar-foto";
     }
 
     errorsKeluarJaga.value = errs;
@@ -929,6 +978,7 @@ function executeSubmitKeluarJaga() {
         route("keamanan.public-store-izin", { token: props.token }),
         formKeluarJaga.value,
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -946,6 +996,7 @@ function executeSubmitKeluarJaga() {
                 formKeluarJaga.value.lng_tujuan = null;
                 formKeluarJaga.value.lat_kembali = null;
                 formKeluarJaga.value.lng_kembali = null;
+                formKeluarJaga.value.foto = null;
                 activeMode.value = "pengecekan";
             },
             onError: (err) => {
@@ -985,6 +1036,12 @@ function validateSedangDiluar() {
         if (!firstErrorElementId)
             firstErrorElementId = "field-sedang-lokasi-gps";
     }
+    if (!formSedangDiluar.value.foto) {
+        errs.foto =
+            "Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB)!";
+        if (!firstErrorElementId)
+            firstErrorElementId = "field-sedang-foto";
+    }
 
     errorsSedangDiluar.value = errs;
 
@@ -1011,6 +1068,7 @@ function executeSubmitSedangDiluar() {
         route("keamanan.public-store-sedang-diluar", { token: props.token }),
         formSedangDiluar.value,
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -1039,11 +1097,13 @@ function resetSedangDiluar() {
         lokasi_nama: "",
         latitude: null,
         longitude: null,
+        foto: null,
     };
     errorsSedangDiluar.value = {
         petugas_id: "",
         lokasi_nama: "",
         lokasi: "",
+        foto: "",
     };
 }
 
@@ -1073,6 +1133,12 @@ function validateKembaliJaga() {
         if (!firstErrorElementId)
             firstErrorElementId = "field-kembali-lokasi-gps";
     }
+    if (!formKembaliJaga.value.foto) {
+        errs.foto =
+            "Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB)!";
+        if (!firstErrorElementId)
+            firstErrorElementId = "field-kembali-foto";
+    }
 
     errorsKembaliJaga.value = errs;
 
@@ -1099,6 +1165,7 @@ function executeSubmitKembaliJaga() {
         route("keamanan.public-store-kembali-jaga", { token: props.token }),
         formKembaliJaga.value,
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -1129,6 +1196,14 @@ function handleKembaliClick(iz) {
         scrollToElement("field-keluar-lokasi-kembali");
         return;
     }
+    if (!formKembaliIzinFotos.value?.[iz.id]) {
+        errorsKembaliIzinFoto.value = {
+            ...errorsKembaliIzinFoto.value,
+            [iz.id]: "Dokumentasi foto langsung dari kamera saat kembali wajib diambil (maks. 100 KB)!",
+        };
+        scrollToElement(`field-kembali-izin-foto-${iz.id}`);
+        return;
+    }
     pendingKembaliIzin.value = iz;
     showConfirmKembaliModal.value = true;
 }
@@ -1136,21 +1211,25 @@ function handleKembaliClick(iz) {
 function executeSubmitKembali() {
     if (!pendingKembaliIzin.value) return;
     const iz = pendingKembaliIzin.value;
+    const fotoFile = formKembaliIzinFotos.value?.[iz.id] || null;
     showConfirmKembaliModal.value = false;
     isSubmitting.value = true;
 
-    router.put(
+    router.post(
         route("keamanan.public-kembali-izin", {
             token: props.token,
             id: iz.id,
         }),
         {
+            _method: "put",
             lokasi_kembali: "Pos Penjagaan SPPG",
             lat_kembali: formKeluarJaga.value.lat_kembali,
             lng_kembali: formKeluarJaga.value.lng_kembali,
             laporan_kegiatan: "Telah tiba kembali di pos penjagaan.",
+            foto: fotoFile,
         },
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -1158,6 +1237,11 @@ function executeSubmitKembali() {
                 successText.value = `Petugas ${iz.petugas_nama} telah dikonfirmasi kembali ke pos penjagaan!`;
                 formKeluarJaga.value.lat_kembali = null;
                 formKeluarJaga.value.lng_kembali = null;
+                if (formKembaliIzinFotos.value?.[iz.id]) {
+                    const next = { ...formKembaliIzinFotos.value };
+                    delete next[iz.id];
+                    formKembaliIzinFotos.value = next;
+                }
                 activeMode.value = "pengecekan";
             },
             onError: (err) => {
@@ -1221,6 +1305,13 @@ function validateSerahTerima() {
             firstErrorElementId = "field-serah-terima-lokasi";
     }
 
+    if (!formSerahTerima.value.foto) {
+        errs.foto =
+            "Dokumentasi foto langsung dari kamera saat serah terima wajib diambil (maks. 100 KB)!";
+        if (!firstErrorElementId)
+            firstErrorElementId = "field-serah-terima-foto";
+    }
+
     errorsSerahTerima.value = errs;
 
     if (firstErrorElementId) {
@@ -1251,12 +1342,14 @@ function executeSubmitSerahTerima() {
             : null,
         latitude: formSerahTerima.value.latitude,
         longitude: formSerahTerima.value.longitude,
+        foto: formSerahTerima.value.foto,
     };
 
     router.post(
         route("keamanan.public-store-serah-terima", { token: props.token }),
         payload,
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -1286,6 +1379,7 @@ function resetSerahTerima() {
     formSerahTerima.value.lokasi_nama = "";
     formSerahTerima.value.latitude = null;
     formSerahTerima.value.longitude = null;
+    formSerahTerima.value.foto = null;
 }
 
 // Helper Ringkasan Data untuk Modal Konfirmasi
@@ -2816,6 +2910,24 @@ const formattedTanggalHariIni = computed(() => {
                     </p>
                 </div>
 
+                <!-- DOKUMENTASI FOTO LANGSUNG PENGECEKAN -->
+                <div id="field-pengecekan-foto">
+                    <KeamananLivePhotoBox
+                        v-model="formPengecekan.foto"
+                        label="Dokumentasi Foto"
+                        stamp-category="Patroli Lingkungan"
+                        :public-token="token"
+                        :logo-url="bgnLogoUrl"
+                        :sppg-name="unitSppg?.nama || ''"
+                        :sppg-address="unitSppg?.alamat_lengkap || ''"
+                        :lokasi="formPengecekan.lokasi_nama || ''"
+                        :latitude="formPengecekan.latitude"
+                        :longitude="formPengecekan.longitude"
+                        :required="true"
+                        :error="errorsPengecekan.foto"
+                    />
+                </div>
+
                 <!-- TOMBOL KIRIM LAPORAN PENGECEKAN -->
                 <div class="pt-1">
                     <button
@@ -3127,6 +3239,24 @@ const formattedTanggalHariIni = computed(() => {
                     </p>
                 </div>
 
+                <!-- DOKUMENTASI FOTO LANGSUNG KELUAR JAGA -->
+                <div id="field-keluar-foto">
+                    <KeamananLivePhotoBox
+                        v-model="formKeluarJaga.foto"
+                        label="Dokumentasi Foto Langsung Keluar Jaga"
+                        stamp-category="Izin Keluar Jaga"
+                        :public-token="token"
+                        :logo-url="bgnLogoUrl"
+                        :sppg-name="unitSppg?.nama || ''"
+                        :sppg-address="unitSppg?.alamat_lengkap || ''"
+                        :lokasi="formKeluarJaga.lokasi_tujuan || ''"
+                        :latitude="formKeluarJaga.latitude"
+                        :longitude="formKeluarJaga.longitude"
+                        :required="true"
+                        :error="errorsKeluarJaga.foto"
+                    />
+                </div>
+
                 <!-- TOMBOL KIRIM LAPORAN KELUAR JAGA -->
                 <div class="pt-1">
                     <button
@@ -3375,6 +3505,24 @@ const formattedTanggalHariIni = computed(() => {
                         <AlertCircle class="h-4 w-4 shrink-0 text-rose-600" />
                         <span>{{ errorsSedangDiluar.lokasi }}</span>
                     </p>
+                </div>
+
+                <!-- DOKUMENTASI FOTO LANGSUNG SEDANG DILUAR -->
+                <div id="field-sedang-foto">
+                    <KeamananLivePhotoBox
+                        v-model="formSedangDiluar.foto"
+                        label="Dokumentasi Foto Langsung Posisi di Luar"
+                        stamp-category="Sedang di Luar Pos"
+                        :public-token="token"
+                        :logo-url="bgnLogoUrl"
+                        :sppg-name="unitSppg?.nama || ''"
+                        :sppg-address="unitSppg?.alamat_lengkap || ''"
+                        :lokasi="formSedangDiluar.lokasi_nama || ''"
+                        :latitude="formSedangDiluar.latitude"
+                        :longitude="formSedangDiluar.longitude"
+                        :required="true"
+                        :error="errorsSedangDiluar.foto"
+                    />
                 </div>
 
                 <!-- TOMBOL KIRIM LAPORAN SEDANG DILUAR -->
@@ -3643,6 +3791,24 @@ const formattedTanggalHariIni = computed(() => {
                         <AlertCircle class="h-4 w-4 shrink-0 text-rose-600" />
                         <span>{{ errorsKembaliJaga.lokasi }}</span>
                     </p>
+                </div>
+
+                <!-- DOKUMENTASI FOTO LANGSUNG KEMBALI JAGA -->
+                <div id="field-kembali-foto">
+                    <KeamananLivePhotoBox
+                        v-model="formKembaliJaga.foto"
+                        label="Dokumentasi Foto Langsung Kembali Jaga"
+                        stamp-category="Kembali Jaga"
+                        :public-token="token"
+                        :logo-url="bgnLogoUrl"
+                        :sppg-name="unitSppg?.nama || ''"
+                        :sppg-address="unitSppg?.alamat_lengkap || ''"
+                        :lokasi="formKembaliJaga.lokasi_nama || ''"
+                        :latitude="formKembaliJaga.latitude"
+                        :longitude="formKembaliJaga.longitude"
+                        :required="true"
+                        :error="errorsKembaliJaga.foto"
+                    />
                 </div>
 
                 <!-- TOMBOL KIRIM LAPORAN KEMBALI JAGA -->
@@ -4061,6 +4227,24 @@ const formattedTanggalHariIni = computed(() => {
                     </p>
                 </div>
 
+                <!-- DOKUMENTASI FOTO LANGSUNG SERAH TERIMA -->
+                <div id="field-serah-terima-foto">
+                    <KeamananLivePhotoBox
+                        v-model="formSerahTerima.foto"
+                        label="Dokumentasi Foto Langsung Serah Terima Jaga"
+                        :stamp-category="`Serah Terima (${formSerahTerima.jenis || 'Jaga'})`"
+                        :public-token="token"
+                        :logo-url="bgnLogoUrl"
+                        :sppg-name="unitSppg?.nama || ''"
+                        :sppg-address="unitSppg?.alamat_lengkap || ''"
+                        :lokasi="formSerahTerima.lokasi_nama || ''"
+                        :latitude="formSerahTerima.latitude"
+                        :longitude="formSerahTerima.longitude"
+                        :required="true"
+                        :error="errorsSerahTerima.foto"
+                    />
+                </div>
+
                 <!-- TOMBOL KIRIM LAPORAN SERAH TERIMA -->
                 <div class="pt-2">
                     <button
@@ -4129,6 +4313,24 @@ const formattedTanggalHariIni = computed(() => {
                         </p>
 
                         <!-- Form Cepat Konfirmasi Kembali -->
+                        <div :id="`field-kembali-izin-foto-${iz.id}`">
+                            <KeamananLivePhotoBox
+                                :model-value="formKembaliIzinFotos[iz.id] || null"
+                                @update:model-value="(f) => { formKembaliIzinFotos = { ...formKembaliIzinFotos, [iz.id]: f }; const nextE = { ...errorsKembaliIzinFoto }; delete nextE[iz.id]; errorsKembaliIzinFoto = nextE; }"
+                                label="Foto Langsung Tiba Kembali di Pos"
+                                stamp-category="Kembali ke Pos Penjagaan"
+                                :public-token="token"
+                                :logo-url="bgnLogoUrl"
+                                :sppg-name="unitSppg?.nama || ''"
+                                :sppg-address="unitSppg?.alamat_lengkap || ''"
+                                lokasi="Pos Penjagaan SPPG"
+                                :latitude="formKeluarJaga.lat_kembali"
+                                :longitude="formKeluarJaga.lng_kembali"
+                                :required="true"
+                                :error="errorsKembaliIzinFoto[iz.id] || ''"
+                            />
+                        </div>
+
                         <div
                             class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                         >

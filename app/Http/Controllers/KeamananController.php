@@ -7,14 +7,22 @@ use App\Models\MutasiKeamananDetail;
 use App\Models\MutasiKeamananIzin;
 use App\Models\MutasiKeamananSerahTerima;
 use App\Models\Petugas;
+use App\Models\TenantFile;
 use App\Models\UnitSppg;
+use App\Services\LogoResolverService;
 use App\Services\MasterHistoryService;
+use App\Services\TenantFileService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KeamananController extends Controller
 {
@@ -84,6 +92,7 @@ class KeamananController extends Controller
                 if ($hour !== null && $hour >= 6 && $hour <= 23) {
                     $d->mutasi_tanggal = $hariPertama;
                     $d->is_next_day = false;
+                    $d->foto_url = $this->buildFotoUrl($d->foto_uuid);
                     $operationalDetails->push($d);
                 }
             }
@@ -101,6 +110,7 @@ class KeamananController extends Controller
                 if ($hour !== null && $hour >= 0 && $hour < 6) {
                     $d->mutasi_tanggal = $hariKedua;
                     $d->is_next_day = true;
+                    $d->foto_url = $this->buildFotoUrl($d->foto_uuid);
                     $operationalDetails->push($d);
                     $hasDay2Early = true;
                 }
@@ -118,6 +128,7 @@ class KeamananController extends Controller
                 if ($hour !== null && $hour >= 0 && $hour < 6) {
                     $d->mutasi_tanggal = $hariPertama;
                     $d->is_next_day = true;
+                    $d->foto_url = $this->buildFotoUrl($d->foto_uuid);
                     $operationalDetails->push($d);
                 }
             }
@@ -142,6 +153,10 @@ class KeamananController extends Controller
 
         // Tambahkan juga laporan izin keluar/sedang diluar/kembali jaga ke dalam operationalDetails agar tampil pada tabel per jam supervisor
         foreach ($izinsOperasional as $iz) {
+            $iz->foto_keluar_url = $this->buildFotoUrl($iz->foto_keluar_uuid);
+            $iz->foto_diluar_url = $this->buildFotoUrl($iz->foto_diluar_uuid ?: $iz->foto_keluar_uuid);
+            $iz->foto_kembali_url = $this->buildFotoUrl($iz->foto_kembali_uuid);
+
             $tglKeluar = $iz->tanggal_keluar ? Carbon::parse($iz->tanggal_keluar)->toDateString() : ($iz->tanggal_izin ? Carbon::parse($iz->tanggal_izin)->toDateString() : null);
             $wktKeluar = $iz->waktu_keluar ?: $iz->waktu_izin;
             $hKeluar = $this->parseHourFromWaktuStr($wktKeluar);
@@ -163,6 +178,7 @@ class KeamananController extends Controller
                     'lokasi_nama' => $iz->lokasi_tujuan ?: 'Dinas Luar Pos',
                     'latitude' => $iz->lat_tujuan ?: $iz->lat_awal,
                     'longitude' => $iz->lng_tujuan ?: $iz->lng_awal,
+                    'foto_uuid' => $iz->foto_keluar_uuid,
                 ]);
                 $izDet->id = 'iz-k-' . $iz->id;
                 $izDet->tipe_laporan = 'izin_keluar';
@@ -171,6 +187,7 @@ class KeamananController extends Controller
                 $izDet->status_izin = $iz->status;
                 $izDet->is_next_day = $isNextDayKeluar;
                 $izDet->mutasi_tanggal = $tglKeluar;
+                $izDet->foto_url = $this->buildFotoUrl($iz->foto_keluar_uuid);
                 $operationalDetails->push($izDet);
             }
 
@@ -194,6 +211,7 @@ class KeamananController extends Controller
                         'lokasi_nama' => $iz->lokasi_kembali ?: 'Pos Penjagaan SPPG',
                         'latitude' => $iz->lat_kembali ?: $iz->lat_awal,
                         'longitude' => $iz->lng_kembali ?: $iz->lng_awal,
+                        'foto_uuid' => $iz->foto_kembali_uuid,
                     ]);
                     $izKembaliDet->id = 'iz-m-' . $iz->id;
                     $izKembaliDet->tipe_laporan = 'kembali_jaga';
@@ -202,6 +220,7 @@ class KeamananController extends Controller
                     $izKembaliDet->status_izin = 'Sudah Kembali';
                     $izKembaliDet->is_next_day = $isNextDayKembali;
                     $izKembaliDet->mutasi_tanggal = $tglKembali;
+                    $izKembaliDet->foto_url = $this->buildFotoUrl($iz->foto_kembali_uuid);
                     $operationalDetails->push($izKembaliDet);
                 }
             }
@@ -209,6 +228,7 @@ class KeamananController extends Controller
 
         // Tambahkan juga laporan serah terima (Masuk Jaga / Lepas Jaga)
         foreach ($serahTerimasOperasional as $st) {
+            $st->foto_url = $this->buildFotoUrl($st->foto_uuid);
             $stDate = $st->tanggal ? Carbon::parse($st->tanggal)->toDateString() : null;
             $stHour = $this->parseHourFromWaktuStr($st->waktu);
             if ($stHour !== null && ($stDate === $hariPertama || $stDate === $hariKedua)) {
@@ -228,12 +248,14 @@ class KeamananController extends Controller
                     'lokasi_nama' => $st->lokasi_nama ?: 'Pos Penjagaan SPPG',
                     'latitude' => $st->latitude,
                     'longitude' => $st->longitude,
+                    'foto_uuid' => $st->foto_uuid,
                 ]);
                 $stDet->id = 'st-' . $st->id;
                 $stDet->tipe_laporan = 'serah_terima';
                 $stDet->kategori_label = 'Serah Terima: ' . $st->jenis;
                 $stDet->is_next_day = $isNextDaySt;
                 $stDet->mutasi_tanggal = $stDate;
+                $stDet->foto_url = $this->buildFotoUrl($st->foto_uuid);
                 $operationalDetails->push($stDet);
             }
         }
@@ -311,6 +333,7 @@ class KeamananController extends Controller
 
         return Inertia::render('Keamanan/Index', [
             'unitSppg' => $unitSppg,
+            'bgnLogoUrl' => $unitId ? $this->resolveBgnLogoUrl($unitId) : asset('images/logo/BGN_LOGO_MAIN.png'),
             'selectedTanggal' => $tanggal,
             'hariPertama' => $hariPertama,
             'hariKedua' => $hariKedua,
@@ -493,16 +516,137 @@ class KeamananController extends Controller
         ])->with('success', "Laporan Mutasi Keamanan siklus 24 jam ({$hariPertama} s/d {$hariKedua}) berhasil disimpan.");
     }
 
+    protected function buildFotoUrl(?string $uuid, ?string $publicToken = null): ?string
+    {
+        if (!$uuid) {
+            return null;
+        }
+        if ($publicToken) {
+            return route('keamanan.public-foto', ['token' => $publicToken, 'uuid' => $uuid]);
+        }
+        return route('files.stream', ['uuid' => $uuid]);
+    }
+
+    protected function storeKeamananPhoto(
+        UploadedFile $file,
+        int $unitId,
+        ?int $uploadedBy,
+        $fileable,
+        string $keterangan,
+        ?string $oldUuid,
+        TenantFileService $fileService
+    ): TenantFile {
+        if ((int) ($file->getSize() ?: 0) > 102400) {
+            throw new \RuntimeException('Ukuran dokumentasi foto maksimal 100 KB.');
+        }
+
+        $record = $fileService->storeUploadedFile(
+            $file,
+            'keamanan',
+            [
+                'unit_sppg_id' => $unitId,
+                'uploaded_by' => $uploadedBy,
+                'visibility' => 'private',
+                'date_partition' => true,
+                'optimize_image' => false,
+                'skip_quota' => false,
+                'fileable' => $fileable,
+                'metadata' => [
+                    'source' => 'keamanan',
+                    'keterangan' => $keterangan,
+                ],
+            ]
+        );
+
+        if ($oldUuid && $oldUuid !== $record->uuid) {
+            $this->deleteKeamananPhotoByUuid($oldUuid, $unitId, $fileService);
+        }
+
+        return $record;
+    }
+
+    protected function deleteKeamananPhotoByUuid(?string $uuid, int $unitId, TenantFileService $fileService): void
+    {
+        if (!$uuid) {
+            return;
+        }
+        $tf = TenantFile::query()
+            ->where('uuid', $uuid)
+            ->where('unit_sppg_id', $unitId)
+            ->first();
+        if ($tf) {
+            $fileService->deleteFile($tf);
+        }
+    }
+
+    protected function resolveBgnLogoUrl(int $unitId, ?string $publicToken = null): string
+    {
+        try {
+            $slots = LogoResolverService::resolveAllForUnit($unitId);
+            $slot = $slots[LogoResolverService::SLOT_KOP_KIRI] ?? null;
+            if (is_array($slot) && !empty($slot['is_filled'])) {
+                if (!empty($slot['uuid']) && $publicToken) {
+                    return route('keamanan.public-logo', ['token' => $publicToken, 'uuid' => $slot['uuid']]);
+                }
+                if (!empty($slot['url'])) {
+                    return (string) $slot['url'];
+                }
+            }
+        } catch (\Throwable $e) {
+            // fallback ke emblem BGN publik global
+        }
+
+        return asset('images/logo/BGN_LOGO_MAIN.png');
+    }
+
+    /**
+     * Stream logo kop SPPG secara aman melalui token form keamanan publik.
+     */
+    public function publicStreamLogo(string $token, string $uuid, TenantFileService $fileService): StreamedResponse
+    {
+        $unitSppg = UnitSppg::where('token_keamanan', $token)
+            ->orWhere('token_monitoring', $token)
+            ->firstOrFail();
+
+        $file = TenantFile::query()
+            ->where('uuid', $uuid)
+            ->where(function ($q) use ($unitSppg) {
+                $q->where('unit_sppg_id', $unitSppg->id)
+                  ->orWhere('visibility', 'public');
+            })
+            ->firstOrFail();
+
+        return $fileService->streamResponse($file, false);
+    }
+
+    /**
+     * Stream foto dokumentasi Keamanan melalui token monitoring/formulir publik yang sah.
+     */
+    public function publicStreamFoto(string $token, string $uuid, TenantFileService $fileService): StreamedResponse
+    {
+        $unitSppg = UnitSppg::where('token_monitoring', $token)
+            ->orWhere('token_keamanan', $token)
+            ->firstOrFail();
+
+        $file = TenantFile::query()
+            ->where('uuid', $uuid)
+            ->where('unit_sppg_id', $unitSppg->id)
+            ->where('category', 'keamanan')
+            ->firstOrFail();
+
+        return $fileService->streamResponse($file, false);
+    }
+
     /**
      * Tambah / Simpan 1 Baris Pengecekan Jam Cepat (Quick Hourly Check)
      */
-    public function quickCheck(Request $request): RedirectResponse
+    public function quickCheck(Request $request, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
-        $validated = $request->validate([
+        $baseValidated = $request->validate([
             'tanggal' => ['required', 'date'],
             'shift' => ['required', 'string'],
             'jam' => ['required', 'string', 'max:50'],
@@ -514,6 +658,31 @@ class KeamananController extends Controller
             'longitude' => ['nullable', 'numeric'],
             'lokasi_nama' => ['nullable', 'string', 'max:255'],
         ]);
+
+        $targetDateCheck = !empty($baseValidated['is_next_day'])
+            ? Carbon::parse($baseValidated['tanggal'])->addDay()->toDateString()
+            : $baseValidated['tanggal'];
+
+        $existingMutasi = MutasiKeamanan::where('unit_sppg_id', $unitId)
+            ->where('tanggal', $targetDateCheck)
+            ->where('shift', $baseValidated['shift'])
+            ->first();
+        $existingDetail = $existingMutasi
+            ? MutasiKeamananDetail::where('mutasi_keamanan_id', $existingMutasi->id)
+                ->where('jam', $baseValidated['jam'])
+                ->first()
+            : null;
+        $hasExistingPhoto = !empty($existingDetail?->foto_uuid);
+
+        $request->validate([
+            'foto' => [$hasExistingPhoto ? 'nullable' : 'required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
+        ], [
+            'foto.required' => 'Dokumentasi foto langsung dari kamera wajib diambil.',
+            'foto.image' => 'Dokumentasi wajib berupa berkas gambar yang valid.',
+            'foto.max' => 'Ukuran dokumentasi foto maksimal 100 KB.',
+        ]);
+
+        $validated = $baseValidated;
 
         $petugas = !empty($validated['petugas_id'])
             ? Petugas::when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId))->find($validated['petugas_id'])
@@ -545,7 +714,7 @@ class KeamananController extends Controller
         );
 
         // Update or create detail untuk rentang jam tersebut
-        MutasiKeamananDetail::updateOrCreate(
+        $detail = MutasiKeamananDetail::updateOrCreate(
             [
                 'mutasi_keamanan_id' => $mutasi->id,
                 'jam' => $validated['jam'],
@@ -563,7 +732,133 @@ class KeamananController extends Controller
             ]
         );
 
+        if ($request->hasFile('foto') && $unitId) {
+            $photoRecord = $this->storeKeamananPhoto(
+                $request->file('foto'),
+                $unitId,
+                $user?->id,
+                $detail,
+                "Foto langsung Patroli Keamanan ({$validated['jam']}) oleh {$petugasNama}",
+                $detail->foto_uuid,
+                $fileService
+            );
+            $detail->update(['foto_uuid' => $photoRecord->uuid]);
+        }
+
         return back()->with('success', "Pengecekan {$validated['jam']} berhasil dicatat.");
+    }
+
+    /**
+     * Reverse geocode koordinat GPS menjadi alamat lengkap Indonesia (untuk Timemark foto keamanan).
+     */
+    protected function resolveAddressFromGps(float $lat, float $lng): string
+    {
+        $rLat = number_format($lat, 4, '.', '');
+        $rLng = number_format($lng, 4, '.', '');
+        $cacheKey = "keamanan_rev_geo_{$rLat}_{$rLng}";
+
+        return (string) Cache::remember($cacheKey, now()->addMinutes(15), function () use ($lat, $lng) {
+            try {
+                $res = Http::withHeaders([
+                    'User-Agent' => 'SIPEGE-Keamanan/1.0 (https://sipege.id)',
+                    'Accept' => 'application/json',
+                ])->timeout(5)->get('https://nominatim.openstreetmap.org/reverse', [
+                    'format' => 'jsonv2',
+                    'lat' => $lat,
+                    'lon' => $lng,
+                    'zoom' => 18,
+                    'addressdetails' => 1,
+                    'accept-language' => 'id',
+                ]);
+
+                if ($res->successful()) {
+                    $json = $res->json();
+                    $addr = is_array($json['address'] ?? null) ? $json['address'] : [];
+                    $road = trim((string) ($addr['road'] ?? $addr['pedestrian'] ?? $addr['footway'] ?? ''));
+                    $houseNo = trim((string) ($addr['house_number'] ?? ''));
+                    $street = trim($road . ($houseNo ? " No. {$houseNo}" : ''));
+                    $village = trim((string) ($addr['village'] ?? $addr['suburb'] ?? $addr['hamlet'] ?? $addr['neighbourhood'] ?? ''));
+                    $district = trim((string) ($addr['city_district'] ?? $addr['municipality'] ?? ''));
+                    $city = trim((string) ($addr['city'] ?? $addr['county'] ?? $addr['regency'] ?? ''));
+                    $state = trim((string) ($addr['state'] ?? ''));
+                    $postcode = trim((string) ($addr['postcode'] ?? ''));
+
+                    $parts = array_values(array_unique(array_filter([
+                        $street,
+                        $village,
+                        $district,
+                        $city,
+                        $state,
+                        $postcode,
+                    ])));
+
+                    if (count($parts) >= 2) {
+                        return implode(', ', $parts);
+                    }
+                    if (!empty($json['display_name'])) {
+                        return (string) $json['display_name'];
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Fallback di bawah
+            }
+
+            try {
+                $res2 = Http::timeout(4)->get('https://api.bigdatacloud.net/data/reverse-geocode-client', [
+                    'latitude' => $lat,
+                    'longitude' => $lng,
+                    'localityLanguage' => 'id',
+                ]);
+                if ($res2->successful()) {
+                    $j2 = $res2->json();
+                    $parts2 = array_values(array_unique(array_filter([
+                        trim((string) ($j2['locality'] ?? '')),
+                        trim((string) ($j2['city'] ?? '')),
+                        trim((string) ($j2['principalSubdivision'] ?? '')),
+                        trim((string) ($j2['countryName'] ?? '')),
+                    ])));
+                    if (!empty($parts2)) {
+                        return implode(', ', $parts2);
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Abaikan jika offline
+            }
+
+            return '';
+        });
+    }
+
+    public function reverseGeocodeAuth(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        $address = $this->resolveAddressFromGps((float) $validated['lat'], (float) $validated['lng']);
+        return response()->json([
+            'success' => $address !== '',
+            'address' => $address,
+        ]);
+    }
+
+    public function reverseGeocodePublic(Request $request, string $token): JsonResponse
+    {
+        $unitSppg = UnitSppg::where('token_keamanan', $token)
+            ->orWhere('token_monitoring', $token)
+            ->firstOrFail();
+
+        $validated = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        $address = $this->resolveAddressFromGps((float) $validated['lat'], (float) $validated['lng']);
+        return response()->json([
+            'success' => $address !== '',
+            'address' => $address ?: ($unitSppg->alamat_lengkap ?? ''),
+        ]);
     }
 
     /**
@@ -598,7 +893,7 @@ class KeamananController extends Controller
     /**
      * Simpan Catatan Izin Keluar Penjagaan (Termasuk Fase Izin, Keluar & Tujuan)
      */
-    public function storeIzin(Request $request): RedirectResponse
+    public function storeIzin(Request $request, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
@@ -623,6 +918,11 @@ class KeamananController extends Controller
             'lat_tujuan' => ['nullable', 'numeric'],
             'lng_tujuan' => ['nullable', 'numeric'],
             'waktu_sampai_tujuan' => ['nullable', 'string', 'max:20'],
+            'foto' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
+        ], [
+            'foto.required' => 'Dokumentasi foto langsung dari kamera wajib diambil.',
+            'foto.image' => 'Dokumentasi wajib berupa berkas gambar yang valid.',
+            'foto.max' => 'Ukuran dokumentasi foto maksimal 100 KB.',
         ]);
 
         $petugas = Petugas::when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId))
@@ -653,7 +953,7 @@ class KeamananController extends Controller
             ? (MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $tglIzin) ?? MasterHistoryService::buildPetugasSnapshot($petugas))
             : MasterHistoryService::buildPetugasSnapshot($petugas);
 
-        MutasiKeamananIzin::create([
+        $izin = MutasiKeamananIzin::create([
             'mutasi_keamanan_id' => $mutasi->id,
             'petugas_id' => $petugas->id,
             'petugas_nama' => $petugas->nama,
@@ -676,13 +976,26 @@ class KeamananController extends Controller
             'status' => 'Sedang Keluar',
         ]);
 
+        if ($request->hasFile('foto') && $unitId) {
+            $photoRecord = $this->storeKeamananPhoto(
+                $request->file('foto'),
+                $unitId,
+                $user?->id,
+                $izin,
+                "Foto langsung Izin Keluar ({$validated['lokasi_tujuan']}) oleh {$petugas->nama}",
+                null,
+                $fileService
+            );
+            $izin->update(['foto_keluar_uuid' => $photoRecord->uuid]);
+        }
+
         return back()->with('success', "Izin keluar penjagaan atas nama {$petugas->nama} berhasil dicatat.");
     }
 
     /**
      * Konfirmasi Kembali ke Penjagaan & Pelaporan Izin (Hitung Durasi Otomatis)
      */
-    public function updateIzinKembali(Request $request, $id): RedirectResponse
+    public function updateIzinKembali(Request $request, $id, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitId = $user?->getCachedUnitSppg()?->id;
@@ -696,6 +1009,11 @@ class KeamananController extends Controller
             'lat_kembali' => ['nullable', 'numeric'],
             'lng_kembali' => ['nullable', 'numeric'],
             'laporan_kegiatan' => ['required', 'string'],
+            'foto' => [$izin->foto_kembali_uuid ? 'nullable' : 'required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
+        ], [
+            'foto.required' => 'Dokumentasi foto langsung dari kamera saat kembali wajib diambil.',
+            'foto.image' => 'Dokumentasi wajib berupa berkas gambar yang valid.',
+            'foto.max' => 'Ukuran dokumentasi foto maksimal 100 KB.',
         ]);
 
         // Hitung durasi waktu (Izin -> Keluar -> Kembali)
@@ -724,13 +1042,27 @@ class KeamananController extends Controller
             'laporan_kegiatan' => $validated['laporan_kegiatan'],
         ]);
 
+        $resolvedUnitId = $unitId ?: (int) ($izin->mutasiKeamanan?->unit_sppg_id ?? 0);
+        if ($request->hasFile('foto') && $resolvedUnitId > 0) {
+            $photoRecord = $this->storeKeamananPhoto(
+                $request->file('foto'),
+                $resolvedUnitId,
+                $user?->id,
+                $izin,
+                "Foto langsung Kembali Jaga oleh {$izin->petugas_nama}",
+                $izin->foto_kembali_uuid,
+                $fileService
+            );
+            $izin->update(['foto_kembali_uuid' => $photoRecord->uuid]);
+        }
+
         return back()->with('success', "Petugas {$izin->petugas_nama} telah dikonfirmasi kembali ke penjagaan.");
     }
 
     /**
      * Update Data Izin Keluar Penjagaan
      */
-    public function updateIzin(Request $request, $id): RedirectResponse
+    public function updateIzin(Request $request, $id, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitId = $user?->getCachedUnitSppg()?->id;
@@ -753,6 +1085,19 @@ class KeamananController extends Controller
             'lat_kembali' => ['nullable', 'numeric'],
             'lng_kembali' => ['nullable', 'numeric'],
             'laporan_kegiatan' => ['nullable', 'string'],
+            'foto_keluar' => [$izin->foto_keluar_uuid ? 'nullable' : 'required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
+            'foto_kembali' => [
+                ($request->input('status') === 'Sudah Kembali' && empty($izin->foto_kembali_uuid)) ? 'required' : 'nullable',
+                'file',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'max:100',
+            ],
+        ], [
+            'foto_keluar.required' => 'Dokumentasi foto langsung saat keluar wajib diambil.',
+            'foto_keluar.max' => 'Ukuran foto keluar maksimal 100 KB.',
+            'foto_kembali.required' => 'Dokumentasi foto langsung saat kembali wajib diambil.',
+            'foto_kembali.max' => 'Ukuran foto kembali maksimal 100 KB.',
         ]);
 
         $petugas = Petugas::when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId))
@@ -789,18 +1134,52 @@ class KeamananController extends Controller
             'durasi_keluar_menit' => $durasiKeluar,
         ]);
 
+        $resolvedUnitId = $unitId ?: (int) ($izin->mutasiKeamanan?->unit_sppg_id ?? 0);
+        if ($resolvedUnitId > 0) {
+            if ($request->hasFile('foto_keluar')) {
+                $rec = $this->storeKeamananPhoto(
+                    $request->file('foto_keluar'),
+                    $resolvedUnitId,
+                    $user?->id,
+                    $izin,
+                    "Foto langsung Izin Keluar ({$validated['lokasi_tujuan']}) oleh {$petugas->nama}",
+                    $izin->foto_keluar_uuid,
+                    $fileService
+                );
+                $izin->update(['foto_keluar_uuid' => $rec->uuid]);
+            }
+            if ($request->hasFile('foto_kembali')) {
+                $recK = $this->storeKeamananPhoto(
+                    $request->file('foto_kembali'),
+                    $resolvedUnitId,
+                    $user?->id,
+                    $izin,
+                    "Foto langsung Kembali Jaga oleh {$petugas->nama}",
+                    $izin->foto_kembali_uuid,
+                    $fileService
+                );
+                $izin->update(['foto_kembali_uuid' => $recK->uuid]);
+            }
+        }
+
         return back()->with('success', "Data izin keluar {$petugas->nama} berhasil diperbarui.");
     }
 
     /**
      * Hapus Data Izin Keluar
      */
-    public function destroyIzin(Request $request, $id): RedirectResponse
+    public function destroyIzin(Request $request, $id, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitId = $user?->getCachedUnitSppg()?->id;
         $izin = MutasiKeamananIzin::when(!$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasiKeamanan', fn($mq) => $mq->where('unit_sppg_id', $unitId ?: -1)))
             ->findOrFail($id);
+        $resolvedUnitId = $unitId ?: (int) ($izin->mutasiKeamanan?->unit_sppg_id ?? 0);
+        if ($resolvedUnitId > 0) {
+            $this->deleteKeamananPhotoByUuid($izin->foto_keluar_uuid, $resolvedUnitId, $fileService);
+            $this->deleteKeamananPhotoByUuid($izin->foto_diluar_uuid, $resolvedUnitId, $fileService);
+            $this->deleteKeamananPhotoByUuid($izin->foto_kembali_uuid, $resolvedUnitId, $fileService);
+        }
         $nama = $izin->petugas_nama;
         $izin->delete();
 
@@ -810,7 +1189,7 @@ class KeamananController extends Controller
     /**
      * Update Data Serah Terima Jaga Keamanan
      */
-    public function updateSerahTerima(Request $request, $id): RedirectResponse
+    public function updateSerahTerima(Request $request, $id, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitId = $user?->getCachedUnitSppg()?->id;
@@ -825,6 +1204,10 @@ class KeamananController extends Controller
             'lokasi_nama' => ['nullable', 'string', 'max:255'],
             'latitude' => ['nullable', 'numeric'],
             'longitude' => ['nullable', 'numeric'],
+            'foto' => [$serahTerima->foto_uuid ? 'nullable' : 'required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
+        ], [
+            'foto.required' => 'Dokumentasi foto langsung dari kamera wajib diambil.',
+            'foto.max' => 'Ukuran dokumentasi foto maksimal 100 KB.',
         ]);
 
         $petugas = Petugas::when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId))
@@ -841,18 +1224,36 @@ class KeamananController extends Controller
             'longitude' => $validated['longitude'] ?? null,
         ]);
 
+        $resolvedUnitId = $unitId ?: (int) ($serahTerima->mutasi?->unit_sppg_id ?? 0);
+        if ($request->hasFile('foto') && $resolvedUnitId > 0) {
+            $rec = $this->storeKeamananPhoto(
+                $request->file('foto'),
+                $resolvedUnitId,
+                $user?->id,
+                $serahTerima,
+                "Foto langsung Serah Terima ({$validated['jenis']}) oleh {$petugas->nama}",
+                $serahTerima->foto_uuid,
+                $fileService
+            );
+            $serahTerima->update(['foto_uuid' => $rec->uuid]);
+        }
+
         return back()->with('success', "Laporan serah terima {$petugas->nama} berhasil diperbarui.");
     }
 
     /**
      * Hapus Data Serah Terima Jaga Keamanan
      */
-    public function destroySerahTerima(Request $request, $id): RedirectResponse
+    public function destroySerahTerima(Request $request, $id, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitId = $user?->getCachedUnitSppg()?->id;
         $serahTerima = MutasiKeamananSerahTerima::when(!$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasi', fn($mq) => $mq->where('unit_sppg_id', $unitId ?: -1)))
             ->findOrFail($id);
+        $resolvedUnitId = $unitId ?: (int) ($serahTerima->mutasi?->unit_sppg_id ?? 0);
+        if ($resolvedUnitId > 0) {
+            $this->deleteKeamananPhotoByUuid($serahTerima->foto_uuid, $resolvedUnitId, $fileService);
+        }
         $nama = $serahTerima->petugas_nama ?: 'Petugas';
         $serahTerima->delete();
 
@@ -862,12 +1263,16 @@ class KeamananController extends Controller
     /**
      * Hapus 1 Log Detail Jam
      */
-    public function destroyDetail(Request $request, $id): RedirectResponse
+    public function destroyDetail(Request $request, $id, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitId = $user?->getCachedUnitSppg()?->id;
         $detail = MutasiKeamananDetail::when(!$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasi', fn($mq) => $mq->where('unit_sppg_id', $unitId ?: -1)))
             ->findOrFail($id);
+        $resolvedUnitId = $unitId ?: (int) ($detail->mutasi?->unit_sppg_id ?? 0);
+        if ($resolvedUnitId > 0) {
+            $this->deleteKeamananPhotoByUuid($detail->foto_uuid, $resolvedUnitId, $fileService);
+        }
         $jam = $detail->jam;
         $detail->delete();
 
@@ -877,12 +1282,27 @@ class KeamananController extends Controller
     /**
      * Hapus Seluruh Mutasi Tanggal Tersebut
      */
-    public function destroy(Request $request, $id): RedirectResponse
+    public function destroy(Request $request, $id, TenantFileService $fileService): RedirectResponse
     {
         $user = $request->user();
         $unitId = $user?->getCachedUnitSppg()?->id;
-        $mutasi = MutasiKeamanan::when(!$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId ?: -1))
+        $mutasi = MutasiKeamanan::with(['details', 'izins', 'serahTerimas'])
+            ->when(!$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId ?: -1))
             ->findOrFail($id);
+        $resolvedUnitId = (int) ($mutasi->unit_sppg_id ?: $unitId ?: 0);
+        if ($resolvedUnitId > 0) {
+            foreach ($mutasi->details as $d) {
+                $this->deleteKeamananPhotoByUuid($d->foto_uuid, $resolvedUnitId, $fileService);
+            }
+            foreach ($mutasi->izins as $iz) {
+                $this->deleteKeamananPhotoByUuid($iz->foto_keluar_uuid, $resolvedUnitId, $fileService);
+                $this->deleteKeamananPhotoByUuid($iz->foto_diluar_uuid, $resolvedUnitId, $fileService);
+                $this->deleteKeamananPhotoByUuid($iz->foto_kembali_uuid, $resolvedUnitId, $fileService);
+            }
+            foreach ($mutasi->serahTerimas as $st) {
+                $this->deleteKeamananPhotoByUuid($st->foto_uuid, $resolvedUnitId, $fileService);
+            }
+        }
         $tgl = $mutasi->tanggal->format('d/m/Y');
         $mutasi->delete();
 
@@ -998,8 +1418,23 @@ class KeamananController extends Controller
             ->where('tanggal', $tanggal)
             ->first();
 
+        if ($mutasiAktif) {
+            foreach ($mutasiAktif->details as $d) {
+                $d->foto_url = $this->buildFotoUrl($d->foto_uuid, $token);
+            }
+            foreach ($mutasiAktif->izins as $iz) {
+                $iz->foto_keluar_url = $this->buildFotoUrl($iz->foto_keluar_uuid, $token);
+                $iz->foto_diluar_url = $this->buildFotoUrl($iz->foto_diluar_uuid ?: $iz->foto_keluar_uuid, $token);
+                $iz->foto_kembali_url = $this->buildFotoUrl($iz->foto_kembali_uuid, $token);
+            }
+            foreach ($mutasiAktif->serahTerimas as $st) {
+                $st->foto_url = $this->buildFotoUrl($st->foto_uuid, $token);
+            }
+        }
+
         return Inertia::render('Keamanan/PublicForm', [
             'unitSppg' => $unitSppg->only(['id', 'nama', 'kode_sppg', 'alamat_lengkap', 'latitude', 'longitude']),
+            'bgnLogoUrl' => $this->resolveBgnLogoUrl($unitId, $token),
             'token' => $token,
             'todayDate' => $tanggal,
             'defaultIntervalJam' => $defaultIntervalJam,
@@ -1014,7 +1449,7 @@ class KeamananController extends Controller
      * Simpan Laporan Pengecekan Jam dari Link Mandiri Tim Keamanan
      * Jam & waktu otomatis realtime WITA dan otomatis dicocokkan ke baris jam yang berkesesuaian
      */
-    public function publicStoreJam(Request $request, string $token): RedirectResponse
+    public function publicStoreJam(Request $request, string $token, TenantFileService $fileService): RedirectResponse
     {
         $unitSppg = UnitSppg::where('token_keamanan', $token)->first();
         if (!$unitSppg) {
@@ -1022,7 +1457,7 @@ class KeamananController extends Controller
         }
         $unitId = $unitSppg->id;
 
-        // Validasi: Petugas, Koordinat GPS, dan Data Pengecekan
+        // Validasi: Petugas, Koordinat GPS, Foto Langsung Maks 100 KB, dan Data Pengecekan
         $validated = $request->validate([
             'petugas_id' => ['required', 'exists:petugas,id'],
             'lokasi_nama' => ['required', 'string', 'max:255'],
@@ -1030,6 +1465,7 @@ class KeamananController extends Controller
             'longitude' => ['required', 'numeric'],
             'data_pengecekan' => ['required', 'array'],
             'data_pengecekan.catatan_tambahan' => ['required', 'string'],
+            'foto' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
         ], [
             'petugas_id.required' => 'Nama petugas yang bertugas jaga wajib dipilih.',
             'lokasi_nama.required' => 'Tempat Posisi Pengecekan Terakhir wajib diisi.',
@@ -1037,6 +1473,9 @@ class KeamananController extends Controller
             'longitude.required' => 'Titik koordinat lokasi GPS wajib direkam dengan mengklik tombol "Ambil Lokasi".',
             'data_pengecekan.required' => 'Kondisi lingkungan SPPG wajib diisi.',
             'data_pengecekan.catatan_tambahan.required' => 'Catatan Tambahan wajib diisi.',
+            'foto.required' => 'Dokumentasi foto langsung dari kamera wajib diambil.',
+            'foto.image' => 'Dokumentasi wajib berupa gambar yang valid.',
+            'foto.max' => 'Ukuran dokumentasi foto maksimal 100 KB.',
         ]);
 
         $petugas = Petugas::where('unit_sppg_id', $unitId)->findOrFail($validated['petugas_id']);
@@ -1133,7 +1572,7 @@ class KeamananController extends Controller
         }
 
         // Simpan setiap laporan pengecekan sebagai baris baru (bisa > 1 laporan dalam rentang jam yang sama)
-        MutasiKeamananDetail::create([
+        $detail = MutasiKeamananDetail::create([
             'mutasi_keamanan_id' => $mutasi->id,
             'jam' => $matchingJam,
             'waktu_cek' => $waktuCek,
@@ -1148,13 +1587,26 @@ class KeamananController extends Controller
             'lokasi_nama' => $validated['lokasi_nama'],
         ]);
 
+        if ($request->hasFile('foto')) {
+            $photoRecord = $this->storeKeamananPhoto(
+                $request->file('foto'),
+                $unitId,
+                $unitSppg->user_id,
+                $detail,
+                "Foto langsung Patroli Keamanan ({$matchingJam}) oleh {$petugas->nama}",
+                null,
+                $fileService
+            );
+            $detail->update(['foto_uuid' => $photoRecord->uuid]);
+        }
+
         return back()->with('success', "Laporan jam {$matchingJam} (Pukul {$waktuCek} WITA) oleh {$petugas->nama} berhasil otomatis tersimpan ke Buku Mutasi!");
     }
 
     /**
      * Simpan Laporan Keluar Jaga dari Link Mandiri Smartphone (Waktu Otomatis Realtime WITA)
      */
-    public function publicStoreIzin(Request $request, string $token): RedirectResponse
+    public function publicStoreIzin(Request $request, string $token, TenantFileService $fileService): RedirectResponse
     {
         $unitSppg = UnitSppg::where('token_keamanan', $token)->first();
         if (!$unitSppg) {
@@ -1174,10 +1626,14 @@ class KeamananController extends Controller
             'lng_tujuan' => ['nullable', 'numeric'],
             'lat_kembali' => ['nullable', 'numeric'],
             'lng_kembali' => ['nullable', 'numeric'],
+            'foto' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
         ], [
             'petugas_id.required' => 'Nama Petugas Jaga wajib dipilih.',
             'lokasi_tujuan.required' => 'Tempat Tujuan Ijin wajib diisi.',
             'keperluan.required' => 'Keperluan Ijin Keluar wajib diisi.',
+            'foto.required' => 'Dokumentasi foto langsung dari kamera wajib diambil.',
+            'foto.image' => 'Dokumentasi wajib berupa gambar yang valid.',
+            'foto.max' => 'Ukuran dokumentasi foto maksimal 100 KB.',
         ]);
 
         $lat = $validated['latitude'] ?? $validated['lat_awal'] ?? $validated['lat_tujuan'] ?? null;
@@ -1211,7 +1667,7 @@ class KeamananController extends Controller
         $pubIzinSnap = MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $tanggal)
             ?? MasterHistoryService::buildPetugasSnapshot($petugas);
 
-        MutasiKeamananIzin::create([
+        $izinCreated = MutasiKeamananIzin::create([
             'mutasi_keamanan_id' => $mutasi->id,
             'petugas_id' => $petugas->id,
             'petugas_nama' => $petugas->nama,
@@ -1239,13 +1695,26 @@ class KeamananController extends Controller
             'laporan_kegiatan' => $hasKembali ? 'Telah kembali ke pos penjagaan.' : "Petugas izin keluar menuju {$validated['lokasi_tujuan']} untuk keperluan: {$validated['keperluan']}.",
         ]);
 
+        if ($request->hasFile('foto')) {
+            $photoRecord = $this->storeKeamananPhoto(
+                $request->file('foto'),
+                $unitId,
+                $unitSppg->user_id,
+                $izinCreated,
+                "Foto langsung Keluar Jaga ({$validated['lokasi_tujuan']}) oleh {$petugas->nama}",
+                null,
+                $fileService
+            );
+            $izinCreated->update(['foto_keluar_uuid' => $photoRecord->uuid]);
+        }
+
         return back()->with('success', "Laporan Keluar Jaga atas nama {$petugas->nama} pada pukul {$waktu} berhasil dicatat!");
     }
 
     /**
      * Simpan Laporan Sedang Diluar dari Link Mandiri Smartphone (Tab Sedang Diluar)
      */
-    public function publicStoreSedangDiluar(Request $request, string $token): RedirectResponse
+    public function publicStoreSedangDiluar(Request $request, string $token, TenantFileService $fileService): RedirectResponse
     {
         $unitSppg = UnitSppg::where('token_keamanan', $token)->first();
         if (!$unitSppg) {
@@ -1258,10 +1727,14 @@ class KeamananController extends Controller
             'lokasi_nama' => ['nullable', 'string', 'max:255'],
             'latitude' => ['required', 'numeric'],
             'longitude' => ['required', 'numeric'],
+            'foto' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
         ], [
             'petugas_id.required' => 'Nama Petugas Keamanan wajib dipilih.',
             'latitude.required' => 'Titik Lokasi Pengecekan Terakhir (koordinat GPS) wajib diambil.',
             'longitude.required' => 'Titik Lokasi Pengecekan Terakhir (koordinat GPS) wajib diambil.',
+            'foto.required' => 'Dokumentasi foto langsung dari kamera wajib diambil.',
+            'foto.image' => 'Dokumentasi wajib berupa gambar yang valid.',
+            'foto.max' => 'Ukuran dokumentasi foto maksimal 100 KB.',
         ]);
 
         $petugas = Petugas::where('unit_sppg_id', $unitId)->findOrFail($validated['petugas_id']);
@@ -1303,8 +1776,9 @@ class KeamananController extends Controller
                 'lng_tujuan' => $validated['longitude'],
                 'laporan_kegiatan' => $catatanBaru,
             ]);
+            $targetIzinDiluar = $izinKeluar;
         } else {
-            MutasiKeamananIzin::create([
+            $targetIzinDiluar = MutasiKeamananIzin::create([
                 'mutasi_keamanan_id' => $mutasi->id,
                 'petugas_id' => $petugas->id,
                 'petugas_nama' => $petugasNama,
@@ -1328,6 +1802,19 @@ class KeamananController extends Controller
             ]);
         }
 
+        if ($request->hasFile('foto')) {
+            $photoRecord = $this->storeKeamananPhoto(
+                $request->file('foto'),
+                $unitId,
+                $unitSppg->user_id,
+                $targetIzinDiluar,
+                "Foto langsung Sedang di Luar Pos ({$lokasiNama}) oleh {$petugasNama}",
+                $targetIzinDiluar->foto_diluar_uuid,
+                $fileService
+            );
+            $targetIzinDiluar->update(['foto_diluar_uuid' => $photoRecord->uuid]);
+        }
+
         return redirect()->route('keamanan.public-form', ['token' => $token])
             ->with('success', "Laporan Sedang Diluar atas nama {$petugasNama} berhasil dicatat!");
     }
@@ -1335,7 +1822,7 @@ class KeamananController extends Controller
     /**
      * Konfirmasi Kembali ke Penjagaan dari Link Mandiri Smartphone (Waktu Otomatis Realtime WITA)
      */
-    public function publicKembaliIzin(Request $request, string $token, $id): RedirectResponse
+    public function publicKembaliIzin(Request $request, string $token, $id, TenantFileService $fileService): RedirectResponse
     {
         $unitSppg = UnitSppg::where('token_keamanan', $token)->first();
         if (!$unitSppg) {
@@ -1351,11 +1838,15 @@ class KeamananController extends Controller
             'lat_kembali' => ['required', 'numeric'],
             'lng_kembali' => ['required', 'numeric'],
             'laporan_kegiatan' => ['required', 'string', 'min:3'],
+            'foto' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
         ], [
             'lokasi_kembali.required' => 'Lokasi kembali wajib diisi.',
             'lat_kembali.required' => 'Titik koordinat kembali wajib diambil (Ambil Lokasi).',
             'lng_kembali.required' => 'Titik koordinat kembali wajib diambil (Ambil Lokasi).',
             'laporan_kegiatan.required' => 'Laporan hasil kegiatan/izin keluar wajib diisi.',
+            'foto.required' => 'Dokumentasi foto langsung dari kamera saat kembali wajib diambil.',
+            'foto.image' => 'Dokumentasi wajib berupa gambar yang valid.',
+            'foto.max' => 'Ukuran dokumentasi foto maksimal 100 KB.',
         ]);
 
         $now = Carbon::now('Asia/Makassar');
@@ -1387,13 +1878,26 @@ class KeamananController extends Controller
             'laporan_kegiatan' => $validated['laporan_kegiatan'],
         ]);
 
+        if ($request->hasFile('foto')) {
+            $photoRecord = $this->storeKeamananPhoto(
+                $request->file('foto'),
+                $unitSppg->id,
+                $unitSppg->user_id,
+                $izin,
+                "Foto langsung Kembali Jaga oleh {$izin->petugas_nama}",
+                $izin->foto_kembali_uuid,
+                $fileService
+            );
+            $izin->update(['foto_kembali_uuid' => $photoRecord->uuid]);
+        }
+
         return back()->with('success', "Petugas {$izin->petugas_nama} telah dikonfirmasi kembali ke pos penjagaan pada pukul {$wktKembali}!");
     }
 
     /**
      * Simpan Laporan Kembali Jaga dari Link Mandiri Smartphone (Tab Kembali Jaga)
      */
-    public function publicStoreKembaliJaga(Request $request, string $token): RedirectResponse
+    public function publicStoreKembaliJaga(Request $request, string $token, TenantFileService $fileService): RedirectResponse
     {
         $unitSppg = UnitSppg::where('token_keamanan', $token)->first();
         if (!$unitSppg) {
@@ -1406,11 +1910,15 @@ class KeamananController extends Controller
             'lokasi_nama' => ['required', 'string', 'max:255'],
             'latitude' => ['required', 'numeric'],
             'longitude' => ['required', 'numeric'],
+            'foto' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
         ], [
             'petugas_id.required' => 'Nama Petugas Jaga wajib dipilih.',
             'lokasi_nama.required' => 'Tempat Posisi Pengecekan Terakhir wajib diisi.',
             'latitude.required' => 'Titik Lokasi Pengecekan Terakhir (koordinat GPS) wajib diambil.',
             'longitude.required' => 'Titik Lokasi Pengecekan Terakhir (koordinat GPS) wajib diambil.',
+            'foto.required' => 'Dokumentasi foto langsung dari kamera saat kembali jaga wajib diambil.',
+            'foto.image' => 'Dokumentasi wajib berupa gambar yang valid.',
+            'foto.max' => 'Ukuran dokumentasi foto maksimal 100 KB.',
         ]);
 
         $petugas = Petugas::where('unit_sppg_id', $unitId)->findOrFail($validated['petugas_id']);
@@ -1464,9 +1972,10 @@ class KeamananController extends Controller
                 'status' => 'Sudah Kembali',
                 'laporan_kegiatan' => $izinKeluar->laporan_kegiatan ?: "Petugas telah kembali jaga di {$validated['lokasi_nama']}.",
             ]);
+            $targetIzinKembali = $izinKeluar;
         } else {
             // Jika belum ada catatan keluar sebelumnya, buat catatan kembali jaga / kembali ke pos
-            MutasiKeamananIzin::create([
+            $targetIzinKembali = MutasiKeamananIzin::create([
                 'mutasi_keamanan_id' => $mutasi->id,
                 'petugas_id' => $petugas->id,
                 'petugas_nama' => $petugasNama,
@@ -1495,13 +2004,26 @@ class KeamananController extends Controller
             ]);
         }
 
+        if ($request->hasFile('foto')) {
+            $photoRecord = $this->storeKeamananPhoto(
+                $request->file('foto'),
+                $unitId,
+                $unitSppg->user_id,
+                $targetIzinKembali,
+                "Foto langsung Kembali Jaga ({$validated['lokasi_nama']}) oleh {$petugasNama}",
+                $targetIzinKembali->foto_kembali_uuid,
+                $fileService
+            );
+            $targetIzinKembali->update(['foto_kembali_uuid' => $photoRecord->uuid]);
+        }
+
         return back()->with('success', "Laporan Kembali Jaga atas nama {$petugasNama} pada pukul {$waktuStr} berhasil dicatat!");
     }
 
     /**
      * Simpan Laporan Serah Terima (Masuk Jaga / Lepas Jaga) dari Link Mandiri Smartphone
      */
-    public function publicStoreSerahTerima(Request $request, string $token): RedirectResponse
+    public function publicStoreSerahTerima(Request $request, string $token, TenantFileService $fileService): RedirectResponse
     {
         $unitSppg = UnitSppg::where('token_keamanan', $token)->first();
         if (!$unitSppg) {
@@ -1516,6 +2038,7 @@ class KeamananController extends Controller
             'lokasi_nama' => ['required', 'string', 'max:255'],
             'latitude' => ['required', 'numeric'],
             'longitude' => ['required', 'numeric'],
+            'foto' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100'],
         ], [
             'petugas_id.required' => 'Nama Petugas Keamanan wajib dipilih.',
             'jenis.required' => 'Status Serah Terima (Masuk Jaga atau Lepas Jaga) wajib dipilih.',
@@ -1523,6 +2046,9 @@ class KeamananController extends Controller
             'lokasi_nama.required' => 'Tempat Posisi Serah Terima wajib diisi.',
             'latitude.required' => 'Titik Lokasi Serah Terima (koordinat GPS) wajib diambil.',
             'longitude.required' => 'Titik Lokasi Serah Terima (koordinat GPS) wajib diambil.',
+            'foto.required' => 'Dokumentasi foto langsung dari kamera saat serah terima wajib diambil.',
+            'foto.image' => 'Dokumentasi wajib berupa gambar yang valid.',
+            'foto.max' => 'Ukuran dokumentasi foto maksimal 100 KB.',
         ]);
 
         $petugas = Petugas::where('unit_sppg_id', $unitId)->findOrFail($validated['petugas_id']);
@@ -1548,7 +2074,7 @@ class KeamananController extends Controller
             ]
         );
 
-        MutasiKeamananSerahTerima::create([
+        $serahTerima = MutasiKeamananSerahTerima::create([
             'mutasi_keamanan_id' => $mutasi->id,
             'petugas_id' => $petugas->id,
             'petugas_nama' => $petugas->nama,
@@ -1561,6 +2087,19 @@ class KeamananController extends Controller
             'longitude' => $validated['longitude'] ?? null,
             'lokasi_nama' => $validated['lokasi_nama'] ?? 'Pos Penjagaan SPPG',
         ]);
+
+        if ($request->hasFile('foto')) {
+            $photoRecord = $this->storeKeamananPhoto(
+                $request->file('foto'),
+                $unitId,
+                $unitSppg->user_id,
+                $serahTerima,
+                "Foto langsung Serah Terima ({$validated['jenis']}) oleh {$petugas->nama}",
+                null,
+                $fileService
+            );
+            $serahTerima->update(['foto_uuid' => $photoRecord->uuid]);
+        }
 
         return back()->with('success', "Laporan Serah Terima ({$validated['jenis']}) untuk {$petugas->nama} pada pukul {$waktu} berhasil disimpan!");
     }
@@ -1645,7 +2184,7 @@ class KeamananController extends Controller
         $allSerahTerimas = $mutasiList->flatMap->serahTerimas;
 
         // Format data monitoring masing-masing petugas keamanan
-        $petugasMonitoringList = $petugasKeamanan->map(function ($pet) use ($allDetails, $allIzins, $allSerahTerimas, $unitId, $nowWita, $today, $hariKedua) {
+        $petugasMonitoringList = $petugasKeamanan->map(function ($pet) use ($allDetails, $allIzins, $allSerahTerimas, $unitId, $nowWita, $today, $hariKedua, $token) {
             // 1. Cari laporan terakhir yang diisi petugas ini dalam siklus shift
             $latestDetailHariIni = $allDetails
                 ->filter(fn($d) => $d->petugas_id == $pet->id && (!empty($d->waktu_cek) || !empty($d->data_pengecekan) || !empty($d->latitude)))
@@ -1764,6 +2303,7 @@ class KeamananController extends Controller
                 'tanggal' => $detailTanggal,
                 'hari_tanggal' => Carbon::parse($detailTanggal)->locale('id')->isoFormat('dddd, D MMMM Y'),
                 'relative_time' => $latestDetail->created_at?->locale('id')->diffForHumans(),
+                'foto_url' => $this->buildFotoUrl($latestDetail->foto_uuid, $token),
             ] : null;
 
             if ($isSedangKeluar && $latestIzin && ($latestIzin->lat_tujuan || $latestIzin->lat_awal)) {
@@ -1784,6 +2324,7 @@ class KeamananController extends Controller
                     'tanggal' => $today,
                     'hari_tanggal' => Carbon::parse($today)->locale('id')->isoFormat('dddd, D MMMM Y'),
                     'relative_time' => $latestIzin->created_at?->locale('id')->diffForHumans(),
+                    'foto_url' => $this->buildFotoUrl($latestIzin->foto_diluar_uuid ?: $latestIzin->foto_keluar_uuid, $token),
                 ];
             }
 
@@ -1812,6 +2353,9 @@ class KeamananController extends Controller
                     'lng_kembali' => $latestIzin->lng_kembali ? (float) $latestIzin->lng_kembali : null,
                     'durasi_berjalan_menit' => $durasiBerjalanMenit,
                     'durasi_berjalan_text' => $durasiBerjalanText,
+                    'foto_keluar_url' => $this->buildFotoUrl($latestIzin->foto_keluar_uuid, $token),
+                    'foto_diluar_url' => $this->buildFotoUrl($latestIzin->foto_diluar_uuid, $token),
+                    'foto_kembali_url' => $this->buildFotoUrl($latestIzin->foto_kembali_uuid, $token),
                 ] : null,
                 'serah_terima_terkini' => $latestSerahTerima ? [
                     'id' => $latestSerahTerima->id,
@@ -1823,6 +2367,7 @@ class KeamananController extends Controller
                     'latitude' => $latestSerahTerima->latitude ? (float) $latestSerahTerima->latitude : null,
                     'longitude' => $latestSerahTerima->longitude ? (float) $latestSerahTerima->longitude : null,
                     'relative_time' => $latestSerahTerima->created_at?->locale('id')->diffForHumans(),
+                    'foto_url' => $this->buildFotoUrl($latestSerahTerima->foto_uuid, $token),
                 ] : null,
                 'laporan_terakhir' => $laporanTerakhirData,
             ];
@@ -1921,6 +2466,7 @@ class KeamananController extends Controller
                         'latitude' => $d->latitude ? (float) $d->latitude : null,
                         'longitude' => $d->longitude ? (float) $d->longitude : null,
                         'relative_time' => $d->created_at?->locale('id')->diffForHumans(),
+                        'foto_url' => $this->buildFotoUrl($d->foto_uuid, $token),
                     ];
                 });
 
@@ -1959,6 +2505,7 @@ class KeamananController extends Controller
                         'laporan_kegiatan' => $iz->laporan_kegiatan,
                         'data_pengecekan' => null,
                         'relative_time' => $iz->created_at?->locale('id')->diffForHumans(),
+                        'foto_url' => $this->buildFotoUrl($iz->foto_keluar_uuid, $token),
                     ]);
                 }
 
@@ -1991,6 +2538,7 @@ class KeamananController extends Controller
                                     'laporan_kegiatan' => $iz->laporan_kegiatan,
                                     'data_pengecekan' => null,
                                     'relative_time' => $iz->updated_at?->locale('id')->diffForHumans(),
+                                    'foto_url' => $this->buildFotoUrl($iz->foto_diluar_uuid ?: $iz->foto_keluar_uuid, $token),
                                 ]);
                             }
                         }
@@ -2034,6 +2582,7 @@ class KeamananController extends Controller
                                 'laporan_kegiatan' => $iz->laporan_kegiatan,
                                 'data_pengecekan' => null,
                                 'relative_time' => $iz->updated_at?->locale('id')->diffForHumans(),
+                                'foto_url' => $this->buildFotoUrl($iz->foto_diluar_uuid ?: $iz->foto_keluar_uuid, $token),
                             ]);
                         }
                     }
@@ -2062,6 +2611,7 @@ class KeamananController extends Controller
                         'laporan_kegiatan' => $iz->laporan_kegiatan,
                         'data_pengecekan' => null,
                         'relative_time' => $iz->updated_at?->locale('id')->diffForHumans(),
+                        'foto_url' => $this->buildFotoUrl($iz->foto_kembali_uuid, $token),
                     ]);
                 }
             }
@@ -2089,6 +2639,7 @@ class KeamananController extends Controller
                         'catatan' => $st->catatan,
                         'data_pengecekan' => null,
                         'relative_time' => $st->created_at?->locale('id')->diffForHumans(),
+                        'foto_url' => $this->buildFotoUrl($st->foto_uuid, $token),
                     ]);
                 }
             }

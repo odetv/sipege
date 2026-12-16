@@ -205,25 +205,36 @@ class TenantFileService
         StorageConfigService::applyConfig();
 
         $storage = Storage::disk($file->disk);
-        if (!$storage->exists($file->path)) {
+        $stream = null;
+        try {
+            $stream = $storage->readStream($file->path);
+        } catch (\Throwable $e) {
+            $stream = false;
+        }
+
+        if ($stream === false || !is_resource($stream)) {
             abort(404, 'Berkas fisik tidak ditemukan di penyimpanan.');
         }
 
-        try {
-            $file->forceFill(['last_accessed_at' => now()])->saveQuietly();
-        } catch (\Throwable $e) {
-            // Abaikan jika gagal update timestamp akses
+        // Hindari tulis DB pada setiap request thumbnail: cukup catat maksimal sekali per jam
+        if (!$download && (!$file->last_accessed_at || $file->last_accessed_at->lt(now()->subHour()))) {
+            try {
+                $file->forceFill(['last_accessed_at' => now()])->saveQuietly();
+            } catch (\Throwable $e) {
+                // Abaikan jika gagal update timestamp akses
+            }
         }
 
         $safeName = str_replace('"', '', $file->original_name ?: basename($file->path));
         $isSvg = strtolower((string) $file->extension) === 'svg' || str_contains((string) $file->mime_type, 'svg');
         $disposition = (($download || $isSvg) ? 'attachment' : 'inline') . '; filename="' . $safeName . '"';
         $mimeType = $file->mime_type ?: 'application/octet-stream';
+        $contentLength = $file->size_bytes ?: $storage->size($file->path);
 
         $headers = [
             'Content-Type' => $mimeType,
             'Content-Disposition' => $disposition,
-            'Content-Length' => (string) ($file->size_bytes ?: $storage->size($file->path)),
+            'Content-Length' => (string) $contentLength,
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => $file->visibility === 'public' ? 'public, max-age=86400' : 'private, max-age=3600',
         ];
@@ -232,11 +243,7 @@ class TenantFileService
             $headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'";
         }
 
-        return response()->stream(function () use ($storage, $file) {
-            $stream = $storage->readStream($file->path);
-            if ($stream === false) {
-                return;
-            }
+        return response()->stream(function () use ($stream) {
             while (!feof($stream)) {
                 echo fread($stream, 8192);
                 flush();

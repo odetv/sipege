@@ -213,9 +213,13 @@ class LaporanController extends Controller
             ->whereDate('tanggal_distribusi', '>=', $startDate)
             ->whereDate('tanggal_distribusi', '<=', $endDate)
             ->with([
-                'items',
-                'kelompoks.kelompok.rincian',
-                'files' => fn ($q) => $q->where('category', 'wo_dokumentasi')->orderBy('id', 'asc'),
+                'items:id,work_order_id,tipe_porsi,jenis_alergi,sub_menu_key,nama_sub_menu,nutrisi_pk,nutrisi_pb',
+                'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,rincian',
+                'kelompoks.kelompok:id,nama_kelompok,kategori,total_porsi_kecil,total_porsi_besar',
+                'kelompoks.kelompok.rincian:id,kelompok_penerima_manfaat_id,sub_kategori,total,jumlah_laki_laki,jumlah_perempuan',
+                'files' => fn ($q) => $q->select(['id', 'uuid', 'fileable_type', 'fileable_id', 'original_name', 'mime_type', 'size_bytes', 'metadata'])
+                    ->where('category', 'wo_dokumentasi')
+                    ->orderBy('id', 'asc'),
             ])
             ->orderBy('tanggal_distribusi', 'asc')
             ->orderBy('id', 'asc')
@@ -231,21 +235,31 @@ class LaporanController extends Controller
             ->count('tanggal_distribusi');
         $baseHariKe = (int) $priorWoCount + 1;
 
-        $workOrdersFormatted = $workOrdersInRange->map(function (WorkOrder $wo) {
-            $this->resolveAkgNormalForWo($wo);
-            $wo->akg_alergi = $this->calculateAkgAlergiForWo($wo);
-
-            $data = $wo->toArray();
-            $data['tanggal_distribusi'] = is_string($wo->tanggal_distribusi)
-                ? substr($wo->tanggal_distribusi, 0, 10)
-                : ($wo->tanggal_distribusi ? $wo->tanggal_distribusi->format('Y-m-d') : null);
-            $data['dokumentasi_files'] = $this->formatDokumentasiFiles($wo);
-
-            return $data;
-        })->values();
+        $workOrdersFormatted = $workOrdersInRange->map(
+            fn (WorkOrder $wo) => $this->formatWorkOrderForWeekly($wo)
+        )->values();
 
         $kelompokList = $unitId
-            ? MasterHistoryService::kpmInRange($unitId, $startDate, $endDate)->filter(fn ($k) => (bool) $k->is_aktif)->values()
+            ? MasterHistoryService::kpmInRange($unitId, $startDate, $endDate)
+                ->filter(fn ($k) => (bool) $k->is_aktif)
+                ->map(fn ($k) => [
+                    'id' => $k->id,
+                    'nama_kelompok' => $k->nama_kelompok,
+                    'kategori' => $k->kategori,
+                    'kabupaten' => $k->kabupaten,
+                    'kecamatan' => $k->kecamatan,
+                    'desa_kelurahan' => $k->desa_kelurahan,
+                    'total_penerima' => (int) ($k->total_penerima ?? 0),
+                    'total_porsi_kecil' => (int) ($k->total_porsi_kecil ?? 0),
+                    'total_porsi_besar' => (int) ($k->total_porsi_besar ?? 0),
+                    'rincian' => collect($k->rincian ?? [])->map(fn ($r) => [
+                        'sub_kategori' => $r->sub_kategori ?? ($r['sub_kategori'] ?? ''),
+                        'total' => $r->total ?? ($r['total'] ?? null),
+                        'jumlah_laki_laki' => (int) ($r->jumlah_laki_laki ?? ($r['jumlah_laki_laki'] ?? 0)),
+                        'jumlah_perempuan' => (int) ($r->jumlah_perempuan ?? ($r['jumlah_perempuan'] ?? 0)),
+                    ])->values()->all(),
+                ])
+                ->values()
             : collect();
         $pejabatSppg = $unitId ? MasterHistoryService::pejabatAsOf($unitId, $endDate) : null;
         if (!empty($pejabatSppg['kepala_sppg'])) {
@@ -253,8 +267,8 @@ class LaporanController extends Controller
         }
 
         return Inertia::render('Laporan/Mingguan', [
-            'unitSppg' => $unitSppg,
-            'kopConfig' => $kopConfig,
+            'unitSppg' => fn () => $unitSppg,
+            'kopConfig' => fn () => $kopConfig,
             'kepalaSppg' => $kepalaSppg,
             'pejabatSppg' => $pejabatSppg,
             'startDate' => $startDate,
@@ -262,7 +276,7 @@ class LaporanController extends Controller
             'todayDate' => $todayStr,
             'baseHariKe' => $baseHariKe,
             'workOrders' => $workOrdersFormatted,
-            'calendarWorkOrders' => $calendarWorkOrders,
+            'calendarWorkOrders' => fn () => $calendarWorkOrders,
             'kelompokList' => $kelompokList,
         ]);
     }
@@ -762,6 +776,89 @@ class LaporanController extends Controller
             ->map(fn (TenantFile $file) => $this->formatSingleDokumentasiFile($file))
             ->values()
             ->all();
+    }
+
+    /**
+     * Format payload ringkas WorkOrder untuk halaman Laporan Mingguan & ekspor PDF
+     * tanpa menyertakan kolom/relasi duplikat berukuran besar.
+     */
+    private function formatWorkOrderForWeekly(WorkOrder $wo): array
+    {
+        $this->resolveAkgNormalForWo($wo);
+        $akgAlergi = $this->calculateAkgAlergiForWo($wo);
+
+        $kelompoks = ($wo->kelompoks ?? collect())->map(function ($k) {
+            $kel = $k->kelompok;
+            $rawRincian = is_array($k->rincian) ? $k->rincian : [];
+            $hasValidRincian = collect($rawRincian)->contains(fn ($r) => (float) ($r['total'] ?? 0) > 0);
+            $effectiveRincian = $hasValidRincian
+                ? $rawRincian
+                : (($kel && $kel->rincian) ? $kel->rincian->map(fn ($r) => [
+                    'sub_kategori' => $r->sub_kategori,
+                    'total' => $r->total,
+                    'jumlah_laki_laki' => (int) ($r->jumlah_laki_laki ?? 0),
+                    'jumlah_perempuan' => (int) ($r->jumlah_perempuan ?? 0),
+                ])->values()->all() : $rawRincian);
+
+            $trimmedRincian = collect($effectiveRincian)->map(fn ($r) => [
+                'is_menerima' => $r['is_menerima'] ?? true,
+                'sub_kategori' => $r['sub_kategori'] ?? '',
+                'total' => $r['total'] ?? null,
+                'jumlah_laki_laki' => (int) ($r['jumlah_laki_laki'] ?? 0),
+                'jumlah_perempuan' => (int) ($r['jumlah_perempuan'] ?? 0),
+            ])->values()->all();
+
+            return [
+                'id' => $k->id,
+                'kelompok_id' => $k->kelompok_id,
+                'nama_kelompok' => $k->nama_kelompok ?: ($kel?->nama_kelompok),
+                'kategori' => $k->kategori ?: ($kel?->kategori),
+                'is_menerima' => (bool) ($k->is_menerima ?? true),
+                'porsi_kecil' => (int) ($k->porsi_kecil ?? ($kel?->total_porsi_kecil ?? 0)),
+                'porsi_besar' => (int) ($k->porsi_besar ?? ($kel?->total_porsi_besar ?? 0)),
+                'total_penerima' => (int) ($k->total_penerima ?? 0),
+                'rincian' => $trimmedRincian,
+            ];
+        })->values()->all();
+
+        $items = ($wo->items ?? collect())->map(fn ($it) => [
+            'id' => $it->id,
+            'tipe_porsi' => $it->tipe_porsi,
+            'jenis_alergi' => $it->jenis_alergi,
+            'sub_menu_key' => $it->sub_menu_key,
+            'nama_sub_menu' => $it->nama_sub_menu,
+            'nutrisi_pk' => $it->nutrisi_pk,
+            'nutrisi_pb' => $it->nutrisi_pb,
+        ])->values()->all();
+
+        return [
+            'id' => $wo->id,
+            'uuid' => $wo->uuid,
+            'nomor_wo' => $wo->nomor_wo,
+            'tanggal_distribusi' => is_string($wo->tanggal_distribusi)
+                ? substr($wo->tanggal_distribusi, 0, 10)
+                : ($wo->tanggal_distribusi ? $wo->tanggal_distribusi->format('Y-m-d') : null),
+            'nama_menu' => $wo->nama_menu,
+            'status' => $wo->status,
+            'total_pm' => (int) ($wo->total_pm ?? 0),
+            'total_pk' => (int) ($wo->total_pk ?? 0),
+            'total_pb' => (int) ($wo->total_pb ?? 0),
+            'total_alergi' => (int) ($wo->total_alergi ?? 0),
+            'porsi_tambahan' => $wo->porsi_tambahan,
+            'sub_menus' => $wo->sub_menus,
+            'sub_menu_1' => $wo->sub_menu_1,
+            'sub_menu_2' => $wo->sub_menu_2,
+            'sub_menu_3' => $wo->sub_menu_3,
+            'sub_menu_4' => $wo->sub_menu_4,
+            'sub_menu_5' => $wo->sub_menu_5,
+            'sub_menu_alergi' => $wo->sub_menu_alergi,
+            'akg_pk' => $wo->akg_pk,
+            'akg_pb' => $wo->akg_pb,
+            'akg_alergi' => $akgAlergi,
+            'items' => $items,
+            'kelompoks' => $kelompoks,
+            'dokumentasi_files' => $this->formatDokumentasiFiles($wo),
+        ];
     }
 
     private function buildDokumentasiFilename(?WorkOrder $workOrder, string $fallbackName, string $ext): string

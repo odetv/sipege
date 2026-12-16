@@ -866,6 +866,8 @@ onUnmounted(() => {
                     <img
                         :src="foto.stream_url"
                         :alt="foto.original_name"
+                        loading="lazy"
+                        decoding="async"
                         class="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                     />
                     <div
@@ -1385,6 +1387,8 @@ onUnmounted(() => {
                         <img
                             :src="thumb.stream_url"
                             :alt="thumb.original_name"
+                            loading="lazy"
+                            decoding="async"
                             class="w-full h-full object-cover"
                         />
                     </button>

@@ -43,6 +43,7 @@ import {
     Radio,
     Download,
     Truck,
+    Camera,
 } from 'lucide-vue-next';
 import { exportKeamananExcel } from '@/Services/exportKeamananExcelHelper';
 import KeamananMapModal from './Partials/KeamananMapModal.vue';
@@ -51,11 +52,16 @@ import KeamananIzinModal from './Partials/KeamananIzinModal.vue';
 import KeamananQrModal from './Partials/KeamananQrModal.vue';
 import KeamananChecklistModal from './Partials/KeamananChecklistModal.vue';
 import KeamananSerahTerimaModal from './Partials/KeamananSerahTerimaModal.vue';
+import KeamananLivePhotoBox from './Partials/KeamananLivePhotoBox.vue';
 
 const props = defineProps({
     unitSppg: {
         type: Object,
         default: null,
+    },
+    bgnLogoUrl: {
+        type: String,
+        default: '/images/logo/BGN_LOGO_MAIN.png',
     },
     selectedTanggal: {
         type: String,
@@ -265,6 +271,8 @@ function init24JamDetails() {
                 latitude: item.latitude ? Number(item.latitude) : null,
                 longitude: item.longitude ? Number(item.longitude) : null,
                 lokasi_nama: item.lokasi_nama || 'Pos Penjagaan SPPG',
+                foto_uuid: item.foto_uuid || null,
+                foto_url: item.foto_url || null,
             };
         });
 
@@ -289,6 +297,8 @@ function init24JamDetails() {
             latitude: primary?.latitude || null,
             longitude: primary?.longitude || null,
             lokasi_nama: primary?.lokasi_nama || 'Pos Penjagaan SPPG',
+            foto_uuid: primary?.foto_uuid || null,
+            foto_url: primary?.foto_url || null,
         };
     });
 }
@@ -397,10 +407,25 @@ const manualForm = ref({
     latitude: null,
     longitude: null,
     lokasi_nama: 'Pos Penjagaan SPPG',
+    foto: null,
+    existingFotoUrl: '',
 });
+const manualFormError = ref('');
+
+const activeFotoLightbox = ref({
+    show: false,
+    url: '',
+    title: '',
+});
+
+function openFotoLightbox(url, title = 'Dokumentasi Foto Langsung Keamanan') {
+    if (!url) return;
+    activeFotoLightbox.value = { show: true, url, title };
+}
 
 function openManualEdit(it, idx) {
     const defaultPet = props.petugasKeamanan[0] || null;
+    manualFormError.value = '';
     manualForm.value = {
         index: idx,
         jam: it.jam,
@@ -413,6 +438,8 @@ function openManualEdit(it, idx) {
         latitude: it.latitude || null,
         longitude: it.longitude || null,
         lokasi_nama: it.lokasi_nama || 'Pos Penjagaan SPPG',
+        foto: null,
+        existingFotoUrl: it.foto_url || '',
     };
     showManualEditModal.value = true;
 }
@@ -438,8 +465,13 @@ function fetchGpsForManual() {
 }
 
 function submitManualEdit() {
+    manualFormError.value = '';
     if (!manualForm.value.petugas_id) {
-        alert('Pilih nama petugas yang bertugas jaga.');
+        manualFormError.value = 'Pilih nama petugas yang bertugas jaga.';
+        return;
+    }
+    if (!manualForm.value.foto && !manualForm.value.existingFotoUrl) {
+        manualFormError.value = 'Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB).';
         return;
     }
     isSavingManual.value = true;
@@ -456,15 +488,18 @@ function submitManualEdit() {
             latitude: manualForm.value.latitude,
             longitude: manualForm.value.longitude,
             lokasi_nama: manualForm.value.lokasi_nama,
+            foto: manualForm.value.foto,
         },
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSavingManual.value = false;
                 showManualEditModal.value = false;
             },
-            onError: () => {
+            onError: (err) => {
                 isSavingManual.value = false;
+                manualFormError.value = Object.values(err)[0] || 'Gagal menyimpan laporan patroli.';
             },
         }
     );
@@ -1555,8 +1590,8 @@ onBeforeUnmount(() => {
                                                         📝 <strong>Catatan:</strong> {{ getDetailInsights(it)?.catatanTambahan }}
                                                     </p>
 
-                                                    <!-- Tombol Buka Modal Checklist Lengkap -->
-                                                    <div>
+                                                    <!-- Tombol Buka Modal Checklist Lengkap & Foto Langsung -->
+                                                    <div class="flex flex-wrap items-center gap-1.5">
                                                         <button
                                                             type="button"
                                                             @click="openChecklistModal(it)"
@@ -1565,14 +1600,32 @@ onBeforeUnmount(() => {
                                                             <FileText class="h-3 w-3" />
                                                             <span>Rincian Checklist Form</span>
                                                         </button>
+                                                        <button
+                                                            v-if="it.foto_url"
+                                                            type="button"
+                                                            @click="openFotoLightbox(it.foto_url, `Dokumentasi Foto • ${it.jam} (${it.petugas_nama || 'Petugas'})`)"
+                                                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10.5px] font-bold cursor-pointer transition-colors shadow-2xs"
+                                                        >
+                                                            <Camera class="h-3 w-3" />
+                                                            <span>Lihat Foto</span>
+                                                        </button>
                                                     </div>
                                                 </div>
 
                                                 <!-- Fallback jika hanya teks uraian -->
-                                                <div v-else>
+                                                <div v-else class="space-y-1.5">
                                                     <p class="text-xs text-slate-800 font-medium">
                                                         {{ it.uraian_kejadian || 'Situasi aman terkendali, area steril dan terpantau normal.' }}
                                                     </p>
+                                                    <button
+                                                        v-if="it.foto_url"
+                                                        type="button"
+                                                        @click="openFotoLightbox(it.foto_url, `Dokumentasi Foto • ${it.jam} (${it.petugas_nama || 'Petugas'})`)"
+                                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10.5px] font-bold cursor-pointer transition-colors shadow-2xs"
+                                                    >
+                                                        <Camera class="h-3 w-3" />
+                                                        <span>Lihat Foto</span>
+                                                    </button>
                                                 </div>
                                             </div>
 
@@ -1588,15 +1641,26 @@ onBeforeUnmount(() => {
                                                             <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
                                                             <span>Laporan #{{ rIdx + 1 }} • {{ rep.petugas_nama || 'Petugas' }} (Pukul {{ formatWaktuWita(rep.waktu_cek) }})</span>
                                                         </span>
-                                                        <button
-                                                            v-if="rep.data_pengecekan"
-                                                            type="button"
-                                                            @click="openChecklistModal(rep)"
-                                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs shrink-0"
-                                                        >
-                                                            <FileText class="h-3 w-3" />
-                                                            <span>Checklist</span>
-                                                        </button>
+                                                        <div class="flex items-center gap-1 shrink-0">
+                                                            <button
+                                                                v-if="rep.foto_url"
+                                                                type="button"
+                                                                @click="openFotoLightbox(rep.foto_url, `Dokumentasi Foto • ${rep.petugas_nama || 'Petugas'} (${formatWaktuWita(rep.waktu_cek)})`)"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs shrink-0"
+                                                            >
+                                                                <Camera class="h-3 w-3" />
+                                                                <span>Foto</span>
+                                                            </button>
+                                                            <button
+                                                                v-if="rep.data_pengecekan"
+                                                                type="button"
+                                                                @click="openChecklistModal(rep)"
+                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs shrink-0"
+                                                            >
+                                                                <FileText class="h-3 w-3" />
+                                                                <span>Checklist</span>
+                                                            </button>
+                                                        </div>
                                                     </div>
 
                                                     <div v-if="rep.data_pengecekan" class="space-y-1">
@@ -1818,7 +1882,17 @@ onBeforeUnmount(() => {
                                         </div>
                                     </td>
                                     <td class="py-3 px-3 text-center">
-                                        <div class="flex items-center justify-center gap-1.5">
+                                        <div class="flex flex-wrap items-center justify-center gap-1.5">
+                                            <button
+                                                v-if="st.foto_url"
+                                                type="button"
+                                                @click="openFotoLightbox(st.foto_url, `Foto Serah Terima (${st.jenis}) • ${st.petugas_nama || 'Petugas'}`)"
+                                                class="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer transition-colors"
+                                                title="Lihat Foto Serah Terima"
+                                            >
+                                                <Camera class="h-3 w-3" />
+                                                <span>Foto</span>
+                                            </button>
                                             <button
                                                 type="button"
                                                 @click="openEditSerahTerima(st)"
@@ -1995,6 +2069,36 @@ onBeforeUnmount(() => {
                                                 <Map class="h-3.5 w-3.5" />
                                                 <span>Lihat Titik &amp; Rute</span>
                                             </button>
+
+                                            <div v-if="iz.foto_keluar_url || iz.foto_diluar_url || iz.foto_kembali_url" class="flex flex-wrap gap-1 w-full justify-center">
+                                                <button
+                                                    v-if="iz.foto_keluar_url"
+                                                    type="button"
+                                                    @click="openFotoLightbox(iz.foto_keluar_url, `Foto Keluar Jaga • ${iz.petugas_nama}`)"
+                                                    class="px-2 py-1 rounded-md text-[10px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 cursor-pointer inline-flex items-center gap-1"
+                                                >
+                                                    <Camera class="h-3 w-3" />
+                                                    <span>Keluar</span>
+                                                </button>
+                                                <button
+                                                    v-if="iz.foto_diluar_url && iz.foto_diluar_url !== iz.foto_keluar_url"
+                                                    type="button"
+                                                    @click="openFotoLightbox(iz.foto_diluar_url, `Foto di Luar Pos • ${iz.petugas_nama}`)"
+                                                    class="px-2 py-1 rounded-md text-[10px] font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 cursor-pointer inline-flex items-center gap-1"
+                                                >
+                                                    <Camera class="h-3 w-3" />
+                                                    <span>Luar</span>
+                                                </button>
+                                                <button
+                                                    v-if="iz.foto_kembali_url"
+                                                    type="button"
+                                                    @click="openFotoLightbox(iz.foto_kembali_url, `Foto Kembali Jaga • ${iz.petugas_nama}`)"
+                                                    class="px-2 py-1 rounded-md text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer inline-flex items-center gap-1"
+                                                >
+                                                    <Camera class="h-3 w-3" />
+                                                    <span>Kembali</span>
+                                                </button>
+                                            </div>
 
                                             <!-- Tombol Konfirmasi Kembali jika status masih Sedang Keluar -->
                                             <button
@@ -2314,6 +2418,9 @@ onBeforeUnmount(() => {
             :tanggal="form.tanggal"
             :shift="form.shift"
             :petugas-keamanan="props.petugasKeamanan"
+            :sppg-name="props.unitSppg?.nama || ''"
+            :sppg-address="props.unitSppg?.alamat_lengkap || ''"
+            :logo-url="props.bgnLogoUrl"
             @close="showIzinModal = false"
             @open-map="handleOpenMapFromIzin"
         />
@@ -2323,6 +2430,9 @@ onBeforeUnmount(() => {
             :show="showSerahTerimaModal"
             :serah-terima="selectedSerahTerima"
             :petugas-keamanan="props.petugasKeamanan"
+            :sppg-name="props.unitSppg?.nama || ''"
+            :sppg-address="props.unitSppg?.alamat_lengkap || ''"
+            :logo-url="props.bgnLogoUrl"
             @close="showSerahTerimaModal = false"
         />
 
@@ -2396,6 +2506,10 @@ onBeforeUnmount(() => {
 
                     <!-- Body -->
                     <div class="p-5 overflow-y-auto space-y-3.5 text-xs">
+                        <div v-if="manualFormError" class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-bold text-[11px] flex items-center gap-1.5">
+                            <AlertTriangle class="h-4 w-4 shrink-0" />
+                            <span>{{ manualFormError }}</span>
+                        </div>
                         <!-- Petugas Jaga -->
                         <div>
                             <label class="block font-bold text-slate-700 mb-1">
@@ -2500,6 +2614,22 @@ onBeforeUnmount(() => {
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Dokumentasi Foto Langsung (Kamera Only, Maks 100 KB) -->
+                        <KeamananLivePhotoBox
+                            v-model="manualForm.foto"
+                            :existing-url="manualForm.existingFotoUrl"
+                            label="Dokumentasi Foto Langsung Patroli"
+                            :stamp-category="`Patroli Jam ${manualForm.jam}`"
+                            :sppg-name="unitSppg?.nama || ''"
+                            :sppg-address="unitSppg?.alamat_lengkap || ''"
+                            :logo-url="bgnLogoUrl"
+                            :lokasi="manualForm.lokasi_nama || ''"
+                            :latitude="manualForm.latitude"
+                            :longitude="manualForm.longitude"
+                            :required="!manualForm.existingFotoUrl"
+                            z-index-class="z-[100001]"
+                        />
                     </div>
 
                     <!-- Footer -->
@@ -2520,6 +2650,39 @@ onBeforeUnmount(() => {
                             <Save class="h-3.5 w-3.5" :class="isSavingManual ? 'animate-spin' : ''" />
                             <span>{{ isSavingManual ? 'Menyimpan...' : 'Simpan Laporan Jam Ini' }}</span>
                         </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- LIGHTBOX FOTO DOKUMENTASI KEAMANAN -->
+        <Teleport to="body">
+            <div
+                v-if="activeFotoLightbox.show"
+                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-xs"
+                style="z-index: 100010;"
+                @click.self="activeFotoLightbox.show = false"
+            >
+                <div class="w-full max-w-xl bg-slate-900 text-white rounded-2xl border border-white/15 shadow-2xl overflow-hidden">
+                    <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+                        <span class="text-xs font-bold flex items-center gap-2 truncate">
+                            <Camera class="h-4 w-4 text-emerald-400 shrink-0" />
+                            <span class="truncate">{{ activeFotoLightbox.title }}</span>
+                        </span>
+                        <button
+                            type="button"
+                            @click="activeFotoLightbox.show = false"
+                            class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+                    <div class="p-3 bg-black flex items-center justify-center">
+                        <img
+                            :src="activeFotoLightbox.url"
+                            :alt="activeFotoLightbox.title"
+                            class="max-h-[75vh] w-auto object-contain rounded-lg"
+                        />
                     </div>
                 </div>
             </div>

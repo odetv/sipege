@@ -134,10 +134,11 @@ function handleFtaFileChange(newFta, ftaData) {
 }
 
 const activeTkpiList = computed(() => {
-    if (props.tkpiDatasets && props.tkpiDatasets[selectedTkpiSource.value] && props.tkpiDatasets[selectedTkpiSource.value].length > 0) {
-        return props.tkpiDatasets[selectedTkpiSource.value];
+    const src = selectedTkpiSource.value === "xlsx" ? "tkpi2020" : selectedTkpiSource.value;
+    if (props.tkpiDatasets && props.tkpiDatasets[src] && props.tkpiDatasets[src].length > 0) {
+        return props.tkpiDatasets[src];
     }
-    return props.tkpiList || [];
+    return props.tkpiDatasets?.tkpi2020 || props.tkpiList || [];
 });
 
 // Sub-Menu Utama Gizi SPPG

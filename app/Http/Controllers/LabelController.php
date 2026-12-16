@@ -30,7 +30,7 @@ class LabelController extends Controller
             $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
 
             $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg->id)
-                ->with(['items', 'kelompoks', 'purchaseOrder'])
+                ->with(['items', 'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi', 'purchaseOrder'])
                 ->orderBy('tanggal_distribusi', 'desc')
                 ->get()
                 ->map(function ($wo) {

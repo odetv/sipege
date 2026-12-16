@@ -1,6 +1,11 @@
 <script setup>
-import { ref, watch, onBeforeUnmount } from "vue";
+import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { Camera, X, RefreshCw, Check, RotateCcw, Loader2, AlertCircle } from "lucide-vue-next";
+import {
+    computeRelativeDeviceRotation,
+    getEffectiveOrientationLabel,
+    getWitaTimemarkParts,
+} from "@/Services/keamananPhotoTimestamp";
 
 const props = defineProps({
     show: {
@@ -15,17 +20,230 @@ const props = defineProps({
         type: String,
         default: "z-50",
     },
+    allowGalleryFallback: {
+        type: Boolean,
+        default: true,
+    },
+    defaultFacingMode: {
+        type: String,
+        default: "environment",
+    },
+    showTimemarkOverlay: {
+        type: Boolean,
+        default: false,
+    },
+    timemarkMeta: {
+        type: Object,
+        default: () => ({}),
+    },
 });
 
 const emit = defineEmits(["close", "capture", "fallback-file"]);
 
 const videoRef = ref(null);
+const previewBoxRef = ref(null);
 const streamRef = ref(null);
-const facingMode = ref("environment");
+const facingMode = ref(props.defaultFacingMode === "user" ? "user" : "environment");
 const capturedPreviewUrl = ref("");
 const capturedFile = ref(null);
 const isStarting = ref(false);
 const errorMsg = ref("");
+const videoDims = ref({ w: 4, h: 3 });
+const capturedDims = ref({ w: 4, h: 3 });
+const screenAngle = ref(0);
+const relativeRotationDeg = ref(0);
+const lastSensor = ref({ beta: null, gamma: null });
+const boxSize = ref({ w: 0, h: 0 });
+const liveNow = ref(new Date());
+
+let resizeObs = null;
+let clockInterval = null;
+
+function readScreenOrientationAngle() {
+    if (typeof window === "undefined") return 0;
+    if (window.screen?.orientation && typeof window.screen.orientation.angle === "number") {
+        return window.screen.orientation.angle;
+    }
+    if (typeof window.orientation === "number") {
+        return window.orientation;
+    }
+    return window.innerWidth > window.innerHeight ? 90 : 0;
+}
+
+function syncVideoDims() {
+    const v = videoRef.value;
+    if (v && v.videoWidth > 0 && v.videoHeight > 0) {
+        videoDims.value = { w: v.videoWidth, h: v.videoHeight };
+    }
+}
+
+function isMobileTouchDevice() {
+    if (typeof window === "undefined") return false;
+    return "ontouchstart" in window || (navigator?.maxTouchPoints || 0) > 0;
+}
+
+function handleDeviceOrientationEvent(e) {
+    if (!e || e.beta === null || e.gamma === null) return;
+    if (!isMobileTouchDevice()) {
+        relativeRotationDeg.value = 0;
+        return;
+    }
+    lastSensor.value = { beta: e.beta, gamma: e.gamma };
+    relativeRotationDeg.value = computeRelativeDeviceRotation({
+        beta: e.beta,
+        gamma: e.gamma,
+        screenAngle: screenAngle.value,
+        prevRelativeDeg: relativeRotationDeg.value,
+    });
+}
+
+function handleScreenOrientationChange() {
+    screenAngle.value = readScreenOrientationAngle();
+    syncVideoDims();
+    if (!isMobileTouchDevice()) {
+        relativeRotationDeg.value = 0;
+        return;
+    }
+    relativeRotationDeg.value = computeRelativeDeviceRotation({
+        beta: lastSensor.value.beta,
+        gamma: lastSensor.value.gamma,
+        screenAngle: screenAngle.value,
+        prevRelativeDeg: relativeRotationDeg.value,
+    });
+}
+
+function measurePreviewBox() {
+    const el = previewBoxRef.value;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+        boxSize.value = { w: rect.width, h: rect.height };
+    }
+}
+
+function attachOrientationListeners() {
+    if (typeof window === "undefined") return;
+    screenAngle.value = readScreenOrientationAngle();
+    relativeRotationDeg.value = 0;
+    lastSensor.value = { beta: null, gamma: null };
+    window.addEventListener("deviceorientation", handleDeviceOrientationEvent);
+    window.addEventListener("orientationchange", handleScreenOrientationChange);
+    if (window.screen?.orientation?.addEventListener) {
+        window.screen.orientation.addEventListener("change", handleScreenOrientationChange);
+    }
+    if (clockInterval) clearInterval(clockInterval);
+    liveNow.value = new Date();
+    clockInterval = setInterval(() => {
+        liveNow.value = new Date();
+    }, 1000);
+}
+
+function detachOrientationListeners() {
+    if (typeof window === "undefined") return;
+    window.removeEventListener("deviceorientation", handleDeviceOrientationEvent);
+    window.removeEventListener("orientationchange", handleScreenOrientationChange);
+    if (window.screen?.orientation?.removeEventListener) {
+        window.screen.orientation.removeEventListener("change", handleScreenOrientationChange);
+    }
+    if (clockInterval) {
+        clearInterval(clockInterval);
+        clockInterval = null;
+    }
+}
+
+const activeFrameDims = computed(() =>
+    capturedPreviewUrl.value ? capturedDims.value : videoDims.value,
+);
+
+const previewBoxStyle = computed(() => {
+    const w = Math.max(1, activeFrameDims.value.w || 4);
+    const h = Math.max(1, activeFrameDims.value.h || 3);
+    const isPortrait = h > w;
+    return {
+        aspectRatio: `${w} / ${h}`,
+        width: isPortrait ? "auto" : "100%",
+        height: isPortrait ? "min(58vh, 460px)" : "auto",
+        maxWidth: "100%",
+        maxHeight: "58vh",
+    };
+});
+
+const orientationLabel = computed(() =>
+    getEffectiveOrientationLabel(
+        capturedPreviewUrl.value ? 0 : relativeRotationDeg.value,
+        activeFrameDims.value.w,
+        activeFrameDims.value.h,
+    ),
+);
+
+const liveTimemarkData = computed(() => {
+    const tm = getWitaTimemarkParts(liveNow.value);
+    const meta = props.timemarkMeta || {};
+    const hasCoord =
+        meta.latitude !== null &&
+        meta.latitude !== undefined &&
+        meta.latitude !== "" &&
+        meta.longitude !== null &&
+        meta.longitude !== undefined &&
+        meta.longitude !== "";
+    return {
+        hm: tm.hm,
+        dateSlash: tm.dateSlash,
+        dayName: tm.dayName,
+        sppgName: String(meta.sppgName || "").trim(),
+        address: String(meta.address || meta.lokasi || "").trim(),
+        coordText: hasCoord
+            ? `Koordinat: ${Number(meta.latitude).toFixed(6)}, ${Number(meta.longitude).toFixed(6)}`
+            : "Koordinat GPS menunggu lokasi...",
+        logoUrl: meta.logoUrl || "",
+    };
+});
+
+const liveTimemarkOverlayStyle = computed(() => {
+    const w = Math.max(200, boxSize.value.w || 320);
+    const h = Math.max(200, boxSize.value.h || 240);
+    const rel = relativeRotationDeg.value;
+    if (rel === 90) {
+        return {
+            top: "0px",
+            left: "0px",
+            width: `${h}px`,
+            transformOrigin: "0 0",
+            transform: "rotate(90deg) translateY(-100%)",
+        };
+    }
+    if (rel === 180) {
+        return {
+            top: "0px",
+            left: "0px",
+            width: `${w}px`,
+            transformOrigin: "0 0",
+            transform: "rotate(180deg) translate(-100%, -100%)",
+        };
+    }
+    if (rel === 270) {
+        return {
+            top: "0px",
+            left: "0px",
+            width: `${h}px`,
+            transformOrigin: "0 0",
+            transform: `translate(${w}px, 0px) rotate(-90deg) translate(-100%, -100%)`,
+        };
+    }
+    return {
+        bottom: "0px",
+        left: "0px",
+        width: "100%",
+    };
+});
+
+const liveTimemarkScaleStyle = computed(() => {
+    const minSide = Math.min(boxSize.value.w || 320, boxSize.value.h || 240);
+    const factor = Math.max(0.62, Math.min(1, minSide / 380));
+    return {
+        fontSize: `${Math.round(11 * factor)}px`,
+    };
+});
 
 function stopStream() {
     if (streamRef.value) {
@@ -44,7 +262,9 @@ async function startCamera() {
     capturedFile.value = null;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        errorMsg.value = "Peramban tidak mendukung akses kamera langsung. Gunakan kamera/galeri perangkat.";
+        errorMsg.value = props.allowGalleryFallback
+            ? "Peramban tidak mendukung akses kamera langsung. Gunakan kamera/galeri perangkat."
+            : "Peramban/perangkat tidak mendukung akses kamera langsung. Laporan keamanan wajib mengambil foto langsung dari kamera (tidak bisa dari galeri).";
         return;
     }
 
@@ -60,7 +280,9 @@ async function startCamera() {
             await videoRef.value.play().catch(() => {});
         }
     } catch (err) {
-        errorMsg.value = "Kamera tidak dapat diakses. Pastikan izin kamera aktif atau gunakan tombol Ambil via Sistem.";
+        errorMsg.value = props.allowGalleryFallback
+            ? "Kamera tidak dapat diakses. Pastikan izin kamera aktif atau gunakan tombol Ambil via Sistem."
+            : "Kamera tidak dapat diakses. Fitur ini mewajibkan foto langsung dari kamera (tidak diperbolehkan dari galeri). Izinkan akses kamera lalu coba lagi.";
     } finally {
         isStarting.value = false;
     }
@@ -73,13 +295,32 @@ function toggleFacing() {
 
 function snapPhoto() {
     const video = videoRef.value;
-    if (!video || !video.videoWidth) return;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    const rel = relativeRotationDeg.value;
+    const swapAxes = rel === 90 || rel === 270;
+    const outW = swapAxes ? vh : vw;
+    const outH = swapAxes ? vw : vh;
 
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = outW;
+    canvas.height = outH;
     const ctx = canvas.getContext("2d");
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    ctx.translate(outW / 2, outH / 2);
+    if (rel !== 0) {
+        ctx.rotate((-rel * Math.PI) / 180);
+    }
+    if (facingMode.value === "user") {
+        ctx.scale(-1, 1);
+    }
+    ctx.drawImage(video, -vw / 2, -vh / 2, vw, vh);
+    ctx.restore();
+
+    capturedDims.value = { w: outW, h: outH };
 
     canvas.toBlob(
         (blob) => {
@@ -130,14 +371,39 @@ watch(
     () => props.show,
     (open) => {
         if (open) {
+            facingMode.value = props.defaultFacingMode === "user" ? "user" : "environment";
+            videoDims.value = { w: 4, h: 3 };
+            attachOrientationListeners();
             startCamera();
         } else {
+            detachOrientationListeners();
             stopStream();
         }
     },
 );
 
+watch(
+    previewBoxRef,
+    (el) => {
+        if (resizeObs) {
+            resizeObs.disconnect();
+            resizeObs = null;
+        }
+        if (el && typeof ResizeObserver !== "undefined") {
+            measurePreviewBox();
+            resizeObs = new ResizeObserver(() => measurePreviewBox());
+            resizeObs.observe(el);
+        }
+    },
+    { flush: "post" },
+);
+
 onBeforeUnmount(() => {
+    detachOrientationListeners();
+    if (resizeObs) {
+        resizeObs.disconnect();
+        resizeObs = null;
+    }
     stopStream();
     if (capturedPreviewUrl.value) URL.revokeObjectURL(capturedPreviewUrl.value);
 });
@@ -155,51 +421,124 @@ onBeforeUnmount(() => {
         >
             <div class="w-full max-w-lg rounded-2xl bg-slate-900 border border-white/15 shadow-2xl overflow-hidden text-white">
                 <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
-                    <div class="flex items-center gap-2">
-                        <Camera class="h-4 w-4 text-emerald-400" />
-                        <h3 class="text-sm font-bold">{{ title }}</h3>
+                    <div class="flex items-center gap-2 min-w-0">
+                        <Camera class="h-4 w-4 text-emerald-400 shrink-0" />
+                        <h3 class="text-sm font-bold truncate">{{ title }}</h3>
                     </div>
-                    <button
-                        type="button"
-                        @click="handleClose"
-                        class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
-                    >
-                        <X class="h-4 w-4" />
-                    </button>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span
+                            v-if="showTimemarkOverlay && !errorMsg && !isStarting"
+                            class="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-semibold text-amber-300"
+                        >
+                            {{ orientationLabel }}
+                        </span>
+                        <button
+                            type="button"
+                            @click="handleClose"
+                            class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
                 </div>
 
                 <div class="p-4 space-y-3">
-                    <div class="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-black border border-white/10 flex items-center justify-center">
-                        <div v-if="isStarting" class="flex flex-col items-center gap-2 text-slate-300 text-xs">
-                            <Loader2 class="h-6 w-6 animate-spin text-emerald-400" />
-                            <span>Membuka kamera...</span>
-                        </div>
-                        <div v-else-if="errorMsg" class="p-5 text-center space-y-2.5">
-                            <AlertCircle class="h-7 w-7 text-amber-400 mx-auto" />
-                            <p class="text-xs text-slate-300 leading-relaxed">{{ errorMsg }}</p>
-                            <button
-                                type="button"
-                                @click="$emit('fallback-file'); handleClose()"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold cursor-pointer"
+                    <div class="w-full flex justify-center">
+                        <div
+                            ref="previewBoxRef"
+                            :style="previewBoxStyle"
+                            class="relative rounded-xl overflow-hidden bg-black border border-white/10 flex items-center justify-center"
+                        >
+                            <div v-if="isStarting" class="flex flex-col items-center gap-2 text-slate-300 text-xs">
+                                <Loader2 class="h-6 w-6 animate-spin text-emerald-400" />
+                                <span>Membuka kamera...</span>
+                            </div>
+                            <div v-else-if="errorMsg" class="p-5 text-center space-y-2.5">
+                                <AlertCircle class="h-7 w-7 text-amber-400 mx-auto" />
+                                <p class="text-xs text-slate-300 leading-relaxed">{{ errorMsg }}</p>
+                                <button
+                                    v-if="allowGalleryFallback"
+                                    type="button"
+                                    @click="$emit('fallback-file'); handleClose()"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold cursor-pointer"
+                                >
+                                    <Camera class="h-3.5 w-3.5" />
+                                    <span>Buka Kamera / Pilih Berkas Sistem</span>
+                                </button>
+                                <button
+                                    v-else
+                                    type="button"
+                                    @click="startCamera"
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold cursor-pointer"
+                                >
+                                    <RefreshCw class="h-3.5 w-3.5" />
+                                    <span>Coba Buka Kamera Lagi</span>
+                                </button>
+                            </div>
+                            <img
+                                v-else-if="capturedPreviewUrl"
+                                :src="capturedPreviewUrl"
+                                class="w-full h-full object-contain"
+                                alt="Hasil Foto"
+                            />
+                            <video
+                                v-show="!errorMsg && !capturedPreviewUrl && !isStarting"
+                                ref="videoRef"
+                                autoplay
+                                playsinline
+                                muted
+                                @loadedmetadata="syncVideoDims(); measurePreviewBox()"
+                                @resize="syncVideoDims(); measurePreviewBox()"
+                                :class="[
+                                    'w-full h-full object-cover',
+                                    facingMode === 'user' ? '-scale-x-100' : '',
+                                ]"
+                            />
+
+                            <!-- Pratinjau Langsung Timemark yang Ikut Berputar Mengikuti Orientasi Perangkat -->
+                            <div
+                                v-if="showTimemarkOverlay && !errorMsg && !capturedPreviewUrl && !isStarting"
+                                :style="liveTimemarkOverlayStyle"
+                                class="pointer-events-none select-none absolute z-10 bg-gradient-to-t from-black/65 via-black/30 to-transparent px-3 pb-2.5 pt-5 text-white"
                             >
-                                <Camera class="h-3.5 w-3.5" />
-                                <span>Buka Kamera / Pilih Berkas Sistem</span>
-                            </button>
+                                <div :style="liveTimemarkScaleStyle" class="space-y-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                                    <div v-if="liveTimemarkData.logoUrl" class="h-8 w-8 rounded-full bg-white p-0.5 shadow-md overflow-hidden mb-1">
+                                        <img
+                                            :src="liveTimemarkData.logoUrl"
+                                            alt="Logo BGN"
+                                            class="h-full w-full object-contain rounded-full"
+                                        />
+                                    </div>
+                                    <div class="flex items-stretch gap-2">
+                                        <span
+                                            style="font-family: 'Roboto Condensed', sans-serif"
+                                            class="text-[2.1em] font-medium leading-none tracking-tight text-white"
+                                        >
+                                            {{ liveTimemarkData.hm }}
+                                        </span>
+                                        <span class="w-[2.5px] bg-[#FACC15] rounded-full shrink-0 my-0.5"></span>
+                                        <div
+                                            style="font-family: 'Roboto', sans-serif"
+                                            class="flex flex-col justify-center leading-tight text-[0.88em] font-medium"
+                                        >
+                                            <span>{{ liveTimemarkData.dateSlash }}</span>
+                                            <span>{{ liveTimemarkData.dayName }}</span>
+                                        </div>
+                                    </div>
+                                    <div style="font-family: 'Roboto', sans-serif" class="leading-snug space-y-0.5 text-[0.82em] max-w-[92%]">
+                                        <div v-if="liveTimemarkData.sppgName" class="font-bold truncate">
+                                            {{ liveTimemarkData.sppgName }}
+                                        </div>
+                                        <div v-if="liveTimemarkData.address" class="line-clamp-2 opacity-95">
+                                            {{ liveTimemarkData.address }}
+                                        </div>
+                                        <div class="text-[0.88em] text-slate-200 font-medium truncate">
+                                            {{ liveTimemarkData.coordText }}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <img
-                            v-else-if="capturedPreviewUrl"
-                            :src="capturedPreviewUrl"
-                            class="w-full h-full object-contain"
-                            alt="Hasil Foto"
-                        />
-                        <video
-                            v-show="!errorMsg && !capturedPreviewUrl && !isStarting"
-                            ref="videoRef"
-                            autoplay
-                            playsinline
-                            muted
-                            class="w-full h-full object-cover"
-                        />
                     </div>
 
                     <div v-if="!errorMsg && !capturedPreviewUrl" class="flex items-center justify-between gap-2">

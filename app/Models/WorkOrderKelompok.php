@@ -14,6 +14,8 @@ class WorkOrderKelompok extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['snapshot_kelompok'];
+
     protected $casts = [
         'is_menerima' => 'boolean',
         'porsi_kecil' => 'integer',

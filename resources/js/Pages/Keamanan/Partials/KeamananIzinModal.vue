@@ -18,6 +18,7 @@ import {
     Hourglass,
     Edit3,
 } from 'lucide-vue-next';
+import KeamananLivePhotoBox from './KeamananLivePhotoBox.vue';
 
 const props = defineProps({
     show: {
@@ -44,12 +45,26 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    sppgName: {
+        type: String,
+        default: '',
+    },
+    sppgAddress: {
+        type: String,
+        default: '',
+    },
+    logoUrl: {
+        type: String,
+        default: '/images/logo/BGN_LOGO_MAIN.png',
+    },
 });
 
 const emit = defineEmits(['close', 'open-map']);
 
 const isSubmitting = ref(false);
 const errorMsg = ref('');
+const fotoKeluarFile = ref(null);
+const fotoKembaliFile = ref(null);
 
 // Form Keluar (Fase 1 Izin, Fase 2 Keluar, Fase 3 Tujuan)
 const formKeluar = ref({
@@ -94,6 +109,8 @@ watch(
     (val) => {
         if (val) {
             errorMsg.value = '';
+            fotoKeluarFile.value = null;
+            fotoKembaliFile.value = null;
             const nowTime = getNowWitaTime();
             if (props.mode === 'create') {
                 const defaultPetugas = props.petugasKeamanan[0] || null;
@@ -318,6 +335,20 @@ function submitKeluar() {
         return;
     }
 
+    const hasExistingKeluar = Boolean(props.izin?.foto_keluar_url || props.izin?.foto_keluar_uuid);
+    if (!fotoKeluarFile.value && !(props.mode === 'edit' && hasExistingKeluar)) {
+        errorMsg.value = 'Dokumentasi foto langsung dari kamera saat keluar wajib diambil (maks. 100 KB).';
+        return;
+    }
+
+    if (props.mode === 'edit') {
+        const hasExistingKembali = Boolean(props.izin?.foto_kembali_url || props.izin?.foto_kembali_uuid);
+        if (formKembali.value.status === 'Sudah Kembali' && !fotoKembaliFile.value && !hasExistingKembali) {
+            errorMsg.value = 'Dokumentasi foto langsung dari kamera saat kembali wajib diambil (maks. 100 KB).';
+            return;
+        }
+    }
+
     // Default jika titik izin kosong, samakan dengan titik awal
     if (!formKeluar.value.lat_izin && formKeluar.value.lat_awal) {
         formKeluar.value.lat_izin = formKeluar.value.lat_awal;
@@ -328,9 +359,10 @@ function submitKeluar() {
     errorMsg.value = '';
 
     if (props.mode === 'edit' && props.izin) {
-        router.put(
+        router.post(
             route('keamanan.izin.update', props.izin.id),
             {
+                _method: 'put',
                 petugas_id: formKeluar.value.petugas_id,
                 keperluan: formKeluar.value.keperluan,
                 lokasi_tujuan: formKeluar.value.lokasi_tujuan,
@@ -346,8 +378,11 @@ function submitKeluar() {
                 lat_kembali: formKembali.value.lat_kembali,
                 lng_kembali: formKembali.value.lng_kembali,
                 laporan_kegiatan: formKembali.value.laporan_kegiatan,
+                foto_keluar: fotoKeluarFile.value,
+                foto_kembali: fotoKembaliFile.value,
             },
             {
+                forceFormData: true,
                 preserveScroll: true,
                 onSuccess: () => {
                     isSubmitting.value = false;
@@ -383,8 +418,10 @@ function submitKeluar() {
             lat_tujuan: formKeluar.value.lat_tujuan,
             lng_tujuan: formKeluar.value.lng_tujuan,
             waktu_sampai_tujuan: formKeluar.value.waktu_sampai_tujuan,
+            foto: fotoKeluarFile.value,
         },
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -404,21 +441,28 @@ function submitKembali() {
         errorMsg.value = 'Pelaporan kegiatan / uraian hasil selama izin keluar wajib diisi.';
         return;
     }
+    if (!fotoKembaliFile.value && !props.izin?.foto_kembali_url && !props.izin?.foto_kembali_uuid) {
+        errorMsg.value = 'Dokumentasi foto langsung dari kamera saat kembali wajib diambil (maks. 100 KB).';
+        return;
+    }
 
     isSubmitting.value = true;
     errorMsg.value = '';
 
-    router.put(
+    router.post(
         route('keamanan.izin.kembali', props.izin.id),
         {
+            _method: 'put',
             tanggal_kembali: formKembali.value.tanggal_kembali,
             waktu_kembali: formKembali.value.waktu_kembali,
             lokasi_kembali: formKembali.value.lokasi_kembali,
             lat_kembali: formKembali.value.lat_kembali,
             lng_kembali: formKembali.value.lng_kembali,
             laporan_kegiatan: formKembali.value.laporan_kegiatan,
+            foto: fotoKembaliFile.value,
         },
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -719,6 +763,21 @@ function setKeperluan(text) {
                             </div>
                         </div>
 
+                        <!-- DOKUMENTASI FOTO LANGSUNG SAAT IZIN KELUAR -->
+                        <KeamananLivePhotoBox
+                            v-model="fotoKeluarFile"
+                            :existing-url="mode === 'edit' ? (izin?.foto_keluar_url || '') : ''"
+                            label="Dokumentasi Foto Langsung Izin Keluar"
+                            stamp-category="Izin Keluar Penjagaan"
+                            :sppg-name="sppgName"
+                            :sppg-address="sppgAddress"
+                            :logo-url="logoUrl"
+                            :lokasi="formKeluar.lokasi_tujuan || formKeluar.lokasi_awal || ''"
+                            :latitude="formKeluar.lat_tujuan || formKeluar.lat_awal"
+                            :longitude="formKeluar.lng_tujuan || formKeluar.lng_awal"
+                            :required="!(mode === 'edit' && (izin?.foto_keluar_url || izin?.foto_keluar_uuid))"
+                        />
+
                         <!-- FASE EDIT TAMBAHAN: STATUS & KEMBALI (KHUSUS MODE EDIT) -->
                         <div v-if="mode === 'edit'" class="p-3.5 bg-slate-100 rounded-xl border border-slate-300 space-y-3">
                             <span class="font-bold text-slate-800 flex items-center gap-1.5">
@@ -734,7 +793,7 @@ function setKeperluan(text) {
                                         class="w-full text-xs font-semibold rounded-xl border-slate-300 bg-white p-2"
                                     >
                                         <option value="Sedang Keluar">Sedang Keluar</option>
-                                        <option value="Kembali ke Pos">Kembali ke Pos (Selesai)</option>
+                                        <option value="Sudah Kembali">Sudah Kembali (Selesai)</option>
                                     </select>
                                 </div>
                                 <div>
@@ -757,14 +816,29 @@ function setKeperluan(text) {
                                 </div>
                             </div>
 
-                            <div v-if="formKembali.status === 'Kembali ke Pos'">
-                                <label class="block font-semibold text-slate-700 mb-0.5">Laporan Hasil / Kegiatan Kembali</label>
-                                <textarea
-                                    v-model="formKembali.laporan_kegiatan"
-                                    rows="2"
-                                    placeholder="Uraian laporan atau hasil setelah kembali ke pos jaga..."
-                                    class="w-full text-xs rounded-xl border-slate-300 bg-white p-2 font-medium"
-                                ></textarea>
+                            <div v-if="formKembali.status === 'Sudah Kembali'" class="space-y-3">
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-0.5">Laporan Hasil / Kegiatan Kembali</label>
+                                    <textarea
+                                        v-model="formKembali.laporan_kegiatan"
+                                        rows="2"
+                                        placeholder="Uraian laporan atau hasil setelah kembali ke pos jaga..."
+                                        class="w-full text-xs rounded-xl border-slate-300 bg-white p-2 font-medium"
+                                    ></textarea>
+                                </div>
+                                <KeamananLivePhotoBox
+                                    v-model="fotoKembaliFile"
+                                    :existing-url="izin?.foto_kembali_url || ''"
+                                    label="Dokumentasi Foto Langsung Kembali ke Pos"
+                                    stamp-category="Kembali ke Pos Penjagaan"
+                                    :sppg-name="sppgName"
+                                    :sppg-address="sppgAddress"
+                                    :logo-url="logoUrl"
+                                    :lokasi="formKembali.lokasi_kembali || 'Pos Penjagaan SPPG'"
+                                    :latitude="formKembali.lat_kembali"
+                                    :longitude="formKembali.lng_kembali"
+                                    :required="!(izin?.foto_kembali_url || izin?.foto_kembali_uuid)"
+                                />
                             </div>
                         </div>
                     </template>
@@ -887,6 +961,21 @@ function setKeperluan(text) {
                                 Pelaporan ini akan langsung dicatat dalam jurnal mutasi keamanan harian.
                             </p>
                         </div>
+
+                        <!-- DOKUMENTASI FOTO LANGSUNG KEMBALI -->
+                        <KeamananLivePhotoBox
+                            v-model="fotoKembaliFile"
+                            :existing-url="izin?.foto_kembali_url || ''"
+                            label="Dokumentasi Foto Langsung Kembali ke Pos"
+                            stamp-category="Kembali ke Pos Penjagaan"
+                            :sppg-name="sppgName"
+                            :sppg-address="sppgAddress"
+                            :logo-url="logoUrl"
+                            :lokasi="formKembali.lokasi_kembali || 'Pos Penjagaan SPPG'"
+                            :latitude="formKembali.lat_kembali"
+                            :longitude="formKembali.lng_kembali"
+                            :required="!(izin?.foto_kembali_url || izin?.foto_kembali_uuid)"
+                        />
                     </template>
                 </div>
 

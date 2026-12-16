@@ -11,6 +11,8 @@ class DistribusiPenerimaManfaat extends Model
 
     protected $table = 'distribusi_penerima_manfaat';
 
+    protected $hidden = ['snapshot_kelompok'];
+
     protected $fillable = [
         'kelompok_id',
         'unit_sppg_id',

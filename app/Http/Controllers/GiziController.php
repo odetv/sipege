@@ -904,9 +904,10 @@ class GiziController extends Controller
                 ];
             });
 
-            // Load all Work Orders for this unit
+            // Load all Work Orders for this unit (tanpa kolom TOAST snapshot_kelompok)
+            $wkCols = 'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi';
             $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg->id)
-                ->with(['items', 'kelompoks', 'purchaseOrder'])
+                ->with(['items', $wkCols, 'purchaseOrder'])
                 ->orderBy('tanggal_distribusi', 'desc')
                 ->get();
 
@@ -931,12 +932,12 @@ class GiziController extends Controller
                             $q->where('nomor_wo', $woQueryStr);
                         }
                     })
-                    ->with(['items', 'kelompoks', 'purchaseOrder'])
+                    ->with(['items', $wkCols, 'purchaseOrder'])
                     ->first();
             } elseif ($request->query('tanggal')) {
                 $activeWorkOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
                     ->where('tanggal_distribusi', $request->query('tanggal'))
-                    ->with(['items', 'kelompoks', 'purchaseOrder'])
+                    ->with(['items', $wkCols, 'purchaseOrder'])
                     ->first();
             }
 
@@ -1019,12 +1020,11 @@ class GiziController extends Controller
             'pejabatSppg' => $pejabatSppg,
             'kelompokList' => $kelompokList,
             'defaultSource' => $defaultSource,
-            'tkpiList' => $initialTkpiList,
+            'tkpiList' => [],
             'tkpiDatasets' => [
                 'fta' => $ftaData,
                 'csv' => $csvData,
                 'tkpi2020' => $xlsxData,
-                'xlsx' => $xlsxData,
                 'fatsecret' => $fatsecretData,
             ],
             'nutrisurveyFiles' => $nutrisurveyCatalog,

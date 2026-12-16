@@ -64,12 +64,17 @@ Route::prefix('lapor-keamanan')->middleware('throttle:60,1')->name('keamanan.pub
     Route::post('/{token}/sedang-diluar', [KeamananController::class, 'publicStoreSedangDiluar'])->name('store-sedang-diluar');
     Route::post('/{token}/kembali-jaga', [KeamananController::class, 'publicStoreKembaliJaga'])->name('store-kembali-jaga');
     Route::post('/{token}/serah-terima', [KeamananController::class, 'publicStoreSerahTerima'])->name('store-serah-terima');
+    Route::get('/{token}/reverse-geocode', [KeamananController::class, 'reverseGeocodePublic'])->name('reverse-geocode');
+    Route::get('/{token}/logo/{uuid}', [KeamananController::class, 'publicStreamLogo'])->name('logo');
 });
 
 // Link Khusus Monitoring Keamanan Realtime (Tampilan Data Terkini Masing-Masing Petugas)
 Route::get('/monitoring-keamanan/{token}', [KeamananController::class, 'publicMonitoring'])
     ->middleware('throttle:60,1')
     ->name('keamanan.public-monitoring');
+Route::get('/monitoring-keamanan/{token}/foto/{uuid}', [KeamananController::class, 'publicStreamFoto'])
+    ->middleware('throttle:180,1')
+    ->name('keamanan.public-foto');
 
 // Link Mandiri Formulir Input Penerimaan Barang (Akses Cepat Smartphone Tanpa Login)
 Route::prefix('lapor-penerimaan')->name('penerimaan.public-')->group(function () {
@@ -335,6 +340,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::delete('/serah-terima/{id}', [KeamananController::class, 'destroySerahTerima'])->name('serah-terima.destroy');
         Route::post('/regenerate-token', [KeamananController::class, 'regenerateToken'])->name('regenerate-token');
         Route::post('/regenerate-monitoring-token', [KeamananController::class, 'regenerateMonitoringToken'])->name('regenerate-monitoring-token');
+        Route::get('/reverse-geocode', [KeamananController::class, 'reverseGeocodeAuth'])->name('reverse-geocode');
         Route::delete('/{id}', [KeamananController::class, 'destroy'])->name('destroy');
     });
 

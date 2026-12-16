@@ -3,10 +3,29 @@
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
+    public static function forgetUnitCache(?int $unitId, ?string $bucket = null): void
+    {
+        if (!$unitId) {
+            return;
+        }
+        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'lh_warn', 'supplier_warn'];
+        $targets = $bucket ? [$bucket] : $all;
+        foreach ($targets as $b) {
+            Cache::forget("inertia_v1_{$b}_{$unitId}");
+        }
+    }
+
+    public static function forgetUserJabatanCache(?int $userId): void
+    {
+        if ($userId) {
+            Cache::forget("inertia_v1_jabatan_{$userId}");
+        }
+    }
     /**
      * The root template that is loaded on the first page visit.
      *
@@ -42,28 +61,29 @@ class HandleInertiaRequests extends Middleware
             if (!empty($user->jabatan)) {
                 $jabatan = $user->jabatan;
             } else {
-                $petugasQuery = \App\Models\Petugas::query();
-                if ($unitId) {
-                    $petugasQuery->where('unit_sppg_id', $unitId);
-                }
+                $jabatan = Cache::remember("inertia_v1_jabatan_{$user->id}", 300, function () use ($user, $unitId, $unitSppg) {
+                    $petugasQuery = \App\Models\Petugas::query();
+                    if ($unitId) {
+                        $petugasQuery->where('unit_sppg_id', $unitId);
+                    }
 
-                $petugas = null;
-                if (!empty($user->nik) || !empty($user->email)) {
-                    $petugas = $petugasQuery->where(function ($q) use ($user) {
-                        if (!empty($user->nik)) {
-                            $q->where('nik', $user->nik);
-                        }
-                        if (!empty($user->email)) {
-                            $q->orWhere('email', $user->email);
-                        }
-                    })->first(['jabatan']);
-                }
+                    $petugas = null;
+                    if (!empty($user->nik) || !empty($user->email)) {
+                        $petugas = $petugasQuery->where(function ($q) use ($user) {
+                            if (!empty($user->nik)) {
+                                $q->where('nik', $user->nik);
+                            }
+                            if (!empty($user->email)) {
+                                $q->orWhere('email', $user->email);
+                            }
+                        })->first(['jabatan']);
+                    }
 
-                $rawJabatan = $petugas?->jabatan;
-                if ($rawJabatan) {
-                    $jabatan = \App\Models\Petugas::JABATAN_LIST[$rawJabatan] ?? $rawJabatan;
-                } else {
-                    $jabatan = match ($user->role) {
+                    $rawJabatan = $petugas?->jabatan;
+                    if ($rawJabatan) {
+                        return \App\Models\Petugas::JABATAN_LIST[$rawJabatan] ?? $rawJabatan;
+                    }
+                    return match ($user->role) {
                         \App\Models\User::ROLE_SUPERADMIN,
                         \App\Models\User::ROLE_ADMINISTRATOR => $unitSppg ? 'Kepala SPPG' : 'Administrator',
                         \App\Models\User::ROLE_STAF_GIZI => 'Pengawas Gizi',
@@ -71,7 +91,7 @@ class HandleInertiaRequests extends Middleware
                         \App\Models\User::ROLE_PETUGAS_KEAMANAN => 'Petugas Keamanan',
                         default => null,
                     };
-                }
+                });
             }
         }
 
@@ -91,7 +111,9 @@ class HandleInertiaRequests extends Middleware
                 'initialization_success' => fn () => $request->session()->get('initialization_success'),
             ],
             'unitSppg' => $unitSppg,
-            'resolvedLogos' => fn () => \App\Services\LogoResolverService::resolveAllForUnit($unitId),
+            'resolvedLogos' => fn () => $unitId
+                ? Cache::remember("inertia_v1_logos_{$unitId}", 300, fn () => \App\Services\LogoResolverService::resolveAllForUnit($unitId))
+                : \App\Services\LogoResolverService::resolveAllForUnit($unitId),
             'kasBankStatus' => function () use ($user, $unitId) {
                 if (!$user || !$unitId) {
                     return [
@@ -101,37 +123,49 @@ class HandleInertiaRequests extends Middleware
                     ];
                 }
 
-                $count = \App\Models\RekeningBank::where('unit_sppg_id', $unitId)
-                    ->where('status_aktif', true)
-                    ->where(function ($q) {
-                        $q->where(function ($q2) {
-                            $q2->whereNotNull('nomor_virtual_account')->where('nomor_virtual_account', '!=', '');
-                        })->orWhere(function ($q2) {
-                            $q2->whereNotNull('nomor_rekening')->where('nomor_rekening', '!=', '');
-                        });
-                    })
-                    ->count();
+                return Cache::remember("inertia_v1_kas_bank_{$unitId}", 300, function () use ($unitId) {
+                    $count = \App\Models\RekeningBank::where('unit_sppg_id', $unitId)
+                        ->where('status_aktif', true)
+                        ->where(function ($q) {
+                            $q->where(function ($q2) {
+                                $q2->whereNotNull('nomor_virtual_account')->where('nomor_virtual_account', '!=', '');
+                            })->orWhere(function ($q2) {
+                                $q2->whereNotNull('nomor_rekening')->where('nomor_rekening', '!=', '');
+                            });
+                        })
+                        ->count();
 
-                return [
-                    'has_rekening' => $count > 0,
-                    'missing_rekening' => $count === 0,
-                    'rekening_count' => $count,
-                ];
+                    return [
+                        'has_rekening' => $count > 0,
+                        'missing_rekening' => $count === 0,
+                        'rekening_count' => $count,
+                    ];
+                });
             },
-            'periodes' => fn () => $user ? \App\Models\Periode::getUntukDropdown($unitId)->map(function ($p) {
-                return [
-                    'id'                => $p->id,
-                    'nomor_periode'     => $p->nomor_periode,
-                    'tanggal_mulai'     => $p->tanggal_mulai ? $p->tanggal_mulai->format('Y-m-d') : null,
-                    'tanggal_selesai'   => $p->tanggal_selesai ? $p->tanggal_selesai->format('Y-m-d') : null,
-                    'status'            => $p->status,
-                    'is_penyesuaian'    => (bool) $p->is_penyesuaian,
-                    'tampilkan_di_list' => (bool) $p->tampilkan_di_list,
-                ];
-            }) : [],
-            'periodeAlert' => fn () => $user ? $this->getPeriodeExpirationAlert($unitId) : null,
-            'laporanHarianWarning' => fn () => $user ? $this->getLaporanHarianDokumentasiWarning($unitId) : null,
-            'supplierWarning' => fn () => $user ? $this->getSupplierWarning($unitId) : null,
+            'periodes' => fn () => ($user && $unitId)
+                ? Cache::remember("inertia_v1_periodes_{$unitId}", 300, function () use ($unitId) {
+                    return \App\Models\Periode::getUntukDropdown($unitId)->map(function ($p) {
+                        return [
+                            'id'                => $p->id,
+                            'nomor_periode'     => $p->nomor_periode,
+                            'tanggal_mulai'     => $p->tanggal_mulai ? $p->tanggal_mulai->format('Y-m-d') : null,
+                            'tanggal_selesai'   => $p->tanggal_selesai ? $p->tanggal_selesai->format('Y-m-d') : null,
+                            'status'            => $p->status,
+                            'is_penyesuaian'    => (bool) $p->is_penyesuaian,
+                            'tampilkan_di_list' => (bool) $p->tampilkan_di_list,
+                        ];
+                    })->values()->all();
+                })
+                : [],
+            'periodeAlert' => fn () => ($user && $unitId)
+                ? Cache::remember("inertia_v1_periode_alert_{$unitId}", 120, fn () => $this->getPeriodeExpirationAlert($unitId))
+                : null,
+            'laporanHarianWarning' => fn () => ($user && $unitId)
+                ? Cache::remember("inertia_v1_lh_warn_{$unitId}", 300, fn () => $this->getLaporanHarianDokumentasiWarning($unitId))
+                : null,
+            'supplierWarning' => fn () => ($user && $unitId)
+                ? Cache::remember("inertia_v1_supplier_warn_{$unitId}", 300, fn () => $this->getSupplierWarning($unitId))
+                : null,
         ];
     }
 
@@ -270,12 +304,13 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        // Cek apakah SUDAH ADA periode yang akan datang:
-        // Periode yang tanggal mulainya setelah tanggal_selesai periode target ATAU setelah hari ini
-        $hasUpcoming = \App\Models\Periode::where(function ($query) use ($targetPeriode, $today) {
-            $query->where('tanggal_mulai', '>', $targetPeriode->tanggal_selesai)
-                  ->orWhere('tanggal_mulai', '>', $today);
-        })->where('id', '!=', $targetPeriode->id)->exists();
+        // Cek apakah SUDAH ADA periode yang akan datang (dari collection $periodes tanpa query tambahan):
+        $hasUpcoming = $periodes->contains(function ($p) use ($targetPeriode, $today) {
+            if ($p->id === $targetPeriode->id || !$p->tanggal_mulai) {
+                return false;
+            }
+            return $p->tanggal_mulai->gt($targetPeriode->tanggal_selesai) || $p->tanggal_mulai->gt($today);
+        });
 
         // KONDISI UTAMA: Muncul HANYA jika pengguna BELUM membuatkan periode yang akan datang
         if ($hasUpcoming) {
@@ -299,7 +334,7 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        $nextNomor = (\App\Models\Periode::max('nomor_periode') ?? 0) + 1;
+        $nextNomor = ((int) ($periodes->max('nomor_periode') ?? 0)) + 1;
 
         $tglMulaiIndo = $targetPeriode->tanggal_mulai
             ? $targetPeriode->tanggal_mulai->locale('id')->translatedFormat('d F Y')

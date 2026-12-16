@@ -2027,12 +2027,15 @@ class KeuanganController extends Controller
                 })
                 ->all();
 
-            // Data RAB (Rencana Anggaran Biaya)
+            // Data RAB (Rencana Anggaran Biaya): hanya dimuat ketika berada di tab RAB agar sub-halaman lain tidak terbebani payload jadwal_pm_harian (~1.5 MB)
             $selectedYear = (int) $request->input('tahun', now()->year);
-            $rabList = RabAnggaran::where('unit_sppg_id', $unitSppg->id)
-                ->where('tahun', $selectedYear)
-                ->orderBy('bulan', 'asc')
-                ->get();
+            $isRabTab = in_array($activeTab, ['rab', 'rab-anggaran', 'rencana-anggaran-biaya'], true);
+            $rabList = $isRabTab
+                ? RabAnggaran::where('unit_sppg_id', $unitSppg->id)
+                    ->where('tahun', $selectedYear)
+                    ->orderBy('bulan', 'asc')
+                    ->get()
+                : collect();
 
             $kopDokumen = SettingKopDokumen::where('unit_sppg_id', $unitSppg->id)->first();
             $rekeningUtama = RekeningBank::where('unit_sppg_id', $unitSppg->id)

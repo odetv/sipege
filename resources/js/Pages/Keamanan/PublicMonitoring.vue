@@ -35,6 +35,8 @@ import {
     ListChecks,
     Sparkles,
     Truck,
+    Camera,
+    X,
 } from "lucide-vue-next";
 import MiniGoogleMap from "./Partials/MiniGoogleMap.vue";
 import KeamananChecklistModal from "./Partials/KeamananChecklistModal.vue";
@@ -242,6 +244,16 @@ function toggleFullscreen() {
 // Modal Checklist Detail
 const showChecklistModal = ref(false);
 const activeChecklistDetail = ref(null);
+const activeFotoLightbox = ref({
+    show: false,
+    url: "",
+    title: "",
+});
+
+function openFotoLightbox(url, title = "Dokumentasi Foto Langsung") {
+    if (!url) return;
+    activeFotoLightbox.value = { show: true, url, title };
+}
 function openChecklist(detail) {
     activeChecklistDetail.value = detail;
     showChecklistModal.value = true;
@@ -1905,6 +1917,17 @@ onBeforeUnmount(() => {
                                                 )?.catatanTambahan
                                             }}</span>
                                         </div>
+                                        <!-- Foto Langsung Dokumentasi -->
+                                        <div v-if="rep.foto_url" class="pt-1">
+                                            <button
+                                                type="button"
+                                                @click="openFotoLightbox(rep.foto_url, `${rep.kategori_label} • ${rep.petugas_nama}`)"
+                                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                                            >
+                                                <Camera class="h-3.5 w-3.5" />
+                                                <span>Lihat Dokumentasi Foto Langsung</span>
+                                            </button>
+                                        </div>
                                     </div>
                                     <!-- Keterangan & Rincian Laporan Non-Checklist (Izin Keluar / Sedang di Luar / Kembali Jaga / Serah Terima) -->
                                     <div v-else class="space-y-2 text-xs">
@@ -1989,6 +2012,17 @@ onBeforeUnmount(() => {
                                         <div v-else class="text-xs text-slate-600">
                                             <span class="font-bold text-slate-900">Keterangan:</span>
                                             <span class="ml-1">{{ rep.uraian_kejadian || "Situasi aman terkendali." }}</span>
+                                        </div>
+
+                                        <div v-if="rep.foto_url" class="pt-1">
+                                            <button
+                                                type="button"
+                                                @click="openFotoLightbox(rep.foto_url, `${rep.kategori_label} • ${rep.petugas_nama}`)"
+                                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                                            >
+                                                <Camera class="h-3.5 w-3.5" />
+                                                <span>Lihat Dokumentasi Foto Langsung</span>
+                                            </button>
                                         </div>
                                     </div>
 
@@ -2115,5 +2149,38 @@ onBeforeUnmount(() => {
             :detail="activeChecklistDetail"
             @close="showChecklistModal = false"
         />
+
+        <!-- LIGHTBOX FOTO DOKUMENTASI KEAMANAN -->
+        <Teleport to="body">
+            <div
+                v-if="activeFotoLightbox.show"
+                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-xs"
+                style="z-index: 100010;"
+                @click.self="activeFotoLightbox.show = false"
+            >
+                <div class="w-full max-w-xl bg-slate-900 text-white rounded-2xl border border-white/15 shadow-2xl overflow-hidden">
+                    <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+                        <span class="text-xs font-bold flex items-center gap-2 truncate">
+                            <Camera class="h-4 w-4 text-emerald-400 shrink-0" />
+                            <span class="truncate">{{ activeFotoLightbox.title }}</span>
+                        </span>
+                        <button
+                            type="button"
+                            @click="activeFotoLightbox.show = false"
+                            class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+                    <div class="p-3 bg-black flex items-center justify-center">
+                        <img
+                            :src="activeFotoLightbox.url"
+                            :alt="activeFotoLightbox.title"
+                            class="max-h-[75vh] w-auto object-contain rounded-lg"
+                        />
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </div>
 </template>

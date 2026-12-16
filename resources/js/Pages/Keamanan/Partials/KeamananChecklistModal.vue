@@ -15,6 +15,7 @@ import {
     Check,
     AlertTriangle,
     FileText,
+    Camera,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -211,6 +212,19 @@ function formatWaktuWita(val) {
                             </p>
                         </div>
                     </div>
+                </div>
+
+                <!-- Foto Dokumentasi Langsung -->
+                <div v-if="detail?.foto_url" class="p-3 bg-emerald-50/60 rounded-2xl border border-emerald-200 space-y-2">
+                    <span class="text-[10.5px] font-bold text-emerald-900 uppercase flex items-center gap-1.5">
+                        <Camera class="h-3.5 w-3.5 text-emerald-700" />
+                        <span>Dokumentasi Foto Langsung</span>
+                    </span>
+                    <img
+                        :src="detail.foto_url"
+                        alt="Dokumentasi Foto Patroli Keamanan"
+                        class="w-full max-h-64 object-contain rounded-xl border border-emerald-200 bg-slate-950/90"
+                    />
                 </div>
 
                 <!-- Catatan Tambahan -->

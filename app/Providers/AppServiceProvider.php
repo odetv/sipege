@@ -2,6 +2,14 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Periode;
+use App\Models\Petugas;
+use App\Models\RekeningBank;
+use App\Models\SettingKopDokumen;
+use App\Models\Supplier;
+use App\Models\TenantFile;
+use App\Models\WorkOrder;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
@@ -32,6 +40,40 @@ class AppServiceProvider extends ServiceProvider
 
         Event::listen(MessageSent::class, function () {
             MailConfigService::recordSentEmail(config('mail.default', 'log'));
+        });
+
+        // Invalidasi instan cache Inertia shared props ketika data master/operasional berubah
+        $registerUnitCacheReset = function (string $modelClass, array $buckets): void {
+            $flush = static function ($model) use ($buckets): void {
+                $unitId = $model->unit_sppg_id ?? null;
+                if ($unitId) {
+                    foreach ($buckets as $b) {
+                        HandleInertiaRequests::forgetUnitCache((int) $unitId, $b);
+                    }
+                }
+            };
+            $modelClass::saved($flush);
+            $modelClass::deleted($flush);
+            if (method_exists($modelClass, 'restored')) {
+                $modelClass::restored($flush);
+            }
+        };
+
+        $registerUnitCacheReset(Periode::class, ['periodes', 'periode_alert', 'lh_warn']);
+        $registerUnitCacheReset(WorkOrder::class, ['lh_warn']);
+        $registerUnitCacheReset(TenantFile::class, ['lh_warn', 'logos']);
+        $registerUnitCacheReset(SettingKopDokumen::class, ['logos']);
+        $registerUnitCacheReset(RekeningBank::class, ['kas_bank']);
+        $registerUnitCacheReset(Supplier::class, ['supplier_warn']);
+        Petugas::saved(function ($model) {
+            if ($model->unit_sppg_id) {
+                HandleInertiaRequests::forgetUnitCache((int) $model->unit_sppg_id);
+            }
+        });
+        Petugas::deleted(function ($model) {
+            if ($model->unit_sppg_id) {
+                HandleInertiaRequests::forgetUnitCache((int) $model->unit_sppg_id);
+            }
         });
 
         if (

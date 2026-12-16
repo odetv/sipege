@@ -19,6 +19,8 @@ class WorkOrder extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['snapshot_pejabat'];
+
     protected static function booted()
     {
         static::creating(function ($model) {

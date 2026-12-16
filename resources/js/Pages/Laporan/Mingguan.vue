@@ -110,16 +110,21 @@ const filterPeriodeId = ref(
     initialMatchedPeriode ? String(initialMatchedPeriode.id) : "",
 );
 const filterIsAllTime = ref(false);
+const isLoadingRange = ref(false);
+const rangeError = ref("");
 
 watch(
     () => [props.startDate, props.endDate],
     ([newStart, newEnd]) => {
         if (newStart) filterStartDate.value = newStart;
         if (newEnd) filterEndDate.value = newEnd;
+        if (filterIsAllTime.value) return;
         const matched = findMatchingPeriode(newStart, newEnd);
         if (matched) {
             filterMode.value = "periode";
             filterPeriodeId.value = String(matched.id);
+        } else if (newStart && newEnd && newStart === newEnd && newStart === props.todayDate) {
+            filterMode.value = "hari_ini";
         } else {
             filterMode.value = "rentang";
         }
@@ -129,10 +134,31 @@ watch(
 function navigateToRange(s, e) {
     if (!s || !e) return;
     if (s === props.startDate && e === props.endDate) return;
+    isLoadingRange.value = true;
+    rangeError.value = "";
     router.get(
         route("laporan.laporan-mingguan"),
         { start_date: s, end_date: e },
-        { preserveState: true, preserveScroll: true },
+        {
+            only: [
+                "startDate",
+                "endDate",
+                "baseHariKe",
+                "workOrders",
+                "kelompokList",
+                "kepalaSppg",
+                "pejabatSppg",
+            ],
+            preserveState: true,
+            preserveScroll: true,
+            onError: () => {
+                rangeError.value =
+                    "Gagal memuat data rentang tanggal/periode. Silakan coba lagi.";
+            },
+            onFinish: () => {
+                isLoadingRange.value = false;
+            },
+        },
     );
 }
 
@@ -201,17 +227,25 @@ watch(
 const woNotesMap = ref({});
 
 // Daftar WO lokal agar upload/hapus foto bisa langsung update tanpa reload penuh
-const localWorkOrders = ref(JSON.parse(JSON.stringify(props.workOrders || [])));
+function cloneWeeklyWorkOrders(list) {
+    return (list || []).map((wo) => ({
+        ...wo,
+        dokumentasi_files: Array.isArray(wo.dokumentasi_files)
+            ? wo.dokumentasi_files.map((f) => ({ ...f }))
+            : [],
+    }));
+}
+
+const localWorkOrders = ref(cloneWeeklyWorkOrders(props.workOrders));
 watch(
     () => props.workOrders,
     (val) => {
-        localWorkOrders.value = JSON.parse(JSON.stringify(val || []));
+        localWorkOrders.value = cloneWeeklyWorkOrders(val);
     },
-    { deep: true },
 );
 
 watch(
-    localWorkOrders,
+    () => localWorkOrders.value,
     (list) => {
         (list || []).forEach((wo) => {
             if (!woNotesMap.value[wo.id]) {
@@ -219,7 +253,7 @@ watch(
             }
         });
     },
-    { immediate: true, deep: true },
+    { immediate: true },
 );
 
 const giziFields = [
@@ -276,46 +310,75 @@ const porsiRangeSummary = computed(() => {
 
 // Kendala & Penanganan (BAB III): seluruh tanggal kalender di rentang terpilih
 const kendalaOverrides = ref({});
+const confirmNonOpModal = ref(null); // { tanggal, woList }
 
-watch(
-    () => [props.startDate, props.endDate, localWorkOrders.value],
-    ([s, e]) => {
-        const dates = getCalendarDatesInRange(s, e);
-        const woDatesSet = new Set(
-            (localWorkOrders.value || [])
-                .map((w) => String(w.tanggal_distribusi || "").substring(0, 10))
-                .filter(Boolean),
-        );
-        dates.forEach((tgl) => {
-            if (!kendalaOverrides.value[tgl]) {
-                kendalaOverrides.value[tgl] = {
-                    status: woDatesSet.has(tgl)
-                        ? "operasional"
-                        : "tidak_operasional",
-                    alasan: "Libur",
-                    permasalahan: "Nihil",
-                    penanganan: "Nihil",
-                };
-            }
-        });
-    },
-    { immediate: true },
-);
+const woByDateMap = computed(() => {
+    const map = new Map();
+    (localWorkOrders.value || []).forEach((wo) => {
+        const tgl = String(wo.tanggal_distribusi || "").substring(0, 10);
+        if (!tgl) return;
+        if (!map.has(tgl)) map.set(tgl, []);
+        map.get(tgl).push(wo);
+    });
+    return map;
+});
+
+function applyKendalaStatus(tgl, status, isManual = true) {
+    const existing = kendalaOverrides.value[tgl] || {};
+    const alasan =
+        status === "tidak_operasional"
+            ? String(existing.alasan || "").trim() || "Libur"
+            : existing.alasan || "Libur";
+    kendalaOverrides.value = {
+        ...kendalaOverrides.value,
+        [tgl]: {
+            alasan,
+            permasalahan: existing.permasalahan ?? "Nihil",
+            penanganan: existing.penanganan ?? "Nihil",
+            status,
+            isManual,
+        },
+    };
+}
+
+function handleKendalaStatusChange(row, event) {
+    const nextVal = event?.target?.value;
+    if (!nextVal || !row) return;
+
+    if (nextVal === "tidak_operasional" && row.hasWo) {
+        if (event?.target) {
+            event.target.value = row.status;
+        }
+        confirmNonOpModal.value = {
+            tanggal: row.tanggal,
+            woList: row.woList || [],
+        };
+        return;
+    }
+
+    const matchesDefault = nextVal === row.defaultStatus;
+    applyKendalaStatus(row.tanggal, nextVal, !matchesDefault);
+}
+
+function confirmSwitchToNonOperasional() {
+    if (!confirmNonOpModal.value?.tanggal) return;
+    applyKendalaStatus(confirmNonOpModal.value.tanggal, "tidak_operasional", true);
+    confirmNonOpModal.value = null;
+}
+
+function cancelSwitchToNonOperasional() {
+    confirmNonOpModal.value = null;
+}
 
 const kendalaRows = computed(() => {
     const dates = getCalendarDatesInRange(props.startDate, props.endDate);
-    const woDatesSet = new Set(
-        (localWorkOrders.value || [])
-            .map((w) => String(w.tanggal_distribusi || "").substring(0, 10))
-            .filter(Boolean),
-    );
+    const map = woByDateMap.value;
 
-    const ensureEntry = (tgl) => {
+    const ensureEntry = (tgl, defStatus) => {
         if (!kendalaOverrides.value[tgl]) {
             kendalaOverrides.value[tgl] = {
-                status: woDatesSet.has(tgl)
-                    ? "operasional"
-                    : "tidak_operasional",
+                status: defStatus,
+                isManual: false,
                 alasan: "Libur",
                 permasalahan: "Nihil",
                 penanganan: "Nihil",
@@ -325,39 +388,43 @@ const kendalaRows = computed(() => {
     };
 
     return dates.map((tgl) => {
-        const defaultStatus = woDatesSet.has(tgl)
-            ? "operasional"
-            : "tidak_operasional";
+        const woList = map.get(tgl) || [];
+        const hasWo = woList.length > 0;
+        const defaultStatus = hasWo ? "operasional" : "tidak_operasional";
+        const resolveStatus = () => {
+            const entry = kendalaOverrides.value[tgl];
+            if (entry?.isManual && entry?.status) {
+                return entry.status;
+            }
+            return defaultStatus;
+        };
+
         return {
             tanggal: tgl,
+            hasWo,
+            woList,
+            defaultStatus,
+            get isManualOverride() {
+                return Boolean(kendalaOverrides.value[tgl]?.isManual);
+            },
             get status() {
-                return kendalaOverrides.value[tgl]?.status ?? defaultStatus;
+                return resolveStatus();
             },
             set status(val) {
-                const entry = ensureEntry(tgl);
-                entry.status = val;
-                if (
-                    val === "tidak_operasional" &&
-                    !String(entry.alasan || "").trim()
-                ) {
-                    entry.alasan = "Libur";
-                }
+                applyKendalaStatus(tgl, val, val !== defaultStatus);
             },
             get alasan() {
                 return kendalaOverrides.value[tgl]?.alasan ?? "Libur";
             },
             set alasan(val) {
-                const entry = ensureEntry(tgl);
+                const entry = ensureEntry(tgl, defaultStatus);
                 entry.alasan = val;
             },
             get isOperasional() {
-                return (
-                    (kendalaOverrides.value[tgl]?.status ?? defaultStatus) ===
-                    "operasional"
-                );
+                return resolveStatus() === "operasional";
             },
             get kegiatan() {
-                const st = kendalaOverrides.value[tgl]?.status ?? defaultStatus;
+                const st = resolveStatus();
                 if (st === "operasional") return "Operasional";
                 const reason = String(
                     kendalaOverrides.value[tgl]?.alasan ?? "Libur",
@@ -370,13 +437,13 @@ const kendalaRows = computed(() => {
                 return kendalaOverrides.value[tgl]?.permasalahan ?? "Nihil";
             },
             set permasalahan(val) {
-                ensureEntry(tgl).permasalahan = val;
+                ensureEntry(tgl, defaultStatus).permasalahan = val;
             },
             get penanganan() {
                 return kendalaOverrides.value[tgl]?.penanganan ?? "Nihil";
             },
             set penanganan(val) {
-                ensureEntry(tgl).penanganan = val;
+                ensureEntry(tgl, defaultStatus).penanganan = val;
             },
         };
     });
@@ -969,11 +1036,19 @@ async function handleDownloadPdf() {
             </div>
 
             <div
-                v-if="pdfError || uploadError"
+                v-if="isLoadingRange"
+                class="rounded-xl bg-blue-50 border border-blue-200 px-3.5 py-2.5 text-xs font-bold text-blue-800 flex items-center gap-2"
+            >
+                <Loader2 class="h-4 w-4 animate-spin text-blue-600 shrink-0" />
+                <span>Memuat data periode &amp; Work Order...</span>
+            </div>
+
+            <div
+                v-if="pdfError || uploadError || rangeError"
                 class="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs font-semibold text-rose-700 flex items-center gap-2"
             >
                 <AlertTriangle class="h-4 w-4 shrink-0" />
-                <span>{{ pdfError || uploadError }}</span>
+                <span>{{ rangeError || pdfError || uploadError }}</span>
             </div>
 
             <div
@@ -1700,17 +1775,33 @@ async function handleDownloadPdf() {
                                 <td
                                     class="px-3 py-2 font-semibold text-slate-900"
                                 >
-                                    {{ formatTanggalIndo(row.tanggal) }}
+                                    <div>{{ formatTanggalIndo(row.tanggal) }}</div>
+                                    <div
+                                        v-if="row.hasWo"
+                                        class="text-[10px] font-medium text-emerald-700 mt-0.5 truncate max-w-[180px]"
+                                        :title="row.woList.map((w) => `${w.nomor_wo || ''} ${w.nama_menu || ''}`.trim()).join(', ')"
+                                    >
+                                        Ada WO ({{ row.woList.map((w) => w.nomor_wo).filter(Boolean).join(", ") || `${row.woList.length} WO` }})
+                                    </div>
+                                    <div
+                                        v-else
+                                        class="text-[10px] font-medium text-slate-400 mt-0.5"
+                                    >
+                                        Tidak ada WO
+                                    </div>
                                 </td>
                                 <td class="px-3 py-2">
                                     <div class="space-y-1.5">
                                         <select
-                                            v-model="row.status"
+                                            :value="row.status"
+                                            @change="handleKendalaStatusChange(row, $event)"
                                             :class="[
                                                 'w-full h-8 px-2.5 text-xs font-bold rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer',
                                                 row.isOperasional
                                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                    : 'bg-slate-100 text-slate-700 border-slate-300',
+                                                    : row.hasWo
+                                                      ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                                      : 'bg-slate-100 text-slate-700 border-slate-300',
                                             ]"
                                         >
                                             <option value="operasional">
@@ -1720,6 +1811,12 @@ async function handleDownloadPdf() {
                                                 Tidak Operasional
                                             </option>
                                         </select>
+                                        <p
+                                            v-if="!row.isOperasional && row.hasWo"
+                                            class="text-[10px] font-semibold text-amber-700"
+                                        >
+                                            Diubah manual (terdapat WO aktif)
+                                        </p>
                                         <div
                                             v-if="!row.isOperasional"
                                             class="space-y-1"
@@ -2072,6 +2169,91 @@ async function handleDownloadPdf() {
                                     ? "Mengompres & Menyimpan..."
                                     : `Kompres Semua (${oversizedStoredPhotos.length})`
                             }}</span>
+                        </Button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- MODAL PERINGATAN KONFIRMASI: UBAH TANGGAL BER-WO MENJADI TIDAK OPERASIONAL -->
+        <Teleport to="body">
+            <div
+                v-if="confirmNonOpModal"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+                @click.self="cancelSwitchToNonOperasional"
+            >
+                <div
+                    class="w-full max-w-md rounded-2xl bg-white border border-amber-200 shadow-2xl overflow-hidden"
+                >
+                    <div
+                        class="px-5 py-4 bg-amber-50/90 border-b border-amber-200/80 flex items-start justify-between gap-3"
+                    >
+                        <div class="flex items-start gap-2.5">
+                            <div
+                                class="h-9 w-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"
+                            >
+                                <AlertTriangle class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-900">
+                                    Konfirmasi Status Tidak Operasional
+                                </h3>
+                                <p class="text-[11px] font-semibold text-amber-800 mt-0.5">
+                                    {{ formatTanggalIndo(confirmNonOpModal.tanggal) }}
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="cancelSwitchToNonOperasional"
+                            class="text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+
+                    <div class="p-5 space-y-3 text-xs text-slate-700 leading-relaxed">
+                        <p>
+                            Pada tanggal ini tercatat memiliki
+                            <strong class="text-slate-900">
+                                {{ confirmNonOpModal.woList.length }} Work Order
+                            </strong>
+                            aktif:
+                        </p>
+                        <ul class="space-y-1 rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px]">
+                            <li
+                                v-for="wo in confirmNonOpModal.woList"
+                                :key="wo.id"
+                                class="font-semibold text-slate-800"
+                            >
+                                • {{ wo.nomor_wo || "WO" }} — {{ wo.nama_menu || "Menu Harian" }}
+                            </li>
+                        </ul>
+                        <p class="text-slate-600">
+                            Secara otomatis tanggal yang memiliki Work Order berstatus
+                            <strong class="text-emerald-700">Operasional</strong>.
+                            Apakah Anda yakin tetap ingin mengubah status tanggal ini menjadi
+                            <strong class="text-amber-700">Tidak Operasional</strong> pada BAB III Laporan Mingguan?
+                        </p>
+                    </div>
+
+                    <div
+                        class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2"
+                    >
+                        <Button
+                            type="button"
+                            variant="outline"
+                            @click="cancelSwitchToNonOperasional"
+                            class="h-9 px-3.5 rounded-xl text-xs font-bold cursor-pointer"
+                        >
+                            Batal (Tetap Operasional)
+                        </Button>
+                        <Button
+                            type="button"
+                            @click="confirmSwitchToNonOperasional"
+                            class="h-9 px-4 rounded-xl text-xs font-bold cursor-pointer bg-amber-600 hover:bg-amber-700 text-white"
+                        >
+                            Ya, Ubah ke Tidak Operasional
                         </Button>
                     </div>
                 </div>

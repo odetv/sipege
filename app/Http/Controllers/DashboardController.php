@@ -93,21 +93,24 @@ class DashboardController extends Controller
         $pengawasGizi = null;
         $pengawasKeuangan = null;
         if ($unitSppg) {
-            $pengawasGizi = \App\Models\Petugas::where('unit_sppg_id', $unitSppg->id)
+            $pengawasRows = \App\Models\Petugas::where('unit_sppg_id', $unitSppg->id)
                 ->where(function ($q) {
                     $q->where('jabatan', 'like', '%Pengawas Gizi%')
-                      ->orWhere('jabatan', 'like', '%PLOG%');
-                })
-                ->orderByRaw("CASE WHEN status = 'Aktif' THEN 0 ELSE 1 END")
-                ->first();
-
-            $pengawasKeuangan = \App\Models\Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->where(function ($q) {
-                    $q->where('jabatan', 'like', '%Pengawas Keuangan%')
+                      ->orWhere('jabatan', 'like', '%PLOG%')
+                      ->orWhere('jabatan', 'like', '%Pengawas Keuangan%')
                       ->orWhere('jabatan', 'like', '%PLOK%');
                 })
                 ->orderByRaw("CASE WHEN status = 'Aktif' THEN 0 ELSE 1 END")
-                ->first();
+                ->get(['id', 'nama', 'jabatan', 'status']);
+
+            $pengawasGizi = $pengawasRows->first(function ($p) {
+                $j = (string) $p->jabatan;
+                return str_contains($j, 'Pengawas Gizi') || str_contains($j, 'PLOG');
+            });
+            $pengawasKeuangan = $pengawasRows->first(function ($p) {
+                $j = (string) $p->jabatan;
+                return str_contains($j, 'Pengawas Keuangan') || str_contains($j, 'PLOK');
+            });
         }
 
         // Ringkasan Keuangan: Saldo Akhir, Uang Masuk Hari Ini, Uang Keluar Hari Ini, dan Transaksi Tertunda
@@ -128,82 +131,48 @@ class DashboardController extends Controller
             $saldoAwalRow = \App\Models\KeuanganSaldoAwal::where('unit_sppg_id', $unitSppg->id)->first();
             $saldoAwalNominal = $saldoAwalRow ? (float)$saldoAwalRow->nominal : 0;
 
-            // Masuk hari ini (Penyesuaian Masuk + Transaksi Masuk)
-            $masukHariIni = (float)\App\Models\KeuanganPenyesuaian::where('unit_sppg_id', $unitSppg->id)
-                ->whereDate('tanggal', $todayStr)
-                ->where('arah', 'masuk')
-                ->sum('jumlah')
-                + (float)\App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
-                ->whereDate('tanggal', $todayStr)
-                ->where('status', 'Disetujui')
-                ->where(function ($q) {
-                    $q->where('arus', 'Masuk')
-                      ->orWhere(function ($sq) {
-                          $sq->whereNull('arus')->where('kategori', 'Dana Bantuan Pemerintah');
-                      });
-                })
-                ->sum('nominal');
+            // 1. Agregasi Penyesuaian Keuangan dalam 1 query tunggal
+            $penyesuaianAgg = \App\Models\KeuanganPenyesuaian::where('unit_sppg_id', $unitSppg->id)
+                ->selectRaw("
+                    COALESCE(SUM(CASE WHEN arah = 'masuk' THEN jumlah ELSE 0 END), 0) as total_masuk,
+                    COALESCE(SUM(CASE WHEN arah = 'keluar' THEN jumlah ELSE 0 END), 0) as total_keluar,
+                    COALESCE(SUM(CASE WHEN arah = 'masuk' AND tanggal::date = ? THEN jumlah ELSE 0 END), 0) as masuk_hari_ini,
+                    COALESCE(SUM(CASE WHEN arah = 'keluar' AND tanggal::date = ? THEN jumlah ELSE 0 END), 0) as keluar_hari_ini
+                ", [$todayStr, $todayStr])
+                ->first();
 
-            // Keluar hari ini (Penyesuaian Keluar + Transaksi Keluar + PO Terverifikasi hari ini)
-            $keluarHariIni = (float)\App\Models\KeuanganPenyesuaian::where('unit_sppg_id', $unitSppg->id)
-                ->whereDate('tanggal', $todayStr)
-                ->where('arah', 'keluar')
-                ->sum('jumlah')
-                + (float)\App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
-                ->whereDate('tanggal', $todayStr)
-                ->where('status', 'Disetujui')
-                ->where(function ($q) {
-                    $q->where('arus', 'Keluar')
-                      ->orWhere(function ($sq) {
-                          $sq->whereNull('arus')->where('kategori', '!=', 'Dana Bantuan Pemerintah');
-                      });
-                })
-                ->sum('nominal')
-                + (float)\App\Models\PurchaseOrderItem::whereHas('purchaseOrder', function ($q) use ($unitSppg, $todayStr) {
-                    $q->where('unit_sppg_id', $unitSppg->id)
-                        ->whereDate('tanggal', $todayStr)
-                        ->whereIn('status_po', ['Terverifikasi', 'Siap Produksi', 'Selesai']);
-                })->sum(\Illuminate\Support\Facades\DB::raw('COALESCE(subtotal_aktual, COALESCE(qty_beli_po_kg, gross_kg) * COALESCE(harga_aktual, harga_master))'));
+            // 2. Agregasi Transaksi Keuangan (Disetujui + Ditunda) dalam 1 query tunggal
+            $trxAgg = \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
+                ->whereIn('status', ['Disetujui', 'Ditunda'])
+                ->selectRaw("
+                    COALESCE(SUM(CASE WHEN status = 'Disetujui' AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_masuk,
+                    COALESCE(SUM(CASE WHEN status = 'Disetujui' AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_keluar,
+                    COALESCE(SUM(CASE WHEN status = 'Disetujui' AND tanggal::date = ? AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as masuk_hari_ini,
+                    COALESCE(SUM(CASE WHEN status = 'Disetujui' AND tanggal::date = ? AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as keluar_hari_ini,
+                    COALESCE(SUM(CASE WHEN status = 'Ditunda' THEN 1 ELSE 0 END), 0) as jumlah_tertunda,
+                    COALESCE(SUM(CASE WHEN status = 'Ditunda' THEN nominal ELSE 0 END), 0) as nominal_tertunda
+                ", [$todayStr, $todayStr])
+                ->first();
 
-            // Total Seluruh Uang Masuk Akumulasi
-            $totalMasuk = (float)\App\Models\KeuanganPenyesuaian::where('unit_sppg_id', $unitSppg->id)
-                ->where('arah', 'masuk')
-                ->sum('jumlah')
-                + (float)\App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
-                ->where('status', 'Disetujui')
-                ->where(function ($q) {
-                    $q->where('arus', 'Masuk')
-                      ->orWhere(function ($sq) {
-                          $sq->whereNull('arus')->where('kategori', 'Dana Bantuan Pemerintah');
-                      });
-                })
-                ->sum('nominal');
+            // 3. Agregasi PO Item Terverifikasi (Total & Hari Ini) dalam 1 query tunggal
+            $poAgg = \App\Models\PurchaseOrderItem::query()
+                ->join('purchase_orders', 'purchase_order_items.purchase_order_id', '=', 'purchase_orders.id')
+                ->where('purchase_orders.unit_sppg_id', $unitSppg->id)
+                ->whereIn('purchase_orders.status_po', ['Terverifikasi', 'Siap Produksi', 'Selesai'])
+                ->selectRaw("
+                    COALESCE(SUM(COALESCE(purchase_order_items.subtotal_aktual, COALESCE(purchase_order_items.qty_beli_po_kg, purchase_order_items.gross_kg) * COALESCE(purchase_order_items.harga_aktual, purchase_order_items.harga_master))), 0) as total_po,
+                    COALESCE(SUM(CASE WHEN purchase_orders.tanggal::date = ? THEN COALESCE(purchase_order_items.subtotal_aktual, COALESCE(purchase_order_items.qty_beli_po_kg, purchase_order_items.gross_kg) * COALESCE(purchase_order_items.harga_aktual, purchase_order_items.harga_master)) ELSE 0 END), 0) as po_hari_ini
+                ", [$todayStr])
+                ->first();
 
-            // Total Seluruh Uang Keluar Akumulasi
-            $totalKeluar = (float)\App\Models\KeuanganPenyesuaian::where('unit_sppg_id', $unitSppg->id)
-                ->where('arah', 'keluar')
-                ->sum('jumlah')
-                + (float)\App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
-                ->where('status', 'Disetujui')
-                ->where(function ($q) {
-                    $q->where('arus', 'Keluar')
-                      ->orWhere(function ($sq) {
-                          $sq->whereNull('arus')->where('kategori', '!=', 'Dana Bantuan Pemerintah');
-                      });
-                })
-                ->sum('nominal')
-                + (float)\App\Models\PurchaseOrderItem::whereHas('purchaseOrder', function ($q) use ($unitSppg) {
-                    $q->where('unit_sppg_id', $unitSppg->id)
-                        ->whereIn('status_po', ['Terverifikasi', 'Siap Produksi', 'Selesai']);
-                })->sum(\Illuminate\Support\Facades\DB::raw('COALESCE(subtotal_aktual, COALESCE(qty_beli_po_kg, gross_kg) * COALESCE(harga_aktual, harga_master))'));
+            $masukHariIni = (float) ($penyesuaianAgg->masuk_hari_ini ?? 0) + (float) ($trxAgg->masuk_hari_ini ?? 0);
+            $keluarHariIni = (float) ($penyesuaianAgg->keluar_hari_ini ?? 0) + (float) ($trxAgg->keluar_hari_ini ?? 0) + (float) ($poAgg->po_hari_ini ?? 0);
+            $totalMasuk = (float) ($penyesuaianAgg->total_masuk ?? 0) + (float) ($trxAgg->total_masuk ?? 0);
+            $totalKeluar = (float) ($penyesuaianAgg->total_keluar ?? 0) + (float) ($trxAgg->total_keluar ?? 0) + (float) ($poAgg->total_po ?? 0);
 
             $saldoAkhir = $saldoAwalNominal + $totalMasuk - $totalKeluar;
-
-            // Transaksi Tertunda (Status Ditunda yang perlu verifikasi/persetujuan)
-            $trxTertundaQuery = \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
-                ->where('status', 'Ditunda');
-            $jumlahTertunda = (int) $trxTertundaQuery->count();
-            $nominalTertunda = (float) $trxTertundaQuery->sum('nominal');
+            $jumlahTertunda = (int) ($trxAgg->jumlah_tertunda ?? 0);
+            $nominalTertunda = (float) ($trxAgg->nominal_tertunda ?? 0);
 
             $keuanganSummary = [
                 'saldo_akhir' => (float)$saldoAkhir,
