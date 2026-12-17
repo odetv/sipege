@@ -20,28 +20,35 @@ class KategoriKpmController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
-        // Jika belum ada data kategori KPM di database, inisialisasi default 11 kategori standar BGN
-        $count = KategoriKpm::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))->count();
-        if ($count === 0) {
-            KategoriKpm::seedDefaults($unitId);
-        }
+        $memo = null;
+        $resolve = function () use (&$memo, $unitId): array {
+            if ($memo !== null) {
+                return $memo;
+            }
+            $count = KategoriKpm::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))->count();
+            if ($count === 0) {
+                KategoriKpm::seedDefaults($unitId);
+            }
 
-        $kategoriList = KategoriKpm::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))
-            ->orderBy('urutan', 'asc')
-            ->orderBy('id', 'asc')
-            ->get();
+            $kategoriList = KategoriKpm::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))
+                ->orderBy('urutan', 'asc')
+                ->orderBy('id', 'asc')
+                ->get();
 
-        $summary = [
-            'total_kategori' => $kategoriList->count(),
-            'total_pagu_8000' => $kategoriList->where('pagu_per_porsi', 8000)->count(),
-            'total_pagu_10000' => $kategoriList->where('pagu_per_porsi', 10000)->count(),
-            'total_aktif' => $kategoriList->where('status', 'Aktif')->count(),
-            'rata_rata_pagu' => (int) round($kategoriList->avg('pagu_per_porsi') ?: 0),
-        ];
+            $summary = [
+                'total_kategori' => $kategoriList->count(),
+                'total_pagu_8000' => $kategoriList->where('pagu_per_porsi', 8000)->count(),
+                'total_pagu_10000' => $kategoriList->where('pagu_per_porsi', 10000)->count(),
+                'total_aktif' => $kategoriList->where('status', 'Aktif')->count(),
+                'rata_rata_pagu' => (int) round($kategoriList->avg('pagu_per_porsi') ?: 0),
+            ];
+
+            return $memo = ['kategoriList' => $kategoriList, 'summary' => $summary];
+        };
 
         return Inertia::render('Pengaturan/KategoriKpm', [
-            'kategoriList' => $kategoriList,
-            'summary' => $summary,
+            'kategoriList' => Inertia::defer(fn () => $resolve()['kategoriList']),
+            'summary' => Inertia::defer(fn () => $resolve()['summary']),
             'unitSppg' => $unitSppg,
         ]);
     }

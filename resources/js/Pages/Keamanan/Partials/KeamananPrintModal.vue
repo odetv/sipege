@@ -19,6 +19,10 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    petugasKeamanan: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const emit = defineEmits(['close']);
@@ -55,6 +59,12 @@ const formattedTanggal = computed(() => {
     } catch {
         return props.mutasi.tanggal;
     }
+});
+const securitySigners = computed(() => {
+    const names = (props.petugasKeamanan || []).map((p) => p?.nama).filter(Boolean);
+    if (names.length > 0) return names;
+    const fallback = props.mutasi?.petugas_nama || props.mutasi?.petugas?.nama;
+    return fallback ? [fallback] : ['Petugas Keamanan'];
 });
 </script>
 
@@ -100,8 +110,8 @@ const formattedTanggal = computed(() => {
                         <h2 class="text-base sm:text-lg font-black uppercase tracking-wider text-slate-950">
                             {{ unitSppg?.nama || 'SATUAN PELAYANAN PROGRAM GIZI (SPPG)' }}
                         </h2>
-                        <h3 class="text-xs sm:text-sm font-bold text-slate-700">
-                            BERITA ACARA &amp; BUKU MUTASI PATROLI KEAMANAN 24 JAM
+                        <h3 class="text-xs sm:text-sm font-bold text-slate-700 mt-1">
+                            LAPORAN MUTASI KEAMANAN SPPG
                         </h3>
                         <p class="text-[11px] text-slate-500 font-sans mt-0.5">
                             {{ unitSppg?.alamat || 'Wilayah Operasional Pelayanan MBG' }} • Telp: {{ unitSppg?.no_telp || '-' }}
@@ -117,7 +127,7 @@ const formattedTanggal = computed(() => {
                                     <td class="font-bold py-0.5">: {{ formattedTanggal }}</td>
                                 </tr>
                                 <tr>
-                                    <td class="text-slate-500 py-0.5">Siklus Patroli</td>
+                                    <td class="text-slate-500 py-0.5">Siklus Tugas Jaga</td>
                                     <td class="font-bold py-0.5">: 24 Jam Penuh (24 Interval Pengecekan)</td>
                                 </tr>
                             </table>
@@ -147,7 +157,7 @@ const formattedTanggal = computed(() => {
                     <!-- TABEL MUTASI 24 JAM -->
                     <div class="my-3">
                         <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800 mb-1.5 font-sans">
-                            I. JURNAL PENGECEKAN PATROLI KEAMANAN 24 JAM
+                            I. JURNAL PENGECEKAN TUGAS JAGA KEAMANAN 24 JAM
                         </h4>
                         <div class="border border-slate-300 rounded-lg overflow-hidden">
                             <table class="w-full text-[11px] font-sans border-collapse text-left">
@@ -197,7 +207,7 @@ const formattedTanggal = computed(() => {
                                     </tr>
                                     <tr v-if="!mutasi?.details || mutasi.details.length === 0">
                                         <td colspan="6" class="py-6 text-center text-slate-400 italic font-sans">
-                                            Belum ada data rincian patroli 24 jam untuk tanggal ini.
+                                            Belum ada data rincian tugas jaga 24 jam untuk tanggal ini.
                                         </td>
                                     </tr>
                                 </tbody>
@@ -269,23 +279,23 @@ const formattedTanggal = computed(() => {
                     </div>
 
                     <!-- TANDA TANGAN PENGESAHAN -->
-                    <div class="grid grid-cols-2 gap-8 mt-10 pt-4 text-xs font-sans text-center">
-                        <div>
-                            <p class="text-slate-500 mb-1">Petugas Jaga Keamanan,</p>
+                    <div class="grid gap-6 mt-10 pt-4 text-xs font-sans text-center" :class="securitySigners.length >= 2 ? 'grid-cols-3' : 'grid-cols-2'">
+                        <div v-for="(namaPetugas, sIdx) in securitySigners" :key="sIdx">
+                            <p class="text-slate-500 mb-1">
+                                {{ securitySigners.length > 1 ? `Petugas Keamanan ${sIdx + 1},` : 'Petugas Jaga Keamanan,' }}
+                            </p>
                             <div class="h-16"></div>
                             <p class="font-bold text-slate-900 underline uppercase">
-                                {{ mutasi?.petugas_nama || mutasi?.petugas?.nama || 'Petugas Keamanan' }}
+                                {{ namaPetugas }}
                             </p>
-                            <p class="text-[11px] text-slate-500">Divisi Keamanan SPPG</p>
                         </div>
                         <div>
                             <p class="text-slate-500 mb-1">Mengetahui,</p>
-                            <p class="text-slate-500 mb-1">Kepala SPPG / Koordinator,</p>
+                            <p class="text-slate-500 mb-1">Kepala SPPG,</p>
                             <div class="h-14"></div>
                             <p class="font-bold text-slate-900 underline uppercase">
                                 {{ pejabatSppg?.kepala_sppg || 'Kepala SPPG' }}
                             </p>
-                            <p class="text-[11px] text-slate-500">Satuan Pelayanan Program Gizi</p>
                         </div>
                     </div>
                 </div>

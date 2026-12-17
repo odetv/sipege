@@ -875,177 +875,185 @@ class GiziController extends Controller
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
 
-        $kelompokList = [];
-        $totalPenerima = 0;
-        $totalPorsiKecil = 0;
-        $totalPorsiBesar = 0;
-        $kategoriCount = [];
-        $workOrders = [];
-        $activeWorkOrder = null;
-        $resepsList = [];
+        $selectedFta = $request->query('fta', 'indo.fta');
+        $returnTo = $request->query('from');
+        $returnTanggal = $request->query('return_tanggal');
 
-        if ($unitSppg) {
-            $resepsList = Resep::where('unit_sppg_id', $unitSppg->id)
-                ->orderBy('created_at', 'desc')
-                ->get();
+        $memoGizi = null;
+        $resolveGizi = function () use (&$memoGizi, $request, $user, $unitSppg, $activeTab, $selectedFta): array {
+            if ($memoGizi !== null) {
+                return $memoGizi;
+            }
 
-            $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
+            $kelompokList = [];
+            $totalPenerima = 0;
+            $totalPorsiKecil = 0;
+            $totalPorsiBesar = 0;
+            $kategoriCount = [];
+            $workOrders = [];
+            $activeWorkOrder = null;
+            $resepsList = [];
 
-            $totalPenerima = $kelompokList->sum('total_penerima');
-            $totalPorsiKecil = $kelompokList->sum('total_porsi_kecil');
-            $totalPorsiBesar = $kelompokList->sum('total_porsi_besar');
+            if ($unitSppg) {
+                $resepsList = Resep::where('unit_sppg_id', $unitSppg->id)
+                    ->orderBy('created_at', 'desc')
+                    ->get();
 
-            $kategoriCount = $kelompokList->groupBy('kategori')->map(function ($items) {
-                return [
-                    'count' => $items->count(),
-                    'total_penerima' => $items->sum('total_penerima'),
-                    'total_porsi_kecil' => $items->sum('total_porsi_kecil'),
-                    'total_porsi_besar' => $items->sum('total_porsi_besar'),
-                ];
-            });
+                $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
 
-            // Load all Work Orders for this unit (tanpa kolom TOAST snapshot_kelompok)
-            $wkCols = 'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi';
-            $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg->id)
-                ->with(['items', $wkCols, 'purchaseOrder'])
-                ->orderBy('tanggal_distribusi', 'desc')
-                ->get();
+                $totalPenerima = $kelompokList->sum('total_penerima');
+                $totalPorsiKecil = $kelompokList->sum('total_porsi_kecil');
+                $totalPorsiBesar = $kelompokList->sum('total_porsi_besar');
 
-            foreach ($workOrders as $wo) {
-                if (empty($wo->uuid)) {
-                    $wo->uuid = (string) \Illuminate\Support\Str::uuid();
-                    $wo->saveQuietly();
+                $kategoriCount = $kelompokList->groupBy('kategori')->map(function ($items) {
+                    return [
+                        'count' => $items->count(),
+                        'total_penerima' => $items->sum('total_penerima'),
+                        'total_porsi_kecil' => $items->sum('total_porsi_kecil'),
+                        'total_porsi_besar' => $items->sum('total_porsi_besar'),
+                    ];
+                });
+
+                $wkCols = 'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi';
+                $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg->id)
+                    ->with(['items', $wkCols, 'purchaseOrder'])
+                    ->orderBy('tanggal_distribusi', 'desc')
+                    ->get();
+
+                foreach ($workOrders as $wo) {
+                    if (empty($wo->uuid)) {
+                        $wo->uuid = (string) \Illuminate\Support\Str::uuid();
+                        $wo->saveQuietly();
+                    }
+                }
+
+                $woQuery = $request->query('id') ?: ($request->query('uuid') ?: $request->query('wo_id'));
+                if ($woQuery) {
+                    $woQueryStr = (string) $woQuery;
+                    $activeWorkOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
+                        ->where(function ($q) use ($woQueryStr) {
+                            if (is_numeric($woQueryStr)) {
+                                $q->where('id', (int) $woQueryStr);
+                            } elseif (\Illuminate\Support\Str::isUuid($woQueryStr)) {
+                                $q->where('uuid', $woQueryStr);
+                            } else {
+                                $q->where('nomor_wo', $woQueryStr);
+                            }
+                        })
+                        ->with(['items', $wkCols, 'purchaseOrder'])
+                        ->first();
+                } elseif ($request->query('tanggal')) {
+                    $activeWorkOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
+                        ->where('tanggal_distribusi', $request->query('tanggal'))
+                        ->with(['items', $wkCols, 'purchaseOrder'])
+                        ->first();
+                }
+
+                if ($activeWorkOrder && empty($activeWorkOrder->uuid)) {
+                    $activeWorkOrder->uuid = (string) \Illuminate\Support\Str::uuid();
+                    $activeWorkOrder->saveQuietly();
                 }
             }
 
-            // Load active work order if requested via query (support id, uuid, wo_id, or tanggal)
-            $woQuery = $request->query('id') ?: ($request->query('uuid') ?: $request->query('wo_id'));
-            if ($woQuery) {
-                $woQueryStr = (string) $woQuery;
-                $activeWorkOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
-                    ->where(function ($q) use ($woQueryStr) {
-                        if (is_numeric($woQueryStr)) {
-                            $q->where('id', (int) $woQueryStr);
-                        } elseif (\Illuminate\Support\Str::isUuid($woQueryStr)) {
-                            $q->where('uuid', $woQueryStr);
-                        } else {
-                            $q->where('nomor_wo', $woQueryStr);
-                        }
-                    })
-                    ->with(['items', $wkCols, 'purchaseOrder'])
-                    ->first();
-            } elseif ($request->query('tanggal')) {
-                $activeWorkOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
-                    ->where('tanggal_distribusi', $request->query('tanggal'))
-                    ->with(['items', $wkCols, 'purchaseOrder'])
-                    ->first();
+            $needsFullTkpi = in_array($activeTab, ['database-pangan', 'tkpi', 'rancang-menu', 'buat-menu']);
+
+            $nutrisurveyCatalog = $this->getNutrisurveyFileCatalog();
+            $validFtaFiles = array_column($nutrisurveyCatalog, 'filename');
+            $resolvedFta = in_array($selectedFta, $validFtaFiles) ? $selectedFta : 'indo.fta';
+
+            $ftaPath = $this->getNutrisurveyPath($resolvedFta);
+            $ftaKey = \App\Services\PanganPathResolver::cacheKeyWithMtime("tkpi_fta_data_parsed_v2_{$resolvedFta}", $ftaPath);
+            $ftaData = $needsFullTkpi ? Cache::rememberForever($ftaKey, function () use ($ftaPath) {
+                return file_exists($ftaPath) ? $this->parseFtaData($ftaPath) : [];
+            }) : [];
+
+            $csvPath = $this->getTkpiCsvPath();
+            $csvKey = \App\Services\PanganPathResolver::cacheKeyWithMtime('tkpi_csv_data_parsed_v2', $csvPath);
+            $csvData = $needsFullTkpi ? Cache::rememberForever($csvKey, function () use ($csvPath) {
+                return file_exists($csvPath) ? $this->parseCsvData($csvPath) : [];
+            }) : [];
+
+            $xlsxPath = $this->getTkpiXlsxPath();
+            $xlsxKey = \App\Services\PanganPathResolver::cacheKeyWithMtime('tkpi_xlsx_data_parsed_v2', $xlsxPath);
+            $xlsxData = $needsFullTkpi ? Cache::rememberForever($xlsxKey, function () use ($xlsxPath) {
+                return file_exists($xlsxPath) ? $this->parseXlsxData($xlsxPath) : [];
+            }) : [];
+
+            $fatsecretService = app(\App\Services\FatSecretService::class);
+            $fatsecretData = $needsFullTkpi ? $fatsecretService->getPopularFoods() : [];
+
+            $defaultSource = ($activeWorkOrder && !empty($activeWorkOrder->database_pangan))
+                ? $activeWorkOrder->database_pangan
+                : 'tkpi2020';
+
+            $periodes = Periode::getUntukDropdown()->map(function ($p) {
+                return [
+                    'id'              => $p->id,
+                    'nomor_periode'   => $p->nomor_periode,
+                    'tanggal_mulai'   => $p->tanggal_mulai?->format('Y-m-d'),
+                    'tanggal_selesai' => $p->tanggal_selesai?->format('Y-m-d'),
+                    'status'          => $p->status,
+                ];
+            });
+
+            $pejabatHistory = null;
+            if ($unitSppg) {
+                $pejabatDate = $request->query('tanggal') ?: now()->toDateString();
+                $pejabatHistory = MasterHistoryService::pejabatAsOf($unitSppg->id, $pejabatDate);
             }
 
-            if ($activeWorkOrder && empty($activeWorkOrder->uuid)) {
-                $activeWorkOrder->uuid = (string) \Illuminate\Support\Str::uuid();
-                $activeWorkOrder->saveQuietly();
-            }
-        }
-
-        $needsFullTkpi = in_array($activeTab, ['database-pangan', 'tkpi', 'rancang-menu', 'buat-menu']);
-
-        // Katalog seluruh database NutriSurvey (.fta / .dat) internasional
-        $nutrisurveyCatalog = $this->getNutrisurveyFileCatalog();
-        $selectedFta = $request->query('fta', 'indo.fta');
-        $validFtaFiles = array_column($nutrisurveyCatalog, 'filename');
-        if (!in_array($selectedFta, $validFtaFiles)) {
-            $selectedFta = 'indo.fta';
-        }
-
-        $ftaPath = $this->getNutrisurveyPath($selectedFta);
-        $ftaKey = \App\Services\PanganPathResolver::cacheKeyWithMtime("tkpi_fta_data_parsed_v2_{$selectedFta}", $ftaPath);
-        $ftaData = $needsFullTkpi ? Cache::rememberForever($ftaKey, function () use ($ftaPath) {
-            return file_exists($ftaPath) ? $this->parseFtaData($ftaPath) : [];
-        }) : [];
-
-        $csvPath = $this->getTkpiCsvPath();
-        $csvKey = \App\Services\PanganPathResolver::cacheKeyWithMtime('tkpi_csv_data_parsed_v2', $csvPath);
-        $csvData = $needsFullTkpi ? Cache::rememberForever($csvKey, function () use ($csvPath) {
-            return file_exists($csvPath) ? $this->parseCsvData($csvPath) : [];
-        }) : [];
-
-        $xlsxPath = $this->getTkpiXlsxPath();
-        $xlsxKey = \App\Services\PanganPathResolver::cacheKeyWithMtime('tkpi_xlsx_data_parsed_v2', $xlsxPath);
-        $xlsxData = $needsFullTkpi ? Cache::rememberForever($xlsxKey, function () use ($xlsxPath) {
-            return file_exists($xlsxPath) ? $this->parseXlsxData($xlsxPath) : [];
-        }) : [];
-
-        $fatsecretService = app(\App\Services\FatSecretService::class);
-        $fatsecretData = $needsFullTkpi ? $fatsecretService->getPopularFoods() : [];
-
-        $defaultSource = ($activeWorkOrder && !empty($activeWorkOrder->database_pangan))
-            ? $activeWorkOrder->database_pangan
-            : 'tkpi2020';
-
-        $initialTkpiList = match ($defaultSource) {
-            'fta' => (!empty($ftaData) ? $ftaData : (!empty($xlsxData) ? $xlsxData : $csvData)),
-            'tkpi2020', 'xlsx' => (!empty($xlsxData) ? $xlsxData : (!empty($csvData) ? $csvData : $ftaData)),
-            'csv' => (!empty($csvData) ? $csvData : (!empty($xlsxData) ? $xlsxData : $ftaData)),
-            'fatsecret' => (!empty($fatsecretData) ? $fatsecretData : (!empty($xlsxData) ? $xlsxData : $csvData)),
-            default => (!empty($xlsxData) ? $xlsxData : (!empty($csvData) ? $csvData : $ftaData)),
-        };
-
-        $periodes = Periode::getUntukDropdown()->map(function ($p) {
-            return [
-                'id'              => $p->id,
-                'nomor_periode'   => $p->nomor_periode,
-                'tanggal_mulai'   => $p->tanggal_mulai?->format('Y-m-d'),
-                'tanggal_selesai' => $p->tanggal_selesai?->format('Y-m-d'),
-                'status'          => $p->status,
+            $pejabatSppg = [
+                'kepala_sppg' => !empty($pejabatHistory['kepala_sppg']) ? $pejabatHistory['kepala_sppg'] : ($unitSppg?->nama_kepala ?? ''),
+                'pengawas_gizi' => $pejabatHistory['pengawas_gizi'] ?? '',
+                'kota' => $unitSppg?->kabupaten ?? 'Buleleng',
             ];
-        });
 
-        $kepalaSppg = null;
-        $pengawasGizi = null;
-        $pejabatHistory = null;
-        if ($unitSppg) {
-            $pejabatDate = $request->query('tanggal') ?: now()->toDateString();
-            $pejabatHistory = MasterHistoryService::pejabatAsOf($unitSppg->id, $pejabatDate);
-        }
-
-        $pejabatSppg = [
-            'kepala_sppg' => !empty($pejabatHistory['kepala_sppg']) ? $pejabatHistory['kepala_sppg'] : ($unitSppg?->nama_kepala ?? ''),
-            'pengawas_gizi' => $pejabatHistory['pengawas_gizi'] ?? '',
-            'kota' => $unitSppg?->kabupaten ?? 'Buleleng',
-        ];
+            return $memoGizi = [
+                'pejabatSppg' => $pejabatSppg,
+                'kelompokList' => $kelompokList,
+                'defaultSource' => $defaultSource,
+                'tkpiDatasets' => [
+                    'fta' => $ftaData,
+                    'csv' => $csvData,
+                    'tkpi2020' => $xlsxData,
+                    'fatsecret' => $fatsecretData,
+                ],
+                'nutrisurveyFiles' => $nutrisurveyCatalog,
+                'workOrdersList' => $workOrders,
+                'activeWorkOrder' => $activeWorkOrder,
+                'periodes' => $periodes,
+                'resepsList' => $resepsList,
+                'stats' => [
+                    'total_kelompok' => count($kelompokList),
+                    'total_sekolah' => $kelompokList->where('kategori', '!=', 'Posyandu')->count(),
+                    'total_posyandu' => $kelompokList->where('kategori', 'Posyandu')->count(),
+                    'total_penerima' => $totalPenerima,
+                    'total_porsi_kecil' => $totalPorsiKecil,
+                    'total_porsi_besar' => $totalPorsiBesar,
+                    'kategori_breakdown' => $kategoriCount,
+                ],
+            ];
+        };
 
         return Inertia::render('Gizi/Index', [
             'user' => $user,
             'unitSppg' => $unitSppg,
-            'pejabatSppg' => $pejabatSppg,
-            'kelompokList' => $kelompokList,
-            'defaultSource' => $defaultSource,
+            'pejabatSppg' => Inertia::defer(fn () => $resolveGizi()['pejabatSppg']),
+            'kelompokList' => Inertia::defer(fn () => $resolveGizi()['kelompokList']),
+            'defaultSource' => Inertia::defer(fn () => $resolveGizi()['defaultSource']),
             'tkpiList' => [],
-            'tkpiDatasets' => [
-                'fta' => $ftaData,
-                'csv' => $csvData,
-                'tkpi2020' => $xlsxData,
-                'fatsecret' => $fatsecretData,
-            ],
-            'nutrisurveyFiles' => $nutrisurveyCatalog,
+            'tkpiDatasets' => Inertia::defer(fn () => $resolveGizi()['tkpiDatasets']),
+            'nutrisurveyFiles' => Inertia::defer(fn () => $resolveGizi()['nutrisurveyFiles']),
             'selectedFtaFile' => $selectedFta,
             'activeTab' => $activeTab,
             'initialStep' => $step,
-            'returnTo' => $request->query('from'),
-            'returnTanggal' => $request->query('return_tanggal'),
-            'workOrdersList' => $workOrders,
-            'activeWorkOrder' => $activeWorkOrder,
-            'periodes' => $periodes,
-            'resepsList' => $resepsList,
-            'stats' => [
-                'total_kelompok' => count($kelompokList),
-                'total_sekolah' => $kelompokList->where('kategori', '!=', 'Posyandu')->count(),
-                'total_posyandu' => $kelompokList->where('kategori', 'Posyandu')->count(),
-                'total_penerima' => $totalPenerima,
-                'total_porsi_kecil' => $totalPorsiKecil,
-                'total_porsi_besar' => $totalPorsiBesar,
-                'kategori_breakdown' => $kategoriCount,
-            ],
+            'returnTo' => $returnTo,
+            'returnTanggal' => $returnTanggal,
+            'workOrdersList' => Inertia::defer(fn () => $resolveGizi()['workOrdersList']),
+            'activeWorkOrder' => Inertia::defer(fn () => $resolveGizi()['activeWorkOrder']),
+            'periodes' => Inertia::defer(fn () => $resolveGizi()['periodes']),
+            'resepsList' => Inertia::defer(fn () => $resolveGizi()['resepsList']),
+            'stats' => Inertia::defer(fn () => $resolveGizi()['stats']),
         ]);
     }
 

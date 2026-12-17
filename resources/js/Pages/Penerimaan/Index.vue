@@ -1,7 +1,9 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
-import { Head, router } from "@inertiajs/vue3";
+import { Deferred, Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
+import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
 import WoDokumentasiPanel from "@/Components/Laporan/WoDokumentasiPanel.vue";
 import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
@@ -67,6 +69,13 @@ const props = defineProps({
     petugasList: { type: Array, default: () => [] },
     workOrdersList: { type: Array, default: () => [] },
 });
+
+const {
+    markMediaLoaded,
+    markMediaError,
+    syncCachedMediaEl,
+    isMediaPending,
+} = useMediaSkeletonTracker();
 
 const localItems = ref([...(props.penerimaanList || [])]);
 watch(
@@ -976,7 +985,12 @@ onBeforeUnmount(() => {
     <Head title="Penerimaan Bahan & Operasional - SIPEGE" />
 
     <AppLayout title="Penerimaan">
-        <div class="space-y-4 w-full min-w-0 overflow-x-hidden">
+        <Deferred :data="['summary', 'penerimaanList', 'suppliersList', 'petugasList', 'workOrdersList']">
+            <template #fallback>
+                <OperationalSkeleton variant="penerimaan" />
+            </template>
+
+            <div class="space-y-4 w-full min-w-0 overflow-x-hidden">
             <!-- Header Page -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs">
                 <div class="flex items-start sm:items-center gap-3 min-w-0">
@@ -1472,13 +1486,27 @@ onBeforeUnmount(() => {
                                         title="Lihat foto bukti penerimaan"
                                     >
                                         <div class="flex -space-x-2">
-                                            <img
+                                            <div
                                                 v-for="foto in (item.dokumentasi_files || []).slice(0, 3)"
                                                 :key="foto.uuid"
-                                                :src="foto.stream_url"
-                                                class="h-8 w-8 rounded-lg object-cover border-2 border-white shadow-2xs"
-                                                alt="Bukti"
-                                            />
+                                                class="relative h-8 w-8 rounded-lg border-2 border-white shadow-2xs overflow-hidden bg-slate-100"
+                                            >
+                                                <div
+                                                    v-if="isMediaPending(foto.stream_url)"
+                                                    class="absolute inset-0 bg-slate-200 animate-pulse"
+                                                ></div>
+                                                <img
+                                                    :ref="(el) => syncCachedMediaEl(el, foto.stream_url)"
+                                                    :src="foto.stream_url"
+                                                    :class="[
+                                                        'h-full w-full object-cover transition-opacity duration-200',
+                                                        isMediaPending(foto.stream_url) ? 'opacity-0' : 'opacity-100',
+                                                    ]"
+                                                    alt="Bukti"
+                                                    @load="markMediaLoaded(foto.stream_url)"
+                                                    @error="markMediaError(foto.stream_url)"
+                                                />
+                                            </div>
                                         </div>
                                         <span
                                             :class="[
@@ -1527,6 +1555,7 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </div>
+        </Deferred>
 
         <!-- ─── MODAL TAMBAH / EDIT PENERIMAAN ──────────────────────────────────── -->
         <Teleport to="body">

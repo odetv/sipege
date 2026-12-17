@@ -47,107 +47,119 @@ class KelompokPenerimaManfaatController extends Controller
         }
 
         $asOfDate = $request->filled('tanggal') ? MasterHistoryService::normalizeDate($request->input('tanggal')) : null;
-        $hasFilter = $request->filled('search') || $request->filled('kategori') || $request->filled('jenis_kepemilikan') || $request->filled('status');
+        $memoPayload = null;
+        $resolvePayload = function () use (&$memoPayload, $request, $unitSppg, $asOfDate): array {
+            if ($memoPayload !== null) {
+                return $memoPayload;
+            }
 
-        $filterCollection = function ($collection) use ($request) {
-            if ($request->filled('search')) {
-                $search = mb_strtolower(trim((string) $request->input('search')));
-                $collection = $collection->filter(function ($k) use ($search) {
-                    return str_contains(mb_strtolower((string) $k->nama_kelompok), $search)
-                        || str_contains(mb_strtolower((string) $k->kode_identitas), $search)
-                        || str_contains(mb_strtolower((string) $k->nama_kepala), $search)
-                        || str_contains(mb_strtolower((string) $k->nama_pic), $search)
-                        || str_contains(mb_strtolower((string) $k->desa_kelurahan), $search)
-                        || str_contains(mb_strtolower((string) $k->kecamatan), $search)
-                        || str_contains(mb_strtolower((string) $k->kabupaten), $search);
-                });
-            }
-            if ($request->filled('kategori')) {
-                $kat = $request->input('kategori');
-                $collection = $collection->filter(fn ($k) => $k->kategori === $kat);
-            }
-            if ($request->filled('jenis_kepemilikan')) {
-                $jk = $request->input('jenis_kepemilikan');
-                $collection = $collection->filter(fn ($k) => $k->jenis_kepemilikan === $jk);
-            }
-            if ($request->filled('status')) {
-                $statusVal = strtolower(trim((string) $request->input('status')));
-                if ($statusVal === 'aktif') {
-                    $collection = $collection->filter(fn ($k) => (bool) $k->is_aktif);
-                } elseif ($statusVal === 'nonaktif') {
-                    $collection = $collection->filter(fn ($k) => !(bool) $k->is_aktif);
+            $hasFilter = $request->filled('search') || $request->filled('kategori') || $request->filled('jenis_kepemilikan') || $request->filled('status');
+
+            $filterCollection = function ($collection) use ($request) {
+                if ($request->filled('search')) {
+                    $search = mb_strtolower(trim((string) $request->input('search')));
+                    $collection = $collection->filter(function ($k) use ($search) {
+                        return str_contains(mb_strtolower((string) $k->nama_kelompok), $search)
+                            || str_contains(mb_strtolower((string) $k->kode_identitas), $search)
+                            || str_contains(mb_strtolower((string) $k->nama_kepala), $search)
+                            || str_contains(mb_strtolower((string) $k->nama_pic), $search)
+                            || str_contains(mb_strtolower((string) $k->desa_kelurahan), $search)
+                            || str_contains(mb_strtolower((string) $k->kecamatan), $search)
+                            || str_contains(mb_strtolower((string) $k->kabupaten), $search);
+                    });
                 }
+                if ($request->filled('kategori')) {
+                    $kat = $request->input('kategori');
+                    $collection = $collection->filter(fn ($k) => $k->kategori === $kat);
+                }
+                if ($request->filled('jenis_kepemilikan')) {
+                    $jk = $request->input('jenis_kepemilikan');
+                    $collection = $collection->filter(fn ($k) => $k->jenis_kepemilikan === $jk);
+                }
+                if ($request->filled('status')) {
+                    $statusVal = strtolower(trim((string) $request->input('status')));
+                    if ($statusVal === 'aktif') {
+                        $collection = $collection->filter(fn ($k) => (bool) $k->is_aktif);
+                    } elseif ($statusVal === 'nonaktif') {
+                        $collection = $collection->filter(fn ($k) => !(bool) $k->is_aktif);
+                    }
+                }
+                return $collection->values();
+            };
+
+            if ($asOfDate) {
+                $histGrouped = \App\Models\KelompokPenerimaManfaatHistory::where('unit_sppg_id', $unitSppg->id)
+                    ->with('changedByUser:id,nama')
+                    ->orderByDesc('berlaku_mulai')
+                    ->orderByDesc('id')
+                    ->get()
+                    ->groupBy('kelompok_penerima_manfaat_id');
+
+                $allKelompok = MasterHistoryService::kpmAsOf($unitSppg->id, $asOfDate)
+                    ->map(function ($k) use ($histGrouped) {
+                        $k->setAttribute('histories', ($histGrouped[$k->id] ?? collect())->take(40)->values());
+                        return $k;
+                    });
+                $kelompokList = $hasFilter ? $filterCollection($allKelompok) : $allKelompok;
+            } else {
+                $allKelompok = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)
+                    ->with([
+                        'rincian',
+                        'histories' => fn ($q) => $q->with('changedByUser:id,nama')->limit(40),
+                    ])
+                    ->orderBy('is_aktif', 'desc')
+                    ->orderBy('id', 'asc')
+                    ->get();
+                $kelompokList = $hasFilter ? $filterCollection($allKelompok) : $allKelompok;
             }
-            return $collection->values();
+
+            $allKelompokAktif = $allKelompok->where('is_aktif', true);
+            $allKelompokNonaktif = $allKelompok->where('is_aktif', false);
+
+            $totalAktif = $allKelompokAktif->count();
+            $totalNonaktif = $allKelompokNonaktif->count();
+
+            $totalSekolahAktif = $allKelompokAktif->where('kategori', '!=', 'Posyandu')->count();
+            $totalPosyanduAktif = $allKelompokAktif->where('kategori', 'Posyandu')->count();
+            $totalSekolahNonaktif = $allKelompokNonaktif->where('kategori', '!=', 'Posyandu')->count();
+            $totalPosyanduNonaktif = $allKelompokNonaktif->where('kategori', 'Posyandu')->count();
+
+            $summary = [
+                'total_kelompok' => $allKelompok->count(),
+                'total_aktif' => $totalAktif,
+                'total_nonaktif' => $totalNonaktif,
+                'total_sekolah' => $allKelompok->where('kategori', '!=', 'Posyandu')->count(),
+                'total_posyandu' => $allKelompok->where('kategori', 'Posyandu')->count(),
+                'total_sekolah_aktif' => $totalSekolahAktif,
+                'total_posyandu_aktif' => $totalPosyanduAktif,
+                'total_sekolah_nonaktif' => $totalSekolahNonaktif,
+                'total_posyandu_nonaktif' => $totalPosyanduNonaktif,
+                // Statistik utama dihitung dari KPM aktif dilayani
+                'total_penerima' => (int) $allKelompokAktif->sum('total_penerima'),
+                'total_penerima_nonaktif' => (int) $allKelompokNonaktif->sum('total_penerima'),
+                'total_penerima_semua' => (int) $allKelompok->sum('total_penerima'),
+                'total_laki_laki' => (int) $allKelompokAktif->sum('total_laki_laki'),
+                'total_laki_laki_nonaktif' => (int) $allKelompokNonaktif->sum('total_laki_laki'),
+                'total_perempuan' => (int) $allKelompokAktif->sum('total_perempuan'),
+                'total_perempuan_nonaktif' => (int) $allKelompokNonaktif->sum('total_perempuan'),
+                'total_porsi_kecil' => (int) $allKelompokAktif->sum('total_porsi_kecil'),
+                'total_porsi_kecil_nonaktif' => (int) $allKelompokNonaktif->sum('total_porsi_kecil'),
+                'total_porsi_besar' => (int) $allKelompokAktif->sum('total_porsi_besar'),
+                'total_porsi_besar_nonaktif' => (int) $allKelompokNonaktif->sum('total_porsi_besar'),
+            ];
+
+            return $memoPayload = [
+                'kelompokList' => $kelompokList,
+                'summary' => $summary,
+            ];
         };
-
-        if ($asOfDate) {
-            $histGrouped = \App\Models\KelompokPenerimaManfaatHistory::where('unit_sppg_id', $unitSppg->id)
-                ->with('changedByUser:id,nama')
-                ->orderByDesc('berlaku_mulai')
-                ->orderByDesc('id')
-                ->get()
-                ->groupBy('kelompok_penerima_manfaat_id');
-
-            $allKelompok = MasterHistoryService::kpmAsOf($unitSppg->id, $asOfDate)
-                ->map(function ($k) use ($histGrouped) {
-                    $k->setAttribute('histories', ($histGrouped[$k->id] ?? collect())->take(40)->values());
-                    return $k;
-                });
-            $kelompokList = $hasFilter ? $filterCollection($allKelompok) : $allKelompok;
-        } else {
-            $allKelompok = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)
-                ->with([
-                    'rincian',
-                    'histories' => fn ($q) => $q->with('changedByUser:id,nama')->limit(40),
-                ])
-                ->orderBy('is_aktif', 'desc')
-                ->orderBy('id', 'asc')
-                ->get();
-            $kelompokList = $hasFilter ? $filterCollection($allKelompok) : $allKelompok;
-        }
-
-        $allKelompokAktif = $allKelompok->where('is_aktif', true);
-        $allKelompokNonaktif = $allKelompok->where('is_aktif', false);
-
-        $totalAktif = $allKelompokAktif->count();
-        $totalNonaktif = $allKelompokNonaktif->count();
-
-        $totalSekolahAktif = $allKelompokAktif->where('kategori', '!=', 'Posyandu')->count();
-        $totalPosyanduAktif = $allKelompokAktif->where('kategori', 'Posyandu')->count();
-        $totalSekolahNonaktif = $allKelompokNonaktif->where('kategori', '!=', 'Posyandu')->count();
-        $totalPosyanduNonaktif = $allKelompokNonaktif->where('kategori', 'Posyandu')->count();
-
-        $summary = [
-            'total_kelompok' => $allKelompok->count(),
-            'total_aktif' => $totalAktif,
-            'total_nonaktif' => $totalNonaktif,
-            'total_sekolah' => $allKelompok->where('kategori', '!=', 'Posyandu')->count(),
-            'total_posyandu' => $allKelompok->where('kategori', 'Posyandu')->count(),
-            'total_sekolah_aktif' => $totalSekolahAktif,
-            'total_posyandu_aktif' => $totalPosyanduAktif,
-            'total_sekolah_nonaktif' => $totalSekolahNonaktif,
-            'total_posyandu_nonaktif' => $totalPosyanduNonaktif,
-            // Statistik utama dihitung dari KPM aktif dilayani
-            'total_penerima' => (int) $allKelompokAktif->sum('total_penerima'),
-            'total_penerima_nonaktif' => (int) $allKelompokNonaktif->sum('total_penerima'),
-            'total_penerima_semua' => (int) $allKelompok->sum('total_penerima'),
-            'total_laki_laki' => (int) $allKelompokAktif->sum('total_laki_laki'),
-            'total_laki_laki_nonaktif' => (int) $allKelompokNonaktif->sum('total_laki_laki'),
-            'total_perempuan' => (int) $allKelompokAktif->sum('total_perempuan'),
-            'total_perempuan_nonaktif' => (int) $allKelompokNonaktif->sum('total_perempuan'),
-            'total_porsi_kecil' => (int) $allKelompokAktif->sum('total_porsi_kecil'),
-            'total_porsi_kecil_nonaktif' => (int) $allKelompokNonaktif->sum('total_porsi_kecil'),
-            'total_porsi_besar' => (int) $allKelompokAktif->sum('total_porsi_besar'),
-            'total_porsi_besar_nonaktif' => (int) $allKelompokNonaktif->sum('total_porsi_besar'),
-        ];
 
         return Inertia::render('PenerimaManfaat/Index', [
             'user' => $user,
             'unitSppg' => $unitSppg,
-            'kelompokList' => $kelompokList,
-            'stats' => $summary,
-            'summary' => $summary,
+            'kelompokList' => Inertia::defer(fn () => $resolvePayload()['kelompokList']),
+            'stats' => Inertia::defer(fn () => $resolvePayload()['summary']),
+            'summary' => Inertia::defer(fn () => $resolvePayload()['summary']),
             'asOfDate' => $asOfDate,
             'filters' => [
                 'search' => $request->input('search', ''),

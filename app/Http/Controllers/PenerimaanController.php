@@ -104,86 +104,102 @@ class PenerimaanController extends Controller
         }
 
         $search = trim((string) ($request->query('cari') ?: $request->query('search') ?: ''));
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_barang', 'ilike', "%{$search}%")
-                    ->orWhere('supplier_nama', 'ilike', "%{$search}%")
-                    ->orWhere('penerima_nama', 'ilike', "%{$search}%")
-                    ->orWhere('keterangan', 'ilike', "%{$search}%")
-                    ->orWhereHas('workOrder', fn ($wq) => $wq
-                        ->where('nomor_wo', 'ilike', "%{$search}%")
-                        ->orWhere('nama_menu', 'ilike', "%{$search}%"));
-            });
-        }
-
         $kategori = $request->query('kategori', 'all');
-        if ($kategori && $kategori !== 'all') {
-            $query->where('kategori', $kategori);
-        }
-
         $kondisi = $request->query('kondisi', 'all');
-        if ($kondisi && $kondisi !== 'all') {
-            $query->where('kondisi', $kondisi);
-        }
-
         $woFilter = $request->query('work_order_id', 'all');
-        if ($woFilter === 'linked') {
-            $query->whereNotNull('work_order_id');
-        } elseif ($woFilter === 'unlinked') {
-            $query->whereNull('work_order_id');
-        } elseif (is_numeric($woFilter) && (int) $woFilter > 0) {
-            $query->where('work_order_id', (int) $woFilter);
-        }
 
-        $items = $query
-            ->orderByDesc('tanggal_terima')
-            ->orderByDesc('waktu_terima')
-            ->orderByDesc('id')
-            ->get()
-            ->map(fn (Penerimaan $item) => $this->formatPenerimaan($item))
-            ->values();
+        $memo = null;
+        $resolve = function () use (&$memo, $query, $search, $kategori, $kondisi, $woFilter, $unitId): array {
+            if ($memo !== null) {
+                return $memo;
+            }
 
-        $summary = [
-            'total_catatan' => $items->count(),
-            'total_bahan_baku' => $items->where('kategori', Penerimaan::KATEGORI_BAHAN_BAKU)->count(),
-            'total_operasional' => $items->where('kategori', Penerimaan::KATEGORI_OPERASIONAL)->count(),
-            'total_terkait_wo' => $items->whereNotNull('work_order_id')->count(),
-            'total_foto' => $items->sum(fn ($i) => count($i['dokumentasi_files'] ?? [])),
-        ];
+            if ($search !== '') {
+                $query->where(function ($q) use ($search) {
+                    $q->where('nama_barang', 'ilike', "%{$search}%")
+                        ->orWhere('supplier_nama', 'ilike', "%{$search}%")
+                        ->orWhere('penerima_nama', 'ilike', "%{$search}%")
+                        ->orWhere('keterangan', 'ilike', "%{$search}%")
+                        ->orWhereHas('workOrder', fn ($wq) => $wq
+                            ->where('nomor_wo', 'ilike', "%{$search}%")
+                            ->orWhere('nama_menu', 'ilike', "%{$search}%"));
+                });
+            }
 
-        $suppliersList = Supplier::query()
-            ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
-            ->where(fn ($q) => $q->whereNull('is_aktif')->orWhere('is_aktif', true))
-            ->orderBy('nama_usaha')
-            ->get(['id', 'nama_usaha', 'jenis_supplier']);
+            if ($kategori && $kategori !== 'all') {
+                $query->where('kategori', $kategori);
+            }
 
-        $petugasList = Petugas::query()
-            ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
-            ->where(function ($q) {
-                $q->whereNull('status')->orWhere('status', '!=', 'Nonaktif');
-            })
-            ->orderBy('urutan')
-            ->orderBy('nama')
-            ->get(['id', 'nama', 'jabatan'])
-            ->map(fn ($p) => [
-                'id' => $p->id,
-                'nama' => $p->nama,
-                'jabatan' => Petugas::JABATAN_LIST[$p->jabatan] ?? $p->jabatan,
-            ]);
+            if ($kondisi && $kondisi !== 'all') {
+                $query->where('kondisi', $kondisi);
+            }
 
-        $workOrdersList = WorkOrder::query()
-            ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
-            ->orderByDesc('tanggal_distribusi')
-            ->limit(90)
-            ->get(['id', 'uuid', 'nomor_wo', 'tanggal_distribusi', 'nama_menu', 'status'])
-            ->map(fn ($wo) => [
-                'id' => $wo->id,
-                'uuid' => $wo->uuid,
-                'nomor_wo' => $wo->nomor_wo,
-                'tanggal_distribusi' => $wo->tanggal_distribusi?->format('Y-m-d'),
-                'nama_menu' => $wo->nama_menu,
-                'status' => $wo->status,
-            ]);
+            if ($woFilter === 'linked') {
+                $query->whereNotNull('work_order_id');
+            } elseif ($woFilter === 'unlinked') {
+                $query->whereNull('work_order_id');
+            } elseif (is_numeric($woFilter) && (int) $woFilter > 0) {
+                $query->where('work_order_id', (int) $woFilter);
+            }
+
+            $items = $query
+                ->orderByDesc('tanggal_terima')
+                ->orderByDesc('waktu_terima')
+                ->orderByDesc('id')
+                ->get()
+                ->map(fn (Penerimaan $item) => $this->formatPenerimaan($item))
+                ->values();
+
+            $summary = [
+                'total_catatan' => $items->count(),
+                'total_bahan_baku' => $items->where('kategori', Penerimaan::KATEGORI_BAHAN_BAKU)->count(),
+                'total_operasional' => $items->where('kategori', Penerimaan::KATEGORI_OPERASIONAL)->count(),
+                'total_terkait_wo' => $items->whereNotNull('work_order_id')->count(),
+                'total_foto' => $items->sum(fn ($i) => count($i['dokumentasi_files'] ?? [])),
+            ];
+
+            $suppliersList = Supplier::query()
+                ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
+                ->where(fn ($q) => $q->whereNull('is_aktif')->orWhere('is_aktif', true))
+                ->orderBy('nama_usaha')
+                ->get(['id', 'nama_usaha', 'jenis_supplier']);
+
+            $petugasList = Petugas::query()
+                ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhere('status', '!=', 'Nonaktif');
+                })
+                ->orderBy('urutan')
+                ->orderBy('nama')
+                ->get(['id', 'nama', 'jabatan'])
+                ->map(fn ($p) => [
+                    'id' => $p->id,
+                    'nama' => $p->nama,
+                    'jabatan' => Petugas::JABATAN_LIST[$p->jabatan] ?? $p->jabatan,
+                ]);
+
+            $workOrdersList = WorkOrder::query()
+                ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
+                ->orderByDesc('tanggal_distribusi')
+                ->limit(90)
+                ->get(['id', 'uuid', 'nomor_wo', 'tanggal_distribusi', 'nama_menu', 'status'])
+                ->map(fn ($wo) => [
+                    'id' => $wo->id,
+                    'uuid' => $wo->uuid,
+                    'nomor_wo' => $wo->nomor_wo,
+                    'tanggal_distribusi' => $wo->tanggal_distribusi?->format('Y-m-d'),
+                    'nama_menu' => $wo->nama_menu,
+                    'status' => $wo->status,
+                ]);
+
+            return $memo = [
+                'summary' => $summary,
+                'penerimaanList' => $items,
+                'suppliersList' => $suppliersList,
+                'petugasList' => $petugasList,
+                'workOrdersList' => $workOrdersList,
+            ];
+        };
 
         $formPublicUrl = $unitSppg?->token_penerimaan
             ? route('penerimaan.public-form', ['token' => $unitSppg->token_penerimaan])
@@ -210,11 +226,11 @@ class PenerimaanController extends Controller
                 'start_date' => $startDate ?? '',
                 'end_date' => $endDate ?? '',
             ],
-            'summary' => $summary,
-            'penerimaanList' => $items,
-            'suppliersList' => $suppliersList,
-            'petugasList' => $petugasList,
-            'workOrdersList' => $workOrdersList,
+            'summary' => Inertia::defer(fn () => $resolve()['summary']),
+            'penerimaanList' => Inertia::defer(fn () => $resolve()['penerimaanList']),
+            'suppliersList' => Inertia::defer(fn () => $resolve()['suppliersList']),
+            'petugasList' => Inertia::defer(fn () => $resolve()['petugasList']),
+            'workOrdersList' => Inertia::defer(fn () => $resolve()['workOrdersList']),
         ]);
     }
 
@@ -343,7 +359,7 @@ class PenerimaanController extends Controller
                 'status' => $wo->status,
             ]);
 
-        $recentToday = Penerimaan::with([
+        $recentTodayFn = fn () => Penerimaan::with([
             'workOrder:id,nomor_wo',
             'files' => fn ($q) => $q->where('category', 'penerimaan_foto')
                 ->orderBy('id')
@@ -385,7 +401,7 @@ class PenerimaanController extends Controller
             'suppliersList' => $suppliersList,
             'petugasList' => $petugasList,
             'workOrdersList' => $workOrdersList,
-            'recentToday' => $recentToday,
+            'recentToday' => Inertia::defer($recentTodayFn),
         ]);
     }
 

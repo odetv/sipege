@@ -28,6 +28,7 @@
         "@fontsource/poppins": "^5.3.1",
         "@fontsource/roboto": "^5.3.1",
         "@fontsource/roboto-condensed": "^5.3.1",
+        "@imgly/background-removal": "^1.7.0",
         "@primevue/themes": "^4.5.4",
         "clsx": "^2.1.1",
         "docx": "^9.7.1",

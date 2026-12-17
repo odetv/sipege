@@ -153,7 +153,22 @@ class LabelController extends Controller
      */
     public function index(Request $request): Response
     {
-        return Inertia::render('Label/Index', $this->getLabelPageData($request));
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+
+        $memo = null;
+        $resolve = function () use (&$memo, $request): array {
+            return $memo ??= $this->getLabelPageData($request);
+        };
+
+        return Inertia::render('Label/Index', [
+            'user' => $user,
+            'unitSppg' => $unitSppg,
+            'kelompokList' => Inertia::defer(fn () => $resolve()['kelompokList']),
+            'workOrders' => Inertia::defer(fn () => $resolve()['workOrders']),
+            'initialActiveWo' => Inertia::defer(fn () => $resolve()['initialActiveWo']),
+            'periodes' => Inertia::defer(fn () => $resolve()['periodes']),
+        ]);
     }
 
     /**

@@ -94,6 +94,7 @@ const props = defineProps({
 });
 
 const mapContainer = ref(null);
+const isMapTilesLoading = ref(true);
 const filterDropdownRef = ref(null);
 const isFilterDropdownOpen = ref(false);
 
@@ -524,6 +525,12 @@ function initMap() {
         subdomains: activeTheme.subdomains,
         attribution: false,
     }).addTo(map);
+    baseTileLayer.on("load", () => {
+        isMapTilesLoading.value = false;
+    });
+    setTimeout(() => {
+        isMapTilesLoading.value = false;
+    }, 1500);
 
     // Layer Groups for clean toggling
     domisiliLayerGroup = L.layerGroup().addTo(map);
@@ -2157,6 +2164,14 @@ onBeforeUnmount(() => {
                             />
                             <span>Pusatkan</span>
                         </Button>
+                    </div>
+
+                    <div
+                        v-if="isMapTilesLoading"
+                        class="absolute inset-0 bg-slate-100 animate-pulse flex flex-col items-center justify-center gap-2 z-10 pointer-events-none"
+                    >
+                        <MapPin class="h-8 w-8 text-slate-300" />
+                        <span class="text-xs font-semibold text-slate-400">Memuat peta geospasial...</span>
                     </div>
 
                     <!-- Leaflet Map Container -->

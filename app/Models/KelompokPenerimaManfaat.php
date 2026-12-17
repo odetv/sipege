@@ -49,6 +49,29 @@ class KelompokPenerimaManfaat extends Model
     }
 
     /**
+     * Resolve route binding dengan aman untuk UUID, numeric ID, maupun nilai tidak valid.
+     */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        if ($field) {
+            if ($field === 'uid' && !Str::isUuid((string) $value)) {
+                return null;
+            }
+            return $this->where($field, $value)->first();
+        }
+
+        if (Str::isUuid((string) $value)) {
+            return $this->where('uid', $value)->first();
+        }
+
+        if (ctype_digit((string) $value)) {
+            return $this->where('id', (int) $value)->first();
+        }
+
+        return null;
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

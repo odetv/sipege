@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { Head, useForm, router, usePage } from "@inertiajs/vue3";
+import { Deferred, Head, useForm, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import MasterEffectiveDateBox from "@/Components/MasterEffectiveDateBox.vue";
 import MasterHistoryTimelineModal from "@/Components/MasterHistoryTimelineModal.vue";
 import MasterAsOfDateBar from "@/Components/MasterAsOfDateBar.vue";
@@ -992,7 +993,12 @@ onUnmounted(() => {
     >
         <Head title="Supplier - SIPEGE" />
 
-        <div class="space-y-5 pb-16">
+        <Deferred :data="['suppliers', 'summary']">
+            <template #fallback>
+                <DataMasterSkeleton variant="supplier" />
+            </template>
+
+            <div class="space-y-5 pb-16">
             <!-- ─── FLASH ALERTS ────────────────────────────────────────────── -->
             <div
                 v-if="flash.success"
@@ -2133,7 +2139,8 @@ onUnmounted(() => {
                     </div>
                 </div>
             </div>
-        </div>
+            </div>
+        </Deferred>
 
         <!-- ─── MODAL FORM TAMBAH / EDIT SUPPLIER ───────────────────────────── -->
         <Teleport to="body">

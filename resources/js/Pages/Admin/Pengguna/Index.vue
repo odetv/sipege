@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed } from "vue";
-import { Head, router, usePage, useForm, Link } from "@inertiajs/vue3";
+import { Deferred, Head, router, usePage, useForm, Link } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import {
     Users,
     UserCheck,
@@ -27,7 +28,7 @@ import {
 const props = defineProps({
     users: {
         type: Object,
-        required: true,
+        default: () => ({ data: [], links: [], from: 0, to: 0, total: 0 }),
     },
     stats: {
         type: Object,
@@ -244,7 +245,12 @@ function formatRp(val) {
     <AppLayout title="Pengguna - Admin SIPEGE">
         <Head title="Pengguna - Admin SIPEGE" />
 
-        <div class="space-y-4 pb-12">
+        <Deferred :data="['users', 'stats']">
+            <template #fallback>
+                <DataMasterSkeleton variant="admin-pengguna" />
+            </template>
+
+            <div class="space-y-4 pb-12">
             <!-- ─── HEADER SECTION (Seragam Dengan Petugas, Supplier & Layanan) ─── -->
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs gap-3">
                 <div class="flex items-center gap-2.5 sm:gap-3">
@@ -805,6 +811,7 @@ function formatRp(val) {
                 </div>
             </div>
         </div>
+        </Deferred>
 
         <!-- ═══════════════════════════════════════════════════════════════════ -->
         <!-- ─── MODAL DETAIL PENGGUNA & SPPG (TELEPORT KE BODY) ───────────── -->

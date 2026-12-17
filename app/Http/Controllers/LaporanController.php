@@ -30,82 +30,97 @@ class LaporanController extends Controller
         $unitSppg = $user->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
-        // Kop Dokumen aktif
-        $kopConfig = SettingKopDokumen::getActiveConfig($unitId);
-
-        // Kepala SPPG (dari user pemilik unit atau user aktif)
-        $kepalaSppg = $unitSppg?->user?->nama_lengkap ?? $user->nama_lengkap ?? $user->nama;
-
-        // Seluruh WO untuk kalender dan dropdown (disertai jumlah foto dokumentasi)
-        $woQuery = WorkOrder::query();
-        if ($unitId) {
-            $woQuery->where('unit_sppg_id', $unitId);
-        }
-        $allWorkOrders = $woQuery
-            ->withCount(['files as dokumentasi_count' => fn ($q) => $q->where('category', 'wo_dokumentasi')])
-            ->orderBy('tanggal_distribusi', 'desc')
-            ->get(['id', 'uuid', 'nomor_wo', 'tanggal_distribusi', 'nama_menu', 'status', 'total_pm', 'total_pk', 'total_pb']);
-
-        // Tentukan tanggal yang dipilih (default: hari ini di timezone SPPG, atau parameter query ?tanggal=...)
         $tz = config('app.timezone', 'Asia/Makassar') ?: 'Asia/Makassar';
         $todayStr = Carbon::now($tz)->format('Y-m-d');
         $selectedDate = $request->query('tanggal') ?: $todayStr;
-        $pejabatSppg = $unitId ? MasterHistoryService::pejabatAsOf($unitId, $selectedDate) : null;
-        if (!empty($pejabatSppg['kepala_sppg'])) {
-            $kepalaSppg = $pejabatSppg['kepala_sppg'];
-        }
 
-        // Ambil data detail Work Order untuk tanggal yang dipilih
-        $workOrder = null;
-        if ($selectedDate) {
-            $woDateQuery = WorkOrder::query();
+        $memoHarian = null;
+        $resolveHarian = function () use (&$memoHarian, $user, $unitSppg, $unitId, $selectedDate): array {
+            if ($memoHarian !== null) {
+                return $memoHarian;
+            }
+
+            // Kop Dokumen aktif
+            $kopConfig = SettingKopDokumen::getActiveConfig($unitId);
+
+            // Kepala SPPG (dari user pemilik unit atau user aktif)
+            $kepalaSppg = $unitSppg?->user?->nama_lengkap ?? $user->nama_lengkap ?? $user->nama;
+
+            // Seluruh WO untuk kalender dan dropdown (disertai jumlah foto dokumentasi)
+            $woQuery = WorkOrder::query();
             if ($unitId) {
-                $woDateQuery->where('unit_sppg_id', $unitId);
+                $woQuery->where('unit_sppg_id', $unitId);
             }
-            $workOrder = $woDateQuery->whereDate('tanggal_distribusi', $selectedDate)
-                ->with([
-                    'items',
-                    'kelompoks.kelompok.rincian',
-                    'unitSppg.user',
-                    'files' => fn ($q) => $q->where('category', 'wo_dokumentasi')->orderBy('id', 'asc'),
-                ])
-                ->latest()
-                ->first();
+            $allWorkOrders = $woQuery
+                ->withCount(['files as dokumentasi_count' => fn ($q) => $q->where('category', 'wo_dokumentasi')])
+                ->orderBy('tanggal_distribusi', 'desc')
+                ->get(['id', 'uuid', 'nomor_wo', 'tanggal_distribusi', 'nama_menu', 'status', 'total_pm', 'total_pk', 'total_pb']);
 
-            if ($workOrder) {
-                $this->resolveAkgNormalForWo($workOrder);
-                $workOrder->akg_alergi = $this->calculateAkgAlergiForWo($workOrder);
-                $workOrder->setAttribute('dokumentasi_files', $this->formatDokumentasiFiles($workOrder));
-                $workOrder->setAttribute('desain_menu_config', $this->enrichDesainMenuConfig($workOrder));
+            $pejabatSppg = $unitId ? MasterHistoryService::pejabatAsOf($unitId, $selectedDate) : null;
+            if (!empty($pejabatSppg['kepala_sppg'])) {
+                $kepalaSppg = $pejabatSppg['kepala_sppg'];
             }
-        }
 
-        // Map seluruh WO untuk indikator kalender
-        $calendarWorkOrders = $allWorkOrders->map(function ($item) {
-            $tgl = $item->tanggal_distribusi;
-            $tglStr = is_string($tgl) ? substr($tgl, 0, 10) : ($tgl ? $tgl->format('Y-m-d') : null);
+            // Ambil data detail Work Order untuk tanggal yang dipilih
+            $workOrder = null;
+            if ($selectedDate) {
+                $woDateQuery = WorkOrder::query();
+                if ($unitId) {
+                    $woDateQuery->where('unit_sppg_id', $unitId);
+                }
+                $workOrder = $woDateQuery->whereDate('tanggal_distribusi', $selectedDate)
+                    ->with([
+                        'items',
+                        'kelompoks.kelompok.rincian',
+                        'unitSppg.user',
+                        'files' => fn ($q) => $q->where('category', 'wo_dokumentasi')->orderBy('id', 'asc'),
+                    ])
+                    ->latest()
+                    ->first();
 
-            return [
-                'id' => $item->id,
-                'uuid' => $item->uuid,
-                'nomor_wo' => $item->nomor_wo,
-                'tanggal' => $tglStr,
-                'nama_menu' => $item->nama_menu,
-                'status' => $item->status,
-                'total_pm' => $item->total_pm,
-                'dokumentasi_count' => (int) ($item->dokumentasi_count ?? 0),
+                if ($workOrder) {
+                    $this->resolveAkgNormalForWo($workOrder);
+                    $workOrder->akg_alergi = $this->calculateAkgAlergiForWo($workOrder);
+                    $workOrder->setAttribute('dokumentasi_files', $this->formatDokumentasiFiles($workOrder));
+                    $workOrder->setAttribute('desain_menu_config', $this->enrichDesainMenuConfig($workOrder));
+                }
+            }
+
+            // Map seluruh WO untuk indikator kalender
+            $calendarWorkOrders = $allWorkOrders->map(function ($item) {
+                $tgl = $item->tanggal_distribusi;
+                $tglStr = is_string($tgl) ? substr($tgl, 0, 10) : ($tgl ? $tgl->format('Y-m-d') : null);
+
+                return [
+                    'id' => $item->id,
+                    'uuid' => $item->uuid,
+                    'nomor_wo' => $item->nomor_wo,
+                    'tanggal' => $tglStr,
+                    'nama_menu' => $item->nama_menu,
+                    'status' => $item->status,
+                    'total_pm' => $item->total_pm,
+                    'dokumentasi_count' => (int) ($item->dokumentasi_count ?? 0),
+                ];
+            });
+
+            return $memoHarian = [
+                'kopConfig' => $kopConfig,
+                'kepalaSppg' => $kepalaSppg,
+                'pejabatSppg' => $pejabatSppg,
+                'workOrder' => $workOrder,
+                'calendarWorkOrders' => $calendarWorkOrders,
             ];
-        });
+        };
 
         return Inertia::render('Laporan/HarianLintasSektor', [
             'unitSppg' => $unitSppg,
-            'kopConfig' => $kopConfig,
-            'kepalaSppg' => $kepalaSppg,
-            'pejabatSppg' => $pejabatSppg,
+            'kopConfig' => Inertia::defer(fn () => $resolveHarian()['kopConfig']),
+            'kepalaSppg' => Inertia::defer(fn () => $resolveHarian()['kepalaSppg']),
+            'pejabatSppg' => Inertia::defer(fn () => $resolveHarian()['pejabatSppg']),
             'selectedDate' => $selectedDate,
             'todayDate' => $todayStr,
-            'workOrder' => $workOrder,
-            'calendarWorkOrders' => $calendarWorkOrders,
+            'workOrder' => Inertia::defer(fn () => $resolveHarian()['workOrder']),
+            'calendarWorkOrders' => Inertia::defer(fn () => $resolveHarian()['calendarWorkOrders']),
         ]);
     }
 
@@ -204,80 +219,93 @@ class LaporanController extends Controller
             [$startDate, $endDate] = [$endDate, $startDate];
         }
 
-        // Ambil seluruh WO lengkap di rentang terpilih (urut kronologis ascending)
-        $rangeQuery = WorkOrder::query();
-        if ($unitId) {
-            $rangeQuery->where('unit_sppg_id', $unitId);
-        }
-        $workOrdersInRange = $rangeQuery
-            ->whereDate('tanggal_distribusi', '>=', $startDate)
-            ->whereDate('tanggal_distribusi', '<=', $endDate)
-            ->with([
-                'items:id,work_order_id,tipe_porsi,jenis_alergi,sub_menu_key,nama_sub_menu,nutrisi_pk,nutrisi_pb',
-                'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,rincian',
-                'kelompoks.kelompok:id,nama_kelompok,kategori,total_porsi_kecil,total_porsi_besar',
-                'kelompoks.kelompok.rincian:id,kelompok_penerima_manfaat_id,sub_kategori,total,jumlah_laki_laki,jumlah_perempuan',
-                'files' => fn ($q) => $q->select(['id', 'uuid', 'fileable_type', 'fileable_id', 'original_name', 'mime_type', 'size_bytes', 'metadata'])
-                    ->where('category', 'wo_dokumentasi')
-                    ->orderBy('id', 'asc'),
-            ])
-            ->orderBy('tanggal_distribusi', 'asc')
-            ->orderBy('id', 'asc')
-            ->get();
+        $memoMingguan = null;
+        $resolveMingguan = function () use (&$memoMingguan, $user, $unitSppg, $unitId, $startDate, $endDate, $kopConfig, $kepalaSppg): array {
+            if ($memoMingguan !== null) {
+                return $memoMingguan;
+            }
 
-        // Hitung nomor Hari Ke- awal berdasarkan jumlah WO sebelum startDate (+1)
-        $priorQuery = WorkOrder::query();
-        if ($unitId) {
-            $priorQuery->where('unit_sppg_id', $unitId);
-        }
-        $priorWoCount = $priorQuery->whereDate('tanggal_distribusi', '<', $startDate)
-            ->distinct('tanggal_distribusi')
-            ->count('tanggal_distribusi');
-        $baseHariKe = (int) $priorWoCount + 1;
-
-        $workOrdersFormatted = $workOrdersInRange->map(
-            fn (WorkOrder $wo) => $this->formatWorkOrderForWeekly($wo)
-        )->values();
-
-        $kelompokList = $unitId
-            ? MasterHistoryService::kpmInRange($unitId, $startDate, $endDate)
-                ->filter(fn ($k) => (bool) $k->is_aktif)
-                ->map(fn ($k) => [
-                    'id' => $k->id,
-                    'nama_kelompok' => $k->nama_kelompok,
-                    'kategori' => $k->kategori,
-                    'kabupaten' => $k->kabupaten,
-                    'kecamatan' => $k->kecamatan,
-                    'desa_kelurahan' => $k->desa_kelurahan,
-                    'total_penerima' => (int) ($k->total_penerima ?? 0),
-                    'total_porsi_kecil' => (int) ($k->total_porsi_kecil ?? 0),
-                    'total_porsi_besar' => (int) ($k->total_porsi_besar ?? 0),
-                    'rincian' => collect($k->rincian ?? [])->map(fn ($r) => [
-                        'sub_kategori' => $r->sub_kategori ?? ($r['sub_kategori'] ?? ''),
-                        'total' => $r->total ?? ($r['total'] ?? null),
-                        'jumlah_laki_laki' => (int) ($r->jumlah_laki_laki ?? ($r['jumlah_laki_laki'] ?? 0)),
-                        'jumlah_perempuan' => (int) ($r->jumlah_perempuan ?? ($r['jumlah_perempuan'] ?? 0)),
-                    ])->values()->all(),
+            // Ambil seluruh WO lengkap di rentang terpilih (urut kronologis ascending)
+            $rangeQuery = WorkOrder::query();
+            if ($unitId) {
+                $rangeQuery->where('unit_sppg_id', $unitId);
+            }
+            $workOrdersInRange = $rangeQuery
+                ->whereDate('tanggal_distribusi', '>=', $startDate)
+                ->whereDate('tanggal_distribusi', '<=', $endDate)
+                ->with([
+                    'items:id,work_order_id,tipe_porsi,jenis_alergi,sub_menu_key,nama_sub_menu,nutrisi_pk,nutrisi_pb',
+                    'kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,rincian',
+                    'kelompoks.kelompok:id,nama_kelompok,kategori,total_porsi_kecil,total_porsi_besar',
+                    'kelompoks.kelompok.rincian:id,kelompok_penerima_manfaat_id,sub_kategori,total,jumlah_laki_laki,jumlah_perempuan',
+                    'files' => fn ($q) => $q->select(['id', 'uuid', 'fileable_type', 'fileable_id', 'original_name', 'mime_type', 'size_bytes', 'metadata'])
+                        ->where('category', 'wo_dokumentasi')
+                        ->orderBy('id', 'asc'),
                 ])
-                ->values()
-            : collect();
-        $pejabatSppg = $unitId ? MasterHistoryService::pejabatAsOf($unitId, $endDate) : null;
-        if (!empty($pejabatSppg['kepala_sppg'])) {
-            $kepalaSppg = $pejabatSppg['kepala_sppg'];
-        }
+                ->orderBy('tanggal_distribusi', 'asc')
+                ->orderBy('id', 'asc')
+                ->get();
+
+            // Hitung nomor Hari Ke- awal berdasarkan jumlah WO sebelum startDate (+1)
+            $priorQuery = WorkOrder::query();
+            if ($unitId) {
+                $priorQuery->where('unit_sppg_id', $unitId);
+            }
+            $priorWoCount = $priorQuery->whereDate('tanggal_distribusi', '<', $startDate)
+                ->distinct('tanggal_distribusi')
+                ->count('tanggal_distribusi');
+            $baseHariKe = (int) $priorWoCount + 1;
+
+            $workOrdersFormatted = $workOrdersInRange->map(
+                fn (WorkOrder $wo) => $this->formatWorkOrderForWeekly($wo)
+            )->values();
+
+            $kelompokList = $unitId
+                ? MasterHistoryService::kpmInRange($unitId, $startDate, $endDate)
+                    ->filter(fn ($k) => (bool) $k->is_aktif)
+                    ->map(fn ($k) => [
+                        'id' => $k->id,
+                        'nama_kelompok' => $k->nama_kelompok,
+                        'kategori' => $k->kategori,
+                        'kabupaten' => $k->kabupaten,
+                        'kecamatan' => $k->kecamatan,
+                        'desa_kelurahan' => $k->desa_kelurahan,
+                        'total_penerima' => (int) ($k->total_penerima ?? 0),
+                        'total_porsi_kecil' => (int) ($k->total_porsi_kecil ?? 0),
+                        'total_porsi_besar' => (int) ($k->total_porsi_besar ?? 0),
+                        'rincian' => collect($k->rincian ?? [])->map(fn ($r) => [
+                            'sub_kategori' => $r->sub_kategori ?? ($r['sub_kategori'] ?? ''),
+                            'total' => $r->total ?? ($r['total'] ?? null),
+                            'jumlah_laki_laki' => (int) ($r->jumlah_laki_laki ?? ($r['jumlah_laki_laki'] ?? 0)),
+                            'jumlah_perempuan' => (int) ($r->jumlah_perempuan ?? ($r['jumlah_perempuan'] ?? 0)),
+                        ])->values()->all(),
+                    ])
+                    ->values()
+                : collect();
+            $pejabatSppg = $unitId ? MasterHistoryService::pejabatAsOf($unitId, $endDate) : null;
+            $resolvedKepala = !empty($pejabatSppg['kepala_sppg']) ? $pejabatSppg['kepala_sppg'] : $kepalaSppg;
+
+            return $memoMingguan = [
+                'kepalaSppg' => $resolvedKepala,
+                'pejabatSppg' => $pejabatSppg,
+                'baseHariKe' => $baseHariKe,
+                'workOrders' => $workOrdersFormatted,
+                'kelompokList' => $kelompokList,
+            ];
+        };
 
         return Inertia::render('Laporan/Mingguan', [
             'unitSppg' => fn () => $unitSppg,
             'kopConfig' => fn () => $kopConfig,
-            'kepalaSppg' => $kepalaSppg,
-            'pejabatSppg' => $pejabatSppg,
+            'kepalaSppg' => Inertia::defer(fn () => $resolveMingguan()['kepalaSppg']),
+            'pejabatSppg' => Inertia::defer(fn () => $resolveMingguan()['pejabatSppg']),
             'startDate' => $startDate,
             'endDate' => $endDate,
             'todayDate' => $todayStr,
-            'baseHariKe' => $baseHariKe,
-            'workOrders' => $workOrdersFormatted,
+            'baseHariKe' => Inertia::defer(fn () => $resolveMingguan()['baseHariKe']),
+            'workOrders' => Inertia::defer(fn () => $resolveMingguan()['workOrders']),
             'calendarWorkOrders' => fn () => $calendarWorkOrders,
-            'kelompokList' => $kelompokList,
+            'kelompokList' => Inertia::defer(fn () => $resolveMingguan()['kelompokList']),
         ]);
     }
 

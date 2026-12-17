@@ -33,45 +33,61 @@ class BackupRestoreController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $isSuperAdmin = $user?->isSuperAdmin() ?? false;
 
-        $dbConnection = config('database.default');
-        $dbName = config("database.connections.{$dbConnection}.database", 'sipege_db');
-        $tableCount = $this->backupService->countDatabaseTables();
-
-        $backupHistory = $this->backupService->getBackupHistory($unitSppg?->id, $isSuperAdmin);
         $scheduleConfig = $this->backupService->getScheduleConfig();
 
-        $onlyBackups = array_values(array_filter($backupHistory, fn ($item) => ($item['aktivitas'] ?? 'cadangan') === 'cadangan'));
-        $totalBytes = array_sum(array_column($onlyBackups, 'size_bytes'));
-        $latestBackup = $onlyBackups[0] ?? null;
+        $memoBackup = null;
+        $resolveBackup = function () use (&$memoBackup, $unitSppg, $isSuperAdmin, $scheduleConfig): array {
+            if ($memoBackup !== null) {
+                return $memoBackup;
+            }
 
-        $summary = [
-            'total_cadangan' => count($onlyBackups),
-            'total_ukuran' => TenantFile::formatBytes((int) $totalBytes),
-            'cadangan_terakhir' => $latestBackup ? ($latestBackup['created_at_human'] ?? $latestBackup['created_at']) : 'Belum ada cadangan',
-            'cadangan_terakhir_ukuran' => $latestBackup['ukuran'] ?? '0 B',
-            'status_sistem' => 'Optimal & Aman',
-            'db_name' => basename((string) $dbName),
-            'db_driver' => strtoupper($dbConnection),
-            'total_tabel' => $tableCount,
-            'auto_backup_status' => !empty($scheduleConfig['auto_backup'])
-                ? 'Otomatis (' . ucfirst($scheduleConfig['frekuensi']) . ' ' . $scheduleConfig['jam_eksekusi'] . ' WITA)'
-                : 'Manual (Nonaktif)',
-            'retensi_hari' => (int) ($scheduleConfig['retensi_hari'] ?? 14),
-            'active_storage_driver' => StorageConfigService::getActiveDriver(),
-            'is_cloud_active' => StorageConfigService::isCloudActive(),
-        ];
+            $dbConnection = config('database.default');
+            $dbName = config("database.connections.{$dbConnection}.database", 'sipege_db');
+            $tableCount = $this->backupService->countDatabaseTables();
 
-        $allUnitsSppg = $this->backupService->listAllSppgUnits($isSuperAdmin ? null : $unitSppg?->id);
+            $backupHistory = $this->backupService->getBackupHistory($unitSppg?->id, $isSuperAdmin);
+
+            $onlyBackups = array_values(array_filter($backupHistory, fn ($item) => ($item['aktivitas'] ?? 'cadangan') === 'cadangan'));
+            $totalBytes = array_sum(array_column($onlyBackups, 'size_bytes'));
+            $latestBackup = $onlyBackups[0] ?? null;
+
+            $summary = [
+                'total_cadangan' => count($onlyBackups),
+                'total_ukuran' => TenantFile::formatBytes((int) $totalBytes),
+                'cadangan_terakhir' => $latestBackup ? ($latestBackup['created_at_human'] ?? $latestBackup['created_at']) : 'Belum ada cadangan',
+                'cadangan_terakhir_ukuran' => $latestBackup['ukuran'] ?? '0 B',
+                'status_sistem' => 'Optimal & Aman',
+                'db_name' => basename((string) $dbName),
+                'db_driver' => strtoupper($dbConnection),
+                'total_tabel' => $tableCount,
+                'auto_backup_status' => !empty($scheduleConfig['auto_backup'])
+                    ? 'Otomatis (' . ucfirst($scheduleConfig['frekuensi']) . ' ' . $scheduleConfig['jam_eksekusi'] . ' WITA)'
+                    : 'Manual (Nonaktif)',
+                'retensi_hari' => (int) ($scheduleConfig['retensi_hari'] ?? 14),
+                'active_storage_driver' => StorageConfigService::getActiveDriver(),
+                'is_cloud_active' => StorageConfigService::isCloudActive(),
+            ];
+
+            $allUnitsSppg = $this->backupService->listAllSppgUnits($isSuperAdmin ? null : $unitSppg?->id);
+
+            return $memoBackup = [
+                'allUnitsSppg' => $allUnitsSppg,
+                'summary' => $summary,
+                'backupHistory' => $backupHistory,
+                'storageUsage' => $this->fileService->getStorageUsageSummary($unitSppg?->id),
+                'activeTasks' => $this->taskService->listRecentTasks($unitSppg?->id, $isSuperAdmin),
+            ];
+        };
 
         return Inertia::render('Pengaturan/BackupRestore', [
             'unitSppg' => $unitSppg,
-            'allUnitsSppg' => $allUnitsSppg,
+            'allUnitsSppg' => Inertia::defer(fn () => $resolveBackup()['allUnitsSppg']),
             'isSuperAdmin' => $isSuperAdmin,
-            'summary' => $summary,
-            'backupHistory' => $backupHistory,
+            'summary' => Inertia::defer(fn () => $resolveBackup()['summary']),
+            'backupHistory' => Inertia::defer(fn () => $resolveBackup()['backupHistory']),
             'scheduleConfig' => $scheduleConfig,
-            'storageUsage' => $this->fileService->getStorageUsageSummary($unitSppg?->id),
-            'activeTasks' => $this->taskService->listRecentTasks($unitSppg?->id, $isSuperAdmin),
+            'storageUsage' => Inertia::defer(fn () => $resolveBackup()['storageUsage']),
+            'activeTasks' => Inertia::defer(fn () => $resolveBackup()['activeTasks']),
         ]);
     }
 

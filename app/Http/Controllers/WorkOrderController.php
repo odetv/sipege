@@ -87,24 +87,33 @@ class WorkOrderController extends Controller
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
 
-        $kelompokList = [];
-        $workOrders = [];
+        $memo = null;
+        $resolve = function () use (&$memo, $unitSppg): array {
+            if ($memo !== null) {
+                return $memo;
+            }
 
-        if ($unitSppg) {
-            $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
+            $kelompokList = [];
+            $workOrders = [];
 
-            $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg->id)
-                ->with(['kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi', 'items'])
-                ->orderBy('tanggal_distribusi', 'desc')
-                ->get();
+            if ($unitSppg) {
+                $kelompokList = KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
 
-            foreach ($workOrders as $wo) {
-                if (empty($wo->uuid)) {
-                    $wo->uuid = (string) \Illuminate\Support\Str::uuid();
-                    $wo->saveQuietly();
+                $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg->id)
+                    ->with(['kelompoks:id,work_order_id,kelompok_id,nama_kelompok,kategori,is_menerima,porsi_kecil,porsi_besar,total_penerima,status_alergi,rincian,detail_alergi', 'items'])
+                    ->orderBy('tanggal_distribusi', 'desc')
+                    ->get();
+
+                foreach ($workOrders as $wo) {
+                    if (empty($wo->uuid)) {
+                        $wo->uuid = (string) \Illuminate\Support\Str::uuid();
+                        $wo->saveQuietly();
+                    }
                 }
             }
-        }
+
+            return $memo = ['kelompokList' => $kelompokList, 'workOrdersList' => $workOrders];
+        };
 
         $periodes = Periode::getUntukDropdown()->map(function ($p) {
             $mulai = $p->tanggal_mulai ? $p->tanggal_mulai->translatedFormat('d M Y') : '-';
@@ -121,8 +130,8 @@ class WorkOrderController extends Controller
         return Inertia::render('WorkOrder/Daftar', [
             'user' => $user,
             'unitSppg' => $unitSppg,
-            'kelompokList' => $kelompokList,
-            'workOrdersList' => $workOrders,
+            'kelompokList' => Inertia::defer(fn () => $resolve()['kelompokList']),
+            'workOrdersList' => Inertia::defer(fn () => $resolve()['workOrdersList']),
             'periodes' => $periodes,
         ]);
     }

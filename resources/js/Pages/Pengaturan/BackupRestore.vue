@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { Head, router } from "@inertiajs/vue3";
+import { Deferred, Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import {
     DatabaseBackup,
     Database,
@@ -800,7 +801,12 @@ function hasSchemaAdaptations(obj) {
     <Head title="Cadangkan & Pulihkan - Admin SIPEGE" />
 
     <AppLayout title="Cadangkan & Pulihkan - Admin SIPEGE">
-        <div class="space-y-4 max-w-full pb-16">
+        <Deferred :data="['summary', 'backupHistory', 'storageUsage', 'activeTasks']">
+            <template #fallback>
+                <DataMasterSkeleton variant="backup-restore" />
+            </template>
+
+            <div class="space-y-4 max-w-full pb-16">
             <!-- ─── BANNER NOTIFIKASI OPERASIONAL ─── -->
             <div
                 v-if="feedbackMessage"
@@ -1419,6 +1425,8 @@ function hasSchemaAdaptations(obj) {
                     </div>
                 </div>
             </div>
+        </div>
+        </Deferred>
 
             <!-- ════════════════════════════════════════════════════════════ -->
             <!-- MODAL 1: CADANGKAN DATA BARU -->
@@ -1923,9 +1931,13 @@ function hasSchemaAdaptations(obj) {
                         </div>
 
                         <div class="p-5 overflow-y-auto space-y-4 text-xs flex-1">
-                            <div v-if="previewLoading" class="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
-                                <Loader2 class="h-6 w-6 animate-spin text-indigo-600" />
-                                <p class="font-semibold">Membaca rincian tabel & daftar media dari arsip...</p>
+                            <div v-if="previewLoading" class="py-4 space-y-4 animate-pulse">
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                    <div v-for="i in 4" :key="i" class="p-3 rounded-xl bg-slate-100 h-16"></div>
+                                </div>
+                                <div class="space-y-2">
+                                    <div v-for="r in 6" :key="r" class="h-9 rounded-lg bg-slate-100"></div>
+                                </div>
                             </div>
 
                             <div v-else-if="previewError" class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 space-y-2">
@@ -2649,6 +2661,5 @@ function hasSchemaAdaptations(obj) {
                     </div>
                 </div>
             </Teleport>
-        </div>
     </AppLayout>
 </template>

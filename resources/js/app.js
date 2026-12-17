@@ -6,8 +6,19 @@ import { resolvePageComponent } from "laravel-vite-plugin/inertia-helpers";
 import { createApp, h } from "vue";
 import { ZiggyVue } from "../../vendor/tightenco/ziggy";
 import { syncResolvedLogos } from "@/Services/unitLogoResolver";
+import {
+    initNavigationSkeletonListeners,
+    primeInitialPageCache,
+    isRouteNavigating,
+    navigatingTargetPath,
+    navigatingTargetSearch,
+    activeAppLayoutCount,
+} from "@/Services/navigationSkeletonState";
+import PageRouteSkeleton from "@/Components/Skeletons/PageRouteSkeleton.vue";
 
 const appName = import.meta.env.VITE_APP_NAME || "SIPEGE";
+
+initNavigationSkeletonListeners();
 
 router.on("success", (event) => {
     const logos = event.detail?.page?.props?.resolvedLogos;
@@ -31,7 +42,26 @@ createInertiaApp({
         if (props?.initialPage?.props?.resolvedLogos) {
             syncResolvedLogos(props.initialPage.props.resolvedLogos);
         }
-        return createApp({ render: () => h(App, props) })
+        primeInitialPageCache(props?.initialPage);
+        return createApp({
+            render: () => [
+                h(App, props),
+                isRouteNavigating.value && activeAppLayoutCount.value === 0
+                    ? h(
+                          "div",
+                          {
+                              class: "fixed inset-0 z-[99990] overflow-y-auto bg-slate-50",
+                          },
+                          [
+                              h(PageRouteSkeleton, {
+                                  targetPath: navigatingTargetPath.value,
+                                  targetSearch: navigatingTargetSearch.value,
+                              }),
+                          ],
+                      )
+                    : null,
+            ],
+        })
             .use(plugin)
             .use(ZiggyVue)
             .mount(el);

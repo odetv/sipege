@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
-import { Head, router } from "@inertiajs/vue3";
+import { Deferred, Head, router } from "@inertiajs/vue3";
 import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
+import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
 import {
     PackageCheck,
     Plus,
@@ -35,6 +36,13 @@ import { formatTanggalIndo } from "@/Services/exportLaporanMingguanHelper";
 
 const MAX_PENERIMAAN_PHOTOS = 10;
 const MIN_PENERIMAAN_PHOTOS = 1;
+
+const {
+    markMediaLoaded,
+    markMediaError,
+    syncCachedMediaEl,
+    isMediaPending,
+} = useMediaSkeletonTracker();
 
 const props = defineProps({
     unitSppg: { type: Object, default: () => ({}) },
@@ -1109,9 +1117,25 @@ onBeforeUnmount(() => {
                 </button>
 
                 <template v-if="showRecentHistory">
-                    <div v-if="recentToday.length === 0" class="p-6 text-center text-xs text-slate-400">
-                        Belum ada penerimaan barang tercatat pada hari ini.
-                    </div>
+                    <Deferred data="recentToday">
+                        <template #fallback>
+                            <div class="p-4 space-y-3 animate-pulse">
+                                <div v-for="i in 3" :key="i" class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <div class="h-4 w-40 rounded bg-slate-200"></div>
+                                        <div class="h-5 w-16 rounded bg-slate-200"></div>
+                                    </div>
+                                    <div class="h-3 w-56 rounded bg-slate-100"></div>
+                                    <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 pt-1">
+                                        <div v-for="f in 3" :key="f" class="aspect-[4/3] rounded-lg bg-slate-200/80"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div v-if="recentToday.length === 0" class="p-6 text-center text-xs text-slate-400">
+                            Belum ada penerimaan barang tercatat pada hari ini.
+                        </div>
 
                     <div v-else class="divide-y divide-slate-100">
                     <div v-for="item in recentToday" :key="'rt-' + item.id" class="p-3.5 space-y-1.5">
@@ -1175,11 +1199,23 @@ onBeforeUnmount(() => {
                                     title="Klik untuk memperbesar foto"
                                     class="relative aspect-[4/3] rounded-lg overflow-hidden border border-slate-200 bg-slate-100 group cursor-zoom-in"
                                 >
+                                    <div
+                                        v-if="isMediaPending(foto.stream_url)"
+                                        class="absolute inset-0 bg-slate-200/80 animate-pulse flex items-center justify-center"
+                                    >
+                                        <Camera class="h-4 w-4 text-slate-300" />
+                                    </div>
                                     <img
+                                        :ref="(el) => syncCachedMediaEl(el, foto.stream_url)"
                                         :src="foto.stream_url"
                                         :alt="foto.original_name"
                                         loading="lazy"
-                                        class="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                                        :class="[
+                                            'w-full h-full object-cover transition-all duration-200 group-hover:scale-105',
+                                            isMediaPending(foto.stream_url) ? 'opacity-0' : 'opacity-100',
+                                        ]"
+                                        @load="markMediaLoaded(foto.stream_url)"
+                                        @error="markMediaError(foto.stream_url)"
                                     />
                                     <div class="pointer-events-none absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/25 transition-colors flex items-center justify-center">
                                         <span class="opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
@@ -1197,6 +1233,7 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
                     </div>
+                    </Deferred>
                 </template>
             </section>
         </main>

@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch } from "vue";
-import { Head, router, useForm } from "@inertiajs/vue3";
+import { Deferred, Head, router, useForm } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
 import ResiduAiAssistantModal from "@/Pages/Residu/Partials/ResiduAiAssistantModal.vue";
 import {
@@ -381,7 +382,12 @@ function formatNumber(val) {
     <Head title="Residu - SIPEGE" />
 
     <AppLayout>
-        <div class="space-y-6 pb-16">
+        <Deferred :data="['summary', 'allTimeSummary', 'residuList']">
+            <template #fallback>
+                <OperationalSkeleton variant="residu" />
+            </template>
+
+            <div class="space-y-6 pb-16">
             <!-- ─── HEADER UTAMA: IDENTIK DENGAN PEMBAYARAN GAJI ─── -->
             <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                 <div>
@@ -1142,6 +1148,7 @@ function formatNumber(val) {
                 </div>
             </div>
         </div>
+        </Deferred>
 
         <!-- ─── MODAL TAMBAH / UBAH (TELEPORTED TO BODY SUPAYA BACKDROP 100% LAYAR) ─── -->
         <Teleport to="body">

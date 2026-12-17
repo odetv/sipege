@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed } from "vue";
-import { Head, router } from "@inertiajs/vue3";
+import { Deferred, Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import {
     Landmark,
     CreditCard,
@@ -454,7 +455,12 @@ function executeTarikSaldoAwal() {
         subtitle="Pengelolaan Rekening Bank Resmi dan Penetapan Saldo Awal Operasional SPPG"
         :unit-sppg="unitSppg"
     >
-        <div class="space-y-5 w-full pb-16">
+        <Deferred :data="['rekeningList', 'saldoAwal']">
+            <template #fallback>
+                <DataMasterSkeleton variant="kas-bank" />
+            </template>
+
+            <div class="space-y-5 w-full pb-16">
             <!-- ─── HEADER UTAMA ─── -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-2xs">
                 <div class="flex items-start sm:items-center gap-3.5">
@@ -952,7 +958,8 @@ function executeTarikSaldoAwal() {
                     </div>
                 </div>
             </div>
-        </div>
+            </div>
+        </Deferred>
 
         <!-- ─── MODAL FORM TAMBAH / EDIT REKENING ─── -->
         <Modal :show="showModal" @close="showModal = false" max-width="lg">

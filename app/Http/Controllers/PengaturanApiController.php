@@ -50,7 +50,7 @@ class PengaturanApiController extends Controller
             }
         }
 
-        return Inertia::render('Pengaturan/KunciApi/Index', [
+        return Inertia::render('Pengaturan/ApiKey/Index', [
             'supportedProviders' => $supportedProviders,
             'savedConfigs' => $savedConfigs,
             'defaultActiveProvider' => $activeProvider,

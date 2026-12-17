@@ -6,7 +6,9 @@ use App\Models\MutasiKeamanan;
 use App\Models\MutasiKeamananDetail;
 use App\Models\MutasiKeamananIzin;
 use App\Models\MutasiKeamananSerahTerima;
+use App\Models\Periode;
 use App\Models\Petugas;
+use App\Models\SettingKopDokumen;
 use App\Models\TenantFile;
 use App\Models\UnitSppg;
 use App\Services\LogoResolverService;
@@ -33,7 +35,9 @@ class KeamananController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        $unitSppg?->loadMissing('settingKopDokumen');
         $unitId = $unitSppg?->id;
+        $kopConfig = $unitId ? SettingKopDokumen::getActiveConfig($unitId) : null;
 
         // Tanggal yang sedang aktif dilihat / diinput (default hari ini)
         $tanggal = $request->input('tanggal', Carbon::today()->toDateString());
@@ -43,7 +47,250 @@ class KeamananController extends Controller
         $hariKedua = Carbon::parse($hariPertama)->addDay()->toDateString();
         $labelRentangOperasional = Carbon::parse($hariPertama)->locale('id')->isoFormat('D MMMM Y') . ' (06.00 WITA) s/d ' . Carbon::parse($hariKedua)->locale('id')->isoFormat('D MMMM Y') . ' (06.00 WITA)';
 
-        // Daftar Petugas dengan jabatan Keamanan (Khusus 2 Petugas Keamanan)
+        // Pastikan token keamanan SPPG tersedia untuk link form mandiri dan monitoring
+        if ($unitSppg) {
+            $updates = [];
+            if (empty($unitSppg->token_keamanan)) {
+                $updates['token_keamanan'] = Str::random(24);
+            }
+            if (empty($unitSppg->token_monitoring)) {
+                $updates['token_monitoring'] = Str::random(24);
+            }
+            if (!empty($updates)) {
+                $unitSppg->update($updates);
+                $unitSppg->refresh();
+            }
+        }
+
+        $formPublicUrl = $unitSppg?->token_keamanan
+            ? route('keamanan.public-form', ['token' => $unitSppg->token_keamanan])
+            : null;
+
+        $monitoringPublicUrl = $unitSppg?->token_monitoring
+            ? route('keamanan.public-monitoring', ['token' => $unitSppg->token_monitoring])
+            : ($unitSppg?->token_keamanan ? route('keamanan.public-monitoring', ['token' => $unitSppg->token_keamanan]) : null);
+
+        $memo = null;
+        $resolve = function () use (&$memo, $request, $user, $unitSppg, $unitId, $tanggal, $shift, $hariPertama, $hariKedua): array {
+            if ($memo !== null) {
+                return $memo;
+            }
+
+            ['petugasKeamanan' => $petugasKeamanan, 'pejabatSppg' => $pejabatSppg] = $this->resolvePetugasAndPejabat($unitId, $unitSppg, $user);
+
+            // Ambil data Mutasi Keamanan pada siklus 24 jam (Hari Pertama 06.00 s/d Hari Kedua 06.00)
+            $mutasiPertama = MutasiKeamanan::with(['details.petugas', 'petugas', 'izins.petugas', 'serahTerimas.petugas'])
+                ->where('unit_sppg_id', $unitId)
+                ->where('tanggal', $hariPertama)
+                ->where('shift', $shift)
+                ->first();
+
+            $mutasiKedua = MutasiKeamanan::with(['details.petugas', 'petugas', 'izins.petugas', 'serahTerimas.petugas'])
+                ->where('unit_sppg_id', $unitId)
+                ->where('tanggal', $hariKedua)
+                ->where('shift', $shift)
+                ->first();
+
+            $dayData = $this->assembleOperationalDay($mutasiPertama, $mutasiKedua, $hariPertama, $hariKedua);
+            $operationalDetails = $dayData['details'];
+            $izinsOperasional = $dayData['izins'];
+            $serahTerimasOperasional = $dayData['serahTerimas'];
+
+            $mutasiAktif = $mutasiPertama ?: $mutasiKedua;
+            if ($mutasiAktif) {
+                $mutasiAktif->setRelation('details', $operationalDetails);
+                $mutasiAktif->setRelation('izins', $izinsOperasional);
+                $mutasiAktif->setRelation('serahTerimas', $serahTerimasOperasional);
+            }
+
+            $riwayatQuery = MutasiKeamanan::with(['petugas', 'details', 'izins'])
+                ->where('unit_sppg_id', $unitId);
+
+            if ($request->filled('start_date') && $request->filled('end_date')) {
+                $riwayatQuery->whereBetween('tanggal', [$request->start_date, $request->end_date]);
+            }
+
+            $riwayatList = $riwayatQuery->orderBy('tanggal', 'desc')->paginate(10)->withQueryString();
+
+            $startOfMonth = Carbon::parse($tanggal)->startOfMonth()->toDateString();
+            $endOfMonth = Carbon::parse($tanggal)->endOfMonth()->toDateString();
+
+            $bulanMutasi = MutasiKeamanan::with(['details', 'izins'])
+                ->where('unit_sppg_id', $unitId)
+                ->whereBetween('tanggal', [$startOfMonth, $endOfMonth])
+                ->get();
+
+            $totalHariLapor = $bulanMutasi->count();
+            $totalCekJam = $bulanMutasi->sum(fn($m) => $m->details->count());
+            $totalAman = $bulanMutasi->sum(fn($m) => $m->details->where('kondisi', 'Aman')->count());
+            $totalInsiden = $bulanMutasi->sum(fn($m) => $m->details->where('kondisi', '!=', 'Aman')->count());
+            $totalIzinKeluar = $bulanMutasi->sum(fn($m) => $m->izins->count());
+
+            return $memo = [
+                'mutasiAktif' => $mutasiAktif,
+                'petugasKeamanan' => $petugasKeamanan,
+                'serahTerimasHariIni' => $mutasiAktif?->serahTerimas ?? [],
+                'riwayatList' => $riwayatList,
+                'stats' => [
+                    'total_hari_lapor' => $totalHariLapor,
+                    'total_cek_jam' => $totalCekJam,
+                    'total_aman' => $totalAman,
+                    'total_insiden' => $totalInsiden,
+                    'total_izin_keluar' => $totalIzinKeluar,
+                    'bulan_nama' => Carbon::parse($tanggal)->translatedFormat('F Y'),
+                ],
+                'pejabatSppg' => $pejabatSppg,
+            ];
+        };
+
+        $periodeList = $unitId
+            ? Periode::getUntukDropdown($unitId)
+                ->sortByDesc('nomor_periode')
+                ->values()
+                ->map(fn ($p) => [
+                    'id' => $p->id,
+                    'nomor_periode' => $p->nomor_periode,
+                    'tanggal_mulai' => $p->tanggal_mulai?->format('Y-m-d'),
+                    'tanggal_selesai' => $p->tanggal_selesai?->format('Y-m-d'),
+                    'label' => $this->formatPeriodeLabelIndo($p),
+                    'status' => $p->status,
+                ])
+            : collect();
+
+        return Inertia::render('Keamanan/Index', [
+            'unitSppg' => $unitSppg,
+            'kopConfig' => $kopConfig,
+            'periodeList' => $periodeList,
+            'bgnLogoUrl' => $unitId ? $this->resolveBgnLogoUrl($unitId) : asset('images/logo/BGN_LOGO_MAIN.png'),
+            'selectedTanggal' => $tanggal,
+            'hariPertama' => $hariPertama,
+            'hariKedua' => $hariKedua,
+            'labelRentangOperasional' => $labelRentangOperasional,
+            'selectedShift' => $shift,
+            'mutasiAktif' => Inertia::defer(fn () => $resolve()['mutasiAktif']),
+            'petugasKeamanan' => Inertia::defer(fn () => $resolve()['petugasKeamanan']),
+            'serahTerimasHariIni' => Inertia::defer(fn () => $resolve()['serahTerimasHariIni']),
+            'formPublicUrl' => $formPublicUrl,
+            'monitoringPublicUrl' => $monitoringPublicUrl,
+            'tokenKeamanan' => $unitSppg?->token_keamanan,
+            'tokenMonitoring' => $unitSppg?->token_monitoring,
+            'riwayatList' => Inertia::defer(fn () => $resolve()['riwayatList']),
+            'filters' => $request->only(['tanggal', 'shift', 'start_date', 'end_date']),
+            'stats' => Inertia::defer(fn () => $resolve()['stats']),
+            'pejabatSppg' => Inertia::defer(fn () => $resolve()['pejabatSppg']),
+        ]);
+    }
+
+    /**
+     * Endpoint JSON untuk menyiapkan data laporan PDF Keamanan (Hari Ini / Tanggal / Per Periode / Rentang Tanggal).
+     */
+    public function exportData(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+        $unitId = $unitSppg?->id;
+
+        if (!$unitId) {
+            return response()->json(['message' => 'Unit SPPG tidak ditemukan.'], 422);
+        }
+
+        $shift = $request->input('shift', '24 Jam');
+        $mode = $request->input('mode', 'hari_ini');
+        $todayStr = Carbon::now('Asia/Makassar')->toDateString();
+
+        $periodeInfo = null;
+        if ($mode === 'periode') {
+            $periodeId = $request->input('periode_id');
+            $periode = $periodeId
+                ? Periode::where('unit_sppg_id', $unitId)->find($periodeId)
+                : Periode::getUntukDropdown($unitId)->sortByDesc('nomor_periode')->first();
+
+            if (!$periode) {
+                return response()->json(['message' => 'Periode operasional tidak ditemukan.'], 404);
+            }
+
+            $startDate = $periode->tanggal_mulai->toDateString();
+            $endDate = $periode->tanggal_selesai->toDateString();
+            $periodeInfo = [
+                'id' => $periode->id,
+                'nomor_periode' => $periode->nomor_periode,
+                'label' => $this->formatPeriodeLabelIndo($periode),
+                'tanggal_mulai' => $startDate,
+                'tanggal_selesai' => $endDate,
+            ];
+        } elseif ($mode === 'rentang') {
+            $startDate = $request->input('start_date', $todayStr);
+            $endDate = $request->input('end_date', $startDate);
+            if ($endDate < $startDate) {
+                [$startDate, $endDate] = [$endDate, $startDate];
+            }
+        } elseif ($mode === 'tanggal') {
+            $tgl = $request->input('tanggal', $todayStr);
+            $startDate = $tgl;
+            $endDate = $tgl;
+        } else {
+            $startDate = $todayStr;
+            $endDate = $todayStr;
+        }
+
+        $startCarbon = Carbon::parse($startDate);
+        $endCarbon = Carbon::parse($endDate);
+        if ($startCarbon->diffInDays($endCarbon) > 62) {
+            return response()->json(['message' => 'Rentang tanggal maksimal 62 hari agar PDF dapat dimuat dengan optimal.'], 422);
+        }
+
+        $dayAfterEnd = $endCarbon->copy()->addDay()->toDateString();
+
+        $mutasiByDate = MutasiKeamanan::with(['details.petugas', 'petugas', 'izins.petugas', 'serahTerimas.petugas'])
+            ->where('unit_sppg_id', $unitId)
+            ->where('shift', $shift)
+            ->whereBetween('tanggal', [$startDate, $dayAfterEnd])
+            ->get()
+            ->keyBy(fn ($m) => Carbon::parse($m->tanggal)->toDateString());
+
+        $days = [];
+        $cursor = $startCarbon->copy();
+        while ($cursor->lte($endCarbon)) {
+            $d1 = $cursor->toDateString();
+            $d2 = $cursor->copy()->addDay()->toDateString();
+            $mutasiPertama = $mutasiByDate->get($d1);
+            $mutasiKedua = $mutasiByDate->get($d2);
+            $assembled = $this->assembleOperationalDay($mutasiPertama, $mutasiKedua, $d1, $d2);
+
+            $days[] = [
+                'tanggal' => $d1,
+                'hari_kedua' => $d2,
+                'details' => $assembled['details']->values()->all(),
+                'izins' => $assembled['izins']->values()->all(),
+                'serah_terimas' => $assembled['serahTerimas']->values()->all(),
+            ];
+
+            $cursor->addDay();
+        }
+
+        ['petugasKeamanan' => $petugasKeamanan, 'pejabatSppg' => $pejabatSppg] = $this->resolvePetugasAndPejabat($unitId, $unitSppg, $user);
+
+        return response()->json([
+            'mode' => $mode,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'periode' => $periodeInfo,
+            'days' => $days,
+            'petugasKeamanan' => $petugasKeamanan,
+            'pejabatSppg' => $pejabatSppg,
+        ]);
+    }
+
+    private function formatPeriodeLabelIndo(Periode $periode): string
+    {
+        $mulai = $periode->tanggal_mulai?->copy()->locale('id')->isoFormat('D MMMM Y') ?? '-';
+        $selesai = $periode->tanggal_selesai?->copy()->locale('id')->isoFormat('D MMMM Y') ?? '-';
+
+        return "Periode {$periode->nomor_periode} ({$mulai} s/d {$selesai})";
+    }
+
+    private function resolvePetugasAndPejabat(?int $unitId, ?UnitSppg $unitSppg, $user): array
+    {
         $petugasKeamanan = Petugas::where('unit_sppg_id', $unitId)
             ->where(function ($q) {
                 $q->whereRaw('LOWER(jabatan) LIKE ?', ['%keamanan%'])
@@ -55,7 +302,6 @@ class KeamananController extends Controller
             ->orderBy('nama', 'asc')
             ->get(['id', 'nama', 'jabatan', 'no_telp']);
 
-        // Fallback cadangan hanya jika belum ada petugas berjabatan keamanan
         if ($petugasKeamanan->isEmpty()) {
             $petugasKeamanan = Petugas::where('unit_sppg_id', $unitId)
                 ->where('status', 'Aktif')
@@ -65,23 +311,39 @@ class KeamananController extends Controller
                 ->get(['id', 'nama', 'jabatan', 'no_telp']);
         }
 
-        // Ambil data Mutasi Keamanan pada siklus 24 jam (Hari Pertama 06.00 s/d Hari Kedua 06.00)
-        $mutasiPertama = MutasiKeamanan::with(['details.petugas', 'petugas', 'izins.petugas', 'serahTerimas.petugas'])
-            ->where('unit_sppg_id', $unitId)
-            ->where('tanggal', $hariPertama)
-            ->where('shift', $shift)
-            ->first();
+        $kepalaSppg = Petugas::where('unit_sppg_id', $unitId)
+            ->where('status', 'Aktif')
+            ->where('jabatan', 'like', '%Kepala%')
+            ->orderBy('urutan', 'asc')
+            ->value('nama')
+            ?? Petugas::where('unit_sppg_id', $unitId)
+                ->where('jabatan', 'like', '%Kepala%')
+                ->value('nama')
+            ?? $unitSppg?->nama_kepala
+            ?? $user?->nama_lengkap
+            ?? $user?->nama
+            ?? 'Kepala SPPG';
 
-        $mutasiKedua = MutasiKeamanan::with(['details.petugas', 'petugas', 'izins.petugas', 'serahTerimas.petugas'])
-            ->where('unit_sppg_id', $unitId)
-            ->where('tanggal', $hariKedua)
-            ->where('shift', $shift)
-            ->first();
+        $korlap = Petugas::where('unit_sppg_id', $unitId)
+            ->where(function ($q) {
+                $q->where('jabatan', 'like', '%Koordinator Lapangan%')
+                  ->orWhere('jabatan', 'like', '%Korlap%');
+            })
+            ->value('nama') ?? 'Koordinator Lapangan';
 
-        // Gabungkan details laporan operasional 24 jam secara teratur
+        return [
+            'petugasKeamanan' => $petugasKeamanan,
+            'pejabatSppg' => [
+                'kepala_sppg' => $kepalaSppg,
+                'korlap' => $korlap,
+            ],
+        ];
+    }
+
+    private function assembleOperationalDay(?MutasiKeamanan $mutasiPertama, ?MutasiKeamanan $mutasiKedua, string $hariPertama, string $hariKedua): array
+    {
         $operationalDetails = collect();
 
-        // 1. Ambil baris 06.00 s/d 23.00 dari Hari Pertama
         if ($mutasiPertama) {
             foreach ($mutasiPertama->details as $d) {
                 $jam = trim($d->jam ?? '');
@@ -98,7 +360,6 @@ class KeamananController extends Controller
             }
         }
 
-        // 2. Ambil baris 00.00 s/d 06.00 dari Hari Kedua
         $hasDay2Early = false;
         if ($mutasiKedua) {
             foreach ($mutasiKedua->details as $d) {
@@ -117,7 +378,6 @@ class KeamananController extends Controller
             }
         }
 
-        // Fallback jika belum ada di Hari Kedua namun ada di Hari Pertama (misal riwayat lama single date)
         if (!$hasDay2Early && $mutasiPertama) {
             foreach ($mutasiPertama->details as $d) {
                 $jam = trim($d->jam ?? '');
@@ -134,7 +394,6 @@ class KeamananController extends Controller
             }
         }
 
-        // Gabungkan izins dan serahTerimas pada rentang siklus 24 jam
         $izinsOperasional = collect();
         if ($mutasiPertama) {
             $izinsOperasional = $izinsOperasional->concat($mutasiPertama->izins);
@@ -151,7 +410,6 @@ class KeamananController extends Controller
             $serahTerimasOperasional = $serahTerimasOperasional->concat($mutasiKedua->serahTerimas);
         }
 
-        // Tambahkan juga laporan izin keluar/sedang diluar/kembali jaga ke dalam operationalDetails agar tampil pada tabel per jam supervisor
         foreach ($izinsOperasional as $iz) {
             $iz->foto_keluar_url = $this->buildFotoUrl($iz->foto_keluar_uuid);
             $iz->foto_diluar_url = $this->buildFotoUrl($iz->foto_diluar_uuid ?: $iz->foto_keluar_uuid);
@@ -226,7 +484,6 @@ class KeamananController extends Controller
             }
         }
 
-        // Tambahkan juga laporan serah terima (Masuk Jaga / Lepas Jaga)
         foreach ($serahTerimasOperasional as $st) {
             $st->foto_url = $this->buildFotoUrl($st->foto_uuid);
             $stDate = $st->tanggal ? Carbon::parse($st->tanggal)->toDateString() : null;
@@ -260,107 +517,11 @@ class KeamananController extends Controller
             }
         }
 
-        // Tentukan mutasi aktif untuk ditampilkan
-        $mutasiAktif = $mutasiPertama ?: $mutasiKedua;
-        if ($mutasiAktif) {
-            $mutasiAktif->setRelation('details', $operationalDetails);
-            $mutasiAktif->setRelation('izins', $izinsOperasional);
-            $mutasiAktif->setRelation('serahTerimas', $serahTerimasOperasional);
-        }
-
-        // Riwayat Mutasi Keamanan (30 hari terakhir atau berpaginasi)
-        $riwayatQuery = MutasiKeamanan::with(['petugas', 'details', 'izins'])
-            ->where('unit_sppg_id', $unitId);
-
-        if ($request->filled('start_date') && $request->filled('end_date')) {
-            $riwayatQuery->whereBetween('tanggal', [$request->start_date, $request->end_date]);
-        }
-
-        $riwayatList = $riwayatQuery->orderBy('tanggal', 'desc')->paginate(10)->withQueryString();
-
-        // Statistik Ringkas Keamanan Bulan Ini
-        $startOfMonth = Carbon::parse($tanggal)->startOfMonth()->toDateString();
-        $endOfMonth = Carbon::parse($tanggal)->endOfMonth()->toDateString();
-
-        $bulanMutasi = MutasiKeamanan::with(['details', 'izins'])
-            ->where('unit_sppg_id', $unitId)
-            ->whereBetween('tanggal', [$startOfMonth, $endOfMonth])
-            ->get();
-
-        $totalHariLapor = $bulanMutasi->count();
-        $totalCekJam = $bulanMutasi->sum(fn($m) => $m->details->count());
-        $totalAman = $bulanMutasi->sum(fn($m) => $m->details->where('kondisi', 'Aman')->count());
-        $totalInsiden = $bulanMutasi->sum(fn($m) => $m->details->where('kondisi', '!=', 'Aman')->count());
-        $totalIzinKeluar = $bulanMutasi->sum(fn($m) => $m->izins->count());
-
-        // Pejabat SPPG
-        $kepalaSppg = Petugas::where('unit_sppg_id', $unitId)
-            ->where('jabatan', 'like', '%Kepala%')
-            ->value('nama')
-            ?? $unitSppg?->nama_kepala
-            ?? $user?->nama_lengkap
-            ?? 'Kepala SPPG';
-
-        $korlap = Petugas::where('unit_sppg_id', $unitId)
-            ->where(function ($q) {
-                $q->where('jabatan', 'like', '%Koordinator Lapangan%')
-                  ->orWhere('jabatan', 'like', '%Korlap%');
-            })
-            ->value('nama') ?? 'Koordinator Lapangan';
-
-        // Pastikan token keamanan SPPG tersedia untuk link form mandiri dan monitoring
-        if ($unitSppg) {
-            $updates = [];
-            if (empty($unitSppg->token_keamanan)) {
-                $updates['token_keamanan'] = Str::random(24);
-            }
-            if (empty($unitSppg->token_monitoring)) {
-                $updates['token_monitoring'] = Str::random(24);
-            }
-            if (!empty($updates)) {
-                $unitSppg->update($updates);
-                $unitSppg->refresh();
-            }
-        }
-
-        $formPublicUrl = $unitSppg?->token_keamanan
-            ? route('keamanan.public-form', ['token' => $unitSppg->token_keamanan])
-            : null;
-
-        $monitoringPublicUrl = $unitSppg?->token_monitoring
-            ? route('keamanan.public-monitoring', ['token' => $unitSppg->token_monitoring])
-            : ($unitSppg?->token_keamanan ? route('keamanan.public-monitoring', ['token' => $unitSppg->token_keamanan]) : null);
-
-        return Inertia::render('Keamanan/Index', [
-            'unitSppg' => $unitSppg,
-            'bgnLogoUrl' => $unitId ? $this->resolveBgnLogoUrl($unitId) : asset('images/logo/BGN_LOGO_MAIN.png'),
-            'selectedTanggal' => $tanggal,
-            'hariPertama' => $hariPertama,
-            'hariKedua' => $hariKedua,
-            'labelRentangOperasional' => $labelRentangOperasional,
-            'selectedShift' => $shift,
-            'mutasiAktif' => $mutasiAktif,
-            'petugasKeamanan' => $petugasKeamanan,
-            'serahTerimasHariIni' => $mutasiAktif?->serahTerimas ?? [],
-            'formPublicUrl' => $formPublicUrl,
-            'monitoringPublicUrl' => $monitoringPublicUrl,
-            'tokenKeamanan' => $unitSppg?->token_keamanan,
-            'tokenMonitoring' => $unitSppg?->token_monitoring,
-            'riwayatList' => $riwayatList,
-            'filters' => $request->only(['tanggal', 'shift', 'start_date', 'end_date']),
-            'stats' => [
-                'total_hari_lapor' => $totalHariLapor,
-                'total_cek_jam' => $totalCekJam,
-                'total_aman' => $totalAman,
-                'total_insiden' => $totalInsiden,
-                'total_izin_keluar' => $totalIzinKeluar,
-                'bulan_nama' => Carbon::parse($tanggal)->translatedFormat('F Y'),
-            ],
-            'pejabatSppg' => [
-                'kepala_sppg' => $kepalaSppg,
-                'korlap' => $korlap,
-            ],
-        ]);
+        return [
+            'details' => $operationalDetails,
+            'izins' => $izinsOperasional,
+            'serahTerimas' => $serahTerimasOperasional,
+        ];
     }
 
     /**
@@ -370,7 +531,9 @@ class KeamananController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        $unitSppg?->loadMissing('settingKopDokumen');
         $unitId = $unitSppg?->id;
+        $kopConfig = $unitId ? SettingKopDokumen::getActiveConfig($unitId) : null;
 
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -644,7 +807,9 @@ class KeamananController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        $unitSppg?->loadMissing('settingKopDokumen');
         $unitId = $unitSppg?->id;
+        $kopConfig = $unitId ? SettingKopDokumen::getActiveConfig($unitId) : null;
 
         $baseValidated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -897,7 +1062,9 @@ class KeamananController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        $unitSppg?->loadMissing('settingKopDokumen');
         $unitId = $unitSppg?->id;
+        $kopConfig = $unitId ? SettingKopDokumen::getActiveConfig($unitId) : null;
 
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -2152,6 +2319,17 @@ class KeamananController extends Controller
         $hariKedua = $tglAwal->copy()->addDay()->toDateString();
         $today = $hariPertama;
 
+        $currentHour = $nowWita->hour;
+        $curH1 = str_pad($currentHour, 2, '0', STR_PAD_LEFT);
+        $curH2 = str_pad(($currentHour + 1) % 24, 2, '0', STR_PAD_LEFT);
+        $currentActiveSession = "{$curH1}.00 - {$curH2}.00 WITA";
+
+        $memoMonitoring = null;
+        $resolveMonitoring = function () use (&$memoMonitoring, $unitId, $nowWita, $hariPertama, $hariKedua, $today, $token, $currentHour): array {
+            if ($memoMonitoring !== null) {
+                return $memoMonitoring;
+            }
+
         // 2 Petugas Keamanan Resmi SPPG
         $petugasKeamanan = Petugas::where('unit_sppg_id', $unitId)
             ->where(function ($q) {
@@ -2676,6 +2854,21 @@ class KeamananController extends Controller
         $totalInsiden = $allReports->filter(fn($r) => $r['kondisi'] === 'Tidak Aman')->count();
         $countSedangKeluar = $allIzins->filter(fn($i) => $i->status === 'Sedang Keluar')->count();
 
+            return $memoMonitoring = [
+                'sesiList' => $sesiList,
+                'petugasMonitoringList' => $petugasMonitoringList,
+                'summary' => [
+                    'total_terlapor' => $totalTerlapor,
+                    'total_interval_terisi' => $totalIntervalTerisi,
+                    'total_insiden' => $totalInsiden,
+                    'count_sedang_keluar' => $countSedangKeluar,
+                    'status_keseluruhan' => $totalInsiden > 0 ? 'Tidak Aman' : 'Aman',
+                    'current_active_session' => "{$curH1}.00 - {$curH2}.00 WITA",
+                    'active_session_report_count' => $activeSessionReportCount,
+                ],
+            ];
+        };
+
         return Inertia::render('Keamanan/PublicMonitoring', [
             'unitSppg' => $unitSppg->only(['id', 'nama', 'kode_sppg', 'alamat_lengkap', 'latitude', 'longitude']),
             'token' => $token,
@@ -2685,17 +2878,9 @@ class KeamananController extends Controller
             'labelRentangOperasional' => Carbon::parse($hariPertama)->locale('id')->isoFormat('dddd, D MMMM Y') . ' s/d ' . Carbon::parse($hariKedua)->locale('id')->isoFormat('dddd, D MMMM Y'),
             'serverTimeWita' => $nowWita->format('H:i:s'),
             'currentActiveSession' => $currentActiveSession,
-            'sesiList' => $sesiList,
-            'petugasMonitoringList' => $petugasMonitoringList,
-            'summary' => [
-                'total_terlapor' => $totalTerlapor,
-                'total_interval_terisi' => $totalIntervalTerisi,
-                'total_insiden' => $totalInsiden,
-                'count_sedang_keluar' => $countSedangKeluar,
-                'status_keseluruhan' => $totalInsiden > 0 ? 'Tidak Aman' : 'Aman',
-                'current_active_session' => $currentActiveSession,
-                'active_session_report_count' => $activeSessionReportCount,
-            ],
+            'sesiList' => Inertia::defer(fn () => $resolveMonitoring()['sesiList']),
+            'petugasMonitoringList' => Inertia::defer(fn () => $resolveMonitoring()['petugasMonitoringList']),
+            'summary' => Inertia::defer(fn () => $resolveMonitoring()['summary']),
         ]);
     }
 }

@@ -178,40 +178,53 @@ class PetunjukController extends Controller
             return ($a['number'] ?? 0) <=> ($b['number'] ?? 0);
         });
 
-        // Hitung statistik
-        $sopCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'sop'));
-        $juknisCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'juknis'));
-        $pedomanCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'pedoman'));
-        $sistemCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'sistem'));
-
-        // Hitung kategori untuk filter
-        $categories = [
-            'Semua' => count($allDocuments),
-        ];
-
-        foreach ($allDocuments as $doc) {
-            $cat = $doc['category'];
-            if (isset($categories[$cat])) {
-                $categories[$cat]++;
-            } else {
-                $categories[$cat] = 1;
+        $memo = null;
+        $resolve = function () use (&$memo, $allDocuments): array {
+            if ($memo !== null) {
+                return $memo;
             }
-        }
 
-        $summary = [
-            'total_petunjuk' => count($allDocuments),
-            'total_sop' => $sopCount,
-            'total_juknis' => $juknisCount,
-            'total_pedoman' => $pedomanCount,
-            'total_sistem' => $sistemCount,
-            'standar' => 'BGN & Kemenkes RI',
-            'status' => 'Terverifikasi & Berlaku',
-        ];
+            // Hitung statistik
+            $sopCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'sop'));
+            $juknisCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'juknis'));
+            $pedomanCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'pedoman'));
+            $sistemCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'sistem'));
+
+            // Hitung kategori untuk filter
+            $categories = [
+                'Semua' => count($allDocuments),
+            ];
+
+            foreach ($allDocuments as $doc) {
+                $cat = $doc['category'];
+                if (isset($categories[$cat])) {
+                    $categories[$cat]++;
+                } else {
+                    $categories[$cat] = 1;
+                }
+            }
+
+            $summary = [
+                'total_petunjuk' => count($allDocuments),
+                'total_sop' => $sopCount,
+                'total_juknis' => $juknisCount,
+                'total_pedoman' => $pedomanCount,
+                'total_sistem' => $sistemCount,
+                'standar' => 'BGN & Kemenkes RI',
+                'status' => 'Terverifikasi & Berlaku',
+            ];
+
+            return $memo = [
+                'documents' => $allDocuments,
+                'categories' => $categories,
+                'summary' => $summary,
+            ];
+        };
 
         return Inertia::render('Petunjuk/Index', [
-            'documents' => $allDocuments,
-            'categories' => $categories,
-            'summary' => $summary,
+            'documents' => Inertia::defer(fn () => $resolve()['documents']),
+            'categories' => Inertia::defer(fn () => $resolve()['categories']),
+            'summary' => Inertia::defer(fn () => $resolve()['summary']),
             'activeType' => $activeType,
             'selectedId' => $request->query('id') ? (string) $request->query('id') : null,
         ]);

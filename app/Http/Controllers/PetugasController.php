@@ -29,69 +29,82 @@ class PetugasController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $asOfDate = $request->filled('tanggal') ? MasterHistoryService::normalizeDate($request->input('tanggal')) : null;
 
-        $petugas = [];
-        $summary = [
-            'total_petugas' => 0,
-            'total_laki' => 0,
-            'total_perempuan' => 0,
-            'total_gaji_harian_bgn' => 0,
-            'total_bonus_harian_mitra' => 0,
-            'total_bpjs_tk' => 0,
-            'total_pengeluaran_harian' => 0,
-            'total_pengeluaran_periodik' => 0,
-            'total_pengeluaran_bulanan' => 0,
-        ];
-
-        $daftarJabatan = [];
-
-        if ($unitSppg) {
-            if ($asOfDate) {
-                $histGrouped = \App\Models\PetugasHistory::where('unit_sppg_id', $unitSppg->id)
-                    ->with('changedByUser:id,nama')
-                    ->orderByDesc('berlaku_mulai')
-                    ->orderByDesc('id')
-                    ->get()
-                    ->groupBy('petugas_id');
-
-                $petugas = MasterHistoryService::petugasAsOf($unitSppg->id, $asOfDate)
-                    ->map(function ($p) use ($histGrouped) {
-                        $p->setAttribute('histories', ($histGrouped[$p->id] ?? collect())->take(40)->values());
-                        return $p;
-                    });
-            } else {
-                // Urutkan personil aktif terlebih dahulu sesuai urutan, lalu personil nonaktif di paling bawah
-                $petugas = Petugas::where('unit_sppg_id', $unitSppg->id)
-                    ->with(['histories' => fn ($q) => $q->with('changedByUser:id,nama')->limit(40)])
-                    ->orderByRaw("CASE WHEN status = 'Nonaktif' THEN 1 ELSE 0 END ASC")
-                    ->orderBy('urutan', 'asc')
-                    ->orderBy('id', 'asc')
-                    ->get();
+        $memo = null;
+        $resolve = function () use (&$memo, $unitSppg, $asOfDate): array {
+            if ($memo !== null) {
+                return $memo;
             }
 
-            $petugasAktif = $petugas->where('status', 'Aktif');
-            $petugasNonaktif = $petugas->where('status', '!=', 'Aktif');
+            $petugas = [];
+            $summary = [
+                'total_petugas' => 0,
+                'total_laki' => 0,
+                'total_perempuan' => 0,
+                'total_gaji_harian_bgn' => 0,
+                'total_bonus_harian_mitra' => 0,
+                'total_bpjs_tk' => 0,
+                'total_pengeluaran_harian' => 0,
+                'total_pengeluaran_periodik' => 0,
+                'total_pengeluaran_bulanan' => 0,
+            ];
 
-            // Summary nominal rill hanya menghitung personil yang aktif
-            $summary['total_petugas'] = $petugasAktif->count();
-            $summary['total_petugas_all'] = $petugas->count();
-            $summary['total_petugas_nonaktif'] = $petugasNonaktif->count();
-            $summary['total_laki'] = $petugasAktif->where('jenis_kelamin', 'L')->count();
-            $summary['total_perempuan'] = $petugasAktif->where('jenis_kelamin', 'P')->count();
-            $summary['total_gaji_harian_bgn'] = (int) $petugasAktif->sum('gaji_harian_bgn');
-            $summary['total_bonus_harian_mitra'] = (int) $petugasAktif->sum('bonus_harian_mitra');
-            $summary['total_bpjs_tk'] = (int) $petugasAktif->sum('iuran_bpjs_tk');
-            $summary['total_pengeluaran_harian'] = $summary['total_gaji_harian_bgn'] + $summary['total_bonus_harian_mitra'];
-            $summary['total_pengeluaran_periodik'] = $summary['total_pengeluaran_harian'] * 10; // 10 hari kerja operasional (periodik)
-            $summary['total_pengeluaran_bulanan_20'] = $summary['total_pengeluaran_harian'] * 20; // 20 hari kerja operasional standar BGN (bulanan)
-            $summary['total_pengeluaran_bulanan'] = $summary['total_pengeluaran_bulanan_20'];
+            $daftarJabatan = [];
 
-            $daftarJabatan = $this->extractDaftarJabatan($petugas);
-        }
+            if ($unitSppg) {
+                if ($asOfDate) {
+                    $histGrouped = \App\Models\PetugasHistory::where('unit_sppg_id', $unitSppg->id)
+                        ->with('changedByUser:id,nama')
+                        ->orderByDesc('berlaku_mulai')
+                        ->orderByDesc('id')
+                        ->get()
+                        ->groupBy('petugas_id');
+
+                    $petugas = MasterHistoryService::petugasAsOf($unitSppg->id, $asOfDate)
+                        ->map(function ($p) use ($histGrouped) {
+                            $p->setAttribute('histories', ($histGrouped[$p->id] ?? collect())->take(40)->values());
+                            return $p;
+                        });
+                } else {
+                    // Urutkan personil aktif terlebih dahulu sesuai urutan, lalu personil nonaktif di paling bawah
+                    $petugas = Petugas::where('unit_sppg_id', $unitSppg->id)
+                        ->with(['histories' => fn ($q) => $q->with('changedByUser:id,nama')->limit(40)])
+                        ->orderByRaw("CASE WHEN status = 'Nonaktif' THEN 1 ELSE 0 END ASC")
+                        ->orderBy('urutan', 'asc')
+                        ->orderBy('id', 'asc')
+                        ->get();
+                }
+
+                $petugasAktif = $petugas->where('status', 'Aktif');
+                $petugasNonaktif = $petugas->where('status', '!=', 'Aktif');
+
+                // Summary nominal rill hanya menghitung personil yang aktif
+                $summary['total_petugas'] = $petugasAktif->count();
+                $summary['total_petugas_all'] = $petugas->count();
+                $summary['total_petugas_nonaktif'] = $petugasNonaktif->count();
+                $summary['total_laki'] = $petugasAktif->where('jenis_kelamin', 'L')->count();
+                $summary['total_perempuan'] = $petugasAktif->where('jenis_kelamin', 'P')->count();
+                $summary['total_gaji_harian_bgn'] = (int) $petugasAktif->sum('gaji_harian_bgn');
+                $summary['total_bonus_harian_mitra'] = (int) $petugasAktif->sum('bonus_harian_mitra');
+                $summary['total_bpjs_tk'] = (int) $petugasAktif->sum('iuran_bpjs_tk');
+                $summary['total_pengeluaran_harian'] = $summary['total_gaji_harian_bgn'] + $summary['total_bonus_harian_mitra'];
+                $summary['total_pengeluaran_periodik'] = $summary['total_pengeluaran_harian'] * 10; // 10 hari kerja operasional (periodik)
+                $summary['total_pengeluaran_bulanan_20'] = $summary['total_pengeluaran_harian'] * 20; // 20 hari kerja operasional standar BGN (bulanan)
+                $summary['total_pengeluaran_bulanan'] = $summary['total_pengeluaran_bulanan_20'];
+
+                $daftarJabatan = $this->extractDaftarJabatan($petugas);
+            }
+
+            return $memo = [
+                'petugas' => $petugas,
+                'summary' => $summary,
+                'daftarJabatan' => $daftarJabatan,
+            ];
+        };
 
         return Inertia::render('Petugas/Index', [
-            'petugas' => $petugas,
-            'summary' => $summary,
-            'daftarJabatan' => $daftarJabatan,
+            'petugas' => Inertia::defer(fn () => $resolve()['petugas']),
+            'summary' => Inertia::defer(fn () => $resolve()['summary']),
+            'daftarJabatan' => Inertia::defer(fn () => $resolve()['daftarJabatan']),
             'unitSppg' => $unitSppg,
             'asOfDate' => $asOfDate,
         ]);

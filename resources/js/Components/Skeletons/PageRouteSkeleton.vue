@@ -1,0 +1,201 @@
+<script setup>
+import { computed } from "vue";
+import AsetDigitalSkeleton from "@/Components/AsetDigitalSkeleton.vue";
+import DashboardSkeleton from "@/Components/Skeletons/DashboardSkeleton.vue";
+import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
+import WorkOrderSkeleton from "@/Components/Skeletons/WorkOrderSkeleton.vue";
+import GiziSkeleton from "@/Components/Skeletons/GiziSkeleton.vue";
+import KeuanganSkeleton from "@/Components/Skeletons/KeuanganSkeleton.vue";
+import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
+import PublicAuthSkeleton from "@/Components/Skeletons/PublicAuthSkeleton.vue";
+
+const props = defineProps({
+    targetPath: {
+        type: String,
+        default: "",
+    },
+    targetSearch: {
+        type: String,
+        default: "",
+    },
+    componentName: {
+        type: String,
+        default: "",
+    },
+    activeTab: {
+        type: String,
+        default: "",
+    },
+});
+
+const normalizedPath = computed(() => {
+    const raw = (props.targetPath || "/").toLowerCase().replace(/\/+$/, "") || "/";
+    return raw;
+});
+
+const searchTab = computed(() => {
+    if (props.activeTab) return props.activeTab;
+    try {
+        const params = new URLSearchParams(props.targetSearch || "");
+        return params.get("tab") || "";
+    } catch {
+        return "";
+    }
+});
+
+const resolvedSpec = computed(() => {
+    const path = normalizedPath.value;
+    const comp = props.componentName || "";
+
+    // 1. Aset Digital
+    if (path.startsWith("/aset-digital") || comp.startsWith("AsetDigital/")) {
+        const tabFromPath = path.split("/")[2] || searchTab.value || "logo";
+        return { kind: "aset", isLogoTab: tabFromPath === "logo" };
+    }
+
+    // 2. Dashboard
+    if (path === "/dashboard" || comp.startsWith("Dashboard/")) {
+        return { kind: "dashboard", activeTab: searchTab.value || "overview" };
+    }
+
+    // 3. Penerima Manfaat & Kategori KPM
+    if (path === "/penerima-manfaat/create" || /^\/penerima-manfaat\/[^/]+\/edit/.test(path) || comp === "PenerimaManfaat/Create" || comp === "PenerimaManfaat/Edit") {
+        return { kind: "master", variant: "penerima-manfaat-form" };
+    }
+    if (path.startsWith("/penerima-manfaat/rekap-distribusi") || comp === "PenerimaManfaat/RekapDistribusi") {
+        return { kind: "master", variant: "rekap-matrix" };
+    }
+    if (path.startsWith("/penerima-manfaat/pembayaran-insentif") || comp === "PenerimaManfaat/PembayaranInsentif") {
+        return { kind: "master", variant: "pembayaran-gaji" };
+    }
+    if (path.startsWith("/penerima-manfaat/kategori-kpm") || comp === "Pengaturan/KategoriKpm") {
+        return { kind: "master", variant: "kategori-kpm" };
+    }
+    if (path.startsWith("/penerima-manfaat") || comp.startsWith("PenerimaManfaat/")) {
+        return { kind: "master", variant: "penerima-manfaat" };
+    }
+
+    // 4. Work Order
+    if (path.startsWith("/work-order/daftar") || comp === "WorkOrder/Daftar") {
+        return { kind: "work-order", variant: "daftar" };
+    }
+    if (path.startsWith("/work-order") || comp.startsWith("WorkOrder/")) {
+        return { kind: "work-order", variant: "perencanaan" };
+    }
+
+    // 5. Gizi
+    if (path.startsWith("/gizi") || comp.startsWith("Gizi/")) {
+        const sub = path.split("/")[2] || searchTab.value || "database-pangan";
+        return { kind: "gizi", activeTab: sub };
+    }
+
+    // 6. Kas & Bank
+    if (path.startsWith("/kas-bank") || comp.startsWith("KasBank/")) {
+        return { kind: "master", variant: "kas-bank" };
+    }
+
+    // 7. Keuangan
+    if (path.startsWith("/keuangan") || comp.startsWith("Keuangan/")) {
+        const parts = path.split("/").filter(Boolean);
+        let sub = searchTab.value || "transaksi";
+        if (parts[1] === "pembelanjaan") {
+            if (parts[2] === "bahan-baku") sub = "bp-bahan-baku";
+            else if (parts[2] === "operasional") sub = "bp-operasional";
+            else if (parts[2] === "insentif-fasilitas") sub = "bp-fasilitas";
+        } else if (parts[1]) {
+            sub = parts[1];
+        }
+        return { kind: "keuangan", activeTab: sub };
+    }
+
+    // 8. Supplier & Petugas
+    if (path.startsWith("/supplier") || comp.startsWith("Supplier/")) {
+        return { kind: "master", variant: "supplier" };
+    }
+    if (path.startsWith("/petugas/rekap-kehadiran") || path.startsWith("/petugas/kehadiran") || path.startsWith("/petugas/rekap-bonus") || comp === "Petugas/RekapKehadiran" || comp === "Petugas/RekapBonus") {
+        return { kind: "master", variant: "rekap-matrix" };
+    }
+    if (path.startsWith("/petugas/pembayaran-gaji") || comp === "Petugas/PembayaranGaji") {
+        return { kind: "master", variant: "pembayaran-gaji" };
+    }
+    if (path.startsWith("/petugas") || comp.startsWith("Petugas/")) {
+        return { kind: "master", variant: "petugas" };
+    }
+
+    // 9. Label, Residu, Penerimaan, Keamanan, Laporan, Periode, Petunjuk
+    if (path.startsWith("/label") || comp.startsWith("Label/")) {
+        return { kind: "operational", variant: "label" };
+    }
+    if (path.startsWith("/residu") || comp.startsWith("Residu/")) {
+        return { kind: "operational", variant: "residu" };
+    }
+    if (path.startsWith("/lapor-penerimaan") || comp === "Penerimaan/PublicForm") {
+        return { kind: "public-auth", variant: "penerimaan-public-form" };
+    }
+    if (path.startsWith("/penerimaan") || comp.startsWith("Penerimaan/")) {
+        return { kind: "operational", variant: "penerimaan" };
+    }
+    if (path.startsWith("/lapor-keamanan") || comp === "Keamanan/PublicForm") {
+        return { kind: "public-auth", variant: "keamanan-public-form" };
+    }
+    if (path.startsWith("/monitoring-keamanan") || comp === "Keamanan/PublicMonitoring") {
+        return { kind: "public-auth", variant: "keamanan-public-monitoring" };
+    }
+    if (comp === "Keamanan/LinkBerubah") {
+        return { kind: "public-auth", variant: "link-berubah" };
+    }
+    if (path.startsWith("/keamanan") || comp.startsWith("Keamanan/")) {
+        return { kind: "operational", variant: "keamanan" };
+    }
+    if (path.startsWith("/laporan/mingguan") || path.startsWith("/laporan/laporan-mingguan") || comp === "Laporan/Mingguan") {
+        return { kind: "operational", variant: "laporan-mingguan" };
+    }
+    if (path.startsWith("/laporan") || comp.startsWith("Laporan/")) {
+        return { kind: "operational", variant: "laporan-harian" };
+    }
+    if (path.startsWith("/periode") || comp.startsWith("Periode/")) {
+        return { kind: "master", variant: "periode" };
+    }
+    if (path.startsWith("/petunjuk") || path.startsWith("/sop") || comp.startsWith("Petunjuk/") || comp.startsWith("Sop/")) {
+        return { kind: "operational", variant: "petunjuk" };
+    }
+
+    // 10. Admin & Pengaturan
+    if (path.startsWith("/admin/pengguna") || comp.startsWith("Admin/Pengguna")) {
+        return { kind: "master", variant: "admin-pengguna" };
+    }
+    if (path.startsWith("/admin/pengaturan/cadangkan-pulihkan") || path.startsWith("/admin/pengaturan/backup-restore") || comp === "Pengaturan/BackupRestore") {
+        return { kind: "master", variant: "backup-restore" };
+    }
+    if (path.startsWith("/admin/pengaturan/layanan") || path.startsWith("/pengaturan/layanan") || path.startsWith("/layanan") || comp.startsWith("Pengaturan/Layanan")) {
+        return { kind: "operational", variant: "layanan" };
+    }
+
+    // 11. Welcome & Auth
+    if (path === "/" || comp === "Welcome") {
+        return { kind: "public-auth", variant: "welcome" };
+    }
+    if (path.startsWith("/paket-langganan") || comp === "Auth/PaketLangganan") {
+        return { kind: "public-auth", variant: "paket-langganan" };
+    }
+    if (path.startsWith("/onboarding") || comp === "Auth/Onboarding") {
+        return { kind: "public-auth", variant: "onboarding" };
+    }
+    if (comp.startsWith("Auth/") || ["/login", "/register", "/forgot-password", "/verify-email", "/confirm-password"].some((p) => path.startsWith(p)) || path.startsWith("/reset-password")) {
+        return { kind: "public-auth", variant: "auth-card" };
+    }
+
+    return { kind: "master", variant: "table-standard" };
+});
+</script>
+
+<template>
+    <AsetDigitalSkeleton v-if="resolvedSpec.kind === 'aset'" :is-logo-tab="resolvedSpec.isLogoTab" />
+    <DashboardSkeleton v-else-if="resolvedSpec.kind === 'dashboard'" :active-tab="resolvedSpec.activeTab" />
+    <WorkOrderSkeleton v-else-if="resolvedSpec.kind === 'work-order'" :variant="resolvedSpec.variant" />
+    <GiziSkeleton v-else-if="resolvedSpec.kind === 'gizi'" :active-tab="resolvedSpec.activeTab" />
+    <KeuanganSkeleton v-else-if="resolvedSpec.kind === 'keuangan'" :active-tab="resolvedSpec.activeTab" />
+    <OperationalSkeleton v-else-if="resolvedSpec.kind === 'operational'" :variant="resolvedSpec.variant" />
+    <PublicAuthSkeleton v-else-if="resolvedSpec.kind === 'public-auth'" :variant="resolvedSpec.variant" />
+    <DataMasterSkeleton v-else :variant="resolvedSpec.variant" />
+</template>

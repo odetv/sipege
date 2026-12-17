@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { Head, router, usePage } from "@inertiajs/vue3";
+import { Deferred, Head, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
 import {
     BookOpen,
     FileCheck2,
@@ -272,6 +273,7 @@ const filteredDocuments = computed(() => {
 
 function openPreview(doc) {
     activeDoc.value = doc;
+    isPdfFrameLoading.value = doc?.type !== "sistem";
     isFullscreen.value = true;
     isPreviewModalOpen.value = true;
     document.body.style.overflow = "hidden";
@@ -280,6 +282,7 @@ function openPreview(doc) {
 function closePreview() {
     isPreviewModalOpen.value = false;
     activeDoc.value = null;
+    isPdfFrameLoading.value = false;
     isFullscreen.value = true;
     document.body.style.overflow = "";
 }
@@ -312,13 +315,25 @@ function handleKeydown(e) {
     }
 }
 
+const isPdfFrameLoading = ref(false);
+
 onMounted(() => {
     window.addEventListener("keydown", handleKeydown);
-    if (props.selectedId) {
+    if (props.selectedId && props.documents.length > 0) {
         const found = props.documents.find((d) => d.id === props.selectedId);
         if (found) openPreview(found);
     }
 });
+
+watch(
+    () => props.documents,
+    (docs) => {
+        if (props.selectedId && !activeDoc.value && Array.isArray(docs) && docs.length > 0) {
+            const found = docs.find((d) => d.id === props.selectedId);
+            if (found) openPreview(found);
+        }
+    },
+);
 
 onUnmounted(() => {
     window.removeEventListener("keydown", handleKeydown);
@@ -482,7 +497,12 @@ async function downloadSystemGuidePdf(doc) {
     >
         <Head :title="pageTitle" />
 
-        <div class="space-y-5">
+        <Deferred :data="['documents', 'categories', 'summary']">
+            <template #fallback>
+                <OperationalSkeleton variant="petunjuk" />
+            </template>
+
+            <div class="space-y-5">
             <!-- ─── 1. HERO HEADER BANNER (GAYA ASET DIGITAL) ───────────────────── -->
             <div
                 class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden"
@@ -999,6 +1019,7 @@ async function downloadSystemGuidePdf(doc) {
                 </div>
             </div>
         </div>
+        </Deferred>
 
         <!-- ─── MODAL PRATINJAU FULL-SCREEN CLEAN (PDF & PANDUAN SISTEM) ─── -->
         <Teleport to="body">
@@ -1539,11 +1560,19 @@ async function downloadSystemGuidePdf(doc) {
                     </div>
 
                     <div v-else class="flex-1 min-h-0 w-full bg-slate-200 relative overflow-hidden">
+                        <div
+                            v-if="isPdfFrameLoading"
+                            class="absolute inset-0 bg-slate-100 animate-pulse flex flex-col items-center justify-center gap-3 z-10 pointer-events-none"
+                        >
+                            <FileText class="w-10 h-10 text-slate-300" />
+                            <span class="text-xs font-semibold text-slate-500">Memuat pratinjau dokumen PDF...</span>
+                        </div>
                         <iframe
                             :key="activeDoc.id"
                             :src="activeDoc.stream_url"
                             class="w-full h-full border-0 absolute inset-0"
                             title="Pratinjau Dokumen Petunjuk"
+                            @load="isPdfFrameLoading = false"
                         ></iframe>
                     </div>
 

@@ -6,6 +6,14 @@ import Badge from "@/Components/ui/Badge.vue";
 import ImageCropModal4x3 from "@/Components/Common/ImageCropModal4x3.vue";
 import { Building2, Sparkles, Camera, Trash2, Loader2, X, ZoomIn } from "lucide-vue-next";
 import { formatTanggalWaktuIndo } from "@/lib/utils";
+import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
+
+const {
+    markMediaLoaded,
+    markMediaError,
+    syncCachedMediaEl,
+    isMediaPending,
+} = useMediaSkeletonTracker();
 
 const props = defineProps({
     user: {
@@ -239,10 +247,22 @@ async function removeUnitPhoto() {
                 ]"
                 title="Klik untuk melihat pratinjau foto"
             >
+                <div
+                    v-if="isMediaPending(displayedPhotoUrl)"
+                    class="absolute inset-0 bg-slate-200/30 animate-pulse flex items-center justify-center z-0"
+                >
+                    <Building2 class="w-8 h-8 text-white/60" />
+                </div>
                 <img
+                    :ref="(el) => syncCachedMediaEl(el, displayedPhotoUrl)"
                     :src="displayedPhotoUrl"
                     :alt="unitSppg?.nama || 'Foto Unit SPPG'"
-                    class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    :class="[
+                        'w-full h-full object-cover transition-all duration-300 group-hover:scale-105',
+                        isMediaPending(displayedPhotoUrl) ? 'opacity-0' : 'opacity-100',
+                    ]"
+                    @load="markMediaLoaded(displayedPhotoUrl)"
+                    @error="markMediaError(displayedPhotoUrl)"
                 />
                 <div
                     :class="[

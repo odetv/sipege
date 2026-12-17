@@ -15,6 +15,7 @@ import {
     Save,
     LayoutGrid,
     Check,
+    Wand2,
 } from "lucide-vue-next";
 import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
 import ImageCropModal4x3 from "@/Components/Common/ImageCropModal4x3.vue";
@@ -149,6 +150,7 @@ const cropState = ref({
     imageSrc: "",
     fileName: "foto-menu.jpg",
     tempObjectUrl: "",
+    initialRemoveBg: false,
 });
 
 // Seluruh variabel teks poster bersifat dinamis dan dapat disesuaikan atau di-reset ke data WO
@@ -537,6 +539,7 @@ function startCropFromFile(file, target) {
         imageSrc: objUrl,
         fileName: file.name || `foto-menu-${target}.jpg`,
         tempObjectUrl: objUrl,
+        initialRemoveBg: false,
     };
 }
 
@@ -553,7 +556,7 @@ function onCameraCaptured(file) {
     startCropFromFile(file, target);
 }
 
-function recropExistingPhoto(target) {
+function recropExistingPhoto(target, initialRemoveBg = false) {
     const slot = photoSlots.value[target];
     if (!slot?.rawUrl) return;
     cropState.value = {
@@ -562,6 +565,7 @@ function recropExistingPhoto(target) {
         imageSrc: slot.rawUrl,
         fileName: slot.fileName || `foto-menu-${target}.jpg`,
         tempObjectUrl: "",
+        initialRemoveBg: Boolean(initialRemoveBg),
     };
 }
 
@@ -575,6 +579,7 @@ function closeCropper() {
         imageSrc: "",
         fileName: "foto-menu.jpg",
         tempObjectUrl: "",
+        initialRemoveBg: false,
     };
 }
 
@@ -691,9 +696,14 @@ async function handleSaveToDokumentasi() {
         fd.append("poster_file", compressedPosterFile, compressedPosterFile.name);
 
         if (photoSlots.value.pb.dirty && photoSlots.value.pb.croppedFile) {
+            const pbExt = String(photoSlots.value.pb.croppedFile.type || "").includes("webp")
+                ? "webp"
+                : String(photoSlots.value.pb.croppedFile.type || "").includes("png")
+                  ? "png"
+                  : "jpg";
             const pbUpload = await prepareUnder100KbImageFile(
                 photoSlots.value.pb.croppedFile,
-                `pb_${safeDate}.jpg`,
+                `pb_${safeDate}.${pbExt}`,
             );
             fd.append("pb_photo", pbUpload, pbUpload.name);
         } else if (photoSlots.value.pb.cleared) {
@@ -701,9 +711,14 @@ async function handleSaveToDokumentasi() {
         }
 
         if (photoSlots.value.pk.dirty && photoSlots.value.pk.croppedFile) {
+            const pkExt = String(photoSlots.value.pk.croppedFile.type || "").includes("webp")
+                ? "webp"
+                : String(photoSlots.value.pk.croppedFile.type || "").includes("png")
+                  ? "png"
+                  : "jpg";
             const pkUpload = await prepareUnder100KbImageFile(
                 photoSlots.value.pk.croppedFile,
-                `pk_${safeDate}.jpg`,
+                `pk_${safeDate}.${pkExt}`,
             );
             fd.append("pk_photo", pkUpload, pkUpload.name);
         } else if (photoSlots.value.pk.cleared) {
@@ -1057,18 +1072,42 @@ onBeforeUnmount(() => {
                                         <span :class="['h-2.5 w-2.5 rounded-full', card.accentDot]"></span>
                                         <span>{{ card.badgeText }}</span>
                                     </h3>
-                                    <p class="text-[10.5px] text-slate-500">Wajib format landscape 4:3 (otomatis dibuka cropper)</p>
+                                    <p class="text-[10.5px] text-slate-500">Format 4:3 + opsional hapus background (remove BG)</p>
                                 </div>
-                                <span
-                                    v-if="photoSlots[card.key].previewUrl"
-                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold"
-                                >
-                                    <CheckCircle2 class="w-3 h-3" />
-                                    <span>Siap</span>
-                                </span>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <span
+                                        v-if="photoSlots[card.key].previewUrl && /\.(webp|png)$/i.test(photoSlots[card.key].fileName || '')"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold"
+                                    >
+                                        <Wand2 class="w-3 h-3" />
+                                        <span>Tanpa BG</span>
+                                    </span>
+                                    <span
+                                        v-if="photoSlots[card.key].previewUrl"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold"
+                                    >
+                                        <CheckCircle2 class="w-3 h-3" />
+                                        <span>Siap</span>
+                                    </span>
+                                </div>
                             </div>
 
-                            <div :class="['relative aspect-[4/3] w-full rounded-xl overflow-hidden border-2 border-dashed flex items-center justify-center', card.boxBg]">
+                            <div
+                                :class="[
+                                    'relative aspect-[4/3] w-full rounded-xl overflow-hidden border-2 border-dashed flex items-center justify-center',
+                                    photoSlots[card.key].previewUrl ? 'bg-slate-100' : card.boxBg,
+                                ]"
+                                :style="
+                                    photoSlots[card.key].previewUrl
+                                        ? {
+                                              backgroundImage:
+                                                  'linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)',
+                                              backgroundSize: '16px 16px',
+                                              backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
+                                          }
+                                        : {}
+                                "
+                            >
                                 <img
                                     v-if="photoSlots[card.key].previewUrl"
                                     :src="photoSlots[card.key].previewUrl"
@@ -1101,10 +1140,18 @@ onBeforeUnmount(() => {
                                 </button>
                             </div>
 
-                            <div v-if="photoSlots[card.key].previewUrl" class="flex items-center justify-end gap-2 pt-1">
+                            <div v-if="photoSlots[card.key].previewUrl" class="flex flex-wrap items-center justify-end gap-1.5 pt-1">
                                 <button
                                     type="button"
-                                    @click="recropExistingPhoto(card.key)"
+                                    @click="recropExistingPhoto(card.key, true)"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                                >
+                                    <Wand2 class="w-3 h-3" />
+                                    <span>Hapus BG</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="recropExistingPhoto(card.key, false)"
                                     class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
                                 >
                                     <Crop class="w-3 h-3" />
@@ -1214,7 +1261,7 @@ onBeforeUnmount(() => {
         @fallback-file="onCameraFallbackFile"
     />
 
-    <!-- Modal Cropper 4:3 Landscape Sebelum Foto Masuk ke Desain -->
+    <!-- Modal Cropper 4:3 Landscape + Opsi Remove BG Sebelum Foto Masuk ke Desain -->
     <ImageCropModal4x3
         :show="cropState.show"
         :image-src="cropState.imageSrc"
@@ -1222,8 +1269,10 @@ onBeforeUnmount(() => {
         :aspect-ratio="4 / 3"
         :output-width="1200"
         :output-height="900"
-        :title="cropState.target === 'pb' ? `Crop Foto ${formConfig.pb_title} (Landscape 4:3)` : `Crop Foto ${formConfig.pk_title} (Landscape 4:3)`"
-        subtitle="Sesuaikan bingkai foto landscape 4:3 sebelum dimasukkan ke desain menu"
+        :allow-remove-bg="true"
+        :initial-remove-bg="cropState.initialRemoveBg"
+        :title="cropState.target === 'pb' ? `Crop &amp; Edit Foto ${formConfig.pb_title} (4:3)` : `Crop &amp; Edit Foto ${formConfig.pk_title} (4:3)`"
+        subtitle="Sesuaikan bingkai 4:3 dan hapus background bila diinginkan sebelum masuk ke desain menu"
         z-index-class="z-[120]"
         @close="closeCropper"
         @confirm="handleCropConfirmed"

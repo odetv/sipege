@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch } from "vue";
-import { Head, router } from "@inertiajs/vue3";
+import { Deferred, Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import GiziSkeleton from "@/Components/Skeletons/GiziSkeleton.vue";
 
 // Partials
 import GiziDatabasePanganTab from "@/Pages/Gizi/Partials/GiziDatabasePanganTab.vue";
@@ -191,7 +192,12 @@ const pageTitle = computed(() => {
     >
         <Head :title="pageTitle" />
 
-        <div class="space-y-6">
+        <Deferred :data="['kelompokList', 'workOrdersList', 'resepsList', 'stats', 'activeWorkOrder', 'tkpiDatasets', 'periodes']">
+            <template #fallback>
+                <GiziSkeleton :active-tab="activeSubMenu" />
+            </template>
+
+            <div class="space-y-6">
             <!-- 1. SUB MENU 1: DATABASE PANGAN -->
             <GiziDatabasePanganTab
                 v-if="activeSubMenu === 'database-pangan' || activeSubMenu === 'tkpi'"
@@ -279,5 +285,6 @@ const pageTitle = computed(() => {
                 @open-rancang-menu="selectSubMenu('rancang-menu')"
             />
         </div>
+        </Deferred>
     </AppLayout>
 </template>

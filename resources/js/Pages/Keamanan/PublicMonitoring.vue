@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
-import { Head, router } from "@inertiajs/vue3";
+import { Deferred, Head, router } from "@inertiajs/vue3";
+import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
 import {
     ShieldCheck,
     ShieldAlert,
@@ -40,6 +41,13 @@ import {
 } from "lucide-vue-next";
 import MiniGoogleMap from "./Partials/MiniGoogleMap.vue";
 import KeamananChecklistModal from "./Partials/KeamananChecklistModal.vue";
+
+const {
+    markMediaLoaded,
+    markMediaError,
+    syncCachedMediaEl,
+    isMediaPending,
+} = useMediaSkeletonTracker();
 
 const props = defineProps({
     unitSppg: {
@@ -600,6 +608,33 @@ onBeforeUnmount(() => {
         </header>
 
         <!-- CONTAINER BODY (Full Width Monitor View) -->
+        <Deferred :data="['sesiList', 'petugasMonitoringList', 'summary']">
+            <template #fallback>
+                <main class="w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6 animate-pulse">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-4">
+                        <div v-for="i in 3" :key="i" class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+                            <div class="h-3 w-32 rounded bg-slate-200/80"></div>
+                            <div class="h-7 w-28 rounded bg-slate-200/90"></div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div v-for="i in 2" :key="i" class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                            <div class="flex items-center gap-3">
+                                <div class="w-12 h-12 rounded-xl bg-slate-200"></div>
+                                <div class="space-y-1.5 flex-1">
+                                    <div class="h-4 w-44 rounded bg-slate-200"></div>
+                                    <div class="h-3 w-32 rounded bg-slate-100"></div>
+                                </div>
+                            </div>
+                            <div class="h-44 rounded-xl bg-slate-100"></div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
+                        <div v-for="r in 6" :key="r" class="h-14 rounded-xl bg-slate-50 border border-slate-200/60"></div>
+                    </div>
+                </main>
+            </template>
+
         <main
             class="w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6"
         >
@@ -2142,6 +2177,7 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </main>
+        </Deferred>
 
         <!-- MODAL DETAIL CHECKLIST 21 AREA -->
         <KeamananChecklistModal
@@ -2172,11 +2208,24 @@ onBeforeUnmount(() => {
                             <X class="h-4 w-4" />
                         </button>
                     </div>
-                    <div class="p-3 bg-black flex items-center justify-center">
+                    <div class="p-3 bg-black flex items-center justify-center relative min-h-[260px]">
+                        <div
+                            v-if="isMediaPending(activeFotoLightbox.url)"
+                            class="w-full max-w-md h-64 rounded-lg bg-slate-800 animate-pulse flex flex-col items-center justify-center gap-2 text-slate-400"
+                        >
+                            <Camera class="h-8 w-8 text-slate-500" />
+                            <span class="text-xs font-semibold">Memuat foto dokumentasi...</span>
+                        </div>
                         <img
+                            :ref="(el) => syncCachedMediaEl(el, activeFotoLightbox.url)"
                             :src="activeFotoLightbox.url"
                             :alt="activeFotoLightbox.title"
-                            class="max-h-[75vh] w-auto object-contain rounded-lg"
+                            :class="[
+                                'max-h-[75vh] w-auto object-contain rounded-lg transition-opacity duration-200',
+                                isMediaPending(activeFotoLightbox.url) ? 'opacity-0 absolute' : 'opacity-100',
+                            ]"
+                            @load="markMediaLoaded(activeFotoLightbox.url)"
+                            @error="markMediaError(activeFotoLightbox.url)"
                         />
                     </div>
                 </div>

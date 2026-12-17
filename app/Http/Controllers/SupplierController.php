@@ -24,106 +24,115 @@ class SupplierController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $asOfDate = $request->filled('tanggal') ? MasterHistoryService::normalizeDate($request->input('tanggal')) : null;
 
-        $suppliers = [];
-        $summary = [
-            'total_supplier' => 0,
-            'total_aktif' => 0,
-            'total_nonaktif' => 0,
-            'total_kdmp_koperasi' => 0,
-            'total_umkm' => 0,
-            'total_komoditas' => 0,
-        ];
-
-        if ($unitSppg) {
-            if ($asOfDate) {
-                $poCounts = \App\Models\PurchaseOrder::where('unit_sppg_id', $unitSppg->id)
-                    ->whereNotNull('supplier_id')
-                    ->select('supplier_id', DB::raw('COUNT(*) as aggregate'))
-                    ->groupBy('supplier_id')
-                    ->pluck('aggregate', 'supplier_id');
-
-                $histGrouped = \App\Models\SupplierHistory::where('unit_sppg_id', $unitSppg->id)
-                    ->with('changedByUser:id,nama')
-                    ->orderByDesc('berlaku_mulai')
-                    ->orderByDesc('id')
-                    ->get()
-                    ->groupBy('supplier_id');
-
-                $suppliers = MasterHistoryService::supplierAsOf($unitSppg->id, $asOfDate)
-                    ->map(function ($s) use ($poCounts, $histGrouped) {
-                        $s->setAttribute('purchase_orders_count', (int) ($poCounts[$s->id] ?? 0));
-                        $s->setAttribute('histories', ($histGrouped[$s->id] ?? collect())->take(40)->values());
-                        return $s;
-                    });
-            } else {
-                $suppliers = Supplier::where('unit_sppg_id', $unitSppg->id)
-                    ->withCount('purchaseOrders')
-                    ->with(['histories' => fn ($q) => $q->with('changedByUser:id,nama')->limit(40)])
-                    ->orderBy('is_aktif', 'desc')
-                    ->orderBy('created_at', 'desc')
-                    ->get();
+        $memo = null;
+        $resolve = function () use (&$memo, $unitSppg, $asOfDate): array {
+            if ($memo !== null) {
+                return $memo;
             }
 
-            $aktifSuppliers = $suppliers->filter(fn ($s) => (bool) ($s->is_aktif ?? true));
-            $allKomoditas = [];
-            foreach ($aktifSuppliers as $s) {
-                if (is_array($s->komoditas)) {
-                    foreach ($s->komoditas as $k) {
-                        if (trim($k)) {
-                            $allKomoditas[strtolower(trim($k))] = true;
+            $suppliers = [];
+            $summary = [
+                'total_supplier' => 0,
+                'total_aktif' => 0,
+                'total_nonaktif' => 0,
+                'total_kdmp_koperasi' => 0,
+                'total_umkm' => 0,
+                'total_komoditas' => 0,
+            ];
+
+            if ($unitSppg) {
+                if ($asOfDate) {
+                    $poCounts = \App\Models\PurchaseOrder::where('unit_sppg_id', $unitSppg->id)
+                        ->whereNotNull('supplier_id')
+                        ->select('supplier_id', DB::raw('COUNT(*) as aggregate'))
+                        ->groupBy('supplier_id')
+                        ->pluck('aggregate', 'supplier_id');
+
+                    $histGrouped = \App\Models\SupplierHistory::where('unit_sppg_id', $unitSppg->id)
+                        ->with('changedByUser:id,nama')
+                        ->orderByDesc('berlaku_mulai')
+                        ->orderByDesc('id')
+                        ->get()
+                        ->groupBy('supplier_id');
+
+                    $suppliers = MasterHistoryService::supplierAsOf($unitSppg->id, $asOfDate)
+                        ->map(function ($s) use ($poCounts, $histGrouped) {
+                            $s->setAttribute('purchase_orders_count', (int) ($poCounts[$s->id] ?? 0));
+                            $s->setAttribute('histories', ($histGrouped[$s->id] ?? collect())->take(40)->values());
+                            return $s;
+                        });
+                } else {
+                    $suppliers = Supplier::where('unit_sppg_id', $unitSppg->id)
+                        ->withCount('purchaseOrders')
+                        ->with(['histories' => fn ($q) => $q->with('changedByUser:id,nama')->limit(40)])
+                        ->orderBy('is_aktif', 'desc')
+                        ->orderBy('created_at', 'desc')
+                        ->get();
+                }
+
+                $aktifSuppliers = $suppliers->filter(fn ($s) => (bool) ($s->is_aktif ?? true));
+                $allKomoditas = [];
+                foreach ($aktifSuppliers as $s) {
+                    if (is_array($s->komoditas)) {
+                        foreach ($s->komoditas as $k) {
+                            if (trim($k)) {
+                                $allKomoditas[strtolower(trim($k))] = true;
+                            }
                         }
                     }
                 }
-            }
 
-            $summary['total_supplier'] = $suppliers->count();
-            $summary['total_aktif'] = $aktifSuppliers->count();
-            $summary['total_nonaktif'] = $suppliers->count() - $aktifSuppliers->count();
-            $summary['total_kdmp_koperasi'] = $aktifSuppliers->filter(function ($s) {
-                return in_array($s->jenis_supplier, ['KDMP', 'Koperasi', 'Bumdes', 'Bumdesma']);
-            })->count();
-            $summary['total_umkm'] = $aktifSuppliers->filter(function ($s) {
-                return $s->jenis_supplier === 'UMKM';
-            })->count();
-            $summary['total_komoditas'] = count($allKomoditas);
+                $summary['total_supplier'] = $suppliers->count();
+                $summary['total_aktif'] = $aktifSuppliers->count();
+                $summary['total_nonaktif'] = $suppliers->count() - $aktifSuppliers->count();
+                $summary['total_kdmp_koperasi'] = $aktifSuppliers->filter(function ($s) {
+                    return in_array($s->jenis_supplier, ['KDMP', 'Koperasi', 'Bumdes', 'Bumdesma']);
+                })->count();
+                $summary['total_umkm'] = $aktifSuppliers->filter(function ($s) {
+                    return $s->jenis_supplier === 'UMKM';
+                })->count();
+                $summary['total_komoditas'] = count($allKomoditas);
 
-            $fileUuids = $suppliers
-                ->flatMap(fn ($s) => [$s->nib_file_uuid, $s->npwp_file_uuid])
-                ->filter()
-                ->unique()
-                ->values();
+                $fileUuids = $suppliers
+                    ->flatMap(fn ($s) => [$s->nib_file_uuid, $s->npwp_file_uuid])
+                    ->filter()
+                    ->unique()
+                    ->values();
 
-            $fileMetaMap = [];
-            if ($fileUuids->isNotEmpty()) {
-                $files = TenantFile::whereIn('uuid', $fileUuids)->get([
-                    'uuid',
-                    'original_name',
-                    'size_bytes',
-                    'mime_type',
-                    'created_at',
-                ]);
-                foreach ($files as $tf) {
-                    $fileMetaMap[$tf->uuid] = [
-                        'uuid' => $tf->uuid,
-                        'original_name' => $tf->original_name,
-                        'size_bytes' => (int) $tf->size_bytes,
-                        'size_kb' => round(((int) $tf->size_bytes) / 1024, 1),
-                        'stream_url' => route('files.stream', ['uuid' => $tf->uuid]),
-                        'download_url' => route('files.download', ['uuid' => $tf->uuid]),
-                    ];
+                $fileMetaMap = [];
+                if ($fileUuids->isNotEmpty()) {
+                    $files = TenantFile::whereIn('uuid', $fileUuids)->get([
+                        'uuid',
+                        'original_name',
+                        'size_bytes',
+                        'mime_type',
+                        'created_at',
+                    ]);
+                    foreach ($files as $tf) {
+                        $fileMetaMap[$tf->uuid] = [
+                            'uuid' => $tf->uuid,
+                            'original_name' => $tf->original_name,
+                            'size_bytes' => (int) $tf->size_bytes,
+                            'size_kb' => round(((int) $tf->size_bytes) / 1024, 1),
+                            'stream_url' => route('files.stream', ['uuid' => $tf->uuid]),
+                            'download_url' => route('files.download', ['uuid' => $tf->uuid]),
+                        ];
+                    }
                 }
+
+                $suppliers = $suppliers->map(function ($s) use ($fileMetaMap) {
+                    $s->setAttribute('nib_file', $s->nib_file_uuid ? ($fileMetaMap[$s->nib_file_uuid] ?? null) : null);
+                    $s->setAttribute('npwp_file', $s->npwp_file_uuid ? ($fileMetaMap[$s->npwp_file_uuid] ?? null) : null);
+                    return $s;
+                });
             }
 
-            $suppliers = $suppliers->map(function ($s) use ($fileMetaMap) {
-                $s->setAttribute('nib_file', $s->nib_file_uuid ? ($fileMetaMap[$s->nib_file_uuid] ?? null) : null);
-                $s->setAttribute('npwp_file', $s->npwp_file_uuid ? ($fileMetaMap[$s->npwp_file_uuid] ?? null) : null);
-                return $s;
-            });
-        }
+            return $memo = ['suppliers' => $suppliers, 'summary' => $summary];
+        };
 
         return Inertia::render('Supplier/Index', [
-            'suppliers' => $suppliers,
-            'summary' => $summary,
+            'suppliers' => Inertia::defer(fn () => $resolve()['suppliers']),
+            'summary' => Inertia::defer(fn () => $resolve()['summary']),
             'unitSppg' => $unitSppg,
             'asOfDate' => $asOfDate,
         ]);

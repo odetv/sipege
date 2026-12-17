@@ -1420,6 +1420,13 @@ class KeuanganController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
+        $selectedYear = (int) $request->input('tahun', now()->year);
+
+        $memoKeuangan = null;
+        $resolveKeuangan = function () use (&$memoKeuangan, $request, $user, $unitSppg, $activeTab, $selectedYear): array {
+            if ($memoKeuangan !== null) {
+                return $memoKeuangan;
+            }
 
         $totalPenerima = 0;
         $totalPorsiKecil = 0;
@@ -2074,38 +2081,60 @@ class KeuanganController extends Controller
             'gaji_pengawas_keuangan' => 5000000,
         ];
 
+            return $memoKeuangan = [
+                'transaksiList' => $allTransaksiList,
+                'saldoAwal' => $saldoAwal,
+                'penyesuaianList' => $penyesuaianList,
+                'workOrdersList' => $workOrdersList,
+                'kelompokList' => $kelompokList,
+                'periodes' => $periodes,
+                'verifikasiPoList' => $verifikasiPoList ?? [],
+                'poList' => $poList,
+                'availableWorkOrders' => $availableWorkOrders ?? [],
+                'suppliers' => $suppliers ?? [],
+                'surveiHargaList' => $surveiHargaList,
+                'defaultSurveiItems' => $defaultSurveiItems,
+                'rabList' => $rabList,
+                'pejabatSppg' => $pejabatSppg,
+                'rekeningUtama' => $rekeningUtama,
+                'kopDokumen' => $kopDokumen,
+                'autoOperasional' => $autoOperasional,
+                'stats' => [
+                    'total_penerima' => $totalPenerima,
+                    'total_porsi_kecil' => $totalPorsiKecil,
+                    'total_porsi_besar' => $totalPorsiBesar,
+                    'cost_pk' => $costPorsiKecil,
+                    'cost_pb' => $costPorsiBesar,
+                    'pagu_harian' => $paguHarian,
+                    'pagu_bulanan' => $paguBulanan,
+                    'hari_efektif' => $hariEfektifBulan,
+                ],
+            ];
+        };
+
         return Inertia::render('Keuangan/Index', [
-            'transaksiList' => $allTransaksiList,
-            'saldoAwal' => $saldoAwal,
-            'penyesuaianList' => $penyesuaianList,
-            'workOrdersList' => $workOrdersList,
+            'transaksiList' => Inertia::defer(fn () => $resolveKeuangan()['transaksiList']),
+            'saldoAwal' => Inertia::defer(fn () => $resolveKeuangan()['saldoAwal']),
+            'penyesuaianList' => Inertia::defer(fn () => $resolveKeuangan()['penyesuaianList']),
+            'workOrdersList' => Inertia::defer(fn () => $resolveKeuangan()['workOrdersList']),
             'user' => $user,
             'unitSppg' => $unitSppg,
-            'kelompokList' => $kelompokList,
+            'kelompokList' => Inertia::defer(fn () => $resolveKeuangan()['kelompokList']),
             'activeTab' => $activeTab,
-            'periodes' => $periodes,
-            'verifikasiPoList' => $verifikasiPoList ?? [],
-            'poList' => $poList,
-            'availableWorkOrders' => $availableWorkOrders ?? [],
-            'suppliers' => $suppliers ?? [],
-            'surveiHargaList' => $surveiHargaList,
-            'defaultSurveiItems' => $defaultSurveiItems,
-            'rabList' => $rabList,
+            'periodes' => Inertia::defer(fn () => $resolveKeuangan()['periodes']),
+            'verifikasiPoList' => Inertia::defer(fn () => $resolveKeuangan()['verifikasiPoList']),
+            'poList' => Inertia::defer(fn () => $resolveKeuangan()['poList']),
+            'availableWorkOrders' => Inertia::defer(fn () => $resolveKeuangan()['availableWorkOrders']),
+            'suppliers' => Inertia::defer(fn () => $resolveKeuangan()['suppliers']),
+            'surveiHargaList' => Inertia::defer(fn () => $resolveKeuangan()['surveiHargaList']),
+            'defaultSurveiItems' => Inertia::defer(fn () => $resolveKeuangan()['defaultSurveiItems']),
+            'rabList' => Inertia::defer(fn () => $resolveKeuangan()['rabList']),
             'selectedYear' => $selectedYear,
-            'pejabatSppg' => $pejabatSppg,
-            'rekeningUtama' => $rekeningUtama,
-            'kopDokumen' => $kopDokumen,
-            'autoOperasional' => $autoOperasional,
-            'stats' => [
-                'total_penerima' => $totalPenerima,
-                'total_porsi_kecil' => $totalPorsiKecil,
-                'total_porsi_besar' => $totalPorsiBesar,
-                'cost_pk' => $costPorsiKecil,
-                'cost_pb' => $costPorsiBesar,
-                'pagu_harian' => $paguHarian,
-                'pagu_bulanan' => $paguBulanan,
-                'hari_efektif' => $hariEfektifBulan,
-            ],
+            'pejabatSppg' => Inertia::defer(fn () => $resolveKeuangan()['pejabatSppg']),
+            'rekeningUtama' => Inertia::defer(fn () => $resolveKeuangan()['rekeningUtama']),
+            'kopDokumen' => Inertia::defer(fn () => $resolveKeuangan()['kopDokumen']),
+            'autoOperasional' => Inertia::defer(fn () => $resolveKeuangan()['autoOperasional']),
+            'stats' => Inertia::defer(fn () => $resolveKeuangan()['stats']),
         ]);
     }
 

@@ -28,173 +28,188 @@ class DashboardController extends Controller
 
         $unitSppg = $user->getCachedUnitSppg();
 
-        $kelompokList = [];
-        $workOrders = [];
-        if ($unitSppg) {
-            $kelompokList = \App\Models\KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
+        $memoPayload = null;
+        $resolveDashboardPayload = function () use (&$memoPayload, $unitSppg): array {
+            if ($memoPayload !== null) {
+                return $memoPayload;
+            }
 
-            $totalUnitPk = $kelompokList->sum('total_porsi_kecil');
-            $totalUnitPb = $kelompokList->sum('total_porsi_besar');
+            $kelompokList = [];
+            $workOrders = [];
+            if ($unitSppg) {
+                $kelompokList = \App\Models\KelompokPenerimaManfaat::getCachedListForUnit($unitSppg->id);
 
-            $workOrders = \App\Models\WorkOrder::where('unit_sppg_id', $unitSppg->id)
-                ->with(['purchaseOrder'])
-                ->withCount('items')
-                ->orderBy('tanggal_distribusi', 'desc')
-                ->take(15)
-                ->get()
-                ->map(function ($wo) use ($totalUnitPk, $totalUnitPb) {
-                    $pk = $wo->total_pk ?: $totalUnitPk;
-                    $pb = $wo->total_pb ?: $totalUnitPb;
-                    $tot = (int)$pk + (int)$pb;
+                $totalUnitPk = $kelompokList->sum('total_porsi_kecil');
+                $totalUnitPb = $kelompokList->sum('total_porsi_besar');
 
-                    $hasAkg = false;
-                    if (!empty($wo->akg_pk) && is_array($wo->akg_pk)) {
-                        $numericValues = array_filter($wo->akg_pk, fn($v) => is_numeric($v) && (float)$v > 0);
-                        $hasAkg = count($numericValues) > 0;
-                    }
+                $workOrders = \App\Models\WorkOrder::where('unit_sppg_id', $unitSppg->id)
+                    ->with(['purchaseOrder'])
+                    ->withCount('items')
+                    ->orderBy('tanggal_distribusi', 'desc')
+                    ->take(15)
+                    ->get()
+                    ->map(function ($wo) use ($totalUnitPk, $totalUnitPb) {
+                        $pk = $wo->total_pk ?: $totalUnitPk;
+                        $pb = $wo->total_pb ?: $totalUnitPb;
+                        $tot = (int)$pk + (int)$pb;
 
-                    $subMenus = $wo->sub_menus ?: array_values(array_filter([
-                        $wo->sub_menu_1,
-                        $wo->sub_menu_2,
-                        $wo->sub_menu_3,
-                        $wo->sub_menu_4,
-                        $wo->sub_menu_5,
-                    ]));
+                        $hasAkg = false;
+                        if (!empty($wo->akg_pk) && is_array($wo->akg_pk)) {
+                            $numericValues = array_filter($wo->akg_pk, fn($v) => is_numeric($v) && (float)$v > 0);
+                            $hasAkg = count($numericValues) > 0;
+                        }
 
-                    return [
-                        'id' => $wo->nomor_wo,
-                        'db_id' => $wo->id,
-                        'uuid' => $wo->uuid,
-                        'nama' => $wo->nama_menu,
-                        'metode_wo' => $wo->metode_wo ?: 'sistem',
-                        'has_akg' => $hasAkg,
-                        'sub_menus' => $subMenus,
-                        'tanggal' => $wo->tanggal_distribusi ? (is_string($wo->tanggal_distribusi) ? substr($wo->tanggal_distribusi, 0, 10) : $wo->tanggal_distribusi->format('Y-m-d')) : null,
-                        'status' => $wo->status,
-                        'current_step' => (int)($wo->current_step ?: 1),
-                        'total_porsi' => $tot,
-                        'porsi_pk' => (int)$pk,
-                        'porsi_pb' => (int)$pb,
-                        'items_count' => (int)($wo->items_count ?? 0),
-                        'created_at' => $wo->created_at ? $wo->created_at->format('Y-m-d H:i:s') : null,
-                        'diajukan_pada' => $wo->diajukan_pada ? (is_string($wo->diajukan_pada) ? $wo->diajukan_pada : $wo->diajukan_pada->format('Y-m-d H:i:s')) : null,
-                        'disetujui_pada' => $wo->disetujui_pada ? (is_string($wo->disetujui_pada) ? $wo->disetujui_pada : $wo->disetujui_pada->format('Y-m-d H:i:s')) : null,
-                        'ditolak_pada' => $wo->ditolak_pada ? (is_string($wo->ditolak_pada) ? $wo->ditolak_pada : $wo->ditolak_pada->format('Y-m-d H:i:s')) : null,
-                        'catatan_keuangan' => $wo->catatan_keuangan,
-                        'po' => $wo->purchaseOrder ? [
-                            'id' => $wo->purchaseOrder->nomor_po,
-                            'status_po' => $wo->purchaseOrder->status_po,
-                            'total_nominal' => $wo->purchaseOrder->total_nominal_aktual ?: $wo->purchaseOrder->total_nominal_master,
-                        ] : null,
-                    ];
+                        $subMenus = $wo->sub_menus ?: array_values(array_filter([
+                            $wo->sub_menu_1,
+                            $wo->sub_menu_2,
+                            $wo->sub_menu_3,
+                            $wo->sub_menu_4,
+                            $wo->sub_menu_5,
+                        ]));
+
+                        return [
+                            'id' => $wo->nomor_wo,
+                            'db_id' => $wo->id,
+                            'uuid' => $wo->uuid,
+                            'nama' => $wo->nama_menu,
+                            'metode_wo' => $wo->metode_wo ?: 'sistem',
+                            'has_akg' => $hasAkg,
+                            'sub_menus' => $subMenus,
+                            'tanggal' => $wo->tanggal_distribusi ? (is_string($wo->tanggal_distribusi) ? substr($wo->tanggal_distribusi, 0, 10) : $wo->tanggal_distribusi->format('Y-m-d')) : null,
+                            'status' => $wo->status,
+                            'current_step' => (int)($wo->current_step ?: 1),
+                            'total_porsi' => $tot,
+                            'porsi_pk' => (int)$pk,
+                            'porsi_pb' => (int)$pb,
+                            'items_count' => (int)($wo->items_count ?? 0),
+                            'created_at' => $wo->created_at ? $wo->created_at->format('Y-m-d H:i:s') : null,
+                            'diajukan_pada' => $wo->diajukan_pada ? (is_string($wo->diajukan_pada) ? $wo->diajukan_pada : $wo->diajukan_pada->format('Y-m-d H:i:s')) : null,
+                            'disetujui_pada' => $wo->disetujui_pada ? (is_string($wo->disetujui_pada) ? $wo->disetujui_pada : $wo->disetujui_pada->format('Y-m-d H:i:s')) : null,
+                            'ditolak_pada' => $wo->ditolak_pada ? (is_string($wo->ditolak_pada) ? $wo->ditolak_pada : $wo->ditolak_pada->format('Y-m-d H:i:s')) : null,
+                            'catatan_keuangan' => $wo->catatan_keuangan,
+                            'po' => $wo->purchaseOrder ? [
+                                'id' => $wo->purchaseOrder->nomor_po,
+                                'status_po' => $wo->purchaseOrder->status_po,
+                                'total_nominal' => $wo->purchaseOrder->total_nominal_aktual ?: $wo->purchaseOrder->total_nominal_master,
+                            ] : null,
+                        ];
+                    });
+            }
+
+            $pengawasGizi = null;
+            $pengawasKeuangan = null;
+            if ($unitSppg) {
+                $pengawasRows = \App\Models\Petugas::where('unit_sppg_id', $unitSppg->id)
+                    ->where(function ($q) {
+                        $q->where('jabatan', 'like', '%Pengawas Gizi%')
+                          ->orWhere('jabatan', 'like', '%PLOG%')
+                          ->orWhere('jabatan', 'like', '%Pengawas Keuangan%')
+                          ->orWhere('jabatan', 'like', '%PLOK%');
+                    })
+                    ->orderByRaw("CASE WHEN status = 'Aktif' THEN 0 ELSE 1 END")
+                    ->get(['id', 'nama', 'jabatan', 'status']);
+
+                $pengawasGizi = $pengawasRows->first(function ($p) {
+                    $j = (string) $p->jabatan;
+                    return str_contains($j, 'Pengawas Gizi') || str_contains($j, 'PLOG');
                 });
-        }
+                $pengawasKeuangan = $pengawasRows->first(function ($p) {
+                    $j = (string) $p->jabatan;
+                    return str_contains($j, 'Pengawas Keuangan') || str_contains($j, 'PLOK');
+                });
+            }
 
-        $pengawasGizi = null;
-        $pengawasKeuangan = null;
-        if ($unitSppg) {
-            $pengawasRows = \App\Models\Petugas::where('unit_sppg_id', $unitSppg->id)
-                ->where(function ($q) {
-                    $q->where('jabatan', 'like', '%Pengawas Gizi%')
-                      ->orWhere('jabatan', 'like', '%PLOG%')
-                      ->orWhere('jabatan', 'like', '%Pengawas Keuangan%')
-                      ->orWhere('jabatan', 'like', '%PLOK%');
-                })
-                ->orderByRaw("CASE WHEN status = 'Aktif' THEN 0 ELSE 1 END")
-                ->get(['id', 'nama', 'jabatan', 'status']);
-
-            $pengawasGizi = $pengawasRows->first(function ($p) {
-                $j = (string) $p->jabatan;
-                return str_contains($j, 'Pengawas Gizi') || str_contains($j, 'PLOG');
-            });
-            $pengawasKeuangan = $pengawasRows->first(function ($p) {
-                $j = (string) $p->jabatan;
-                return str_contains($j, 'Pengawas Keuangan') || str_contains($j, 'PLOK');
-            });
-        }
-
-        // Ringkasan Keuangan: Saldo Akhir, Uang Masuk Hari Ini, Uang Keluar Hari Ini, dan Transaksi Tertunda
-        $todayStr = now()->toDateString();
-        $keuanganSummary = [
-            'saldo_akhir' => 0,
-            'saldo_awal' => 0,
-            'has_saldo_awal' => false,
-            'uang_masuk_hari_ini' => 0,
-            'uang_keluar_hari_ini' => 0,
-            'net_hari_ini' => 0,
-            'tanggal_hari_ini' => $todayStr,
-            'jumlah_tertunda' => 0,
-            'nominal_tertunda' => 0,
-        ];
-
-        if ($unitSppg) {
-            $saldoAwalRow = \App\Models\KeuanganSaldoAwal::where('unit_sppg_id', $unitSppg->id)->first();
-            $saldoAwalNominal = $saldoAwalRow ? (float)$saldoAwalRow->nominal : 0;
-
-            // 1. Agregasi Penyesuaian Keuangan dalam 1 query tunggal
-            $penyesuaianAgg = \App\Models\KeuanganPenyesuaian::where('unit_sppg_id', $unitSppg->id)
-                ->selectRaw("
-                    COALESCE(SUM(CASE WHEN arah = 'masuk' THEN jumlah ELSE 0 END), 0) as total_masuk,
-                    COALESCE(SUM(CASE WHEN arah = 'keluar' THEN jumlah ELSE 0 END), 0) as total_keluar,
-                    COALESCE(SUM(CASE WHEN arah = 'masuk' AND tanggal::date = ? THEN jumlah ELSE 0 END), 0) as masuk_hari_ini,
-                    COALESCE(SUM(CASE WHEN arah = 'keluar' AND tanggal::date = ? THEN jumlah ELSE 0 END), 0) as keluar_hari_ini
-                ", [$todayStr, $todayStr])
-                ->first();
-
-            // 2. Agregasi Transaksi Keuangan (Disetujui + Ditunda) dalam 1 query tunggal
-            $trxAgg = \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
-                ->whereIn('status', ['Disetujui', 'Ditunda'])
-                ->selectRaw("
-                    COALESCE(SUM(CASE WHEN status = 'Disetujui' AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_masuk,
-                    COALESCE(SUM(CASE WHEN status = 'Disetujui' AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_keluar,
-                    COALESCE(SUM(CASE WHEN status = 'Disetujui' AND tanggal::date = ? AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as masuk_hari_ini,
-                    COALESCE(SUM(CASE WHEN status = 'Disetujui' AND tanggal::date = ? AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as keluar_hari_ini,
-                    COALESCE(SUM(CASE WHEN status = 'Ditunda' THEN 1 ELSE 0 END), 0) as jumlah_tertunda,
-                    COALESCE(SUM(CASE WHEN status = 'Ditunda' THEN nominal ELSE 0 END), 0) as nominal_tertunda
-                ", [$todayStr, $todayStr])
-                ->first();
-
-            // 3. Agregasi PO Item Terverifikasi (Total & Hari Ini) dalam 1 query tunggal
-            $poAgg = \App\Models\PurchaseOrderItem::query()
-                ->join('purchase_orders', 'purchase_order_items.purchase_order_id', '=', 'purchase_orders.id')
-                ->where('purchase_orders.unit_sppg_id', $unitSppg->id)
-                ->whereIn('purchase_orders.status_po', ['Terverifikasi', 'Siap Produksi', 'Selesai'])
-                ->selectRaw("
-                    COALESCE(SUM(COALESCE(purchase_order_items.subtotal_aktual, COALESCE(purchase_order_items.qty_beli_po_kg, purchase_order_items.gross_kg) * COALESCE(purchase_order_items.harga_aktual, purchase_order_items.harga_master))), 0) as total_po,
-                    COALESCE(SUM(CASE WHEN purchase_orders.tanggal::date = ? THEN COALESCE(purchase_order_items.subtotal_aktual, COALESCE(purchase_order_items.qty_beli_po_kg, purchase_order_items.gross_kg) * COALESCE(purchase_order_items.harga_aktual, purchase_order_items.harga_master)) ELSE 0 END), 0) as po_hari_ini
-                ", [$todayStr])
-                ->first();
-
-            $masukHariIni = (float) ($penyesuaianAgg->masuk_hari_ini ?? 0) + (float) ($trxAgg->masuk_hari_ini ?? 0);
-            $keluarHariIni = (float) ($penyesuaianAgg->keluar_hari_ini ?? 0) + (float) ($trxAgg->keluar_hari_ini ?? 0) + (float) ($poAgg->po_hari_ini ?? 0);
-            $totalMasuk = (float) ($penyesuaianAgg->total_masuk ?? 0) + (float) ($trxAgg->total_masuk ?? 0);
-            $totalKeluar = (float) ($penyesuaianAgg->total_keluar ?? 0) + (float) ($trxAgg->total_keluar ?? 0) + (float) ($poAgg->total_po ?? 0);
-
-            $saldoAkhir = $saldoAwalNominal + $totalMasuk - $totalKeluar;
-            $jumlahTertunda = (int) ($trxAgg->jumlah_tertunda ?? 0);
-            $nominalTertunda = (float) ($trxAgg->nominal_tertunda ?? 0);
-
+            // Ringkasan Keuangan: Saldo Akhir, Uang Masuk Hari Ini, Uang Keluar Hari Ini, dan Transaksi Tertunda
+            $todayStr = now()->toDateString();
             $keuanganSummary = [
-                'saldo_akhir' => (float)$saldoAkhir,
-                'saldo_awal' => (float)$saldoAwalNominal,
-                'has_saldo_awal' => (bool)$saldoAwalRow,
-                'uang_masuk_hari_ini' => (float)$masukHariIni,
-                'uang_keluar_hari_ini' => (float)$keluarHariIni,
-                'net_hari_ini' => (float)($masukHariIni - $keluarHariIni),
+                'saldo_akhir' => 0,
+                'saldo_awal' => 0,
+                'has_saldo_awal' => false,
+                'uang_masuk_hari_ini' => 0,
+                'uang_keluar_hari_ini' => 0,
+                'net_hari_ini' => 0,
                 'tanggal_hari_ini' => $todayStr,
-                'jumlah_tertunda' => $jumlahTertunda,
-                'nominal_tertunda' => $nominalTertunda,
+                'jumlah_tertunda' => 0,
+                'nominal_tertunda' => 0,
             ];
-        }
+
+            if ($unitSppg) {
+                $saldoAwalRow = \App\Models\KeuanganSaldoAwal::where('unit_sppg_id', $unitSppg->id)->first();
+                $saldoAwalNominal = $saldoAwalRow ? (float)$saldoAwalRow->nominal : 0;
+
+                // 1. Agregasi Penyesuaian Keuangan dalam 1 query tunggal
+                $penyesuaianAgg = \App\Models\KeuanganPenyesuaian::where('unit_sppg_id', $unitSppg->id)
+                    ->selectRaw("
+                        COALESCE(SUM(CASE WHEN arah = 'masuk' THEN jumlah ELSE 0 END), 0) as total_masuk,
+                        COALESCE(SUM(CASE WHEN arah = 'keluar' THEN jumlah ELSE 0 END), 0) as total_keluar,
+                        COALESCE(SUM(CASE WHEN arah = 'masuk' AND tanggal::date = ? THEN jumlah ELSE 0 END), 0) as masuk_hari_ini,
+                        COALESCE(SUM(CASE WHEN arah = 'keluar' AND tanggal::date = ? THEN jumlah ELSE 0 END), 0) as keluar_hari_ini
+                    ", [$todayStr, $todayStr])
+                    ->first();
+
+                // 2. Agregasi Transaksi Keuangan (Disetujui + Ditunda) dalam 1 query tunggal
+                $trxAgg = \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
+                    ->whereIn('status', ['Disetujui', 'Ditunda'])
+                    ->selectRaw("
+                        COALESCE(SUM(CASE WHEN status = 'Disetujui' AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_masuk,
+                        COALESCE(SUM(CASE WHEN status = 'Disetujui' AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_keluar,
+                        COALESCE(SUM(CASE WHEN status = 'Disetujui' AND tanggal::date = ? AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as masuk_hari_ini,
+                        COALESCE(SUM(CASE WHEN status = 'Disetujui' AND tanggal::date = ? AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as keluar_hari_ini,
+                        COALESCE(SUM(CASE WHEN status = 'Ditunda' THEN 1 ELSE 0 END), 0) as jumlah_tertunda,
+                        COALESCE(SUM(CASE WHEN status = 'Ditunda' THEN nominal ELSE 0 END), 0) as nominal_tertunda
+                    ", [$todayStr, $todayStr])
+                    ->first();
+
+                // 3. Agregasi PO Item Terverifikasi (Total & Hari Ini) dalam 1 query tunggal
+                $poAgg = \App\Models\PurchaseOrderItem::query()
+                    ->join('purchase_orders', 'purchase_order_items.purchase_order_id', '=', 'purchase_orders.id')
+                    ->where('purchase_orders.unit_sppg_id', $unitSppg->id)
+                    ->whereIn('purchase_orders.status_po', ['Terverifikasi', 'Siap Produksi', 'Selesai'])
+                    ->selectRaw("
+                        COALESCE(SUM(COALESCE(purchase_order_items.subtotal_aktual, COALESCE(purchase_order_items.qty_beli_po_kg, purchase_order_items.gross_kg) * COALESCE(purchase_order_items.harga_aktual, purchase_order_items.harga_master))), 0) as total_po,
+                        COALESCE(SUM(CASE WHEN purchase_orders.tanggal::date = ? THEN COALESCE(purchase_order_items.subtotal_aktual, COALESCE(purchase_order_items.qty_beli_po_kg, purchase_order_items.gross_kg) * COALESCE(purchase_order_items.harga_aktual, purchase_order_items.harga_master)) ELSE 0 END), 0) as po_hari_ini
+                    ", [$todayStr])
+                    ->first();
+
+                $masukHariIni = (float) ($penyesuaianAgg->masuk_hari_ini ?? 0) + (float) ($trxAgg->masuk_hari_ini ?? 0);
+                $keluarHariIni = (float) ($penyesuaianAgg->keluar_hari_ini ?? 0) + (float) ($trxAgg->keluar_hari_ini ?? 0) + (float) ($poAgg->po_hari_ini ?? 0);
+                $totalMasuk = (float) ($penyesuaianAgg->total_masuk ?? 0) + (float) ($trxAgg->total_masuk ?? 0);
+                $totalKeluar = (float) ($penyesuaianAgg->total_keluar ?? 0) + (float) ($trxAgg->total_keluar ?? 0) + (float) ($poAgg->total_po ?? 0);
+
+                $saldoAkhir = $saldoAwalNominal + $totalMasuk - $totalKeluar;
+                $jumlahTertunda = (int) ($trxAgg->jumlah_tertunda ?? 0);
+                $nominalTertunda = (float) ($trxAgg->nominal_tertunda ?? 0);
+
+                $keuanganSummary = [
+                    'saldo_akhir' => (float)$saldoAkhir,
+                    'saldo_awal' => (float)$saldoAwalNominal,
+                    'has_saldo_awal' => (bool)$saldoAwalRow,
+                    'uang_masuk_hari_ini' => (float)$masukHariIni,
+                    'uang_keluar_hari_ini' => (float)$keluarHariIni,
+                    'net_hari_ini' => (float)($masukHariIni - $keluarHariIni),
+                    'tanggal_hari_ini' => $todayStr,
+                    'jumlah_tertunda' => $jumlahTertunda,
+                    'nominal_tertunda' => $nominalTertunda,
+                ];
+            }
+
+            return $memoPayload = [
+                'kelompokList' => $kelompokList,
+                'workOrders' => $workOrders,
+                'pengawasGizi' => $pengawasGizi,
+                'pengawasKeuangan' => $pengawasKeuangan,
+                'keuanganSummary' => $keuanganSummary,
+            ];
+        };
 
         return Inertia::render('Dashboard/Index', [
             'user' => $user,
             'unitSppg' => $unitSppg,
-            'kelompokList' => $kelompokList,
-            'workOrders' => $workOrders,
-            'pengawasGizi' => $pengawasGizi,
-            'pengawasKeuangan' => $pengawasKeuangan,
-            'keuanganSummary' => $keuanganSummary,
+            'kelompokList' => Inertia::defer(fn () => $resolveDashboardPayload()['kelompokList']),
+            'workOrders' => Inertia::defer(fn () => $resolveDashboardPayload()['workOrders']),
+            'pengawasGizi' => Inertia::defer(fn () => $resolveDashboardPayload()['pengawasGizi']),
+            'pengawasKeuangan' => Inertia::defer(fn () => $resolveDashboardPayload()['pengawasKeuangan']),
+            'keuanganSummary' => Inertia::defer(fn () => $resolveDashboardPayload()['keuanganSummary']),
             'needs_onboarding' => !$user->isProfileCompleted(),
         ]);
     }

@@ -40,6 +40,7 @@ const props = defineProps({
 });
 
 const mapContainer = ref(null);
+const isMapTilesLoading = ref(true);
 let map = null;
 let markerUser = null;
 let markerSppg = null;
@@ -92,11 +93,18 @@ function applyGoogleTile() {
         map.removeLayer(tileLayer);
     }
     const lyrs = mapType.value === 'satellite' ? 'y' : 'm';
+    isMapTilesLoading.value = true;
     tileLayer = L.tileLayer(`https://{s}.google.com/vt/lyrs=${lyrs}&x={x}&y={y}&z={z}`, {
         maxZoom: 20,
         subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
         attribution: '&copy; Google Maps',
     }).addTo(map);
+    tileLayer.on('load', () => {
+        isMapTilesLoading.value = false;
+    });
+    setTimeout(() => {
+        isMapTilesLoading.value = false;
+    }, 1500);
 }
 
 function toggleMapType() {
@@ -292,6 +300,15 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="relative w-full rounded-2xl overflow-hidden border border-slate-300 shadow-xs animate-in fade-in zoom-in-95 duration-200">
+        <!-- Skeleton Shimmer saat tile peta dimuat -->
+        <div
+            v-if="isMapTilesLoading"
+            class="absolute inset-0 bg-slate-100 animate-pulse flex flex-col items-center justify-center gap-1.5 z-10 pointer-events-none"
+        >
+            <MapPin class="h-6 w-6 text-slate-300" />
+            <span class="text-[10.5px] font-semibold text-slate-400">Memuat peta...</span>
+        </div>
+
         <!-- Container Peta Leaflet -->
         <div
             ref="mapContainer"

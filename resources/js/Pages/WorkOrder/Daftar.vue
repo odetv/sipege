@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch } from "vue";
-import { Head, Link, router, usePage } from "@inertiajs/vue3";
+import { Deferred, Head, Link, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import WorkOrderSkeleton from "@/Components/Skeletons/WorkOrderSkeleton.vue";
 import Modal from "@/Components/Modal.vue";
 import DateRangePicker from "@/Components/DateRangePicker.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
@@ -598,7 +599,12 @@ const totalManual = computed(
     >
         <Head title="Daftar WO - SIPEGE" />
 
-        <div class="space-y-6">
+        <Deferred :data="['kelompokList', 'workOrdersList']">
+            <template #fallback>
+                <WorkOrderSkeleton variant="daftar" />
+            </template>
+
+            <div class="space-y-6">
             <!-- Header Halaman & Tombol Aksi -->
             <div
                 class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs"
@@ -969,6 +975,7 @@ const totalManual = computed(
                 </div>
             </div>
         </div>
+        </Deferred>
 
         <!-- Modal Konfirmasi Hapus Work Order -->
         <Modal

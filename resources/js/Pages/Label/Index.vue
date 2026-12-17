@@ -1,7 +1,8 @@
 <script setup>
-import { Head } from "@inertiajs/vue3";
+import { Deferred, Head } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import LabelCetakTab from "./Partials/LabelCetakTab.vue";
+import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
 
 const props = defineProps({
     user: {
@@ -40,15 +41,21 @@ const props = defineProps({
     >
         <Head title="Label - SIPEGE" />
 
-        <div class="space-y-5">
-            <LabelCetakTab
-                :user="user"
-                :unit-sppg="unitSppg"
-                :kelompok-list="kelompokList"
-                :work-orders="workOrders"
-                :initial-active-wo="initialActiveWo"
-            />
-        </div>
+        <Deferred :data="['kelompokList', 'workOrders', 'initialActiveWo', 'periodes']">
+            <template #fallback>
+                <OperationalSkeleton variant="label" />
+            </template>
+
+            <div class="space-y-5">
+                <LabelCetakTab
+                    :user="user"
+                    :unit-sppg="unitSppg"
+                    :kelompok-list="kelompokList"
+                    :work-orders="workOrders"
+                    :initial-active-wo="initialActiveWo"
+                />
+            </div>
+        </Deferred>
     </AppLayout>
 </template>
 

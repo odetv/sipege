@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch, onUnmounted } from "vue";
-import { Head, Link, router, usePage } from "@inertiajs/vue3";
+import { Deferred, Head, Link, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
 import Button from "@/Components/ui/Button.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
 import WoDokumentasiPanel from "@/Components/Laporan/WoDokumentasiPanel.vue";
@@ -736,7 +737,17 @@ async function handleDownloadPdf() {
             </div>
         </template>
 
-        <div class="space-y-6">
+        <Deferred :data="['workOrders', 'kelompokList']">
+            <template #fallback>
+                <OperationalSkeleton variant="laporan-mingguan" />
+            </template>
+
+            <OperationalSkeleton
+                v-if="isLoadingRange"
+                variant="laporan-mingguan"
+            />
+
+            <div v-else class="space-y-6">
             <!-- HERO HEADER CARD -->
             <div
                 class="rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 p-5 sm:p-6 text-white shadow-lg border border-slate-800/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
@@ -1995,12 +2006,19 @@ async function handleDownloadPdf() {
 
                 <div
                     v-if="isGeneratingPdf"
-                    class="h-[680px] flex flex-col items-center justify-center gap-2 text-slate-500"
+                    class="h-[680px] rounded-2xl bg-slate-100 border border-slate-200 p-6 flex flex-col justify-between animate-pulse"
                 >
-                    <Loader2 class="h-8 w-8 animate-spin text-primary" />
-                    <span class="text-xs font-semibold"
-                        >Menyusun dokumen PDF Laporan Mingguan...</span
-                    >
+                    <div class="space-y-3 max-w-2xl mx-auto w-full">
+                        <div class="h-6 w-64 rounded bg-slate-200 mx-auto"></div>
+                        <div class="h-4 w-48 rounded bg-slate-200/80 mx-auto"></div>
+                        <div class="h-40 rounded-xl bg-white border border-slate-200 mt-4"></div>
+                        <div class="h-40 rounded-xl bg-white border border-slate-200"></div>
+                        <div class="h-32 rounded-xl bg-white border border-slate-200"></div>
+                    </div>
+                    <div class="flex items-center justify-center gap-2 text-slate-500">
+                        <Loader2 class="h-5 w-5 animate-spin text-primary" />
+                        <span class="text-xs font-semibold">Menyusun dokumen PDF Laporan Mingguan...</span>
+                    </div>
                 </div>
 
                 <iframe
@@ -2011,6 +2029,7 @@ async function handleDownloadPdf() {
                 ></iframe>
             </div>
         </div>
+        </Deferred>
 
         <!-- MODAL KOMPRESI MASSAL FOTO TERSIMPAN (> 100 KB) LINTAS WORK ORDER -->
         <Teleport to="body">

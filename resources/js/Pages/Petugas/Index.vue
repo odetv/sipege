@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch } from "vue";
-import { Head, useForm, router, usePage } from "@inertiajs/vue3";
+import { Deferred, Head, useForm, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import MasterEffectiveDateBox from "@/Components/MasterEffectiveDateBox.vue";
 import MasterHistoryTimelineModal from "@/Components/MasterHistoryTimelineModal.vue";
 import MasterAsOfDateBar from "@/Components/MasterAsOfDateBar.vue";
@@ -983,7 +984,12 @@ watch(
     <Head title="Daftar Petugas - SIPEGE" />
 
     <AppLayout>
-        <div class="space-y-6 pb-12">
+        <Deferred :data="['petugas', 'summary', 'daftarJabatan']">
+            <template #fallback>
+                <DataMasterSkeleton variant="petugas" />
+            </template>
+
+            <div class="space-y-6 pb-12">
             <!-- ─── Page Header ───────────────────────────────────────────── -->
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
@@ -1488,6 +1494,7 @@ watch(
                 </div>
             </div>
         </div>
+        </Deferred>
 
         <!-- ─── Modal Form (Tambah / Edit Petugas) ───────────────────────── -->
         <Teleport to="body">

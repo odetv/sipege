@@ -134,7 +134,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
             Route::post('/reset', [KategoriKpmController::class, 'resetDefaults'])->name('reset');
         });
     });
-    Route::resource('penerima-manfaat', KelompokPenerimaManfaatController::class);
+    Route::resource('penerima-manfaat', KelompokPenerimaManfaatController::class)->except(['show']);
 
     // Work Order SPPG (Menu Khusus Buat WO & Manajemen WO)
     Route::prefix('work-order')->middleware('role:superadmin,administrator,member,staf_gizi')->name('work-order.')->group(function () {
@@ -275,7 +275,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
 
     // Supplier Rekanan SPPG
     Route::patch('/supplier/{id}/toggle-status', [SupplierController::class, 'toggleStatus'])->name('supplier.toggle-status');
-    Route::resource('supplier', SupplierController::class);
+    Route::resource('supplier', SupplierController::class)->only(['index', 'store', 'update', 'destroy']);
 
     // Petugas SPPG (Daftar Petugas, Rekap Kehadiran, Rekap Bonus & Pembayaran Gaji BNI Direct)
     Route::get('/petugas/daftar-petugas', fn() => redirect()->route('petugas.index'))->name('petugas.daftar-petugas');
@@ -341,6 +341,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::post('/regenerate-token', [KeamananController::class, 'regenerateToken'])->name('regenerate-token');
         Route::post('/regenerate-monitoring-token', [KeamananController::class, 'regenerateMonitoringToken'])->name('regenerate-monitoring-token');
         Route::get('/reverse-geocode', [KeamananController::class, 'reverseGeocodeAuth'])->name('reverse-geocode');
+        Route::get('/export-data', [KeamananController::class, 'exportData'])->name('export-data');
         Route::delete('/{id}', [KeamananController::class, 'destroy'])->name('destroy');
     });
 

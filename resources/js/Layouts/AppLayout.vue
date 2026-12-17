@@ -1,12 +1,27 @@
 <script setup>
-import { ref, nextTick, watch } from "vue";
+import { ref, nextTick, watch, onMounted, onBeforeUnmount } from "vue";
 import { usePage } from "@inertiajs/vue3";
 import Sidebar from "./Partials/Sidebar.vue";
 import Header from "./Partials/Header.vue";
 import Footer from "./Partials/Footer.vue";
 import SystemWarningsModal from "@/Components/SystemWarningsModal.vue";
 import MissingLogoWarningModal from "@/Components/MissingLogoWarningModal.vue";
+import PageRouteSkeleton from "@/Components/Skeletons/PageRouteSkeleton.vue";
 import { syncResolvedLogos } from "@/Services/unitLogoResolver";
+import {
+    isRouteNavigating,
+    navigatingTargetPath,
+    navigatingTargetSearch,
+    activeAppLayoutCount,
+} from "@/Services/navigationSkeletonState";
+
+onMounted(() => {
+    activeAppLayoutCount.value++;
+});
+
+onBeforeUnmount(() => {
+    activeAppLayoutCount.value = Math.max(0, activeAppLayoutCount.value - 1);
+});
 
 const page = usePage();
 watch(
@@ -119,7 +134,17 @@ defineExpose({
             <!-- Scrollable Page Container -->
             <div class="flex-1 flex flex-col justify-between overflow-y-auto min-h-0">
                 <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
-                    <slot :is-collapsed="isCollapsed" :toggle-collapse="toggleCollapse" />
+                    <PageRouteSkeleton
+                        v-if="isRouteNavigating"
+                        :target-path="navigatingTargetPath"
+                        :target-search="navigatingTargetSearch"
+                    />
+                    <div v-show="!isRouteNavigating" class="space-y-6">
+                        <slot
+                            :is-collapsed="isCollapsed"
+                            :toggle-collapse="toggleCollapse"
+                        />
+                    </div>
                 </main>
 
                 <!-- Reusable Footer -->

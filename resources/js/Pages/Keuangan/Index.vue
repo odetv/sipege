@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch } from "vue";
-import { Head } from "@inertiajs/vue3";
+import { Deferred, Head } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import KeuanganSkeleton from "@/Components/Skeletons/KeuanganSkeleton.vue";
 
 // Partials
 import KeuanganPenyesuaianTab from "@/Pages/Keuangan/Partials/KeuanganPenyesuaianTab.vue";
@@ -483,7 +484,12 @@ const pageTitle = computed(() => {
     >
         <Head :title="pageTitle" />
 
-        <div class="space-y-6">
+        <Deferred :data="['transaksiList', 'poList', 'stats', 'rabList', 'kelompokList', 'periodes', 'penyesuaianList']">
+            <template #fallback>
+                <KeuanganSkeleton :active-tab="activeTab" />
+            </template>
+
+            <div class="space-y-6">
             <!-- 0. PENYESUAIAN KEUANGAN & SALDO AWAL -->
             <KeuanganPenyesuaianTab
                 v-if="activeTab === 'penyesuaian'"
@@ -658,5 +664,6 @@ const pageTitle = computed(() => {
                 :format-tanggal-indo="formatTanggalIndo"
             />
         </div>
+        </Deferred>
     </AppLayout>
 </template>

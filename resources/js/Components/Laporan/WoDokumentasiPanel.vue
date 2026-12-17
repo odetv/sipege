@@ -624,6 +624,14 @@ onMounted(() => {
 onUnmounted(() => {
     window.removeEventListener("keydown", handleKeydown);
 });
+
+import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
+const {
+    markMediaLoaded,
+    markMediaError,
+    syncCachedMediaEl,
+    isMediaPending,
+} = useMediaSkeletonTracker();
 </script>
 
 <template>
@@ -863,12 +871,24 @@ onUnmounted(() => {
                             : 'border-slate-200',
                     ]"
                 >
+                    <div
+                        v-if="isMediaPending(foto.stream_url)"
+                        class="absolute inset-0 bg-slate-200/80 animate-pulse flex items-center justify-center"
+                    >
+                        <Camera class="h-5 w-5 text-slate-300" />
+                    </div>
                     <img
+                        :ref="(el) => syncCachedMediaEl(el, foto.stream_url)"
                         :src="foto.stream_url"
                         :alt="foto.original_name"
                         loading="lazy"
                         decoding="async"
-                        class="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                        :class="[
+                            'w-full h-full object-cover transition-all duration-200 group-hover:scale-105',
+                            isMediaPending(foto.stream_url) ? 'opacity-0' : 'opacity-100',
+                        ]"
+                        @load="markMediaLoaded(foto.stream_url)"
+                        @error="markMediaError(foto.stream_url)"
                     />
                     <div
                         class="pointer-events-none absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/20 transition-colors flex items-center justify-center"

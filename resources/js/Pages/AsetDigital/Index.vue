@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { Head, router, usePage } from "@inertiajs/vue3";
+import { Deferred, Head, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import AsetDigitalSkeleton from "@/Components/AsetDigitalSkeleton.vue";
 import { getPlaceholderLogoSvgDataUrl } from "@/Services/unitLogoResolver";
 import {
     Layers,
@@ -90,6 +91,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    asetData: {
+        type: Object,
+        default: null,
+    },
     resolvedLogos: {
         type: Object,
         default: () => ({}),
@@ -136,6 +141,44 @@ const props = defineProps({
 
 const page = usePage();
 
+const isRefreshingAset = ref(false);
+const logosData = computed(() => props.asetData?.logos ?? props.logos ?? []);
+const denahsData = computed(() => props.asetData?.denahs ?? props.denahs ?? []);
+const struktursData = computed(() => props.asetData?.strukturs ?? props.strukturs ?? []);
+const plangsData = computed(() => props.asetData?.plangs ?? props.plangs ?? []);
+const postersData = computed(() => props.asetData?.posters ?? props.posters ?? []);
+const lainnyasData = computed(() => props.asetData?.lainnyas ?? props.lainnyas ?? []);
+const resolvedLogosData = computed(() => props.asetData?.resolvedLogos ?? props.resolvedLogos ?? {});
+const statsData = computed(() => props.asetData?.stats ?? props.stats ?? {});
+const quotaData = computed(() => props.asetData?.quota ?? props.quota ?? {});
+
+// Pelacakan loading gambar R2/Cloud per URL untuk menampilkan skeleton per-item
+const loadedImageUrls = ref({});
+const erroredImageUrls = ref({});
+const isPreviewPdfLoading = ref(false);
+
+function markImageLoaded(url) {
+    if (!url || loadedImageUrls.value[url]) return;
+    loadedImageUrls.value = { ...loadedImageUrls.value, [url]: true };
+}
+
+function markImageError(url) {
+    if (!url || erroredImageUrls.value[url]) return;
+    erroredImageUrls.value = { ...erroredImageUrls.value, [url]: true };
+}
+
+function syncCachedImageEl(el, url) {
+    if (!el || !url) return;
+    if (el.complete && el.naturalWidth > 0) {
+        markImageLoaded(url);
+    }
+}
+
+function isImagePending(url) {
+    if (!url) return false;
+    return !loadedImageUrls.value[url] && !erroredImageUrls.value[url];
+}
+
 const currentTab = ref(props.activeTab || "logo");
 watch(
     () => props.activeTab,
@@ -176,9 +219,9 @@ watch(
 
 const slotComplianceSummary = computed(() => {
     const metas = props.logoSlotsMeta || [];
-    const filledCount = metas.filter((m) => Boolean(props.resolvedLogos?.[m.key]?.is_filled)).length;
+    const filledCount = metas.filter((m) => Boolean(resolvedLogosData.value?.[m.key]?.is_filled)).length;
     const missingRequired = metas.filter(
-        (m) => m.required_for_export !== false && !props.resolvedLogos?.[m.key]?.is_filled,
+        (m) => m.required_for_export !== false && !resolvedLogosData.value?.[m.key]?.is_filled,
     );
     return {
         total: metas.length,
@@ -192,42 +235,42 @@ const typeTabs = computed(() => [
     {
         id: "logo",
         label: "Logo",
-        count: props.stats?.total_logo ?? props.logos.length,
+        count: statsData.value?.total_logo ?? logosData.value.length,
         icon: ImageIcon,
         description: "Logo resmi SPPG, BGN, yayasan, & mitra",
     },
     {
         id: "denah",
         label: "Denah",
-        count: props.stats?.total_denah ?? props.denahs.length,
+        count: statsData.value?.total_denah ?? denahsData.value.length,
         icon: MapIcon,
         description: "Denah ruangan & alur operasional dapur SPPG",
     },
     {
         id: "struktur",
         label: "Struktur",
-        count: props.stats?.total_struktur ?? props.strukturs.length,
+        count: statsData.value?.total_struktur ?? struktursData.value.length,
         icon: Network,
         description: "Bagan & struktur organisasi internal SPPG",
     },
     {
         id: "plang-ruangan",
         label: "Plang Ruangan",
-        count: props.stats?.total_plang ?? props.plangs.length,
+        count: statsData.value?.total_plang ?? plangsData.value.length,
         icon: Signpost,
         description: "Signage, penanda zona, & plang tiap ruangan",
     },
     {
         id: "poster",
         label: "Poster",
-        count: props.stats?.total_poster ?? props.posters.length,
+        count: statsData.value?.total_poster ?? postersData.value.length,
         icon: FileImage,
         description: "Poster SOP, higiene sanitasi, & K3 SPPG",
     },
     {
         id: "lainnya",
         label: "Lainnya",
-        count: props.stats?.total_lainnya ?? props.lainnyas.length,
+        count: statsData.value?.total_lainnya ?? lainnyasData.value.length,
         icon: FolderOpen,
         description: "Berkas visual & dokumen pendukung lain milik SPPG",
     },
@@ -269,12 +312,12 @@ function filterList(list) {
 
 const allTenantAssets = computed(() =>
     [
-        ...(props.logos || []),
-        ...(props.denahs || []),
-        ...(props.strukturs || []),
-        ...(props.plangs || []),
-        ...(props.posters || []),
-        ...(props.lainnyas || []),
+        ...(logosData.value || []),
+        ...(denahsData.value || []),
+        ...(struktursData.value || []),
+        ...(plangsData.value || []),
+        ...(postersData.value || []),
+        ...(lainnyasData.value || []),
     ].filter((item) => Boolean(item?.is_tenant_owned)),
 );
 
@@ -289,17 +332,17 @@ const activeTabInfo = computed(
 const currentTabRawItems = computed(() => {
     switch (currentTab.value) {
         case "logo":
-            return props.logos;
+            return logosData.value;
         case "denah":
-            return props.denahs;
+            return denahsData.value;
         case "struktur":
-            return props.strukturs;
+            return struktursData.value;
         case "plang-ruangan":
-            return props.plangs;
+            return plangsData.value;
         case "poster":
-            return props.posters;
+            return postersData.value;
         case "lainnya":
-            return props.lainnyas;
+            return lainnyasData.value;
         default:
             return [];
     }
@@ -448,12 +491,17 @@ async function compressAndReplaceExistingItem(item, { reloadAfter = true } = {})
                 "success",
                 `"${item.title}" dikompres dari ${formatBytesReadable(compressedRes.originalBytes)} → ${formatBytesReadable(compressedRes.compressedBytes)}.`,
             );
+            isRefreshingAset.value = true;
             router.reload({
+                only: ["asetData"],
                 preserveScroll: true,
                 onSuccess: () => {
                     if (selectedPreviewItem.value?.uuid === item.uuid && axiosRes?.data?.file) {
                         selectedPreviewItem.value = axiosRes.data.file;
                     }
+                },
+                onFinish: () => {
+                    isRefreshingAset.value = false;
                 },
             });
         }
@@ -507,7 +555,14 @@ async function compressAllExistingOversizedAssets() {
         showToast("error", "Belum ada berkas yang berhasil dikompres otomatis.");
     }
 
-    router.reload({ preserveScroll: true });
+    isRefreshingAset.value = true;
+    router.reload({
+        only: ["asetData"],
+        preserveScroll: true,
+        onFinish: () => {
+            isRefreshingAset.value = false;
+        },
+    });
 }
 
 function focusOversizedFilter() {
@@ -516,12 +571,12 @@ function focusOversizedFilter() {
         return;
     }
     const tabWithOversized = typeTabs.value.find((tab) => {
-        if (tab.id === "logo") return props.logos.some((i) => i.is_tenant_owned && i.is_oversized);
-        if (tab.id === "denah") return props.denahs.some((i) => i.is_tenant_owned && i.is_oversized);
-        if (tab.id === "struktur") return props.strukturs.some((i) => i.is_tenant_owned && i.is_oversized);
-        if (tab.id === "plang-ruangan") return props.plangs.some((i) => i.is_tenant_owned && i.is_oversized);
-        if (tab.id === "poster") return props.posters.some((i) => i.is_tenant_owned && i.is_oversized);
-        if (tab.id === "lainnya") return props.lainnyas.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "logo") return logosData.value.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "denah") return denahsData.value.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "struktur") return struktursData.value.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "plang-ruangan") return plangsData.value.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "poster") return postersData.value.some((i) => i.is_tenant_owned && i.is_oversized);
+        if (tab.id === "lainnya") return lainnyasData.value.some((i) => i.is_tenant_owned && i.is_oversized);
         return false;
     });
     if (tabWithOversized) {
@@ -545,7 +600,7 @@ const queuedBytesTotal = computed(() =>
     uploadQueue.value.reduce((acc, q) => acc + (Number(q.file?.size) || 0), 0),
 );
 const remainingQuotaBytes = computed(() =>
-    Math.max(0, Number(props.quota?.remaining_bytes ?? 104857600)),
+    Math.max(0, Number(quotaData.value?.remaining_bytes ?? 104857600)),
 );
 
 function openUploadModal() {
@@ -553,10 +608,10 @@ function openUploadModal() {
         showToast("error", "Akun belum terhubung ke Unit SPPG.");
         return;
     }
-    if (props.quota?.is_limit_reached) {
+    if (quotaData.value?.is_limit_reached) {
         showToast(
             "error",
-            `Kapasitas penyimpanan SPPG penuh: telah mencapai batas maksimal ${props.quota.max_mb} MB per SPPG. Hapus atau kompres aset lama terlebih dahulu.`,
+            `Kapasitas penyimpanan SPPG penuh: telah mencapai batas maksimal ${quotaData.value.max_mb} MB per SPPG. Hapus atau kompres aset lama terlebih dahulu.`,
         );
         return;
     }
@@ -881,10 +936,12 @@ const selectedPreviewItem = ref(null);
 
 function openPreview(item) {
     selectedPreviewItem.value = item;
+    isPreviewPdfLoading.value = Boolean(item?.is_pdf);
 }
 
 function closePreview() {
     selectedPreviewItem.value = null;
+    isPreviewPdfLoading.value = false;
 }
 
 function openEditFromPreview() {
@@ -959,7 +1016,7 @@ function toggleUsageSlot(listRef, slotKey) {
 }
 
 const selectableLogoChoices = computed(() => {
-    const imgs = (props.logos || []).filter((item) => item.is_image);
+    const imgs = (logosData.value || []).filter((item) => item.is_image);
     const privs = imgs.filter((i) => i.is_tenant_owned && !i.is_public);
     const pubUnit = imgs.filter((i) => i.is_tenant_owned && i.is_public);
     const pubGlobal = imgs.filter((i) => !i.is_tenant_owned || i.is_global);
@@ -974,7 +1031,7 @@ function openSlotModal(slotMeta, initialMode = "pick") {
     activeSlotMeta.value = slotMeta;
     slotModalMode.value = initialMode;
     slotModalError.value = "";
-    const cur = props.resolvedLogos?.[slotMeta.key];
+    const cur = resolvedLogosData.value?.[slotMeta.key];
     if (cur?.file_uuid) {
         slotSelectedChoice.value = { type: "tenant", value: cur.file_uuid };
     } else if (cur?.global_filename) {
@@ -1030,7 +1087,7 @@ function onSlotUploadFileChange(e) {
         return;
     }
     if (file.size > remainingQuotaBytes.value) {
-        slotModalError.value = `Ukuran berkas melebihi sisa kapasitas Aset Digital (${props.quota?.remaining_mb} MB tersisa dari batas 100 MB).`;
+        slotModalError.value = `Ukuran berkas melebihi sisa kapasitas Aset Digital (${quotaData.value?.remaining_mb} MB tersisa dari batas 100 MB).`;
         return;
     }
     clearSlotUploadFile();
@@ -1053,7 +1110,7 @@ async function compressPendingSlotFile() {
             return;
         }
         if (res.file.size > remainingQuotaBytes.value) {
-            pendingSlotOversized.value.error = `Ukuran hasil melebihi sisa kapasitas Aset Digital (${props.quota?.remaining_mb} MB tersisa dari 100 MB).`;
+            pendingSlotOversized.value.error = `Ukuran hasil melebihi sisa kapasitas Aset Digital (${quotaData.value?.remaining_mb} MB tersisa dari 100 MB).`;
             return;
         }
         const compressedFile = res.file;
@@ -1210,6 +1267,23 @@ const pageTitle = computed(() => {
                 </button>
             </div>
 
+            <Deferred data="asetData">
+                <template #fallback>
+                    <AsetDigitalSkeleton
+                        :view-mode="viewMode"
+                        :is-logo-tab="currentTab === 'logo'"
+                        :slot-count="logoSlotsMeta.length || 5"
+                    />
+                </template>
+
+                <AsetDigitalSkeleton
+                    v-if="isRefreshingAset"
+                    :view-mode="viewMode"
+                    :is-logo-tab="currentTab === 'logo'"
+                    :slot-count="logoSlotsMeta.length || 5"
+                />
+
+                <div v-else class="space-y-5">
             <!-- ─── 1. HERO HEADER BANNER ────────────────────────────────────────── -->
             <div
                 class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden"
@@ -1234,15 +1308,15 @@ const pageTitle = computed(() => {
                             Aset Digital SPPG
                         </h1>
                         <span class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold border border-indigo-200">
-                            {{ stats.total_all || 0 }} Berkas Milik SPPG
+                            {{ statsData.total_all || 0 }} Berkas Milik SPPG
                         </span>
                         <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
                             <Globe class="w-3 h-3" />
-                            <span>{{ stats.total_public || 0 }} Publik</span>
+                            <span>{{ statsData.total_public || 0 }} Publik</span>
                         </span>
                         <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold border border-amber-200">
                             <Lock class="w-3 h-3" />
-                            <span>{{ stats.total_private || 0 }} Pribadi</span>
+                            <span>{{ statsData.total_private || 0 }} Pribadi</span>
                         </span>
                     </div>
                     <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
@@ -1254,12 +1328,12 @@ const pageTitle = computed(() => {
                     <button
                         type="button"
                         @click="openUploadModal"
-                        :disabled="!unitSppg?.id || quota.is_limit_reached"
-                        :title="quota.is_limit_reached ? 'Kapasitas Aset Digital penuh (100 MB). Hapus atau kompres berkas lama terlebih dahulu.' : 'Unggah aset digital baru'"
+                        :disabled="!unitSppg?.id || quotaData.is_limit_reached"
+                        :title="quotaData.is_limit_reached ? 'Kapasitas Aset Digital penuh (100 MB). Hapus atau kompres berkas lama terlebih dahulu.' : 'Unggah aset digital baru'"
                         class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <UploadCloud class="w-4 h-4" />
-                        <span>{{ quota.is_limit_reached ? 'Kapasitas Penuh' : 'Unggah Aset' }}</span>
+                        <span>{{ quotaData.is_limit_reached ? 'Kapasitas Penuh' : 'Unggah Aset' }}</span>
                     </button>
 
                     <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80">
@@ -1300,7 +1374,7 @@ const pageTitle = computed(() => {
             <div
                 :class="[
                     'p-4 rounded-2xl border shadow-2xs space-y-3',
-                    quota.is_limit_reached
+                    quotaData.is_limit_reached
                         ? 'bg-rose-50/90 border-rose-200'
                         : 'bg-white border-slate-200/80',
                 ]"
@@ -1310,7 +1384,7 @@ const pageTitle = computed(() => {
                         <HardDrive class="w-4 h-4 text-primary shrink-0" />
                         <span>Kuota Penyimpanan SPPG</span>
                         <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                            File Unlimited • Maks. {{ quota.max_mb }} MB per SPPG
+                            File Unlimited • Maks. {{ quotaData.max_mb }} MB per SPPG
                         </span>
                         <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                             Gambar ≤ 100 KB • PDF ≤ 5 MB
@@ -1318,23 +1392,23 @@ const pageTitle = computed(() => {
                         <span
                             :class="[
                                 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border',
-                                quota.is_cloud_active
+                                quotaData.is_cloud_active
                                     ? 'bg-sky-50 text-sky-700 border-sky-200'
                                     : 'bg-slate-100 text-slate-600 border-slate-200',
                             ]"
-                            :title="quota.storage_bucket ? `Bucket: ${quota.storage_bucket}` : 'Penyimpanan Aktif'"
+                            :title="quotaData.storage_bucket ? `Bucket: ${quotaData.storage_bucket}` : 'Penyimpanan Aktif'"
                         >
                             <Cloud class="w-3 h-3 shrink-0" />
-                            <span>{{ quota.storage_provider || 'Cloudflare R2' }}</span>
+                            <span>{{ quotaData.storage_provider || 'Cloudflare R2' }}</span>
                         </span>
                     </div>
                     <span
-                        v-if="quota.is_limit_reached"
+                        v-if="quotaData.is_limit_reached"
                         class="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-700"
                     >
                         <AlertTriangle class="w-3.5 h-3.5 shrink-0" />
                         <span>
-                            Kapasitas tercapai ({{ quota.max_mb }} MB Penuh) — hapus atau kompres berkas lama untuk mengunggah baru
+                            Kapasitas tercapai ({{ quotaData.max_mb }} MB Penuh) — hapus atau kompres berkas lama untuk mengunggah baru
                         </span>
                     </span>
                 </div>
@@ -1346,7 +1420,7 @@ const pageTitle = computed(() => {
                             <span class="font-bold text-slate-700">Jumlah Berkas Pribadi</span>
                             <div class="flex items-center gap-1.5">
                                 <span class="font-mono font-black text-slate-900">
-                                    {{ quota.used_files }} File
+                                    {{ quotaData.used_files }} File
                                 </span>
                                 <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
                                     Unlimited
@@ -1362,19 +1436,19 @@ const pageTitle = computed(() => {
                     <div class="p-3 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1.5">
                         <div class="flex items-center justify-between gap-2">
                             <span class="font-bold text-slate-700">Kapasitas Penyimpanan</span>
-                            <span class="font-mono font-black" :class="quota.is_size_limit_reached ? 'text-rose-600' : 'text-slate-900'">
-                                {{ quota.used_mb }} MB / {{ quota.max_mb }} MB
+                            <span class="font-mono font-black" :class="quotaData.is_size_limit_reached ? 'text-rose-600' : 'text-slate-900'">
+                                {{ quotaData.used_mb }} MB / {{ quotaData.max_mb }} MB
                             </span>
                         </div>
                         <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
                             <div
                                 class="h-full rounded-full transition-all duration-300"
-                                :class="quota.is_size_limit_reached ? 'bg-rose-500' : (quota.size_percent >= 80 ? 'bg-amber-500' : 'bg-emerald-500')"
-                                :style="{ width: `${quota.size_percent}%` }"
+                                :class="quotaData.is_size_limit_reached ? 'bg-rose-500' : (quotaData.size_percent >= 80 ? 'bg-amber-500' : 'bg-emerald-500')"
+                                :style="{ width: `${quotaData.size_percent}%` }"
                             ></div>
                         </div>
                         <p class="text-[10.5px] text-slate-500">
-                            Tersisa <strong>{{ quota.remaining_mb }} MB</strong> lagi
+                            Tersisa <strong>{{ quotaData.remaining_mb }} MB</strong> lagi
                         </p>
                     </div>
                 </div>
@@ -1500,7 +1574,7 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_logo || 0 }}</div>
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_logo || 0 }}</div>
                         <p class="text-[11px] text-slate-500 mt-0.5">Logo milik SPPG</p>
                     </div>
                 </div>
@@ -1521,7 +1595,7 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_denah || 0 }}</div>
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_denah || 0 }}</div>
                         <p class="text-[11px] text-slate-500 mt-0.5">Layout dapur</p>
                     </div>
                 </div>
@@ -1542,7 +1616,7 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_struktur || 0 }}</div>
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_struktur || 0 }}</div>
                         <p class="text-[11px] text-slate-500 mt-0.5">Bagan organisasi</p>
                     </div>
                 </div>
@@ -1563,7 +1637,7 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_plang || 0 }}</div>
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_plang || 0 }}</div>
                         <p class="text-[11px] text-slate-500 mt-0.5">Signage ruangan</p>
                     </div>
                 </div>
@@ -1584,7 +1658,7 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_poster || 0 }}</div>
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_poster || 0 }}</div>
                         <p class="text-[11px] text-slate-500 mt-0.5">Poster &amp; SOP</p>
                     </div>
                 </div>
@@ -1605,7 +1679,7 @@ const pageTitle = computed(() => {
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ stats.total_lainnya || 0 }}</div>
+                        <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_lainnya || 0 }}</div>
                         <p class="text-[11px] text-slate-500 mt-0.5">Berkas lainnya</p>
                     </div>
                 </div>
@@ -1665,7 +1739,7 @@ const pageTitle = computed(() => {
                         :key="slotMeta.key"
                         :class="[
                             'rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition',
-                            resolvedLogos?.[slotMeta.key]?.is_filled
+                            resolvedLogosData?.[slotMeta.key]?.is_filled
                                 ? 'border-slate-200 bg-slate-50/60'
                                 : slotMeta.required_for_export !== false
                                     ? 'border-rose-300 bg-rose-50/40'
@@ -1678,17 +1752,17 @@ const pageTitle = computed(() => {
                                     {{ slotMeta.label }}
                                 </span>
                                 <span
-                                    v-if="resolvedLogos?.[slotMeta.key]?.is_filled"
+                                    v-if="resolvedLogosData?.[slotMeta.key]?.is_filled"
                                     :class="[
                                         'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0',
-                                        resolvedLogos[slotMeta.key].source === 'private_tenant'
+                                        resolvedLogosData[slotMeta.key].source === 'private_tenant'
                                             ? 'bg-amber-50 text-amber-800 border-amber-200'
                                             : 'bg-emerald-50 text-emerald-700 border-emerald-200',
                                     ]"
                                 >
-                                    <Lock v-if="resolvedLogos[slotMeta.key].source === 'private_tenant'" class="w-2.5 h-2.5" />
+                                    <Lock v-if="resolvedLogosData[slotMeta.key].source === 'private_tenant'" class="w-2.5 h-2.5" />
                                     <Globe v-else class="w-2.5 h-2.5" />
-                                    <span>{{ resolvedLogos[slotMeta.key].source === 'private_tenant' ? 'Terisi • Pribadi' : 'Terisi • Publik' }}</span>
+                                    <span>{{ resolvedLogosData[slotMeta.key].source === 'private_tenant' ? 'Terisi • Pribadi' : 'Terisi • Publik' }}</span>
                                 </span>
                                 <span
                                     v-else
@@ -1707,18 +1781,27 @@ const pageTitle = computed(() => {
                             <div class="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-200/80">
                                 <div
                                     :class="[
-                                        'w-11 h-11 rounded-lg flex items-center justify-center overflow-hidden shrink-0',
-                                        resolvedLogos?.[slotMeta.key]?.is_filled
+                                        'w-11 h-11 rounded-lg flex items-center justify-center overflow-hidden shrink-0 relative',
+                                        resolvedLogosData?.[slotMeta.key]?.is_filled
                                             ? 'bg-slate-50 border border-slate-200'
                                             : 'bg-rose-50/70 border border-dashed border-rose-300',
                                     ]"
                                 >
+                                    <div
+                                        v-if="resolvedLogosData?.[slotMeta.key]?.is_filled && resolvedLogosData?.[slotMeta.key]?.url && isImagePending(resolvedLogosData[slotMeta.key].url)"
+                                        class="absolute inset-0 bg-slate-200/80 animate-pulse"
+                                    ></div>
                                     <img
-                                        v-if="resolvedLogos?.[slotMeta.key]?.is_filled && resolvedLogos?.[slotMeta.key]?.url"
-                                        :src="resolvedLogos[slotMeta.key].url"
+                                        v-if="resolvedLogosData?.[slotMeta.key]?.is_filled && resolvedLogosData?.[slotMeta.key]?.url"
+                                        :ref="(el) => syncCachedImageEl(el, resolvedLogosData[slotMeta.key].url)"
+                                        :src="resolvedLogosData[slotMeta.key].url"
                                         :alt="slotMeta.short_label"
-                                        class="max-h-full max-w-full object-contain"
-                                        @error="$event.target.src = getPlaceholderLogoSvgDataUrl(slotMeta.key)"
+                                        :class="[
+                                            'max-h-full max-w-full object-contain transition-opacity duration-200',
+                                            isImagePending(resolvedLogosData[slotMeta.key].url) ? 'opacity-0' : 'opacity-100',
+                                        ]"
+                                        @load="markImageLoaded(resolvedLogosData[slotMeta.key].url)"
+                                        @error="(e) => { markImageError(resolvedLogosData[slotMeta.key].url); e.target.src = getPlaceholderLogoSvgDataUrl(slotMeta.key); }"
                                     />
                                     <AlertTriangle
                                         v-else-if="slotMeta.required_for_export !== false"
@@ -1730,14 +1813,14 @@ const pageTitle = computed(() => {
                                     <div
                                         :class="[
                                             'text-xs font-bold truncate',
-                                            resolvedLogos?.[slotMeta.key]?.is_filled ? 'text-slate-900' : 'text-rose-700',
+                                            resolvedLogosData?.[slotMeta.key]?.is_filled ? 'text-slate-900' : 'text-rose-700',
                                         ]"
-                                        :title="resolvedLogos?.[slotMeta.key]?.is_filled ? resolvedLogos?.[slotMeta.key]?.title : 'Belum diisi'"
+                                        :title="resolvedLogosData?.[slotMeta.key]?.is_filled ? resolvedLogosData?.[slotMeta.key]?.title : 'Belum diisi'"
                                     >
-                                        {{ resolvedLogos?.[slotMeta.key]?.is_filled ? (resolvedLogos?.[slotMeta.key]?.title || '-') : 'Belum Diisi' }}
+                                        {{ resolvedLogosData?.[slotMeta.key]?.is_filled ? (resolvedLogosData?.[slotMeta.key]?.title || '-') : 'Belum Diisi' }}
                                     </div>
-                                    <div class="text-[10px] font-mono text-slate-400 truncate" :title="resolvedLogos?.[slotMeta.key]?.filename">
-                                        {{ resolvedLogos?.[slotMeta.key]?.is_filled ? (resolvedLogos?.[slotMeta.key]?.filename || '-') : 'Pilih atau unggah logo' }}
+                                    <div class="text-[10px] font-mono text-slate-400 truncate" :title="resolvedLogosData?.[slotMeta.key]?.filename">
+                                        {{ resolvedLogosData?.[slotMeta.key]?.is_filled ? (resolvedLogosData?.[slotMeta.key]?.filename || '-') : 'Pilih atau unggah logo' }}
                                     </div>
                                 </div>
                             </div>
@@ -1765,7 +1848,7 @@ const pageTitle = computed(() => {
                                 <span>Unggah</span>
                             </button>
                             <button
-                                v-if="resolvedLogos?.[slotMeta.key]?.is_custom || (slotMeta.key !== 'web_logo' && resolvedLogos?.[slotMeta.key]?.is_filled)"
+                                v-if="resolvedLogosData?.[slotMeta.key]?.is_custom || (slotMeta.key !== 'web_logo' && resolvedLogosData?.[slotMeta.key]?.is_filled)"
                                 type="button"
                                 :disabled="isSavingSlot"
                                 @click="resetLogoSlotToDefault(slotMeta.key)"
@@ -1890,12 +1973,26 @@ const pageTitle = computed(() => {
                                 class="absolute inset-0 opacity-[0.03] bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:12px_12px]"
                             ></div>
 
+                            <!-- Skeleton shimmer while image streams from R2 / cloud -->
+                            <div
+                                v-if="item.is_image && isImagePending(item.url)"
+                                class="absolute inset-3 rounded-xl bg-slate-200/80 animate-pulse flex items-center justify-center"
+                            >
+                                <ImageIcon class="w-8 h-8 text-slate-300" />
+                            </div>
+
                             <img
                                 v-if="item.is_image"
+                                :ref="(el) => syncCachedImageEl(el, item.url)"
                                 :src="item.url"
                                 :alt="item.title"
-                                class="max-h-full max-w-full object-contain mx-auto transition-transform duration-300 group-hover:scale-105"
+                                :class="[
+                                    'max-h-full max-w-full object-contain mx-auto transition-all duration-300 group-hover:scale-105',
+                                    isImagePending(item.url) ? 'opacity-0' : 'opacity-100',
+                                ]"
                                 loading="lazy"
+                                @load="markImageLoaded(item.url)"
+                                @error="markImageError(item.url)"
                             />
 
                             <div v-else-if="item.is_pdf" class="flex flex-col items-center justify-center text-rose-500 space-y-2">
@@ -2090,12 +2187,23 @@ const pageTitle = computed(() => {
                                     class="hover:bg-slate-50/70 transition"
                                 >
                                     <td class="py-2.5 px-4 text-center cursor-pointer" @click="openPreview(item)">
-                                        <div class="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden mx-auto">
+                                        <div class="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden mx-auto relative">
+                                            <div
+                                                v-if="item.is_image && isImagePending(item.url)"
+                                                class="absolute inset-0 bg-slate-200/80 animate-pulse"
+                                            ></div>
                                             <img
                                                 v-if="item.is_image"
+                                                :ref="(el) => syncCachedImageEl(el, item.url)"
                                                 :src="item.url"
                                                 :alt="item.title"
-                                                class="max-h-full max-w-full object-contain"
+                                                :class="[
+                                                    'max-h-full max-w-full object-contain transition-opacity duration-200',
+                                                    isImagePending(item.url) ? 'opacity-0' : 'opacity-100',
+                                                ]"
+                                                loading="lazy"
+                                                @load="markImageLoaded(item.url)"
+                                                @error="markImageError(item.url)"
                                             />
                                             <FileText v-else class="w-5 h-5 text-slate-500" />
                                         </div>
@@ -2271,6 +2379,8 @@ const pageTitle = computed(() => {
                     </button>
                 </div>
             </div>
+                </div>
+            </Deferred>
         </div>
 
         <!-- ════════════════════════════════════════════════════════════════════ -->
@@ -2798,18 +2908,46 @@ const pageTitle = computed(() => {
                         </div>
 
                         <div class="p-4 sm:p-6 overflow-y-auto flex-1 flex flex-col items-center justify-center bg-slate-900/5 min-h-[300px] gap-4">
-                            <img
+                            <div
                                 v-if="selectedPreviewItem.is_image"
-                                :src="selectedPreviewItem.url"
-                                :alt="selectedPreviewItem.title"
-                                class="max-h-[62vh] max-w-full object-contain rounded-xl shadow-sm"
-                            />
+                                class="relative flex items-center justify-center w-full min-h-[260px]"
+                            >
+                                <div
+                                    v-if="isImagePending(selectedPreviewItem.url)"
+                                    class="w-full max-w-lg h-72 rounded-xl bg-slate-200/80 animate-pulse flex flex-col items-center justify-center gap-2 text-slate-400"
+                                >
+                                    <ImageIcon class="w-10 h-10 text-slate-300" />
+                                    <span class="text-xs font-semibold">Memuat pratinjau gambar...</span>
+                                </div>
+                                <img
+                                    :ref="(el) => syncCachedImageEl(el, selectedPreviewItem.url)"
+                                    :src="selectedPreviewItem.url"
+                                    :alt="selectedPreviewItem.title"
+                                    :class="[
+                                        'max-h-[62vh] max-w-full object-contain rounded-xl shadow-sm transition-opacity duration-200',
+                                        isImagePending(selectedPreviewItem.url) ? 'opacity-0 absolute' : 'opacity-100',
+                                    ]"
+                                    @load="markImageLoaded(selectedPreviewItem.url)"
+                                    @error="markImageError(selectedPreviewItem.url)"
+                                />
+                            </div>
 
                             <div
                                 v-else-if="selectedPreviewItem.is_pdf"
-                                class="w-full h-[62vh] rounded-xl overflow-hidden border border-slate-200 bg-white"
+                                class="relative w-full h-[62vh] rounded-xl overflow-hidden border border-slate-200 bg-white"
                             >
-                                <iframe :src="selectedPreviewItem.url" class="w-full h-full border-none"></iframe>
+                                <div
+                                    v-if="isPreviewPdfLoading"
+                                    class="absolute inset-0 bg-slate-100 animate-pulse flex flex-col items-center justify-center gap-2.5 text-slate-400 z-10"
+                                >
+                                    <FileText class="w-10 h-10 text-slate-300" />
+                                    <span class="text-xs font-semibold">Memuat dokumen PDF...</span>
+                                </div>
+                                <iframe
+                                    :src="selectedPreviewItem.url"
+                                    class="w-full h-full border-none"
+                                    @load="isPreviewPdfLoading = false"
+                                ></iframe>
                             </div>
 
                             <div v-else class="text-center p-8 text-slate-500">
@@ -2862,8 +3000,22 @@ const pageTitle = computed(() => {
                     </div>
 
                     <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-center gap-3">
-                        <div class="w-12 h-12 rounded-lg bg-white border border-rose-200 flex items-center justify-center overflow-hidden shrink-0">
-                            <img v-if="itemToDelete.is_image" :src="itemToDelete.url" class="max-h-full max-w-full object-contain" />
+                        <div class="w-12 h-12 rounded-lg bg-white border border-rose-200 flex items-center justify-center overflow-hidden shrink-0 relative">
+                            <div
+                                v-if="itemToDelete.is_image && isImagePending(itemToDelete.url)"
+                                class="absolute inset-0 bg-rose-100 animate-pulse"
+                            ></div>
+                            <img
+                                v-if="itemToDelete.is_image"
+                                :ref="(el) => syncCachedImageEl(el, itemToDelete.url)"
+                                :src="itemToDelete.url"
+                                :class="[
+                                    'max-h-full max-w-full object-contain transition-opacity duration-200',
+                                    isImagePending(itemToDelete.url) ? 'opacity-0' : 'opacity-100',
+                                ]"
+                                @load="markImageLoaded(itemToDelete.url)"
+                                @error="markImageError(itemToDelete.url)"
+                            />
                             <FileText v-else class="w-6 h-6 text-rose-600" />
                         </div>
                         <div class="min-w-0">
@@ -2986,7 +3138,22 @@ const pageTitle = computed(() => {
                                                 : 'bg-white border-slate-200 hover:bg-slate-50',
                                         ]"
                                     >
-                                        <img :src="opt.url" class="w-10 h-10 object-contain rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1" />
+                                        <div class="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1 relative overflow-hidden flex items-center justify-center">
+                                            <div
+                                                v-if="isImagePending(opt.url)"
+                                                class="absolute inset-0 bg-slate-200/80 animate-pulse"
+                                            ></div>
+                                            <img
+                                                :ref="(el) => syncCachedImageEl(el, opt.url)"
+                                                :src="opt.url"
+                                                :class="[
+                                                    'max-w-full max-h-full object-contain transition-opacity duration-200',
+                                                    isImagePending(opt.url) ? 'opacity-0' : 'opacity-100',
+                                                ]"
+                                                @load="markImageLoaded(opt.url)"
+                                                @error="markImageError(opt.url)"
+                                            />
+                                        </div>
                                         <div class="min-w-0 flex-1">
                                             <div class="font-bold text-slate-900 truncate">{{ opt.title }}</div>
                                             <div class="text-[10px] font-mono text-slate-400 truncate">{{ opt.filename }}</div>
@@ -3017,7 +3184,22 @@ const pageTitle = computed(() => {
                                                 : 'bg-white border-slate-200 hover:bg-slate-50',
                                         ]"
                                     >
-                                        <img :src="opt.url" class="w-10 h-10 object-contain rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1" />
+                                        <div class="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1 relative overflow-hidden flex items-center justify-center">
+                                            <div
+                                                v-if="isImagePending(opt.url)"
+                                                class="absolute inset-0 bg-slate-200/80 animate-pulse"
+                                            ></div>
+                                            <img
+                                                :ref="(el) => syncCachedImageEl(el, opt.url)"
+                                                :src="opt.url"
+                                                :class="[
+                                                    'max-w-full max-h-full object-contain transition-opacity duration-200',
+                                                    isImagePending(opt.url) ? 'opacity-0' : 'opacity-100',
+                                                ]"
+                                                @load="markImageLoaded(opt.url)"
+                                                @error="markImageError(opt.url)"
+                                            />
+                                        </div>
                                         <div class="min-w-0 flex-1">
                                             <div class="font-bold text-slate-900 truncate">{{ opt.title }}</div>
                                             <div class="text-[10px] font-mono text-slate-400 truncate">{{ opt.filename }}</div>
@@ -3045,7 +3227,22 @@ const pageTitle = computed(() => {
                                                 : 'bg-white border-slate-200 hover:bg-slate-50',
                                         ]"
                                     >
-                                        <img :src="opt.url" class="w-10 h-10 object-contain rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1" />
+                                        <div class="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1 relative overflow-hidden flex items-center justify-center">
+                                            <div
+                                                v-if="isImagePending(opt.url)"
+                                                class="absolute inset-0 bg-slate-200/80 animate-pulse"
+                                            ></div>
+                                            <img
+                                                :ref="(el) => syncCachedImageEl(el, opt.url)"
+                                                :src="opt.url"
+                                                :class="[
+                                                    'max-w-full max-h-full object-contain transition-opacity duration-200',
+                                                    isImagePending(opt.url) ? 'opacity-0' : 'opacity-100',
+                                                ]"
+                                                @load="markImageLoaded(opt.url)"
+                                                @error="markImageError(opt.url)"
+                                            />
+                                        </div>
                                         <div class="min-w-0 flex-1">
                                             <div class="font-bold text-slate-900 truncate">{{ opt.title }}</div>
                                             <div class="text-[10px] font-mono text-slate-400 truncate">{{ opt.filename }}</div>

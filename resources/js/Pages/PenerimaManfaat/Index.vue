@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed } from "vue";
-import { Head, Link, router } from "@inertiajs/vue3";
+import { Deferred, Head, Link, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -538,7 +539,12 @@ function executeDelete() {
     >
         <Head title="Daftar KPM - SIPEGE" />
 
-        <div class="space-y-6">
+        <Deferred :data="['kelompokList', 'stats']">
+            <template #fallback>
+                <DataMasterSkeleton variant="penerima-manfaat" />
+            </template>
+
+            <div class="space-y-6">
             <!-- Alert jika Unit SPPG belum dikonfigurasi -->
             <div
                 v-if="!unitSppg"
@@ -648,7 +654,8 @@ function executeDelete() {
                     />
                 </CardContent>
             </Card>
-        </div>
+            </div>
+        </Deferred>
 
         <!-- ================= MODAL DETAIL KELOMPOK ================= -->
         <PenerimaManfaatDetailModal

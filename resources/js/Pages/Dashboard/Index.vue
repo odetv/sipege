@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, watch } from "vue";
-import { Head, usePage } from "@inertiajs/vue3";
+import { Deferred, Head, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import DashboardSkeleton from "@/Components/Skeletons/DashboardSkeleton.vue";
 
 import DashboardHeroBanner from "@/Pages/Dashboard/Partials/DashboardHeroBanner.vue";
 import DashboardMetricCards from "@/Pages/Dashboard/Partials/DashboardMetricCards.vue";
@@ -196,6 +197,13 @@ function switchTab(tab) {
             :status-variant="statusVariant"
         />
 
+        <!-- Ringkasan Keuangan SPPG & Tab Konten (Deferred Skeleton) -->
+        <Deferred :data="['kelompokList', 'pengawasGizi', 'pengawasKeuangan', 'keuanganSummary']">
+            <template #fallback>
+                <DashboardSkeleton :active-tab="activeTab" hide-header />
+            </template>
+
+            <div class="space-y-6">
         <!-- Ringkasan Keuangan SPPG: Saldo Akhir, Uang Masuk Hari Ini, Uang Keluar Hari Ini -->
         <DashboardKeuanganSummaryBar
             :summary="keuanganSummary"
@@ -253,6 +261,8 @@ function switchTab(tab) {
             :domisili-full-address="domisiliFullAddress"
             :unit-full-address="unitFullAddress"
         />
+            </div>
+        </Deferred>
 
         <!-- Modal Selamat Inisialisasi Berhasil -->
         <DashboardSuccessModal

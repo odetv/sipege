@@ -119,6 +119,36 @@ export async function compressImageToMaxBytes(
                 };
             }
         }
+
+        // Fallback WebP transparan sebelum JPEG agar transparansi hasil remove-bg tetap terjaga <= maxBytes
+        const webpDims = [1024, 860, 720, 600, 480]
+            .map((d) => Math.min(largestSide, d))
+            .filter((v, i, arr) => arr.indexOf(v) === i);
+        const webpQualities = [0.84, 0.74, 0.62, 0.50, 0.38];
+
+        for (const maxDim of webpDims) {
+            const scale = largestSide > maxDim ? maxDim / largestSide : 1;
+            canvas.width = Math.max(1, Math.round(width * scale));
+            canvas.height = Math.max(1, Math.round(height * scale));
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            for (const q of webpQualities) {
+                const webpBlob = await canvasToBlobAsync(canvas, "image/webp", q);
+                if (webpBlob && webpBlob.size <= maxBytes) {
+                    const outFile = new File([webpBlob], `${stem}.webp`, {
+                        type: "image/webp",
+                        lastModified: Date.now(),
+                    });
+                    return {
+                        file: outFile,
+                        compressed: true,
+                        originalSize: file.size,
+                        finalSize: outFile.size,
+                    };
+                }
+            }
+        }
     }
 
     const dimCandidates = [1200, 1024, 860, 720, 600, 480, 360]

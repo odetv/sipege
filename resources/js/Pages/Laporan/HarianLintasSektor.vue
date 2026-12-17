@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { Head, router, usePage } from "@inertiajs/vue3";
+import { Deferred, Head, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
 import {
     FileText,
     Copy,
@@ -2174,7 +2175,12 @@ function scrollToDokumentasiSection() {
     <AppLayout title="Laporan Harian">
         <Head title="Laporan Harian - SIPEGE" />
 
-        <div class="space-y-6 pb-8">
+        <Deferred :data="['workOrder', 'calendarWorkOrders', 'kopConfig']">
+            <template #fallback>
+                <OperationalSkeleton variant="laporan-harian" />
+            </template>
+
+            <div class="space-y-6 pb-8">
             <!-- HERO HEADER BANNER (SELARAS DENGAN RANCANG MENU MBG) -->
             <div
                 class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 p-5 sm:p-6 text-white shadow-sm border border-slate-800"
@@ -3589,6 +3595,7 @@ function scrollToDokumentasiSection() {
                 </div>
             </div>
         </div>
+        </Deferred>
 
         <!-- MODAL KIRIM LAPORAN (NARASI + FOTO DOKUMENTASI) KE WHATSAPP -->
         <Teleport to="body">

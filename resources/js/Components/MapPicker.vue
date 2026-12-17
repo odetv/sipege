@@ -51,6 +51,7 @@ let map = null;
 let marker = null;
 let resizeObserver = null;
 const isLocating = ref(false);
+const isMapLoading = ref(true);
 const locationError = ref('');
 
 function isValidCoord(val) {
@@ -144,10 +145,16 @@ function initMap() {
   }).setView([initialLat, initialLng], props.defaultZoom);
 
   // Google Maps Standard Road Map Layer
-  L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+  const tileLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
     maxZoom: 20,
     subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
   }).addTo(map);
+  tileLayer.on('load', () => {
+    isMapLoading.value = false;
+  });
+  setTimeout(() => {
+    isMapLoading.value = false;
+  }, 1500);
 
   // Always bind click event on map; gate it by !props.readonly inside the callback
   map.on('click', (event) => {
@@ -329,6 +336,14 @@ onBeforeUnmount(() => {
           <Crosshair class="h-3.5 w-3.5 text-primary" />
           <span>Pusatkan</span>
         </Button>
+      </div>
+
+      <div
+        v-if="isMapLoading"
+        class="absolute inset-0 bg-slate-100 animate-pulse flex flex-col items-center justify-center gap-2 z-10 pointer-events-none"
+      >
+        <MapPin class="w-7 h-7 text-slate-300" />
+        <span class="text-[11px] font-semibold text-slate-400">Memuat peta lokasi...</span>
       </div>
 
       <div

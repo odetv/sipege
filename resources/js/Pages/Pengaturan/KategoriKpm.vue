@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed } from "vue";
-import { Head, router, useForm } from "@inertiajs/vue3";
+import { Deferred, Head, router, useForm } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import {
     Tag,
     Plus,
@@ -190,7 +191,12 @@ function getPaguBadgeClass(pagu) {
     <Head title="Kategori KPM - SIPEGE" />
 
     <AppLayout>
-        <div class="space-y-6 pb-16">
+        <Deferred :data="['kategoriList', 'summary']">
+            <template #fallback>
+                <DataMasterSkeleton variant="kategori-kpm" />
+            </template>
+
+            <div class="space-y-6 pb-16">
             <!-- ─── HEADER UTAMA ─── -->
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div>
@@ -406,6 +412,8 @@ function getPaguBadgeClass(pagu) {
                     </div>
                 </div>
             </div>
+            </div>
+        </Deferred>
 
             <!-- ─── MODAL TAMBAH / EDIT KATEGORI ─── -->
             <Teleport to="body">
@@ -632,6 +640,5 @@ function getPaguBadgeClass(pagu) {
                     </div>
                 </div>
             </Teleport>
-        </div>
     </AppLayout>
 </template>

@@ -75,101 +75,108 @@ class PenggunaController extends Controller
             }
         }
 
-        // Sorting
         $sortBy = $request->input('sort_by', 'created_at');
         $sortDir = $request->input('sort_dir', 'desc');
         $allowedSorts = ['id', 'nama', 'email', 'role', 'paket_langganan', 'created_at'];
 
-        if (in_array($sortBy, $allowedSorts)) {
-            $query->orderBy($sortBy, $sortDir === 'asc' ? 'asc' : 'desc');
-        } else {
-            $query->orderBy('created_at', 'desc');
-        }
-
-        $users = $query->paginate(15)->withQueryString()->through(function ($u) {
-            return [
-                'id' => $u->id,
-                'nama' => $u->nama,
-                'nama_lengkap' => $u->nama_lengkap,
-                'gelar_depan' => $u->gelar_depan,
-                'gelar_belakang' => $u->gelar_belakang,
-                'email' => $u->email,
-                'email_verified_at' => $u->email_verified_at ? $u->email_verified_at->format('d M Y, H:i') : null,
-                'is_email_verified' => $u->hasVerifiedEmail(),
-                'role' => $u->role,
-                'status_pembayaran' => $u->status_pembayaran,
-                'paket_langganan' => $u->paket_langganan ?? 'basic',
-                'siklus_langganan' => $u->siklus_langganan ?? 'bulanan',
-                'nominal_langganan' => (float) $u->nominal_langganan,
-                'tgl_pembayaran' => $u->tgl_pembayaran ? $u->tgl_pembayaran->format('d M Y, H:i') : null,
-                'catatan_pembayaran' => $u->catatan_pembayaran,
-                'status_onboarding' => $u->status_onboarding,
-                'is_onboarding_completed' => $u->isProfileCompleted(),
-                'nik' => $u->nik,
-                'nip' => $u->nip,
-                'agama' => $u->agama,
-                'jenis_kelamin' => $u->jenis_kelamin,
-                'tempat_lahir' => $u->tempat_lahir,
-                'tanggal_lahir' => $u->tanggal_lahir ? $u->tanggal_lahir->format('d M Y') : null,
-                'jenjang_pendidikan' => $u->jenjang_pendidikan,
-                'bidang_pendidikan' => $u->bidang_pendidikan,
-                'status_kawin' => $u->status_kawin,
-                'telepon' => $u->telepon,
-                'alamat_lengkap_ktp' => $u->alamat_lengkap_ktp,
-                'alamat_lengkap_domisili' => $u->alamat_lengkap_domisili,
-                'provinsi_domisili' => $u->provinsi_domisili,
-                'kabupaten_domisili' => $u->kabupaten_domisili,
-                'latitude_domisili' => $u->latitude_domisili,
-                'longitude_domisili' => $u->longitude_domisili,
-                'created_at' => $u->created_at ? $u->created_at->format('d M Y, H:i') : null,
-                'unit_sppg' => $u->unitSppg ? [
-                    'id' => $u->unitSppg->id,
-                    'id_sppg' => $u->unitSppg->id_sppg,
-                    'kode_sppg' => $u->unitSppg->kode_sppg,
-                    'nama' => $u->unitSppg->nama,
-                    'status' => $u->unitSppg->status,
-                    'tanggal_operasional' => $u->unitSppg->tanggal_operasional ? $u->unitSppg->tanggal_operasional->format('d M Y') : null,
-                    'provinsi' => $u->unitSppg->provinsi,
-                    'kabupaten' => $u->unitSppg->kabupaten,
-                    'kecamatan' => $u->unitSppg->kecamatan,
-                    'desa_kelurahan' => $u->unitSppg->desa_kelurahan,
-                    'kode_pos' => $u->unitSppg->kode_pos,
-                    'alamat_lengkap' => $u->unitSppg->alamat_lengkap,
-                    'latitude' => $u->unitSppg->latitude,
-                    'longitude' => $u->unitSppg->longitude,
-                ] : null,
-            ];
-        });
-
-        // Ringkasan Statistik Monitoring (Scoped jika bukan Superadmin)
-        $statsBase = User::query();
-        if (!$currentUser->isSuperAdmin()) {
-            $unitId = $currentUser->unit_sppg_id ?? $currentUser->getCachedUnitSppg()?->id;
-            if ($unitId) {
-                $statsBase->where('unit_sppg_id', $unitId);
-            } else {
-                $statsBase->where('id', $currentUser->id);
+        $memo = null;
+        $resolve = function () use (&$memo, $query, $currentUser, $sortBy, $sortDir, $allowedSorts): array {
+            if ($memo !== null) {
+                return $memo;
             }
-        }
 
-        $stats = [
-            'total_users' => (clone $statsBase)->count(),
-            'total_administrators' => (clone $statsBase)->whereIn('role', [User::ROLE_ADMINISTRATOR, User::ROLE_SUPERADMIN])->count(),
-            'total_members' => (clone $statsBase)->where('role', User::ROLE_MEMBER)->count(),
-            'total_guests' => (clone $statsBase)->where('role', User::ROLE_GUEST)->count(),
-            'total_verified_emails' => (clone $statsBase)->whereNotNull('email_verified_at')->count(),
-            'total_unverified_emails' => (clone $statsBase)->whereNull('email_verified_at')->count(),
-            'total_onboarded' => (clone $statsBase)->where('status_onboarding', 'selesai')->count(),
-            'total_pending_onboarding' => (clone $statsBase)->where('status_onboarding', '!=', 'selesai')->count(),
-            'paket_free' => (clone $statsBase)->where('paket_langganan', User::PAKET_FREE)->count(),
-            'paket_basic' => (clone $statsBase)->where('paket_langganan', User::PAKET_BASIC)->count(),
-            'paket_standart' => (clone $statsBase)->where('paket_langganan', User::PAKET_STANDART)->count(),
-            'paket_pro' => (clone $statsBase)->where('paket_langganan', User::PAKET_PRO)->count(),
-        ];
+            if (in_array($sortBy, $allowedSorts)) {
+                $query->orderBy($sortBy, $sortDir === 'asc' ? 'asc' : 'desc');
+            } else {
+                $query->orderBy('created_at', 'desc');
+            }
+
+            $users = $query->paginate(15)->withQueryString()->through(function ($u) {
+                return [
+                    'id' => $u->id,
+                    'nama' => $u->nama,
+                    'nama_lengkap' => $u->nama_lengkap,
+                    'gelar_depan' => $u->gelar_depan,
+                    'gelar_belakang' => $u->gelar_belakang,
+                    'email' => $u->email,
+                    'email_verified_at' => $u->email_verified_at ? $u->email_verified_at->format('d M Y, H:i') : null,
+                    'is_email_verified' => $u->hasVerifiedEmail(),
+                    'role' => $u->role,
+                    'status_pembayaran' => $u->status_pembayaran,
+                    'paket_langganan' => $u->paket_langganan ?? 'basic',
+                    'siklus_langganan' => $u->siklus_langganan ?? 'bulanan',
+                    'nominal_langganan' => (float) $u->nominal_langganan,
+                    'tgl_pembayaran' => $u->tgl_pembayaran ? $u->tgl_pembayaran->format('d M Y, H:i') : null,
+                    'catatan_pembayaran' => $u->catatan_pembayaran,
+                    'status_onboarding' => $u->status_onboarding,
+                    'is_onboarding_completed' => $u->isProfileCompleted(),
+                    'nik' => $u->nik,
+                    'nip' => $u->nip,
+                    'agama' => $u->agama,
+                    'jenis_kelamin' => $u->jenis_kelamin,
+                    'tempat_lahir' => $u->tempat_lahir,
+                    'tanggal_lahir' => $u->tanggal_lahir ? $u->tanggal_lahir->format('d M Y') : null,
+                    'jenjang_pendidikan' => $u->jenjang_pendidikan,
+                    'bidang_pendidikan' => $u->bidang_pendidikan,
+                    'status_kawin' => $u->status_kawin,
+                    'telepon' => $u->telepon,
+                    'alamat_lengkap_ktp' => $u->alamat_lengkap_ktp,
+                    'alamat_lengkap_domisili' => $u->alamat_lengkap_domisili,
+                    'provinsi_domisili' => $u->provinsi_domisili,
+                    'kabupaten_domisili' => $u->kabupaten_domisili,
+                    'latitude_domisili' => $u->latitude_domisili,
+                    'longitude_domisili' => $u->longitude_domisili,
+                    'created_at' => $u->created_at ? $u->created_at->format('d M Y, H:i') : null,
+                    'unit_sppg' => $u->unitSppg ? [
+                        'id' => $u->unitSppg->id,
+                        'id_sppg' => $u->unitSppg->id_sppg,
+                        'kode_sppg' => $u->unitSppg->kode_sppg,
+                        'nama' => $u->unitSppg->nama,
+                        'status' => $u->unitSppg->status,
+                        'tanggal_operasional' => $u->unitSppg->tanggal_operasional ? $u->unitSppg->tanggal_operasional->format('d M Y') : null,
+                        'provinsi' => $u->unitSppg->provinsi,
+                        'kabupaten' => $u->unitSppg->kabupaten,
+                        'kecamatan' => $u->unitSppg->kecamatan,
+                        'desa_kelurahan' => $u->unitSppg->desa_kelurahan,
+                        'kode_pos' => $u->unitSppg->kode_pos,
+                        'alamat_lengkap' => $u->unitSppg->alamat_lengkap,
+                        'latitude' => $u->unitSppg->latitude,
+                        'longitude' => $u->unitSppg->longitude,
+                    ] : null,
+                ];
+            });
+
+            $statsBase = User::query();
+            if (!$currentUser->isSuperAdmin()) {
+                $unitId = $currentUser->unit_sppg_id ?? $currentUser->getCachedUnitSppg()?->id;
+                if ($unitId) {
+                    $statsBase->where('unit_sppg_id', $unitId);
+                } else {
+                    $statsBase->where('id', $currentUser->id);
+                }
+            }
+
+            $stats = [
+                'total_users' => (clone $statsBase)->count(),
+                'total_administrators' => (clone $statsBase)->whereIn('role', [User::ROLE_ADMINISTRATOR, User::ROLE_SUPERADMIN])->count(),
+                'total_members' => (clone $statsBase)->where('role', User::ROLE_MEMBER)->count(),
+                'total_guests' => (clone $statsBase)->where('role', User::ROLE_GUEST)->count(),
+                'total_verified_emails' => (clone $statsBase)->whereNotNull('email_verified_at')->count(),
+                'total_unverified_emails' => (clone $statsBase)->whereNull('email_verified_at')->count(),
+                'total_onboarded' => (clone $statsBase)->where('status_onboarding', 'selesai')->count(),
+                'total_pending_onboarding' => (clone $statsBase)->where('status_onboarding', '!=', 'selesai')->count(),
+                'paket_free' => (clone $statsBase)->where('paket_langganan', User::PAKET_FREE)->count(),
+                'paket_basic' => (clone $statsBase)->where('paket_langganan', User::PAKET_BASIC)->count(),
+                'paket_standart' => (clone $statsBase)->where('paket_langganan', User::PAKET_STANDART)->count(),
+                'paket_pro' => (clone $statsBase)->where('paket_langganan', User::PAKET_PRO)->count(),
+            ];
+
+            return $memo = ['users' => $users, 'stats' => $stats];
+        };
 
         return Inertia::render('Admin/Pengguna/Index', [
-            'users' => $users,
-            'stats' => $stats,
+            'users' => Inertia::defer(fn () => $resolve()['users']),
+            'stats' => Inertia::defer(fn () => $resolve()['stats']),
             'filters' => [
                 'search' => $request->input('search', ''),
                 'role' => $request->input('role', ''),

@@ -262,6 +262,41 @@ function createProgressiveResizedCanvas(img, targetW, targetH) {
     return curCanvas;
 }
 
+const alphaProbeCache = new WeakMap();
+
+function imageHasTransparency(img) {
+    if (!img || typeof document === "undefined") return false;
+    if (alphaProbeCache.has(img)) return alphaProbeCache.get(img);
+
+    let hasAlpha = false;
+    try {
+        const probe = document.createElement("canvas");
+        probe.width = 24;
+        probe.height = 18;
+        const pCtx = probe.getContext("2d", { willReadFrequently: true });
+        if (pCtx) {
+            pCtx.clearRect(0, 0, 24, 18);
+            pCtx.drawImage(img, 0, 0, 24, 18);
+            const data = pCtx.getImageData(0, 0, 24, 18).data;
+            let transparentCount = 0;
+            for (let i = 3; i < data.length; i += 4) {
+                if (data[i] < 240) {
+                    transparentCount++;
+                    if (transparentCount >= 6) {
+                        hasAlpha = true;
+                        break;
+                    }
+                }
+            }
+        }
+    } catch {
+        hasAlpha = false;
+    }
+
+    alphaProbeCache.set(img, hasAlpha);
+    return hasAlpha;
+}
+
 function drawCoverImage(ctx, img, x, y, w, h) {
     const iw = img.naturalWidth || img.width || w;
     const ih = img.naturalHeight || img.height || h;
@@ -703,48 +738,58 @@ function drawPortionCard(ctx, cfg) {
     const photoH = Math.round((photoW * 3) / 4);
     const photoX = x + photoPad;
     const photoY = y + 36;
+    const isTransparentPhoto = photoImg ? imageHasTransparency(photoImg) : false;
 
-    ctx.save();
-    ctx.shadowColor = "rgba(15, 23, 42, 0.10)";
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 4;
-    ctx.fillStyle = "#FFFFFF";
-    roundRectPath(ctx, photoX - 5, photoY - 5, photoW + 10, photoH + 10, 20);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.save();
-    roundRectPath(ctx, photoX, photoY, photoW, photoH, 16);
-    ctx.clip();
-
-    if (photoImg) {
+    if (isTransparentPhoto) {
+        ctx.save();
+        ctx.shadowColor = "rgba(15, 23, 42, 0.28)";
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 7;
         drawCoverImage(ctx, photoImg, photoX, photoY, photoW, photoH);
+        ctx.restore();
     } else {
-        ctx.fillStyle = "#F8FAFC";
-        ctx.fillRect(photoX, photoY, photoW, photoH);
-        if (showEmptyPrompt) {
-            ctx.strokeStyle = borderColor;
-            ctx.lineWidth = 3;
-            ctx.setLineDash([10, 8]);
-            roundRectPath(ctx, photoX + 12, photoY + 12, photoW - 24, photoH - 24, 14);
-            ctx.stroke();
-            ctx.setLineDash([]);
+        ctx.save();
+        ctx.shadowColor = "rgba(15, 23, 42, 0.10)";
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 4;
+        ctx.fillStyle = "#FFFFFF";
+        roundRectPath(ctx, photoX - 5, photoY - 5, photoW + 10, photoH + 10, 20);
+        ctx.fill();
+        ctx.restore();
 
-            ctx.fillStyle = "#64748B";
-            ctx.font = "700 20px 'Poppins', sans-serif";
-            ctx.textAlign = "center";
-            ctx.fillText(emptyHint || "Belum Ada Foto Menu", photoX + photoW / 2, photoY + photoH / 2 - 12);
-            ctx.font = "600 15px 'Poppins', sans-serif";
-            ctx.fillStyle = "#94A3B8";
-            ctx.fillText("Format Landscape 4:3 (Kamera / Galeri + Crop)", photoX + photoW / 2, photoY + photoH / 2 + 16);
+        ctx.save();
+        roundRectPath(ctx, photoX, photoY, photoW, photoH, 16);
+        ctx.clip();
+
+        if (photoImg) {
+            drawCoverImage(ctx, photoImg, photoX, photoY, photoW, photoH);
+        } else {
+            ctx.fillStyle = "#F8FAFC";
+            ctx.fillRect(photoX, photoY, photoW, photoH);
+            if (showEmptyPrompt) {
+                ctx.strokeStyle = borderColor;
+                ctx.lineWidth = 3;
+                ctx.setLineDash([10, 8]);
+                roundRectPath(ctx, photoX + 12, photoY + 12, photoW - 24, photoH - 24, 14);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = "#64748B";
+                ctx.font = "700 20px 'Poppins', sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText(emptyHint || "Belum Ada Foto Menu", photoX + photoW / 2, photoY + photoH / 2 - 12);
+                ctx.font = "600 15px 'Poppins', sans-serif";
+                ctx.fillStyle = "#94A3B8";
+                ctx.fillText("Format Landscape 4:3 (Kamera / Galeri + Crop)", photoX + photoW / 2, photoY + photoH / 2 + 16);
+            }
         }
-    }
-    ctx.restore();
+        ctx.restore();
 
-    ctx.strokeStyle = "rgba(203, 213, 225, 0.9)";
-    ctx.lineWidth = 2;
-    roundRectPath(ctx, photoX, photoY, photoW, photoH, 16);
-    ctx.stroke();
+        ctx.strokeStyle = "rgba(203, 213, 225, 0.9)";
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, photoX, photoY, photoW, photoH, 16);
+        ctx.stroke();
+    }
 
     // Subtitle Pill
     const subY = photoY + photoH + 14;
@@ -922,6 +967,18 @@ function drawPhotoBox(ctx, photoImg, x, y, w, h, opts = {}) {
         emptyHint = "Foto Menu",
         showEmptyPrompt = true,
     } = opts;
+
+    const isTransparentPhoto = photoImg ? imageHasTransparency(photoImg) : false;
+
+    if (isTransparentPhoto) {
+        ctx.save();
+        ctx.shadowColor = "rgba(15, 23, 42, 0.28)";
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 7;
+        drawCoverImage(ctx, photoImg, x, y, w, h);
+        ctx.restore();
+        return;
+    }
 
     if (framePad > 0) {
         ctx.save();

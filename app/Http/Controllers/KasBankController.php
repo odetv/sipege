@@ -37,30 +37,42 @@ class KasBankController extends Controller
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
 
-        $rekeningList = [];
-        $saldoAwal = null;
+        $memo = null;
+        $resolve = function () use (&$memo, $unitSppg): array {
+            if ($memo !== null) {
+                return $memo;
+            }
 
-        if ($unitSppg) {
-            $rekeningList = RekeningBank::where('unit_sppg_id', $unitSppg->id)
-                ->orderBy('is_utama', 'desc')
-                ->orderBy('created_at', 'desc')
-                ->get();
+            $rekeningList = [];
+            $saldoAwal = null;
 
-            $saldoAwal = KeuanganSaldoAwal::where('unit_sppg_id', $unitSppg->id)->first();
-        }
+            if ($unitSppg) {
+                $rekeningList = RekeningBank::where('unit_sppg_id', $unitSppg->id)
+                    ->orderBy('is_utama', 'desc')
+                    ->orderBy('created_at', 'desc')
+                    ->get();
+
+                $saldoAwal = KeuanganSaldoAwal::where('unit_sppg_id', $unitSppg->id)->first();
+            }
+
+            return $memo = [
+                'rekeningList' => $rekeningList,
+                'saldoAwal' => $saldoAwal ? [
+                    'id' => $saldoAwal->id,
+                    'tanggal' => $saldoAwal->tanggal ? $saldoAwal->tanggal->format('Y-m-d') : null,
+                    'nominal' => $saldoAwal->nominal,
+                    'keterangan' => $saldoAwal->keterangan,
+                    'is_locked' => $saldoAwal->is_locked,
+                    'user_name' => $saldoAwal->user ? $saldoAwal->user->name : null,
+                    'updated_at' => $saldoAwal->updated_at ? $saldoAwal->updated_at->toISOString() : null,
+                ] : null,
+            ];
+        };
 
         return Inertia::render('KasBank/Index', [
             'unitSppg' => $unitSppg,
-            'rekeningList' => $rekeningList,
-            'saldoAwal' => $saldoAwal ? [
-                'id' => $saldoAwal->id,
-                'tanggal' => $saldoAwal->tanggal ? $saldoAwal->tanggal->format('Y-m-d') : null,
-                'nominal' => $saldoAwal->nominal,
-                'keterangan' => $saldoAwal->keterangan,
-                'is_locked' => $saldoAwal->is_locked,
-                'user_name' => $saldoAwal->user ? $saldoAwal->user->name : null,
-                'updated_at' => $saldoAwal->updated_at ? $saldoAwal->updated_at->toISOString() : null,
-            ] : null,
+            'rekeningList' => Inertia::defer(fn () => $resolve()['rekeningList']),
+            'saldoAwal' => Inertia::defer(fn () => $resolve()['saldoAwal']),
             'activeTab' => $activeTab,
         ]);
     }

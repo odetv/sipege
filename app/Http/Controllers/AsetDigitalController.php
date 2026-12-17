@@ -432,12 +432,28 @@ class AsetDigitalController extends Controller
 
     /**
      * Helper render view ke Inertia — 100% terisolasi per Unit SPPG (default kosong untuk unit baru).
+     * Payload aset & kuota ditunda via Inertia::defer agar shell + skeleton langsung tampil instan.
      */
     private function renderAsetView(string $activeTab, Request $request): Response
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
 
+        return Inertia::render('AsetDigital/Index', [
+            'activeTab' => $activeTab,
+            'unitSppg' => $unitSppg,
+            'logoSlotsMeta' => LogoResolverService::getSlotsMeta(),
+            'asetData' => Inertia::defer(fn () => $this->buildAsetPayload($unitSppg)),
+        ]);
+    }
+
+    /**
+     * Menyusun payload lengkap aset digital, slot logo, statistik, dan kuota penyimpanan SPPG.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildAsetPayload(?UnitSppg $unitSppg): array
+    {
         $logoItems = [];
         $denahItems = [];
         $strukturItems = [];
@@ -447,7 +463,6 @@ class AsetDigitalController extends Controller
         $totalPublic = 0;
         $totalPrivate = 0;
 
-        $categoryToTab = array_flip(self::CATEGORY_MAP);
         $resolvedLogos = LogoResolverService::resolveAllForUnit($unitSppg?->id);
 
         $activeSlotsByUuid = [];
@@ -500,16 +515,13 @@ class AsetDigitalController extends Controller
             $totalPublic += count($globalLogos);
         }
 
-        return Inertia::render('AsetDigital/Index', [
-            'activeTab' => $activeTab,
-            'unitSppg' => $unitSppg,
+        return [
             'logos' => $logoItems,
             'denahs' => $denahItems,
             'strukturs' => $strukturItems,
             'plangs' => $plangItems,
             'posters' => $posterItems,
             'lainnyas' => $lainnyaItems,
-            'logoSlotsMeta' => LogoResolverService::getSlotsMeta(),
             'resolvedLogos' => $resolvedLogos,
             'stats' => [
                 'total_logo' => count($logoItems),
@@ -523,7 +535,7 @@ class AsetDigitalController extends Controller
                 'total_private' => $totalPrivate,
             ],
             'quota' => self::getAssetQuotaSummary($unitSppg?->id),
-        ]);
+        ];
     }
 
     /**

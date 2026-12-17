@@ -106,66 +106,80 @@ class ResiduController extends Controller
             $endDate = $todayStr;
         }
 
-        // Query Dasar
-        $query = ResiduLimbah::query()->when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId));
-
-        if (!$isAllTime && $startDate && $endDate) {
-            $query->whereBetween('tanggal', [$startDate, $endDate]);
-        }
-
         // Filter Tambahan (Bahasa Indonesia dengan fallback)
         $search = $request->query('cari') ?: $request->query('search');
-        if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_limbah', 'like', "%{$search}%")
-                  ->orWhere('keterangan', 'like', "%{$search}%");
-            });
-        }
-
         $jenis = $request->query('jenis') ?: $request->query('jenis_limbah');
-        if ($jenis && $jenis !== 'all') {
-            $query->where('jenis_limbah', $jenis);
-        }
-
         $sumber = $request->query('sumber') ?: $request->query('sumber_limbah');
-        if ($sumber && $sumber !== 'all') {
-            $query->where('sumber_limbah', $sumber);
-        }
-
         $metode = $request->query('metode') ?: $request->query('metode_penanganan');
-        if ($metode && $metode !== 'all') {
-            $query->where('metode_penanganan', $metode);
-        }
-
         $status = $request->query('status') ?: $request->query('status_berbahaya');
-        if ($status && $status !== 'all') {
-            $query->where('status_berbahaya', $status);
-        }
 
-        $residuList = (clone $query)->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+        $memo = null;
+        $resolve = function () use (&$memo, $unitId, $isAllTime, $startDate, $endDate, $search, $jenis, $sumber, $metode, $status): array {
+            if ($memo !== null) {
+                return $memo;
+            }
 
-        // Hitung KPI Sesuai Filter / Periode yang Dipilih
-        $summary = [
-            'total_catatan' => $residuList->count(),
-            'total_berat_kg' => round((float) $residuList->where('satuan', 'Kg')->sum('jumlah'), 2),
-            'total_volume_l' => round((float) $residuList->where('satuan', 'L')->sum('jumlah'), 2),
-            'total_organik_kg' => round((float) $residuList->where('jenis_limbah', 'Organik')->where('satuan', 'Kg')->sum('jumlah'), 2),
-            'total_anorganik_kg' => round((float) $residuList->where('jenis_limbah', 'Anorganik')->where('satuan', 'Kg')->sum('jumlah'), 2),
-            'total_berbahaya' => $residuList->where('status_berbahaya', 'Berbahaya')->count(),
-            'total_tidak_berbahaya' => $residuList->where('status_berbahaya', 'Tidak Berbahaya')->count(),
-        ];
+            // Query Dasar
+            $query = ResiduLimbah::query()->when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId));
 
-        // Hitung KPI Akumulasi Seluruh Database (All-Time / Semua Waktu)
-        $allBaseQuery = ResiduLimbah::query()->when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId));
-        $allTimeSummary = [
-            'total_catatan' => (clone $allBaseQuery)->count(),
-            'total_berat_kg' => round((float) (clone $allBaseQuery)->where('satuan', 'Kg')->sum('jumlah'), 2),
-            'total_volume_l' => round((float) (clone $allBaseQuery)->where('satuan', 'L')->sum('jumlah'), 2),
-            'total_organik_kg' => round((float) (clone $allBaseQuery)->where('jenis_limbah', 'Organik')->where('satuan', 'Kg')->sum('jumlah'), 2),
-            'total_anorganik_kg' => round((float) (clone $allBaseQuery)->where('jenis_limbah', 'Anorganik')->where('satuan', 'Kg')->sum('jumlah'), 2),
-            'total_berbahaya' => (clone $allBaseQuery)->where('status_berbahaya', 'Berbahaya')->count(),
-            'total_tidak_berbahaya' => (clone $allBaseQuery)->where('status_berbahaya', 'Tidak Berbahaya')->count(),
-        ];
+            if (!$isAllTime && $startDate && $endDate) {
+                $query->whereBetween('tanggal', [$startDate, $endDate]);
+            }
+
+            if ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('nama_limbah', 'like', "%{$search}%")
+                      ->orWhere('keterangan', 'like', "%{$search}%");
+                });
+            }
+
+            if ($jenis && $jenis !== 'all') {
+                $query->where('jenis_limbah', $jenis);
+            }
+
+            if ($sumber && $sumber !== 'all') {
+                $query->where('sumber_limbah', $sumber);
+            }
+
+            if ($metode && $metode !== 'all') {
+                $query->where('metode_penanganan', $metode);
+            }
+
+            if ($status && $status !== 'all') {
+                $query->where('status_berbahaya', $status);
+            }
+
+            $residuList = (clone $query)->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+
+            // Hitung KPI Sesuai Filter / Periode yang Dipilih
+            $summary = [
+                'total_catatan' => $residuList->count(),
+                'total_berat_kg' => round((float) $residuList->where('satuan', 'Kg')->sum('jumlah'), 2),
+                'total_volume_l' => round((float) $residuList->where('satuan', 'L')->sum('jumlah'), 2),
+                'total_organik_kg' => round((float) $residuList->where('jenis_limbah', 'Organik')->where('satuan', 'Kg')->sum('jumlah'), 2),
+                'total_anorganik_kg' => round((float) $residuList->where('jenis_limbah', 'Anorganik')->where('satuan', 'Kg')->sum('jumlah'), 2),
+                'total_berbahaya' => $residuList->where('status_berbahaya', 'Berbahaya')->count(),
+                'total_tidak_berbahaya' => $residuList->where('status_berbahaya', 'Tidak Berbahaya')->count(),
+            ];
+
+            // Hitung KPI Akumulasi Seluruh Database (All-Time / Semua Waktu)
+            $allBaseQuery = ResiduLimbah::query()->when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId));
+            $allTimeSummary = [
+                'total_catatan' => (clone $allBaseQuery)->count(),
+                'total_berat_kg' => round((float) (clone $allBaseQuery)->where('satuan', 'Kg')->sum('jumlah'), 2),
+                'total_volume_l' => round((float) (clone $allBaseQuery)->where('satuan', 'L')->sum('jumlah'), 2),
+                'total_organik_kg' => round((float) (clone $allBaseQuery)->where('jenis_limbah', 'Organik')->where('satuan', 'Kg')->sum('jumlah'), 2),
+                'total_anorganik_kg' => round((float) (clone $allBaseQuery)->where('jenis_limbah', 'Anorganik')->where('satuan', 'Kg')->sum('jumlah'), 2),
+                'total_berbahaya' => (clone $allBaseQuery)->where('status_berbahaya', 'Berbahaya')->count(),
+                'total_tidak_berbahaya' => (clone $allBaseQuery)->where('status_berbahaya', 'Tidak Berbahaya')->count(),
+            ];
+
+            return $memo = [
+                'summary' => $summary,
+                'allTimeSummary' => $allTimeSummary,
+                'residuList' => $residuList,
+            ];
+        };
 
         return Inertia::render('Residu/Index', [
             'unitSppg' => $unitSppg,
@@ -194,9 +208,9 @@ class ResiduController extends Controller
                 'status_berbahaya' => $status ?? 'all',
             ],
             'pejabatTtd' => $pejabatTtd,
-            'summary' => $summary,
-            'allTimeSummary' => $allTimeSummary,
-            'residuList' => $residuList,
+            'summary' => Inertia::defer(fn () => $resolve()['summary']),
+            'allTimeSummary' => Inertia::defer(fn () => $resolve()['allTimeSummary']),
+            'residuList' => Inertia::defer(fn () => $resolve()['residuList']),
         ]);
     }
 
