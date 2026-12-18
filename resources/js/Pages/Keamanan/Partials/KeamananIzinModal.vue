@@ -486,7 +486,7 @@ function setKeperluan(text) {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/75 backdrop-blur-xs overflow-y-auto"
+            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/75 backdrop-blur-xs overflow-y-auto"
             style="z-index: 99999;"
         >
             <div

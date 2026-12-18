@@ -28,6 +28,14 @@ const props = defineProps({
         type: String,
         default: "environment",
     },
+    allowCameraSwitch: {
+        type: Boolean,
+        default: true,
+    },
+    instructionText: {
+        type: String,
+        default: "",
+    },
     showTimemarkOverlay: {
         type: Boolean,
         default: false,
@@ -271,7 +279,11 @@ async function startCamera() {
     isStarting.value = true;
     try {
         const stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: facingMode.value } },
+            video: {
+                facingMode: { ideal: facingMode.value },
+                width: { ideal: 1280 },
+                height: { ideal: 960 },
+            },
             audio: false,
         });
         streamRef.value = stream;
@@ -289,6 +301,7 @@ async function startCamera() {
 }
 
 function toggleFacing() {
+    if (!props.allowCameraSwitch) return;
     facingMode.value = facingMode.value === "environment" ? "user" : "environment";
     startCamera();
 }
@@ -443,6 +456,12 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div class="p-4 space-y-3">
+                    <div
+                        v-if="instructionText && !errorMsg && !capturedPreviewUrl"
+                        class="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/30 text-[11px] font-semibold text-amber-200 text-center"
+                    >
+                        {{ instructionText }}
+                    </div>
                     <div class="w-full flex justify-center">
                         <div
                             ref="previewBoxRef"
@@ -541,8 +560,15 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
 
-                    <div v-if="!errorMsg && !capturedPreviewUrl" class="flex items-center justify-between gap-2">
+                    <div
+                        v-if="!errorMsg && !capturedPreviewUrl"
+                        :class="[
+                            'flex items-center gap-2',
+                            allowCameraSwitch ? 'justify-between' : 'justify-center',
+                        ]"
+                    >
                         <button
+                            v-if="allowCameraSwitch"
                             type="button"
                             @click="toggleFacing"
                             class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer"
@@ -554,7 +580,7 @@ onBeforeUnmount(() => {
                             type="button"
                             @click="snapPhoto"
                             :disabled="isStarting"
-                            class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold shadow-md cursor-pointer disabled:opacity-50"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold shadow-md cursor-pointer disabled:opacity-50"
                         >
                             <Camera class="h-4 w-4" />
                             <span>Ambil Foto</span>

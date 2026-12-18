@@ -291,6 +291,8 @@ function init24JamDetails() {
                 lokasi_nama: item.lokasi_nama || 'Pos Penjagaan SPPG',
                 foto_uuid: item.foto_uuid || null,
                 foto_url: item.foto_url || null,
+                tipe_laporan: item.tipe_laporan || '',
+                kategori_label: item.kategori_label || '',
             };
         });
 
@@ -317,6 +319,8 @@ function init24JamDetails() {
             lokasi_nama: primary?.lokasi_nama || 'Pos Penjagaan SPPG',
             foto_uuid: primary?.foto_uuid || null,
             foto_url: primary?.foto_url || null,
+            tipe_laporan: primary?.tipe_laporan || '',
+            kategori_label: primary?.kategori_label || '',
         };
     });
 }
@@ -624,7 +628,6 @@ function handleUpdateCoords({ item, latitude, longitude, lokasi_nama }) {
 const isDownloadingPdf = ref(false);
 const pdfProgressLabel = ref('');
 const showDownloadDropdown = ref(false);
-const showFooterDownloadDropdown = ref(false);
 const showDownloadModal = ref(false);
 const downloadModalMode = ref('periode'); // 'periode' | 'rentang'
 
@@ -659,7 +662,6 @@ watch(
 
 function openDownloadRangeModal(mode = 'periode') {
     showDownloadDropdown.value = false;
-    showFooterDownloadDropdown.value = false;
     downloadModalMode.value = mode;
     if (mode === 'periode' && !selectedDownloadPeriodeId.value && defaultPeriodeId.value) {
         selectedDownloadPeriodeId.value = defaultPeriodeId.value;
@@ -674,7 +676,6 @@ function openDownloadRangeModal(mode = 'periode') {
 
 async function downloadPdfByMode(mode) {
     showDownloadDropdown.value = false;
-    showFooterDownloadDropdown.value = false;
 
     const currentDate = filterTanggal.value || props.selectedTanggal;
     const isUsingCurrentView =
@@ -761,7 +762,6 @@ async function downloadPdfByMode(mode) {
 function handleDocumentClick(e) {
     if (!e.target?.closest?.('[data-download-dropdown]')) {
         showDownloadDropdown.value = false;
-        showFooterDownloadDropdown.value = false;
     }
 }
 
@@ -921,6 +921,137 @@ const totalTidakAmanCount = computed(() => {
 });
 const reportedPercent = computed(() => Math.round((totalReportedCount.value / 24) * 100));
 
+const witaClockTick = ref(Date.now());
+
+function formatJamLabel(val) {
+    const n = Number(val ?? 0);
+    if (!Number.isFinite(n)) return '0';
+    return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
+}
+
+function getCurrentWitaEpochMs() {
+    void witaClockTick.value;
+    try {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Makassar',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+        }).formatToParts(new Date());
+        const get = (t) => Number(parts.find((p) => p.type === t)?.value || 0);
+        return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'));
+    } catch {
+        return Date.now() + 8 * 3600 * 1000;
+    }
+}
+
+function getSlotDateIso(slot) {
+    const baseStr = props.hariPertama || props.selectedTanggal || form.value.tanggal || todayIsoStr.value;
+    if (!slot?.is_next_day) return baseStr;
+    if (props.hariKedua) return props.hariKedua;
+    try {
+        const d = new Date(baseStr + 'T00:00:00');
+        d.setDate(d.getDate() + 1);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    } catch {
+        return baseStr;
+    }
+}
+
+function isDetailSlotPast(slot) {
+    const dateIso = getSlotDateIso(slot);
+    if (!dateIso || typeof slot?.hour !== 'number') return false;
+    const [y, m, d] = dateIso.split('-').map((n) => Number(n));
+    if (!y || !m || !d) return false;
+    const slotEndUtc = Date.UTC(y, m - 1, d, slot.hour, 0, 0) + 3600 * 1000;
+    return getCurrentWitaEpochMs() >= slotEndUtc;
+}
+
+const siklusStatsSummary = computed(() => {
+    const slots = form.value.details || [];
+    const jumlahPetugas = Math.max(1, props.petugasKeamanan.length || 0);
+    const targetJam = 24 % jumlahPetugas === 0 ? 24 / jumlahPetugas : Number((24 / jumlahPetugas).toFixed(1));
+
+    let terisi = 0;
+    let terlewat = 0;
+    let sisaBelum = 0;
+
+    for (const s of slots) {
+        if (s.is_reported) {
+            terisi++;
+        } else if (isDetailSlotPast(s)) {
+            terlewat++;
+        } else {
+            sisaBelum++;
+        }
+    }
+
+    return {
+        terisi,
+        terlewat,
+        sisaBelum,
+        jumlahPetugas,
+        targetJam,
+    };
+});
+
+const petugasKerjaStats = computed(() => {
+    const slots = form.value.details || [];
+    const list = props.petugasKeamanan || [];
+    const jumlahPetugas = Math.max(1, list.length);
+    const targetJam = 24 % jumlahPetugas === 0 ? 24 / jumlahPetugas : Number((24 / jumlahPetugas).toFixed(1));
+
+    return list.map((pet) => {
+        const petId = Number(pet.id);
+        let jamSudah = 0;
+        let sisaSesiSiklus = 0;
+
+        for (const slot of slots) {
+            const reps = Array.isArray(slot.reports) && slot.reports.length > 0
+                ? slot.reports
+                : (slot.is_reported ? [slot] : []);
+
+            const worked = reps.some((r) => {
+                if (Number(r.petugas_id) !== petId) return false;
+                if (r.tipe_laporan === 'serah_terima') {
+                    return String(r.kategori_label || '').toLowerCase().includes('masuk jaga');
+                }
+                return true;
+            });
+
+            if (worked) {
+                jamSudah++;
+            } else if (!isDetailSlotPast(slot)) {
+                sisaSesiSiklus++;
+            }
+        }
+
+        const jamBelum = Math.max(0, Number((targetJam - jamSudah).toFixed(1)));
+        const jamTerlewat = Math.max(0, Number((jamBelum - sisaSesiSiklus).toFixed(1)));
+        const persen = targetJam > 0 ? Math.min(100, Math.round((jamSudah / targetJam) * 100)) : 0;
+
+        return {
+            id: pet.id,
+            nama: pet.nama,
+            jabatan: pet.jabatan || 'Petugas Keamanan',
+            jumlahPetugas,
+            targetJam,
+            jamSudah,
+            jamBelum,
+            jamTerlewat,
+            sisaSesiSiklus,
+            persen,
+        };
+    });
+});
+
 const izinsHariIni = computed(() => props.mutasiAktif?.izins || []);
 const countIzinSedangKeluar = computed(() => izinsHariIni.value.filter((i) => i.status === 'Sedang Keluar').length);
 
@@ -1063,6 +1194,7 @@ onMounted(() => {
     init24JamDetails();
     document.addEventListener('click', handleDocumentClick);
     pollInterval = setInterval(() => {
+        witaClockTick.value = Date.now();
         router.reload({
             only: ['mutasiAktif', 'stats'],
             preserveScroll: true,
@@ -1450,25 +1582,42 @@ onBeforeUnmount(() => {
                 <!-- 4 KPI SUMMARY CARDS -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                     <!-- 1. Progres Laporan 24 Jam -->
-                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                        <div class="flex items-center justify-between text-xs text-slate-500 mb-1">
-                            <span>Progres Patroli (06.00 - 06.00 WITA)</span>
-                            <Clock class="h-4 w-4 text-emerald-500" />
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between text-xs text-slate-500 mb-1">
+                                <span>Progres Tugas Jaga (06.00 - 06.00 WITA)</span>
+                                <Clock class="h-4 w-4 text-emerald-500 shrink-0" />
+                            </div>
+                            <div class="text-base sm:text-lg font-black text-slate-900">
+                                {{ totalReportedCount }} / 24 Jam
+                                <span class="text-xs font-bold text-emerald-600 ml-1">({{ reportedPercent }}%)</span>
+                            </div>
+                            <!-- Progress Bar -->
+                            <div class="w-full bg-slate-100 rounded-full h-1.5 mt-2 overflow-hidden">
+                                <div
+                                    class="bg-emerald-500 h-1.5 rounded-full transition-all duration-500"
+                                    :style="{ width: reportedPercent + '%' }"
+                                ></div>
+                            </div>
                         </div>
-                        <div class="text-base sm:text-lg font-black text-slate-900">
-                            {{ totalReportedCount }} / 24 Jam
-                            <span class="text-xs font-bold text-emerald-600 ml-1">({{ reportedPercent }}%)</span>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                                Belum: {{ siklusStatsSummary.sisaBelum }} Jam
+                            </span>
+                            <span
+                                class="inline-flex items-center px-2 py-0.5 rounded-md border"
+                                :class="
+                                    siklusStatsSummary.terlewat > 0
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                                "
+                            >
+                                Terlewat: {{ siklusStatsSummary.terlewat }} Jam
+                            </span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200">
+                                Target: {{ formatJamLabel(siklusStatsSummary.targetJam) }} Jam/Org (24 ÷ {{ siklusStatsSummary.jumlahPetugas }})
+                            </span>
                         </div>
-                        <!-- Progress Bar -->
-                        <div class="w-full bg-slate-100 rounded-full h-1.5 mt-2 overflow-hidden">
-                            <div
-                                class="bg-emerald-500 h-1.5 rounded-full transition-all duration-500"
-                                :style="{ width: reportedPercent + '%' }"
-                            ></div>
-                        </div>
-                        <span class="text-[10.5px] text-slate-400 mt-1 block">
-                            {{ 24 - totalReportedCount }} jam menunggu giliran laporan
-                        </span>
                     </div>
 
                     <!-- 2. Status Lingkungan Terlapor -->
@@ -1503,7 +1652,7 @@ onBeforeUnmount(() => {
                         </span>
                     </div>
 
-                    <!-- 4. Izin Keluar Hari Ini -->
+                <!-- 4. Izin Keluar Hari Ini -->
                     <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
                         <div class="flex items-center justify-between text-xs text-slate-500 mb-1">
                             <span>Izin Keluar Hari Ini</span>
@@ -1518,40 +1667,138 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
 
+                <!-- REKAP JAM KERJA PER PETUGAS KEAMANAN (SIKLUS 24 JAM) -->
+                <div
+                    v-if="petugasKerjaStats.length > 0"
+                    class="grid grid-cols-1 md:grid-cols-2 gap-3.5"
+                >
+                    <div
+                        v-for="pk in petugasKerjaStats"
+                        :key="'kpi-kerja-' + pk.id"
+                        class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-2.5"
+                    >
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <div class="h-8 w-8 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center font-black text-xs shrink-0">
+                                    {{ pk.nama.charAt(0) }}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-black text-slate-900 truncate">{{ pk.nama }}</div>
+                                    <div class="text-[10px] text-slate-500">Jam Kerja Siklus Ini (24 ÷ {{ pk.jumlahPetugas }} Petugas)</div>
+                                </div>
+                            </div>
+                            <span
+                                class="text-xs font-black font-mono px-2 py-0.5 rounded-lg border whitespace-nowrap"
+                                :class="
+                                    pk.jamBelum <= 0
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : pk.jamTerlewat > 0
+                                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                          : 'bg-blue-50 text-blue-700 border-blue-200'
+                                "
+                            >
+                                {{ formatJamLabel(pk.jamSudah) }} / {{ formatJamLabel(pk.targetJam) }} Jam ({{ pk.persen }}%)
+                            </span>
+                        </div>
+
+                        <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                            <div
+                                class="h-1.5 rounded-full transition-all duration-500"
+                                :class="
+                                    pk.jamBelum <= 0
+                                        ? 'bg-emerald-500'
+                                        : pk.jamTerlewat > 0
+                                          ? 'bg-amber-500'
+                                          : 'bg-blue-600'
+                                "
+                                :style="{ width: Math.min(100, pk.persen || 0) + '%' }"
+                            ></div>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <div class="rounded-xl bg-slate-50 border border-emerald-200/80 px-2.5 py-1.5 text-center">
+                                <span class="block text-[9.5px] font-bold uppercase tracking-wider text-slate-500">Sudah Kerja</span>
+                                <span class="block text-xs font-black text-emerald-700 mt-0.5">{{ formatJamLabel(pk.jamSudah) }} Jam</span>
+                            </div>
+                            <div class="rounded-xl bg-slate-50 border border-blue-200/80 px-2.5 py-1.5 text-center">
+                                <span class="block text-[9.5px] font-bold uppercase tracking-wider text-slate-500">Harus Dipenuhi</span>
+                                <span class="block text-xs font-black text-blue-700 mt-0.5">{{ formatJamLabel(pk.targetJam) }} Jam</span>
+                            </div>
+                            <div
+                                class="rounded-xl bg-slate-50 border px-2.5 py-1.5 text-center"
+                                :class="pk.jamBelum > 0 ? 'border-amber-200' : 'border-slate-200'"
+                            >
+                                <span class="block text-[9.5px] font-bold uppercase tracking-wider text-slate-500">Lagi Belum</span>
+                                <span
+                                    class="block text-xs font-black mt-0.5"
+                                    :class="pk.jamBelum > 0 ? 'text-amber-700' : 'text-emerald-700'"
+                                >
+                                    {{ formatJamLabel(pk.jamBelum) }} Jam
+                                </span>
+                            </div>
+                            <div
+                                class="rounded-xl border px-2.5 py-1.5 text-center"
+                                :class="pk.jamTerlewat > 0 ? 'border-rose-200 bg-rose-50/60' : 'border-slate-200 bg-slate-50'"
+                            >
+                                <span class="block text-[9.5px] font-bold uppercase tracking-wider text-slate-500">Terlewat</span>
+                                <span
+                                    class="block text-xs font-black mt-0.5"
+                                    :class="pk.jamTerlewat > 0 ? 'text-rose-700' : 'text-slate-600'"
+                                >
+                                    {{ formatJamLabel(pk.jamTerlewat) }} Jam
+                                </span>
+                            </div>
+                        </div>
+
+                        <p
+                            v-if="pk.jamBelum <= 0"
+                            class="text-[10.5px] font-bold text-emerald-700"
+                        >
+                            ✓ Target jam kerja ({{ formatJamLabel(pk.targetJam) }} jam) pada siklus ini sudah terpenuhi.
+                        </p>
+                        <p
+                            v-else-if="pk.jamTerlewat > 0"
+                            class="text-[10.5px] font-semibold text-rose-700"
+                        >
+                            ⚠ Tersisa {{ pk.sisaSesiSiklus }} sesi jam lagi di siklus ini, {{ formatJamLabel(pk.jamTerlewat) }} jam target sudah terlewat.
+                        </p>
+                    </div>
+                </div>
+
                 <!-- TABEL 24 BARIS MUTLAK JURNAL PENGECEKAN TIAP JAM (HASIL FORM PETUGAS) -->
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
                     <!-- Sub-bar Aksi Tabel -->
                     <div class="p-3.5 sm:p-4 bg-slate-50/80 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                        <div>
-                            <div class="flex items-center gap-2">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <h4 class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
-                                    <Clock class="h-4 w-4 text-emerald-600" />
-                                    <span>Jurnal Patroli Siklus 24 Jam (06.00 - 06.00 WITA)</span>
+                                    <Clock class="h-4 w-4 text-emerald-600 shrink-0" />
+                                    <span>Jurnal Tugas Jaga Siklus 24 Jam (06.00 - 06.00 WITA)</span>
                                 </h4>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">
                                     {{ totalReportedCount }} / 24 Terisi
                                 </span>
                             </div>
-                            <p class="text-[11px] text-slate-500 mt-0.5">
-                                Siklus patroli: <strong class="text-slate-800">{{ labelRentangOperasional || (formattedHariPertama + ' s/d ' + formattedHariKedua) }}</strong>. Menampilkan data patroli yang dikirimkan langsung oleh petugas keamanan setiap jam.
+                            <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                                Siklus: <strong class="text-slate-800">{{ labelRentangOperasional || (formattedHariPertama + ' s/d ' + formattedHariKedua) }}</strong>. Menampilkan laporan yang dikirimkan petugas keamanan setiap jam.
                             </p>
                         </div>
 
                         <!-- Status Auto-Sync & Refresh -->
-                        <div class="flex items-center gap-2">
-                            <span class="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-slate-500 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
-                                <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                <span>Auto-Sync Realtime (20s)</span>
+                        <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2">
+                            <span class="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-slate-500 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
+                                <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+                                <span>Auto-Sync (20s)</span>
                             </span>
 
                             <button
                                 type="button"
                                 @click="refreshData"
                                 :disabled="isRefreshing"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 shadow-2xs cursor-pointer transition-colors"
+                                class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 shadow-2xs cursor-pointer transition-colors whitespace-nowrap"
                                 title="Segarkan data inputan terbaru dari petugas"
                             >
-                                <RefreshCw class="h-3.5 w-3.5 text-slate-500" :class="isRefreshing ? 'animate-spin' : ''" />
+                                <RefreshCw class="h-3.5 w-3.5 text-slate-500 shrink-0" :class="isRefreshing ? 'animate-spin' : ''" />
                                 <span>{{ isRefreshing ? 'Menyegarkan...' : 'Segarkan Data' }}</span>
                             </button>
                         </div>
@@ -1652,33 +1899,42 @@ onBeforeUnmount(() => {
                                         {{ it.uraian_kejadian || 'Situasi aman terkendali, area steril dan terpantau normal.' }}
                                     </p>
 
-                                    <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                    <div v-if="it.foto_url" class="pt-1">
+                                        <button
+                                            type="button"
+                                            @click="openFotoLightbox(it.foto_url, `Dokumentasi Foto • ${it.jam} (${it.petugas_nama || 'Petugas'})`)"
+                                            class="relative block w-full h-36 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-2xs cursor-pointer"
+                                        >
+                                            <img
+                                                :src="it.foto_url"
+                                                :alt="`Foto ${it.jam}`"
+                                                class="w-full h-full object-cover"
+                                            />
+                                            <span class="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-950/75 text-white text-[10px] font-bold">
+                                                <Camera class="h-3 w-3 text-emerald-400" />
+                                                Perbesar
+                                            </span>
+                                        </button>
+                                    </div>
+
+                                    <div v-if="it.data_pengecekan || (it.latitude && it.longitude)" class="flex flex-wrap items-center gap-1.5 pt-0.5">
                                         <button
                                             v-if="it.data_pengecekan"
                                             type="button"
                                             @click="openChecklistModal(it)"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                                         >
-                                            <FileText class="h-3 w-3" />
-                                            <span>Checklist</span>
-                                        </button>
-                                        <button
-                                            v-if="it.foto_url"
-                                            type="button"
-                                            @click="openFotoLightbox(it.foto_url, `Dokumentasi Foto • ${it.jam} (${it.petugas_nama || 'Petugas'})`)"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer"
-                                        >
-                                            <Camera class="h-3 w-3" />
-                                            <span>Foto</span>
+                                            <FileText class="h-3 w-3 shrink-0" />
+                                            <span>Rincian Checklist</span>
                                         </button>
                                         <button
                                             v-if="it.latitude && it.longitude"
                                             type="button"
-                                            @click="openMapModal(it, `Koordinat Patroli Jam ${it.jam}`, 'row')"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold cursor-pointer"
+                                            @click="openMapModal(it, `Koordinat Tugas Jaga Jam ${it.jam}`, 'row')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
                                         >
-                                            <Map class="h-3 w-3 text-emerald-400" />
-                                            <span>Peta</span>
+                                            <Map class="h-3 w-3 text-emerald-400 shrink-0" />
+                                            <span>Lihat Peta</span>
                                         </button>
                                     </div>
                                 </div>
@@ -1693,33 +1949,41 @@ onBeforeUnmount(() => {
                                             <span class="text-[11px] font-bold text-blue-900">#{{ rIdx + 1 }} • {{ rep.petugas_nama || 'Petugas' }} ({{ formatWaktuWita(rep.waktu_cek) }})</span>
                                             <span class="text-[10px] font-bold" :class="rep.kondisi === 'Tidak Aman' ? 'text-rose-700' : 'text-emerald-700'">{{ rep.kondisi || 'Aman' }}</span>
                                         </div>
-                                        <div class="flex flex-wrap gap-1.5">
+                                        <div v-if="rep.foto_url" class="pt-0.5">
+                                            <button
+                                                type="button"
+                                                @click="openFotoLightbox(rep.foto_url, `Dokumentasi Foto • ${rep.petugas_nama || 'Petugas'} (${formatWaktuWita(rep.waktu_cek)})`)"
+                                                class="relative block w-full h-32 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-2xs cursor-pointer"
+                                            >
+                                                <img
+                                                    :src="rep.foto_url"
+                                                    :alt="`Foto ${rep.petugas_nama || 'Petugas'}`"
+                                                    class="w-full h-full object-cover"
+                                                />
+                                                <span class="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-950/75 text-white text-[10px] font-bold">
+                                                    <Camera class="h-3 w-3 text-emerald-400" />
+                                                    Perbesar
+                                                </span>
+                                            </button>
+                                        </div>
+                                        <div v-if="rep.data_pengecekan || (rep.latitude && rep.longitude)" class="flex flex-wrap gap-1.5 pt-0.5">
                                             <button
                                                 v-if="rep.data_pengecekan"
                                                 type="button"
                                                 @click="openChecklistModal(rep)"
-                                                class="inline-flex items-center gap-1 px-2 py-1 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold cursor-pointer"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold cursor-pointer whitespace-nowrap"
                                             >
-                                                <FileText class="h-3 w-3" />
+                                                <FileText class="h-3 w-3 shrink-0" />
                                                 <span>Checklist</span>
-                                            </button>
-                                            <button
-                                                v-if="rep.foto_url"
-                                                type="button"
-                                                @click="openFotoLightbox(rep.foto_url, `Dokumentasi Foto • ${rep.petugas_nama || 'Petugas'} (${formatWaktuWita(rep.waktu_cek)})`)"
-                                                class="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold cursor-pointer"
-                                            >
-                                                <Camera class="h-3 w-3" />
-                                                <span>Foto</span>
                                             </button>
                                             <button
                                                 v-if="rep.latitude && rep.longitude"
                                                 type="button"
                                                 @click="openMapModal(rep, `Koordinat Laporan #${rIdx + 1} (${rep.jam})`, 'row')"
-                                                class="inline-flex items-center gap-1 px-2 py-1 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold cursor-pointer"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[10.5px] font-bold cursor-pointer whitespace-nowrap"
                                             >
-                                                <MapPin class="h-3 w-3 text-rose-500" />
-                                                <span>Peta</span>
+                                                <MapPin class="h-3 w-3 text-emerald-400 shrink-0" />
+                                                <span>Lihat Peta</span>
                                             </button>
                                         </div>
                                     </div>
@@ -1737,7 +2001,8 @@ onBeforeUnmount(() => {
                                     <th class="py-2.5 px-3 w-48">Rentang Jam &amp; Waktu</th>
                                     <th class="py-2.5 px-3 w-48">Petugas Melapor</th>
                                     <th class="py-2.5 px-3 w-36 text-center">Cuaca &amp; Kondisi</th>
-                                    <th class="py-2.5 px-3 min-w-[320px]">Rincian Pengecekan &amp; Temuan</th>
+                                    <th class="py-2.5 px-3 min-w-[300px]">Rincian Pengecekan &amp; Temuan</th>
+                                    <th class="py-2.5 px-3 w-36 text-center">Dokumentasi Foto</th>
                                     <th class="py-2.5 px-3 w-48 text-center">Titik Lokasi (GPS)</th>
                                 </tr>
                             </thead>
@@ -1759,38 +2024,37 @@ onBeforeUnmount(() => {
 
                                     <!-- Rentang Jam & Waktu Pengecekan Realtime -->
                                     <td class="py-3 px-3 align-top">
-                                        <span class="inline-block px-2.5 py-1 rounded-lg bg-slate-100 font-mono font-bold text-slate-900 text-[11px] border border-slate-200">
+                                        <span class="inline-block px-2.5 py-1 rounded-lg bg-slate-100 font-mono font-bold text-slate-900 text-[11px] border border-slate-200 whitespace-nowrap">
                                             {{ it.jam }}
                                         </span>
                                         <!-- Badge Indikator Hari Pertama / Hari Berikutnya -->
-                                        <div class="mt-1 flex items-center gap-1 flex-wrap">
+                                        <div class="mt-1.5 flex flex-col items-start gap-1">
                                             <span
                                                 v-if="it.is_next_day"
-                                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                                class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wide bg-indigo-100 text-indigo-800 border border-indigo-200 whitespace-nowrap"
                                             >
-                                                <span>[Hari Berikutnya]</span>
-                                                <span class="font-semibold text-indigo-900">{{ formattedHariKedua }}</span>
+                                                Hari Berikutnya
                                             </span>
                                             <span
-                                                v-else
-                                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                                                class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border whitespace-nowrap"
+                                                :class="it.is_next_day ? 'bg-indigo-50 text-indigo-900 border-indigo-200' : 'bg-slate-100 text-slate-600 border-slate-200'"
                                             >
-                                                <span>{{ formattedHariPertama }}</span>
+                                                {{ it.is_next_day ? formattedHariKedua : formattedHariPertama }}
                                             </span>
                                         </div>
-                                        <div v-if="it.is_reported" class="mt-1 space-y-0.5">
+                                        <div v-if="it.is_reported" class="mt-1.5 space-y-0.5">
                                             <div v-if="it.reports && it.reports.length > 1" class="flex items-center gap-1">
-                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-200">
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-200 whitespace-nowrap">
                                                     <CheckCircle2 class="h-3 w-3 text-blue-600 shrink-0" />
                                                     <span>{{ it.reports.length }} Laporan Masuk</span>
                                                 </span>
                                             </div>
-                                            <div v-else class="flex items-center gap-1 text-[10.5px] font-bold text-emerald-700">
+                                            <div v-else class="flex items-center gap-1 text-[10.5px] font-bold text-emerald-700 whitespace-nowrap">
                                                 <CheckCircle2 class="h-3 w-3 text-emerald-600 shrink-0" />
                                                 <span>Terlapor: {{ formatWaktuWita(it.waktu_cek) }}</span>
                                             </div>
                                         </div>
-                                        <div v-else class="mt-1 flex items-center gap-1 text-[10.5px] text-slate-400 font-semibold">
+                                        <div v-else class="mt-1.5 flex items-center gap-1 text-[10.5px] text-slate-400 font-semibold whitespace-nowrap">
                                             <Clock class="h-3 w-3 shrink-0" />
                                             <span>Menunggu Laporan</span>
                                         </div>
@@ -1965,48 +2229,28 @@ onBeforeUnmount(() => {
                                                     <!-- Catatan Tambahan Petugas -->
                                                     <p
                                                         v-if="getDetailInsights(it)?.catatanTambahan"
-                                                        class="text-[11px] text-slate-700 bg-amber-50/70 p-1.5 rounded-lg border border-amber-200/80 leading-snug"
+                                                        class="text-[11px] text-slate-700 bg-amber-50/70 px-2.5 py-1.5 rounded-lg border border-amber-200/80 leading-snug"
                                                     >
-                                                        📝 <strong>Catatan:</strong> {{ getDetailInsights(it)?.catatanTambahan }}
+                                                        <strong>Catatan:</strong> {{ getDetailInsights(it)?.catatanTambahan }}
                                                     </p>
 
-                                                    <!-- Tombol Buka Modal Checklist Lengkap & Foto Langsung -->
-                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                    <!-- Tombol Buka Modal Checklist Lengkap (Foto tersedia di kolom Dokumentasi Foto) -->
+                                                    <div>
                                                         <button
                                                             type="button"
                                                             @click="openChecklistModal(it)"
-                                                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold cursor-pointer transition-colors shadow-2xs"
+                                                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold cursor-pointer transition-colors shadow-2xs whitespace-nowrap"
                                                         >
-                                                            <FileText class="h-3 w-3" />
+                                                            <FileText class="h-3 w-3 shrink-0" />
                                                             <span>Rincian Checklist Form</span>
-                                                        </button>
-                                                        <button
-                                                            v-if="it.foto_url"
-                                                            type="button"
-                                                            @click="openFotoLightbox(it.foto_url, `Dokumentasi Foto • ${it.jam} (${it.petugas_nama || 'Petugas'})`)"
-                                                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10.5px] font-bold cursor-pointer transition-colors shadow-2xs"
-                                                        >
-                                                            <Camera class="h-3 w-3" />
-                                                            <span>Lihat Foto</span>
                                                         </button>
                                                     </div>
                                                 </div>
 
                                                 <!-- Fallback jika hanya teks uraian -->
-                                                <div v-else class="space-y-1.5">
-                                                    <p class="text-xs text-slate-800 font-medium">
-                                                        {{ it.uraian_kejadian || 'Situasi aman terkendali, area steril dan terpantau normal.' }}
-                                                    </p>
-                                                    <button
-                                                        v-if="it.foto_url"
-                                                        type="button"
-                                                        @click="openFotoLightbox(it.foto_url, `Dokumentasi Foto • ${it.jam} (${it.petugas_nama || 'Petugas'})`)"
-                                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10.5px] font-bold cursor-pointer transition-colors shadow-2xs"
-                                                    >
-                                                        <Camera class="h-3 w-3" />
-                                                        <span>Lihat Foto</span>
-                                                    </button>
-                                                </div>
+                                                <p v-else class="text-xs text-slate-800 font-medium leading-relaxed">
+                                                    {{ it.uraian_kejadian || 'Situasi aman terkendali, area steril dan terpantau normal.' }}
+                                                </p>
                                             </div>
 
                                             <!-- Jika lebih dari 1 laporan dalam rentang waktu yang sama -->
@@ -2018,29 +2262,18 @@ onBeforeUnmount(() => {
                                                 >
                                                     <div class="flex items-center justify-between gap-2 border-b border-slate-200/60 pb-1">
                                                         <span class="text-[10.5px] font-extrabold text-blue-900 flex items-center gap-1.5">
-                                                            <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                                                            <span class="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0"></span>
                                                             <span>Laporan #{{ rIdx + 1 }} • {{ rep.petugas_nama || 'Petugas' }} (Pukul {{ formatWaktuWita(rep.waktu_cek) }})</span>
                                                         </span>
-                                                        <div class="flex items-center gap-1 shrink-0">
-                                                            <button
-                                                                v-if="rep.foto_url"
-                                                                type="button"
-                                                                @click="openFotoLightbox(rep.foto_url, `Dokumentasi Foto • ${rep.petugas_nama || 'Petugas'} (${formatWaktuWita(rep.waktu_cek)})`)"
-                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs shrink-0"
-                                                            >
-                                                                <Camera class="h-3 w-3" />
-                                                                <span>Foto</span>
-                                                            </button>
-                                                            <button
-                                                                v-if="rep.data_pengecekan"
-                                                                type="button"
-                                                                @click="openChecklistModal(rep)"
-                                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs shrink-0"
-                                                            >
-                                                                <FileText class="h-3 w-3" />
-                                                                <span>Checklist</span>
-                                                            </button>
-                                                        </div>
+                                                        <button
+                                                            v-if="rep.data_pengecekan"
+                                                            type="button"
+                                                            @click="openChecklistModal(rep)"
+                                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs shrink-0 whitespace-nowrap"
+                                                        >
+                                                            <FileText class="h-3 w-3 shrink-0" />
+                                                            <span>Checklist</span>
+                                                        </button>
                                                     </div>
 
                                                     <div v-if="rep.data_pengecekan" class="space-y-1">
@@ -2076,9 +2309,9 @@ onBeforeUnmount(() => {
                                                         <!-- Catatan -->
                                                         <p
                                                             v-if="getDetailInsights(rep)?.catatanTambahan"
-                                                            class="text-[10.5px] text-slate-700 bg-amber-50/70 p-1.5 rounded-lg border border-amber-200/80 leading-snug"
+                                                            class="text-[10.5px] text-slate-700 bg-amber-50/70 px-2 py-1 rounded-lg border border-amber-200/80 leading-snug"
                                                         >
-                                                            📝 <strong>Catatan:</strong> {{ getDetailInsights(rep)?.catatanTambahan }}
+                                                            <strong>Catatan:</strong> {{ getDetailInsights(rep)?.catatanTambahan }}
                                                         </p>
                                                     </div>
                                                     <div v-else class="text-xs text-slate-700">
@@ -2097,6 +2330,67 @@ onBeforeUnmount(() => {
                                         </template>
                                     </td>
 
+                                    <!-- Dokumentasi Foto Langsung per Jam -->
+                                    <td class="py-3 px-3 text-center align-top">
+                                        <template v-if="it.is_reported">
+                                            <div v-if="!it.reports || it.reports.length <= 1" class="flex justify-center">
+                                                <button
+                                                    v-if="it.foto_url"
+                                                    type="button"
+                                                    @click="openFotoLightbox(it.foto_url, `Dokumentasi Foto • ${it.jam} (${it.petugas_nama || 'Petugas'})`)"
+                                                    class="group relative w-28 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 hover:ring-2 hover:ring-emerald-400 transition-all cursor-pointer shadow-2xs"
+                                                    title="Klik untuk memperbesar foto"
+                                                >
+                                                    <div
+                                                        v-if="isMediaPending(it.foto_url)"
+                                                        class="absolute inset-0 bg-slate-200 animate-pulse"
+                                                    ></div>
+                                                    <img
+                                                        :ref="(el) => syncCachedMediaEl(el, it.foto_url)"
+                                                        :src="it.foto_url"
+                                                        :alt="`Foto ${it.jam}`"
+                                                        class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                                        @load="markMediaLoaded(it.foto_url)"
+                                                        @error="markMediaError(it.foto_url)"
+                                                    />
+                                                    <span class="absolute bottom-1 right-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-950/75 text-white text-[9px] font-bold">
+                                                        <Camera class="h-2.5 w-2.5 text-emerald-400" />
+                                                        <span>Lihat</span>
+                                                    </span>
+                                                </button>
+                                                <span v-else class="text-[10px] text-slate-400 italic">Tanpa foto</span>
+                                            </div>
+
+                                            <div v-else class="flex flex-col items-center gap-1.5">
+                                                <template v-for="(rep, rIdx) in it.reports" :key="'tbl-foto-' + (rep.id || rIdx)">
+                                                    <button
+                                                        v-if="rep.foto_url"
+                                                        type="button"
+                                                        @click="openFotoLightbox(rep.foto_url, `Dokumentasi Foto • ${rep.petugas_nama || 'Petugas'} (${formatWaktuWita(rep.waktu_cek)})`)"
+                                                        class="group relative w-28 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 hover:ring-2 hover:ring-emerald-400 transition-all cursor-pointer shadow-2xs"
+                                                        :title="`Laporan #${rIdx + 1} (${rep.petugas_nama || 'Petugas'})`"
+                                                    >
+                                                        <img
+                                                            :src="rep.foto_url"
+                                                            :alt="`Foto #${rIdx + 1}`"
+                                                            class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                                        />
+                                                        <span class="absolute top-1 left-1 px-1 py-0.5 rounded bg-slate-950/75 text-white text-[9px] font-bold">
+                                                            #{{ rIdx + 1 }}
+                                                        </span>
+                                                    </button>
+                                                </template>
+                                                <span
+                                                    v-if="!it.reports.some((r) => r.foto_url)"
+                                                    class="text-[10px] text-slate-400 italic"
+                                                >
+                                                    Tanpa foto
+                                                </span>
+                                            </div>
+                                        </template>
+                                        <span v-else class="text-slate-300">-</span>
+                                    </td>
+
                                     <!-- Titik Koordinat Lokasi -->
                                     <td class="py-3 px-3 text-center align-top">
                                         <template v-if="it.is_reported">
@@ -2112,11 +2406,11 @@ onBeforeUnmount(() => {
                                                         </div>
                                                         <button
                                                             type="button"
-                                                            @click="openMapModal(it, `Koordinat Patroli Jam ${it.jam}`, 'row')"
-                                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-2xs transition-colors cursor-pointer mt-0.5"
+                                                            @click="openMapModal(it, `Koordinat Tugas Jaga Jam ${it.jam}`, 'row')"
+                                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-2xs transition-colors cursor-pointer mt-0.5 whitespace-nowrap"
                                                             title="Buka titik koordinat pada Peta Google"
                                                         >
-                                                            <Map class="h-3 w-3 text-emerald-400" />
+                                                            <Map class="h-3 w-3 text-emerald-400 shrink-0" />
                                                             <span>Lihat Peta</span>
                                                         </button>
                                                     </div>
@@ -2159,69 +2453,14 @@ onBeforeUnmount(() => {
                     </div>
 
                     <!-- Footer Tabel Log -->
-                    <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div class="flex items-center gap-2.5 text-xs text-slate-600 flex-wrap">
+                    <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                        <div class="flex items-center gap-2.5 flex-wrap">
                             <span>Siklus: <strong>24 Baris Mutlak</strong></span>
                             <span>•</span>
                             <span class="text-emerald-700 font-bold">✓ {{ totalReportedCount }} Jam Telah Dilaporkan ({{ reportedPercent }}%)</span>
                             <span>•</span>
                             <span class="text-emerald-700 font-bold">{{ totalAmanCount }} Jam Aman</span>
                             <span v-if="totalTidakAmanCount > 0" class="text-rose-700 font-bold">• ⚠️ {{ totalTidakAmanCount }} Insiden</span>
-                        </div>
-
-                        <div class="relative w-full sm:w-auto" data-download-dropdown>
-                            <button
-                                type="button"
-                                @click.stop="showFooterDownloadDropdown = !showFooterDownloadDropdown"
-                                :disabled="isDownloadingPdf"
-                                class="w-full sm:w-auto justify-center px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
-                            >
-                                <Download class="h-3.5 w-3.5 shrink-0" :class="isDownloadingPdf ? 'animate-bounce' : ''" />
-                                <span>{{ isDownloadingPdf ? (pdfProgressLabel || 'Menyiapkan...') : 'Download' }}</span>
-                                <ChevronDown
-                                    class="h-3.5 w-3.5 shrink-0 transition-transform duration-150"
-                                    :class="showFooterDownloadDropdown ? 'rotate-180' : ''"
-                                />
-                            </button>
-
-                            <div
-                                v-if="showFooterDownloadDropdown"
-                                class="absolute right-0 bottom-full mb-2 w-full sm:w-64 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-40 text-left"
-                            >
-                                <button
-                                    type="button"
-                                    @click="downloadPdfByMode('hari_ini')"
-                                    class="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer"
-                                >
-                                    <Clock class="h-3.5 w-3.5 text-rose-600 shrink-0" />
-                                    <span>Hari Ini ({{ formattedTodayIndo }})</span>
-                                </button>
-                                <button
-                                    v-if="filterTanggal && filterTanggal !== todayIsoStr"
-                                    type="button"
-                                    @click="downloadPdfByMode('tanggal_aktif')"
-                                    class="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer"
-                                >
-                                    <Calendar class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                                    <span>Tanggal Dipilih ({{ formattedTanggalAktif }})</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="openDownloadRangeModal('periode')"
-                                    class="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer"
-                                >
-                                    <FileText class="h-3.5 w-3.5 text-indigo-600 shrink-0" />
-                                    <span>Per Periode...</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="openDownloadRangeModal('rentang')"
-                                    class="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer"
-                                >
-                                    <Calendar class="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                                    <span>Pilih Rentang Tanggal...</span>
-                                </button>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -2324,7 +2563,7 @@ onBeforeUnmount(() => {
                                     <th class="py-2.5 px-3 min-w-[160px]">Nama Petugas</th>
                                     <th class="py-2.5 px-3 min-w-[200px]">Catatan / Keterangan</th>
                                     <th class="py-2.5 px-3 min-w-[160px]">Lokasi &amp; Koordinat</th>
-                                    <th class="py-2.5 px-3 w-28 text-center">Aksi</th>
+                                    <th class="py-2.5 px-3 w-48 text-center">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-800">
@@ -2372,33 +2611,33 @@ onBeforeUnmount(() => {
                                         </div>
                                     </td>
                                     <td class="py-3 px-3 text-center">
-                                        <div class="flex flex-wrap items-center justify-center gap-1.5">
+                                        <div class="inline-flex items-center justify-center gap-1.5 flex-nowrap">
                                             <button
                                                 v-if="st.foto_url"
                                                 type="button"
                                                 @click="openFotoLightbox(st.foto_url, `Foto Serah Terima (${st.jenis}) • ${st.petugas_nama || 'Petugas'}`)"
-                                                class="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer transition-colors"
+                                                class="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer transition-colors whitespace-nowrap"
                                                 title="Lihat Foto Serah Terima"
                                             >
-                                                <Camera class="h-3 w-3" />
+                                                <Camera class="h-3 w-3 shrink-0" />
                                                 <span>Foto</span>
                                             </button>
                                             <button
                                                 type="button"
                                                 @click="openEditSerahTerima(st)"
-                                                class="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 cursor-pointer transition-colors"
+                                                class="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 cursor-pointer transition-colors whitespace-nowrap"
                                                 title="Edit Laporan Serah Terima Ini"
                                             >
-                                                <Edit3 class="h-3 w-3" />
+                                                <Edit3 class="h-3 w-3 shrink-0" />
                                                 <span>Edit</span>
                                             </button>
                                             <button
                                                 type="button"
                                                 @click="deleteSerahTerima(st.id)"
-                                                class="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer transition-colors"
+                                                class="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer transition-colors whitespace-nowrap"
                                                 title="Hapus Laporan Serah Terima Ini"
                                             >
-                                                <Trash2 class="h-3 w-3" />
+                                                <Trash2 class="h-3 w-3 shrink-0" />
                                                 <span>Hapus</span>
                                             </button>
                                         </div>
@@ -2543,7 +2782,7 @@ onBeforeUnmount(() => {
                                     <th class="py-2.5 px-3 w-52">Fase 4: Waktu Kembali</th>
                                     <th class="py-2.5 px-3 w-40 text-center">Hitungan Waktu</th>
                                     <th class="py-2.5 px-3 min-w-[200px]">Pelaporan Kegiatan Petugas</th>
-                                    <th class="py-2.5 px-3 w-36 text-center">Peta &amp; Aksi</th>
+                                    <th class="py-2.5 px-3 w-44 text-center">Peta &amp; Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-800">
@@ -2684,20 +2923,12 @@ onBeforeUnmount(() => {
                                                 v-if="iz.status === 'Sedang Keluar'"
                                                 type="button"
                                                 @click="openKembaliIzinModal(iz)"
-                                                class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-2xs transition-colors cursor-pointer flex items-center justify-center gap-1"
+                                                class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-2xs transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
                                                 title="Petugas telah kembali, klik untuk mencatat kepulangan dan pelaporan"
                                             >
-                                                <LogIn class="h-3 w-3" />
+                                                <LogIn class="h-3 w-3 shrink-0" />
                                                 <span>Konfirmasi Kembali</span>
                                             </button>
-
-                                            <span
-                                                v-else
-                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300"
-                                            >
-                                                <Check class="h-3 w-3" />
-                                                <span>Sudah Kembali</span>
-                                            </span>
 
                                             <!-- Tombol Aksi Edit & Hapus -->
                                             <div class="flex items-center justify-center gap-1.5 w-full mt-1">
@@ -2781,12 +3012,21 @@ onBeforeUnmount(() => {
                             </p>
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <button
+                                    v-if="kj.foto_kembali_url"
+                                    type="button"
+                                    @click="openFotoLightbox(kj.foto_kembali_url, `Foto Kembali Jaga • ${kj.petugas_nama}`)"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-sky-700 bg-sky-50 border border-sky-200 cursor-pointer whitespace-nowrap"
+                                >
+                                    <Camera class="h-3 w-3 shrink-0" />
+                                    <span>Foto</span>
+                                </button>
+                                <button
                                     v-if="kj.lat_kembali && kj.lng_kembali"
                                     type="button"
                                     @click="openMapModal({ latitude: kj.lat_kembali, longitude: kj.lng_kembali, lokasi_nama: kj.lokasi_kembali, petugas_nama: kj.petugas_nama, jam: kj.waktu_kembali, isRoute: false }, `Titik Lokasi Kembali: ${kj.petugas_nama}`)"
-                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 cursor-pointer"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 cursor-pointer whitespace-nowrap"
                                 >
-                                    <MapPin class="h-3 w-3" />
+                                    <MapPin class="h-3 w-3 shrink-0" />
                                     <span>Peta</span>
                                 </button>
                                 <button
@@ -2823,7 +3063,7 @@ onBeforeUnmount(() => {
                                     <th class="py-2.5 px-3 min-w-[200px]">Tempat Posisi Pengecekan Terakhir</th>
                                     <th class="py-2.5 px-3 w-64">Titik Koordinat GPS &amp; Jarak SPPG</th>
                                     <th class="py-2.5 px-3 min-w-[180px]">Keterangan / Laporan</th>
-                                    <th class="py-2.5 px-3 w-36 text-center">Aksi</th>
+                                    <th class="py-2.5 px-3 w-48 text-center">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-800">
@@ -2887,7 +3127,17 @@ onBeforeUnmount(() => {
 
                                     <!-- Aksi -->
                                     <td class="py-3 px-3 text-center">
-                                        <div class="flex items-center justify-center gap-1.5 flex-wrap">
+                                        <div class="inline-flex items-center justify-center gap-1.5 flex-wrap">
+                                            <button
+                                                v-if="kj.foto_kembali_url"
+                                                type="button"
+                                                @click="openFotoLightbox(kj.foto_kembali_url, `Foto Kembali Jaga • ${kj.petugas_nama}`)"
+                                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                                                title="Lihat Foto Kembali Jaga"
+                                            >
+                                                <Camera class="h-3 w-3 shrink-0" />
+                                                <span>Foto</span>
+                                            </button>
                                             <button
                                                 v-if="kj.lat_kembali && kj.lng_kembali"
                                                 type="button"
@@ -2899,28 +3149,28 @@ onBeforeUnmount(() => {
                                                     jam: kj.waktu_kembali,
                                                     isRoute: false
                                                 }, `Titik Lokasi Kembali: ${kj.petugas_nama} (${kj.lokasi_kembali})`)"
-                                                class="px-2 py-1 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer flex items-center gap-1"
+                                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
                                                 title="Lihat Titik Pengecekan Terakhir di Peta"
                                             >
-                                                <MapPin class="h-3 w-3 text-emerald-600" />
+                                                <MapPin class="h-3 w-3 text-emerald-600 shrink-0" />
                                                 <span>Peta</span>
                                             </button>
                                             <button
                                                 type="button"
                                                 @click="openEditIzinModal(kj)"
-                                                class="px-2 py-1 rounded-lg text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 cursor-pointer flex items-center gap-1"
+                                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
                                                 title="Edit Data Kembali Jaga Ini"
                                             >
-                                                <Edit3 class="h-3 w-3" />
+                                                <Edit3 class="h-3 w-3 shrink-0" />
                                                 <span>Edit</span>
                                             </button>
                                             <button
                                                 type="button"
                                                 @click="deleteIzin(kj.id)"
-                                                class="px-2 py-1 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer flex items-center gap-1"
+                                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
                                                 title="Hapus Data Ini"
                                             >
-                                                <Trash2 class="h-3 w-3" />
+                                                <Trash2 class="h-3 w-3 shrink-0" />
                                                 <span>Hapus</span>
                                             </button>
                                         </div>
@@ -3088,6 +3338,7 @@ onBeforeUnmount(() => {
             :show="showMapModal"
             :title="mapModalTitle"
             :item="activeMapItem"
+            :readonly="mapTargetContext !== 'izin_modal'"
             @close="showMapModal = false"
             @update-coords="handleUpdateCoords"
         />

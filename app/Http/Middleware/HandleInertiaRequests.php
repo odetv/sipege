@@ -13,7 +13,7 @@ class HandleInertiaRequests extends Middleware
         if (!$unitId) {
             return;
         }
-        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'lh_warn', 'supplier_warn'];
+        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'lh_warn', 'supplier_warn', 'persuratan_warn'];
         $targets = $bucket ? [$bucket] : $all;
         foreach ($targets as $b) {
             Cache::forget("inertia_v1_{$b}_{$unitId}");
@@ -166,6 +166,65 @@ class HandleInertiaRequests extends Middleware
             'supplierWarning' => fn () => ($user && $unitId)
                 ? Cache::remember("inertia_v1_supplier_warn_{$unitId}", 300, fn () => $this->getSupplierWarning($unitId))
                 : null,
+            'persuratanWarning' => fn () => ($user && $unitId)
+                ? Cache::remember("inertia_v1_persuratan_warn_{$unitId}", 180, fn () => $this->getPersuratanWarning($unitId))
+                : null,
+        ];
+    }
+
+    /**
+     * Hitung ringkasan surat/disposisi yang masih perlu tindak lanjut agar tidak ada yang terlewat.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function getPersuratanWarning(?int $unitId = null): ?array
+    {
+        if (!$unitId || !\Illuminate\Support\Facades\Schema::hasTable('surats')) {
+            return null;
+        }
+
+        $today = \Illuminate\Support\Carbon::today();
+        $soonEnd = \Illuminate\Support\Carbon::today()->addDays(3);
+
+        $openSurats = \App\Models\Surat::with(['disposisis:id,surat_id,status_disposisi'])
+            ->where('unit_sppg_id', $unitId)
+            ->whereNotIn('status', ['selesai', 'diarsipkan'])
+            ->where(function ($q) {
+                $q->where('perlu_tindak_lanjut', true)
+                    ->orWhereIn('status', \App\Models\Surat::OPEN_FOLLOWUP_STATUSES)
+                    ->orWhereHas('disposisis', function ($dq) {
+                        $dq->whereIn('status_disposisi', ['menunggu', 'dibaca', 'dikerjakan']);
+                    });
+            })
+            ->orderByRaw('batas_tindak_lanjut IS NULL, batas_tindak_lanjut ASC')
+            ->get(['id', 'nomor_surat', 'perihal', 'status', 'batas_tindak_lanjut', 'perlu_tindak_lanjut']);
+
+        $overdueCount = 0;
+        $dueSoonCount = 0;
+        $previewTitles = [];
+
+        foreach ($openSurats as $surat) {
+            if ($surat->batas_tindak_lanjut) {
+                $deadline = \Illuminate\Support\Carbon::parse($surat->batas_tindak_lanjut)->startOfDay();
+                if ($deadline->lt($today)) {
+                    $overdueCount++;
+                } elseif ($deadline->lte($soonEnd)) {
+                    $dueSoonCount++;
+                }
+            }
+            if (count($previewTitles) < 4) {
+                $previewTitles[] = trim((string) ($surat->perihal ?: $surat->nomor_surat));
+            }
+        }
+
+        $openCount = $openSurats->count();
+
+        return [
+            'has_warning' => $openCount > 0,
+            'open_count' => $openCount,
+            'overdue_count' => $overdueCount,
+            'due_soon_count' => $dueSoonCount,
+            'preview_titles' => $previewTitles,
         ];
     }
 

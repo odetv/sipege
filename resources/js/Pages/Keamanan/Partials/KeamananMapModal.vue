@@ -36,6 +36,10 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    readonly: {
+        type: Boolean,
+        default: false,
+    },
     defaultCenter: {
         type: Array,
         default: () => [-8.1568224, 115.0972345], // Default Bali / SPPG
@@ -192,9 +196,9 @@ function initMap() {
         setSingleMarker(curLat.value, curLng.value);
     }
 
-    // Klik di peta untuk memindahkan marker jika mode single point
+    // Klik di peta untuk memindahkan marker jika mode edit single point (non-readonly)
     map.on('click', (e) => {
-        if (isFaseRouteMode.value) return;
+        if (props.readonly || isFaseRouteMode.value) return;
         const { lat, lng } = e.latlng;
         curLat.value = Number(lat.toFixed(7));
         curLng.value = Number(lng.toFixed(7));
@@ -343,6 +347,7 @@ onBeforeUnmount(() => {
 
 // Ambil Lokasi (GPS)
 function getCurrentGps() {
+    if (props.readonly) return;
     if (!navigator.geolocation) {
         locationMsg.value = 'Browser Anda tidak mendukung deteksi lokasi GPS.';
         return;
@@ -378,6 +383,7 @@ function getCurrentGps() {
 }
 
 function handleSave() {
+    if (props.readonly) return;
     emit('update-coords', {
         item: props.item,
         latitude: curLat.value,
@@ -408,7 +414,7 @@ function formatMenitText(menit) {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/75 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150"
+            class="fixed inset-0 z-[99995] flex items-center justify-center p-3 sm:p-5 bg-slate-900/75 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150"
             style="z-index: 99999;"
         >
             <div
@@ -525,9 +531,9 @@ function formatMenitText(menit) {
                             </button>
                         </div>
 
-                        <!-- Tombol Ambil Lokasi (Mode Single Point) -->
+                        <!-- Tombol Ambil Lokasi (Hanya jika mode edit single point) -->
                         <button
-                            v-if="!isFaseRouteMode"
+                            v-if="!readonly && !isFaseRouteMode"
                             type="button"
                             @click="getCurrentGps"
                             :disabled="isLocating"
@@ -568,10 +574,17 @@ function formatMenitText(menit) {
                     <span>{{ locationMsg }}</span>
                 </div>
 
-                <!-- Input Nama Titik Lokasi (Hanya saat edit single coordinate) -->
-                <div v-if="!isFaseRouteMode" class="px-4 py-2 bg-white border-b border-slate-100 flex items-center gap-3">
+                <!-- Info / Input Nama Titik Lokasi -->
+                <div v-if="!isFaseRouteMode" class="px-4 py-2.5 bg-white border-b border-slate-100 flex items-center gap-3">
                     <label class="text-xs font-semibold text-slate-600 whitespace-nowrap">Nama Pos / Area Titik:</label>
+                    <span
+                        v-if="readonly"
+                        class="flex-1 text-xs font-bold text-slate-900"
+                    >
+                        {{ curLokasiNama || 'Pos Penjagaan' }}
+                    </span>
                     <input
+                        v-else
                         type="text"
                         v-model="curLokasiNama"
                         placeholder="Contoh: Pos Gerbang Utama, Area Dapur, Loading Dock..."
@@ -587,7 +600,13 @@ function formatMenitText(menit) {
                 <!-- Modal Footer -->
                 <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
                     <span class="text-xs text-slate-500">
-                        {{ isFaseRouteMode ? '*Menampilkan seluruh titik point fase izin keluar hingga kembali ke pos penjagaan.' : '*Klik di peta Google untuk menyesuaikan posisi pin lokasi.' }}
+                        {{
+                            isFaseRouteMode
+                                ? '*Menampilkan seluruh titik point fase izin keluar hingga kembali ke pos penjagaan.'
+                                : readonly
+                                  ? '*Menampilkan lokasi dan koordinat GPS hasil laporan petugas keamanan (hanya lihat).'
+                                  : '*Klik di peta Google untuk menyesuaikan posisi pin lokasi.'
+                        }}
                     </span>
                     <div class="flex items-center gap-2">
                         <button
@@ -598,7 +617,7 @@ function formatMenitText(menit) {
                             Tutup
                         </button>
                         <button
-                            v-if="!isFaseRouteMode"
+                            v-if="!readonly && !isFaseRouteMode"
                             type="button"
                             @click="handleSave"
                             class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shadow-xs transition-colors flex items-center gap-1.5"

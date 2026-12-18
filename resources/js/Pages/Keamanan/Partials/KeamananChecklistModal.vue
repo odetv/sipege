@@ -62,10 +62,12 @@ function formatWaktuWita(val) {
 </script>
 
 <template>
-    <div
-        v-if="show"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
-    >
+    <Teleport to="body">
+        <div
+            v-if="show"
+            @click.self="emit('close')"
+            class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+        >
         <div class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
             <!-- Header Modal -->
             <div class="px-5 py-4 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-between">
@@ -247,6 +249,7 @@ function formatWaktuWita(val) {
                 </button>
             </div>
         </div>
-    </div>
+        </div>
+    </Teleport>
 </template>
 

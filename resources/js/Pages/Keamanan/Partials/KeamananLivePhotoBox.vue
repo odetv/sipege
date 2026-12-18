@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from "vue";
-import { Camera, CheckCircle2, AlertCircle, Loader2, RefreshCw } from "lucide-vue-next";
+import { Camera, CheckCircle2, AlertCircle, Loader2, RefreshCw, Eye, X, Check } from "lucide-vue-next";
 import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
 import {
     ASSET_MAX_IMAGE_BYTES,
@@ -25,6 +25,10 @@ const props = defineProps({
     label: {
         type: String,
         default: "Dokumentasi Foto Langsung (Kamera)",
+    },
+    cameraTitle: {
+        type: String,
+        default: "Dokumentasi Kegiatan",
     },
     stampCategory: {
         type: String,
@@ -75,6 +79,7 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue"]);
 
 const isCameraOpen = ref(false);
+const isExampleOpen = ref(false);
 const isProcessing = ref(false);
 const localError = ref("");
 const localPreviewUrl = ref("");
@@ -184,6 +189,7 @@ async function handleCameraCaptured(rawFile) {
             longitude: geoMeta.longitude,
             logoUrl: props.logoUrl || "/images/logo/BGN_LOGO_MAIN.png",
             capturedAt: new Date(),
+            maxBytes: ASSET_MAX_IMAGE_BYTES,
         });
 
         const res = await compressImageToMaxBytes(stampedFile, ASSET_MAX_IMAGE_BYTES);
@@ -229,14 +235,20 @@ onBeforeUnmount(() => {
                 <span>{{ label }}</span>
                 <span v-if="required" class="text-rose-600">*</span>
             </label>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                Wajib Kamera Langsung • Maks. 100 KB
-            </span>
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                    Wajib Selfie Keadaan Sekitar
+                </span>
+                <button
+                    type="button"
+                    @click="isExampleOpen = true"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 hover:bg-sky-200 text-sky-800 border border-sky-300 transition-colors cursor-pointer"
+                >
+                    <Eye class="h-3 w-3 shrink-0" />
+                    <span>Contoh</span>
+                </button>
+            </div>
         </div>
-
-        <p class="text-[11px] text-slate-500 leading-relaxed">
-            Foto hanya dapat diambil langsung menggunakan kamera saat pelaporan (tidak dapat mengambil dari galeri). Otomatis diberi timestamp &amp; dikompres ke ≤ 100 KB.
-        </p>
 
         <!-- Pratinjau Foto -->
         <div
@@ -278,7 +290,7 @@ onBeforeUnmount(() => {
         >
             <Loader2 v-if="isProcessing" class="h-4 w-4 animate-spin text-emerald-700" />
             <Camera v-else class="h-4 w-4 text-emerald-700" />
-            <span>{{ isProcessing ? "Mengambil Alamat GPS & Timestamp (≤ 100 KB)..." : "Ambil Foto Langsung dari Kamera" }}</span>
+            <span>{{ isProcessing ? "Mengambil Alamat GPS & Timestamp (≤ 100 KB)..." : "Ambil Foto" }}</span>
         </button>
 
         <p v-if="localError || error" class="text-[11px] font-bold text-rose-600 flex items-center gap-1">
@@ -288,14 +300,85 @@ onBeforeUnmount(() => {
 
         <CameraCaptureModal
             :show="isCameraOpen"
-            :title="label"
+            :title="cameraTitle || 'Dokumentasi Kegiatan'"
             :z-index-class="zIndexClass"
             :allow-gallery-fallback="false"
+            :allow-camera-switch="false"
             default-facing-mode="user"
             :show-timemark-overlay="true"
             :timemark-meta="timemarkMeta"
             @close="isCameraOpen = false"
             @capture="handleCameraCaptured"
         />
+
+        <!-- Modal Contoh Foto Selfie Keadaan Sekitar -->
+        <Teleport to="body">
+            <div
+                v-if="isExampleOpen"
+                :class="[
+                    'fixed inset-0 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs',
+                    zIndexClass,
+                ]"
+                @click.self="isExampleOpen = false"
+            >
+                <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                    <div class="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-100 bg-slate-50/70">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="h-8 w-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                                <Eye class="h-4 w-4" />
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-black text-slate-900 truncate">
+                                    Contoh Foto Selfie Keadaan Sekitar
+                                </h3>
+                                <p class="text-[11px] text-slate-500 truncate">
+                                    Panduan pengambilan dokumentasi yang benar
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="isExampleOpen = false"
+                            class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer shrink-0"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+
+                    <div class="p-4 sm:p-5 space-y-3.5">
+                        <div class="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+                            <img
+                                src="/images/keamanan/contoh-selfie-keamanan.jpg"
+                                alt="Contoh Foto Selfie Petugas Keamanan Memperlihatkan Kondisi Sekitar"
+                                class="w-full aspect-[4/3] object-cover"
+                            />
+                            <span class="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/95 text-white text-[10px] font-bold shadow-md">
+                                <Check class="h-3 w-3" />
+                                <span>Contoh Benar</span>
+                            </span>
+                        </div>
+
+                        <div class="rounded-2xl bg-sky-50/80 border border-sky-200/80 p-3.5 space-y-1.5 text-xs text-slate-700">
+                            <p class="font-extrabold text-sky-950">Pastikan hal berikut saat memfoto:</p>
+                            <ul class="list-disc pl-4 space-y-1 text-[11.5px] leading-relaxed">
+                                <li>Gunakan kamera depan sehingga wajah petugas terlihat jelas.</li>
+                                <li>Ambil dari jarak lengan agar <strong>keadaan sekitar</strong> (pos jaga, gerbang, atau area yang dicek) tetap terlihat luas di latar belakang.</li>
+                                <li>Pastikan pencahayaan cukup agar foto dan timemark terbaca jernih.</li>
+                            </ul>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-0.5">
+                            <button
+                                type="button"
+                                @click="isExampleOpen = false"
+                                class="w-full sm:w-auto px-5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-sm transition-colors cursor-pointer"
+                            >
+                                Mengerti
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </div>
 </template>

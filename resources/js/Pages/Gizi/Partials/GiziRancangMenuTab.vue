@@ -6189,11 +6189,12 @@ const totalPM = computed(() => {
 const porsiTambahan = ref({
     organoleptik: { pk: 0, pb: "" },
     sampel: { pk: 2, pb: 0 },
-    buffer: { pk: 6, pb: 6 },
+    buffer: { pk: 0, pb: "" },
 });
 const organoleptikIsManuallyEdited = ref(false);
+const bufferIsManuallyEdited = ref(false);
 
-// Auto-sync organoleptik default saat jumlah KPM aktif berubah (jika belum diedit manual)
+// Auto-sync organoleptik & buffer produksi default saat jumlah KPM aktif berubah (jika belum diedit manual)
 watch(
     () => kelompokMenerimaAktif.value.length,
     (count) => {
@@ -6203,9 +6204,10 @@ watch(
             if (porsiTambahan.value.sampel.pk === "" && porsiTambahan.value.sampel.pb === "") {
                 porsiTambahan.value.sampel = { pk: 2, pb: 0 };
             }
-            if (porsiTambahan.value.buffer.pk === "" && porsiTambahan.value.buffer.pb === "") {
-                porsiTambahan.value.buffer = { pk: 6, pb: 6 };
-            }
+        }
+        if (!bufferIsManuallyEdited.value) {
+            porsiTambahan.value.buffer.pb = count > 0 ? count * 1 : 0;
+            porsiTambahan.value.buffer.pk = 0;
         }
     },
     { immediate: true },
@@ -6307,10 +6309,11 @@ const grandTotalProduksiSemua = computed(() => {
 
 function applyContohPorsiTambahan() {
     organoleptikIsManuallyEdited.value = true;
+    bufferIsManuallyEdited.value = true;
     porsiTambahan.value = {
         organoleptik: { pk: 0, pb: kelompokMenerimaAktif.value.length * 1 },
         sampel: { pk: 2, pb: 0 },
-        buffer: { pk: 6, pb: 6 },
+        buffer: { pk: 0, pb: kelompokMenerimaAktif.value.length * 1 },
     };
     [
         "porsiTambahan",
@@ -6326,10 +6329,11 @@ function applyContohPorsiTambahan() {
 
 function resetPorsiTambahan() {
     organoleptikIsManuallyEdited.value = false;
+    bufferIsManuallyEdited.value = false;
     porsiTambahan.value = {
         organoleptik: { pk: 0, pb: kelompokMenerimaAktif.value.length * 1 },
         sampel: { pk: 2, pb: 0 },
-        buffer: { pk: 6, pb: 6 },
+        buffer: { pk: 0, pb: kelompokMenerimaAktif.value.length * 1 },
     };
     [
         "porsiTambahan",
@@ -8392,6 +8396,7 @@ watch(
                     },
                 };
                 organoleptikIsManuallyEdited.value = true;
+                bufferIsManuallyEdited.value = true;
             } else {
                 porsiTambahan.value = {
                     organoleptik: {
@@ -8402,9 +8407,16 @@ watch(
                                 : "",
                     },
                     sampel: { pk: "", pb: "" },
-                    buffer: { pk: "", pb: "" },
+                    buffer: {
+                        pk: "",
+                        pb:
+                            kelompokMenerimaAktif.value.length > 0
+                                ? kelompokMenerimaAktif.value.length * 1
+                                : "",
+                    },
                 };
                 organoleptikIsManuallyEdited.value = false;
+                bufferIsManuallyEdited.value = false;
             }
 
             // Periksa kelengkapan nilai porsi tambahan
@@ -11281,7 +11293,7 @@ watch(
                             <div class="p-2 rounded-lg bg-indigo-50/50 border border-indigo-100 text-[10.5px] text-indigo-900 flex items-start gap-1.5">
                                 <Info class="h-3.5 w-3.5 text-indigo-700 shrink-0 mt-0.5" />
                                 <span>
-                                    Default: <strong>0 porsi</strong>. Contoh: 20 porsi (PK: 10, PB: 10) cadangan pemorsian.
+                                    Default: <strong>PB = {{ kelompokMenerimaAktif.length }} porsi</strong> (1 per KPM aktif). Dapat diubah manual.
                                 </span>
                             </div>
 
@@ -11302,7 +11314,7 @@ watch(
                                         type="number"
                                         min="0"
                                         v-model.number="porsiTambahan.buffer.pk"
-                                        @input="clearPorsiTambahanFieldError('porsi_buffer_pk')"
+                                        @input="bufferIsManuallyEdited = true; clearPorsiTambahanFieldError('porsi_buffer_pk')"
                                         placeholder="0"
                                         :class="[
                                             'w-full text-xs font-extrabold rounded-lg p-2 text-center transition-all shadow-2xs',
@@ -11335,7 +11347,7 @@ watch(
                                         type="number"
                                         min="0"
                                         v-model.number="porsiTambahan.buffer.pb"
-                                        @input="clearPorsiTambahanFieldError('porsi_buffer_pb')"
+                                        @input="bufferIsManuallyEdited = true; clearPorsiTambahanFieldError('porsi_buffer_pb')"
                                         placeholder="0"
                                         :class="[
                                             'w-full text-xs font-extrabold rounded-lg p-2 text-center transition-all shadow-2xs',

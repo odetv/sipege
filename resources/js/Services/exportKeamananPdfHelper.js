@@ -90,6 +90,7 @@ export function normalizeDetailsTo24Hours(existingDetails = []) {
                 waktu_cek: item.waktu_cek || "",
                 petugas_id: item.petugas_id || null,
                 petugas_nama: item.petugas_nama || item.petugas?.nama || "",
+                tipe_laporan: item.tipe_laporan || null,
                 kategori_label: item.kategori_label || null,
                 kondisi: item.kondisi || (isRep ? "Aman" : ""),
                 uraian_kejadian: item.uraian_kejadian || "",
@@ -244,49 +245,22 @@ function computePhotoSlots(photosCount, innerW) {
         return { slots: [], totalHeight: 10 };
     }
 
-    const gapX = 2;
-    const gapY = 2;
-
-    if (photosCount === 1) {
-        const singleH = 34;
-        return {
-            slots: [{ xOffset: 0, yOffset: 0, w: innerW, h: singleH }],
-            totalHeight: singleH,
-        };
-    }
-
-    const halfW = (innerW - gapX) / 2;
-    const pairH = photosCount <= 2 ? 26 : 21;
-    const isOdd = photosCount % 2 === 1;
-    const pairCount = isOdd ? photosCount - 1 : photosCount;
+    const gapY = 2.5;
+    // Gunakan ukuran seragam seperti foto tunggal (tinggi 34mm, lebar penuh innerW).
+    // Untuk >= 5 foto dalam satu sel, sesuaikan tinggi sedikit agar tetap muat 1 halaman A4 landscape.
+    const itemH = photosCount <= 4 ? 34 : Math.max(24, Math.floor((156 - gapY * (photosCount - 1)) / photosCount));
     const slots = [];
 
-    for (let i = 0; i < pairCount; i++) {
-        const col = i % 2;
-        const row = Math.floor(i / 2);
-        slots.push({
-            xOffset: col * (halfW + gapX),
-            yOffset: row * (pairH + gapY),
-            w: halfW,
-            h: pairH,
-        });
-    }
-
-    const pairRows = pairCount / 2;
-    let totalHeight = pairRows * pairH + Math.max(0, pairRows - 1) * gapY;
-
-    if (isOdd) {
-        const tailY = pairRows > 0 ? totalHeight + gapY : 0;
-        const tailH = 26;
+    for (let i = 0; i < photosCount; i++) {
         slots.push({
             xOffset: 0,
-            yOffset: tailY,
+            yOffset: i * (itemH + gapY),
             w: innerW,
-            h: tailH,
+            h: itemH,
         });
-        totalHeight = tailY + tailH;
     }
 
+    const totalHeight = photosCount * itemH + Math.max(0, photosCount - 1) * gapY;
     return { slots, totalHeight };
 }
 
@@ -349,9 +323,104 @@ function buildChecklistNarrativeLines(item) {
     return lines;
 }
 
-function summarizeDayStats(day) {
+function getCurrentWitaEpochMsPdf() {
+    try {
+        const parts = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Makassar",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false,
+        }).formatToParts(new Date());
+        const get = (t) => Number(parts.find((p) => p.type === t)?.value || 0);
+        return Date.UTC(
+            get("year"),
+            get("month") - 1,
+            get("day"),
+            get("hour") % 24,
+            get("minute"),
+            get("second"),
+        );
+    } catch {
+        return Date.now() + 8 * 3600 * 1000;
+    }
+}
+
+function isDaySlotPastPdf(day, slot, nowWitaMs) {
+    const baseIso = String(day?.tanggal || "").slice(0, 10);
+    const nextIso = String(day?.hariKedua || resolveNextDateStr(baseIso)).slice(0, 10);
+    const dateIso = slot?.is_next_day ? nextIso : baseIso;
+    const hourNum =
+        typeof slot?.hour === "number"
+            ? slot.hour
+            : parseInt(String(slot?.jam || "").slice(0, 2), 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || !Number.isFinite(hourNum)) {
+        return false;
+    }
+    const [y, m, d] = dateIso.split("-").map(Number);
+    const slotEndUtc = Date.UTC(y, m - 1, d, hourNum, 0, 0) + 3600 * 1000;
+    return nowWitaMs >= slotEndUtc;
+}
+
+function formatJamPdfLabel(val) {
+    const num = Number(val || 0);
+    if (!Number.isFinite(num)) return "0";
+    if (Number.isInteger(num)) return String(num);
+    return String(Number(num.toFixed(1))).replace(".", ",");
+}
+
+function buildPetugasRosterForPdf(petugasKeamanan, daysList) {
+    const roster = [];
+    const seenKeys = new Set();
+
+    const pushOfficer = (idVal, namaVal) => {
+        const cleanNama = cleanTextForPdf(namaVal);
+        if (!cleanNama) return;
+        const nameKey = `name:${cleanNama.toLowerCase()}`;
+        const idNum = idVal ? Number(idVal) : null;
+        const idKey = idNum ? `id:${idNum}` : null;
+        if (seenKeys.has(nameKey) || (idKey && seenKeys.has(idKey))) return;
+        seenKeys.add(nameKey);
+        if (idKey) seenKeys.add(idKey);
+        roster.push({ id: idNum, nama: cleanNama });
+    };
+
+    for (const p of petugasKeamanan || []) {
+        pushOfficer(p?.id, p?.nama);
+    }
+
+    if (roster.length === 0) {
+        for (const day of daysList || []) {
+            for (const d of day.details24Jam || []) {
+                const reps = Array.isArray(d.reports) && d.reports.length > 0 ? d.reports : [d];
+                for (const r of reps) pushOfficer(r?.petugas_id, r?.petugas_nama);
+            }
+            for (const st of day.serahTerimas || []) pushOfficer(st?.petugas_id, st?.petugas_nama);
+            for (const iz of day.izins || []) pushOfficer(iz?.petugas_id, iz?.petugas_nama);
+        }
+    }
+
+    return roster;
+}
+
+function summarizeDayStats(day, petugasRoster = [], nowWitaMs = getCurrentWitaEpochMsPdf()) {
     const details = day.details24Jam || [];
     const totalReported = details.filter((d) => d.is_reported).length;
+    let totalTerlewat = 0;
+    let totalSisaBelum = 0;
+    for (const d of details) {
+        if (d.is_reported) continue;
+        if (isDaySlotPastPdf(day, d, nowWitaMs)) {
+            totalTerlewat++;
+        } else {
+            totalSisaBelum++;
+        }
+    }
+    const totalBelum = Math.max(0, 24 - totalReported);
+
     const totalReportsCount = details.reduce((sum, d) => {
         if (!d.is_reported) return sum;
         return sum + (Array.isArray(d.reports) && d.reports.length > 0 ? d.reports.length : 1);
@@ -368,6 +437,56 @@ function summarizeDayStats(day) {
     }, 0);
     const stCount = (day.serahTerimas || []).length;
     const izCount = (day.izins || []).length;
+
+    const jumlahPetugas = Math.max(1, petugasRoster.length);
+    const targetJamPerOrang =
+        24 % jumlahPetugas === 0 ? 24 / jumlahPetugas : Number((24 / jumlahPetugas).toFixed(1));
+
+    const petugasKerjaStats = petugasRoster.map((pet) => {
+        const petId = pet.id ? Number(pet.id) : null;
+        const petNamaLower = pet.nama.toLowerCase();
+        let jamSudah = 0;
+        let sisaSesiSiklus = 0;
+
+        for (const slot of details) {
+            const reps =
+                Array.isArray(slot.reports) && slot.reports.length > 0
+                    ? slot.reports
+                    : slot.is_reported
+                      ? [slot]
+                      : [];
+
+            const worked = reps.some((r) => {
+                const repId = r?.petugas_id ? Number(r.petugas_id) : null;
+                const repNama = cleanTextForPdf(r?.petugas_nama).toLowerCase();
+                const matchesPet =
+                    (petId && repId && repId === petId) ||
+                    (repNama && repNama === petNamaLower);
+                if (!matchesPet) return false;
+                if (r?.tipe_laporan === "serah_terima") {
+                    return String(r?.kategori_label || "").toLowerCase().includes("masuk jaga");
+                }
+                return true;
+            });
+
+            if (worked) {
+                jamSudah++;
+            } else if (!isDaySlotPastPdf(day, slot, nowWitaMs)) {
+                sisaSesiSiklus++;
+            }
+        }
+
+        const jamBelum = Math.max(0, Number((targetJamPerOrang - jamSudah).toFixed(1)));
+        const jamTerlewat = Math.max(0, Number((jamBelum - sisaSesiSiklus).toFixed(1)));
+        return {
+            id: pet.id,
+            nama: pet.nama,
+            targetJam: targetJamPerOrang,
+            jamSudah,
+            jamBelum,
+            jamTerlewat,
+        };
+    });
 
     const fotoDayUrls = new Set();
     for (const d of details) {
@@ -388,12 +507,18 @@ function summarizeDayStats(day) {
 
     return {
         totalReported,
+        totalBelum,
+        totalTerlewat,
+        totalSisaBelum,
         totalReportsCount,
         totalAman,
         totalInsiden,
         pct: Math.round((totalReported / 24) * 100),
         stCount,
         izCount,
+        jumlahPetugas,
+        targetJamPerOrang,
+        petugasKerjaStats,
         fotoCount: fotoDayUrls.size,
         hasAnyData: totalReported > 0 || stCount > 0 || izCount > 0,
     };
@@ -615,17 +740,6 @@ function renderJurnal24JamTable(doc, ctx, day, y, headingText) {
                     doc.setDrawColor(148, 163, 184);
                     doc.setLineWidth(0.2);
                     doc.rect(xPos, yPos, drawW, drawH);
-
-                    if (caption) {
-                        const badgeW = Math.min(drawW, Math.max(12, caption.length * 1.4 + 3));
-                        doc.setFillColor(15, 23, 42);
-                        doc.rect(xPos, yPos, badgeW, 3.6, "F");
-                        doc.setFont("times", "bold");
-                        doc.setFontSize(5.8);
-                        doc.setTextColor(255, 255, 255);
-                        doc.text(caption, xPos + 1.2, yPos + 2.5);
-                        doc.setTextColor(15, 23, 42);
-                    }
                 } catch {
                     // Lewati
                 }
@@ -934,17 +1048,6 @@ function renderIzinKeluarTable(doc, ctx, izins, y, headingText) {
                     doc.setDrawColor(148, 163, 184);
                     doc.setLineWidth(0.2);
                     doc.rect(xPos, yPos, rendered.drawWmm, rendered.drawHmm);
-
-                    if (caption) {
-                        const badgeW = Math.min(rendered.drawWmm, Math.max(10, caption.length * 1.4 + 3));
-                        doc.setFillColor(15, 23, 42);
-                        doc.rect(xPos, yPos, badgeW, 3.6, "F");
-                        doc.setFont("times", "bold");
-                        doc.setFontSize(5.8);
-                        doc.setTextColor(255, 255, 255);
-                        doc.text(caption, xPos + 1.2, yPos + 2.5);
-                        doc.setTextColor(15, 23, 42);
-                    }
                 } catch {
                     // Lewati
                 }
@@ -1161,27 +1264,9 @@ export async function exportKeamananPdf({
     };
 
     // ─── DAFTAR SELURUH PETUGAS KEAMANAN ──────────────────────────────────────
-    const securityNameList = [];
-    const seenNames = new Set();
-    const addSecurityName = (name) => {
-        const clean = cleanTextForPdf(name);
-        if (!clean || seenNames.has(clean.toLowerCase())) return;
-        seenNames.add(clean.toLowerCase());
-        securityNameList.push(clean);
-    };
-    for (const p of petugasKeamanan || []) {
-        addSecurityName(p?.nama);
-    }
-    if (securityNameList.length === 0) {
-        for (const day of daysList) {
-            for (const d of day.details24Jam) {
-                const reps = Array.isArray(d.reports) && d.reports.length > 0 ? d.reports : [d];
-                for (const r of reps) addSecurityName(r?.petugas_nama);
-            }
-            for (const st of day.serahTerimas || []) addSecurityName(st?.petugas_nama);
-            for (const iz of day.izins || []) addSecurityName(iz?.petugas_nama);
-        }
-    }
+    const petugasRoster = buildPetugasRosterForPdf(petugasKeamanan, daysList);
+    const securityNameList = petugasRoster.map((p) => p.nama);
+    const nowWitaMs = getCurrentWitaEpochMsPdf();
 
     // ─── HEADER HALAMAN 1 ─────────────────────────────────────────────────────
     let y = drawKopSurat(marginTop);
@@ -1220,8 +1305,17 @@ export async function exportKeamananPdf({
         // MODE 1 HARI / SIKLUS 24 JAM TUNGGAL
         // ══════════════════════════════════════════════════════════════════════
         const day = firstDay;
-        const stats = summarizeDayStats(day);
+        const stats = summarizeDayStats(day, petugasRoster, nowWitaMs);
         const tglIndo = formatTanggalIndo(day.tanggal);
+        const petugasKerjaLines =
+            stats.petugasKerjaStats.length > 0
+                ? stats.petugasKerjaStats
+                      .map(
+                          (pk) =>
+                              `• ${pk.nama}: ${formatJamPdfLabel(pk.jamSudah)}/${formatJamPdfLabel(pk.targetJam)} Jam\n  Belum: ${formatJamPdfLabel(pk.jamBelum)} Jam | Terlewat: ${formatJamPdfLabel(pk.jamTerlewat)} Jam`,
+                      )
+                      .join("\n")
+                : "Petugas Keamanan";
 
         autoTable(doc, {
             startY: y,
@@ -1230,11 +1324,11 @@ export async function exportKeamananPdf({
             theme: "grid",
             styles: {
                 font: "times",
-                fontSize: 8.3,
+                fontSize: 8.1,
                 textColor: [15, 23, 42],
                 lineColor: [148, 163, 184],
                 lineWidth: 0.2,
-                cellPadding: { top: 1.8, right: 2.5, bottom: 1.8, left: 2.5 },
+                cellPadding: { top: 1.8, right: 2.2, bottom: 1.8, left: 2.2 },
                 valign: "middle",
             },
             headStyles: {
@@ -1254,28 +1348,28 @@ export async function exportKeamananPdf({
             ]],
             body: [[
                 tglIndo,
-                `${stats.totalReported}/24 Jam (${stats.pct}%)\n${stats.totalReportsCount} Laporan`,
+                `${stats.totalReported}/24 Jam (${stats.pct}%) • ${stats.totalReportsCount} Laporan\nBelum: ${stats.totalSisaBelum} Jam | Terlewat: ${stats.totalTerlewat} Jam\nTarget: ${formatJamPdfLabel(stats.targetJamPerOrang)} Jam/Org (24 ÷ ${stats.jumlahPetugas})`,
                 stats.totalInsiden > 0
                     ? `${stats.totalInsiden} Insiden\n(${stats.totalAman} Aman)`
                     : stats.totalReported > 0
                       ? `Aman Terkendali\n(${stats.totalAman} Laporan)`
                       : "Belum Ada Laporan",
                 `Serah Terima: ${stats.stCount}\nIzin Keluar: ${stats.izCount}`,
-                securityNameList.length > 0 ? securityNameList.join(", ") : "Petugas Keamanan",
+                petugasKerjaLines,
                 `${uniqueUrls.length} Foto Terekam`,
             ]],
             columnStyles: {
-                0: { cellWidth: 46, halign: "center", fontStyle: "bold" },
-                1: { cellWidth: 46, halign: "center" },
+                0: { cellWidth: 40, halign: "center", fontStyle: "bold" },
+                1: { cellWidth: 52, halign: "center" },
                 2: {
-                    cellWidth: 42,
+                    cellWidth: 36,
                     halign: "center",
                     fontStyle: "bold",
                     textColor: stats.totalInsiden > 0 ? [185, 28, 28] : [21, 128, 61],
                 },
-                3: { cellWidth: 45, halign: "center" },
-                4: { cellWidth: 64, halign: "left" },
-                5: { cellWidth: 30, halign: "center", fontStyle: "bold" },
+                3: { cellWidth: 39, halign: "center" },
+                4: { cellWidth: 78, halign: "left" },
+                5: { cellWidth: 28, halign: "center", fontStyle: "bold" },
             },
         });
 
@@ -1306,13 +1400,50 @@ export async function exportKeamananPdf({
         // ══════════════════════════════════════════════════════════════════════
         // MODE MULTI-HARI (PER PERIODE / RENTANG TANGGAL)
         // ══════════════════════════════════════════════════════════════════════
-        const dayStatsList = daysList.map((d) => ({ day: d, stats: summarizeDayStats(d) }));
+        const dayStatsList = daysList.map((d) => ({
+            day: d,
+            stats: summarizeDayStats(d, petugasRoster, nowWitaMs),
+        }));
         const sumHours = dayStatsList.reduce((acc, x) => acc + x.stats.totalReported, 0);
+        const sumSisaBelum = dayStatsList.reduce((acc, x) => acc + x.stats.totalSisaBelum, 0);
+        const sumTerlewat = dayStatsList.reduce((acc, x) => acc + x.stats.totalTerlewat, 0);
         const maxHours = daysList.length * 24;
         const sumInsiden = dayStatsList.reduce((acc, x) => acc + x.stats.totalInsiden, 0);
         const sumSt = dayStatsList.reduce((acc, x) => acc + x.stats.stCount, 0);
         const sumIz = dayStatsList.reduce((acc, x) => acc + x.stats.izCount, 0);
         const activeDaysCount = dayStatsList.filter((x) => x.stats.hasAnyData).length;
+        const jumlahPetugasMulti = Math.max(1, petugasRoster.length);
+        const targetPerHari =
+            24 % jumlahPetugasMulti === 0
+                ? 24 / jumlahPetugasMulti
+                : Number((24 / jumlahPetugasMulti).toFixed(1));
+        const targetPeriodePerOrg = Number((targetPerHari * daysList.length).toFixed(1));
+
+        const multiPetugasLines =
+            petugasRoster.length > 0
+                ? petugasRoster
+                      .map((pet) => {
+                          let pSudah = 0;
+                          let pTerlewat = 0;
+                          for (const item of dayStatsList) {
+                              const found = item.stats.petugasKerjaStats.find(
+                                  (pk) =>
+                                      (pet.id && pk.id && Number(pk.id) === Number(pet.id)) ||
+                                      pk.nama.toLowerCase() === pet.nama.toLowerCase(),
+                              );
+                              if (found) {
+                                  pSudah += found.jamSudah;
+                                  pTerlewat += found.jamTerlewat;
+                              }
+                          }
+                          const pBelum = Math.max(
+                              0,
+                              Number((targetPeriodePerOrg - pSudah).toFixed(1)),
+                          );
+                          return `• ${pet.nama}: ${formatJamPdfLabel(pSudah)}/${formatJamPdfLabel(targetPeriodePerOrg)} Jam\n  Belum: ${formatJamPdfLabel(pBelum)} Jam | Terlewat: ${formatJamPdfLabel(pTerlewat)} Jam`;
+                      })
+                      .join("\n")
+                : "Petugas Keamanan";
 
         const startDateIndo = formatTanggalTanpaHari(
             periodeInfo?.tanggal_mulai || rangeInfo?.start_date || firstDay.tanggal,
@@ -1331,11 +1462,11 @@ export async function exportKeamananPdf({
             theme: "grid",
             styles: {
                 font: "times",
-                fontSize: 8.1,
+                fontSize: 7.9,
                 textColor: [15, 23, 42],
                 lineColor: [148, 163, 184],
                 lineWidth: 0.2,
-                cellPadding: { top: 2.0, right: 2.2, bottom: 2.0, left: 2.2 },
+                cellPadding: { top: 2.0, right: 2.0, bottom: 2.0, left: 2.0 },
                 valign: "middle",
             },
             headStyles: {
@@ -1343,7 +1474,7 @@ export async function exportKeamananPdf({
                 textColor: [15, 23, 42],
                 fontStyle: "bold",
                 halign: "center",
-                fontSize: 7.9,
+                fontSize: 7.8,
             },
             head: [[
                 "Rentang / Periode",
@@ -1357,25 +1488,25 @@ export async function exportKeamananPdf({
             body: [[
                 rangeHeading,
                 `${activeDaysCount} dari ${daysList.length} Hari`,
-                `${sumHours} / ${maxHours} Jam\n(${Math.round((sumHours / Math.max(1, maxHours)) * 100)}%)`,
+                `${sumHours} / ${maxHours} Jam (${Math.round((sumHours / Math.max(1, maxHours)) * 100)}%)\nBelum: ${sumSisaBelum} Jam | Terlewat: ${sumTerlewat} Jam\nTarget: ${formatJamPdfLabel(targetPeriodePerOrg)} Jam/Org`,
                 sumInsiden > 0 ? `${sumInsiden} Insiden` : sumHours > 0 ? "Aman Terkendali" : "Belum Ada Laporan",
                 `Serah Terima: ${sumSt}\nIzin Keluar: ${sumIz}`,
-                securityNameList.length > 0 ? securityNameList.join(", ") : "Petugas Keamanan",
+                multiPetugasLines,
                 `${uniqueUrls.length} Foto`,
             ]],
             columnStyles: {
-                0: { cellWidth: 68, halign: "center", fontStyle: "bold" },
-                1: { cellWidth: 28, halign: "center" },
-                2: { cellWidth: 33, halign: "center" },
+                0: { cellWidth: 56, halign: "center", fontStyle: "bold" },
+                1: { cellWidth: 24, halign: "center" },
+                2: { cellWidth: 46, halign: "center" },
                 3: {
-                    cellWidth: 30,
+                    cellWidth: 27,
                     halign: "center",
                     fontStyle: "bold",
                     textColor: sumInsiden > 0 ? [185, 28, 28] : [21, 128, 61],
                 },
-                4: { cellWidth: 32, halign: "center" },
-                5: { cellWidth: 56, halign: "left" },
-                6: { cellWidth: 26, halign: "center", fontStyle: "bold" },
+                4: { cellWidth: 29, halign: "center" },
+                5: { cellWidth: 67, halign: "left" },
+                6: { cellWidth: 24, halign: "center", fontStyle: "bold" },
             },
         });
 
@@ -1420,7 +1551,7 @@ export async function exportKeamananPdf({
             body: dayStatsList.map(({ day, stats }, idx) => [
                 String(idx + 1),
                 `${formatTanggalIndo(day.tanggal)}\n(06.00 WITA s/d ${formatTanggalTanpaHari(day.hariKedua)} 06.00 WITA)`,
-                `${stats.totalReported}/24 Jam (${stats.pct}%)\n${stats.totalReportsCount} Laporan`,
+                `${stats.totalReported}/24 Jam (${stats.pct}%) • ${stats.totalReportsCount} Lap.\nBelum: ${stats.totalSisaBelum} Jam | Terlewat: ${stats.totalTerlewat} Jam`,
                 stats.totalInsiden > 0
                     ? `${stats.totalInsiden} Insiden`
                     : stats.totalReported > 0
@@ -1432,8 +1563,8 @@ export async function exportKeamananPdf({
             ]),
             columnStyles: {
                 0: { cellWidth: 10, halign: "center", fontStyle: "bold" },
-                1: { cellWidth: 85, halign: "left", fontStyle: "bold" },
-                2: { cellWidth: 48, halign: "center" },
+                1: { cellWidth: 75, halign: "left", fontStyle: "bold" },
+                2: { cellWidth: 58, halign: "center" },
                 3: { cellWidth: 36, halign: "center", fontStyle: "bold" },
                 4: { cellWidth: 30, halign: "center" },
                 5: { cellWidth: 30, halign: "center" },

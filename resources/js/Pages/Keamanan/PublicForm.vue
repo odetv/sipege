@@ -37,6 +37,7 @@ import {
 } from "lucide-vue-next";
 import MiniGoogleMap from "./Partials/MiniGoogleMap.vue";
 import KeamananLivePhotoBox from "./Partials/KeamananLivePhotoBox.vue";
+import { registerPopstateGuard } from "@/Services/formNavigationGuard";
 
 const props = defineProps({
     unitSppg: {
@@ -77,8 +78,8 @@ const props = defineProps({
     },
 });
 
-// Mode Form: 'pengecekan' (Laporan Pengecekan) | 'serah_terima' | 'keluar_jaga' (Laporan Keluar Jaga) | 'sedang_diluar' (Laporan Sedang Diluar) | 'kembali_jaga' (Laporan Kembali Jaga) | 'izin_kembali_list'
-const activeMode = ref("pengecekan");
+// Mode Form: 'menu' (Pilihan Awal) | 'pengecekan' | 'serah_terima' | 'keluar_jaga' | 'sedang_diluar' | 'kembali_jaga'
+const activeMode = ref("menu");
 
 // Jam Realtime Berjalan (Digital Clock WITA UTC+8)
 const currentLiveDate = ref(new Date());
@@ -88,10 +89,33 @@ onMounted(() => {
     liveTimer = setInterval(() => {
         currentLiveDate.value = new Date();
     }, 1000);
+    removePopstateGuardListener = registerPopstateGuard(handlePopState);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("keydown", handleLeaveKeydown, true);
+    removeInertiaBeforeListener = router.on("before", handleInertiaBeforeVisit);
+    restoreFormDraftIfAny();
 });
 
 onUnmounted(() => {
     if (liveTimer) clearInterval(liveTimer);
+    if (typeof removePopstateGuardListener === "function") {
+        removePopstateGuardListener();
+        removePopstateGuardListener = null;
+    }
+    window.removeEventListener("beforeunload", handleBeforeUnload);
+    window.removeEventListener("keydown", handleLeaveKeydown, true);
+    if (typeof removeInertiaBeforeListener === "function") {
+        removeInertiaBeforeListener();
+        removeInertiaBeforeListener = null;
+    }
+    if (draftSaveTimer) {
+        clearTimeout(draftSaveTimer);
+        draftSaveTimer = null;
+    }
+    if (typeof document !== "undefined") {
+        document.documentElement.style.overscrollBehaviorY = "";
+        document.body.style.overscrollBehaviorY = "";
+    }
 });
 
 // String Jam Realtime Berjalan (WITA, misal: 19:20:46 WITA)
@@ -876,6 +900,8 @@ function executeSubmitPengecekan() {
             onSuccess: () => {
                 isSubmitting.value = false;
                 submitSuccess.value = true;
+                confirmedExtraReportForSession.value = null;
+                waitingNextSessionInterval.value = null;
                 successText.value = `Laporan Pengecekan untuk rentang ${currentActiveInterval.value} telah berhasil disimpan dan otomatis masuk ke Buku Mutasi Keamanan SPPG!`;
             },
             onError: (err) => {
@@ -888,8 +914,7 @@ function executeSubmitPengecekan() {
     );
 }
 
-// Reset Laporan Pengecekan untuk input jam berikutnya
-function resetPengecekan() {
+function clearFormPengecekanFields() {
     submitSuccess.value = false;
     errorsPengecekan.value = {};
     formPengecekan.value.petugas_id = null;
@@ -903,6 +928,29 @@ function resetPengecekan() {
     formPengecekan.value.latitude = null;
     formPengecekan.value.longitude = null;
     formPengecekan.value.foto = null;
+}
+
+// Reset Laporan Pengecekan untuk input jam berikutnya
+function resetPengecekan() {
+    clearFormPengecekanFields();
+    evaluateActiveSessionReminder();
+}
+
+function resetKeluarJaga() {
+    submitSuccess.value = false;
+    errorsKeluarJaga.value = {};
+    formKeluarJaga.value.petugas_id = null;
+    formKeluarJaga.value.lokasi_tujuan = "";
+    formKeluarJaga.value.keperluan = "";
+    formKeluarJaga.value.latitude = null;
+    formKeluarJaga.value.longitude = null;
+    formKeluarJaga.value.lat_awal = null;
+    formKeluarJaga.value.lng_awal = null;
+    formKeluarJaga.value.lat_tujuan = null;
+    formKeluarJaga.value.lng_tujuan = null;
+    formKeluarJaga.value.lat_kembali = null;
+    formKeluarJaga.value.lng_kembali = null;
+    formKeluarJaga.value.foto = null;
 }
 
 // Validasi Form Keluar Jaga Tanpa Alert (Arahkan Scroll & Tandai Merah)
@@ -1358,6 +1406,12 @@ function executeSubmitSerahTerima() {
                     (p) => p.id === payload.petugas_id,
                 );
                 successText.value = `Laporan Serah Terima (${payload.jenis}) atas nama ${pet?.nama || "Petugas Keamanan"} berhasil disimpan dan tersinkron ke monitoring!`;
+                nextTick(() => {
+                    if (activeSessionHourlyReports.value.length === 0) {
+                        mandatoryContextJenis.value = payload.jenis;
+                        showMandatoryHourlyWarningModal.value = true;
+                    }
+                });
             },
             onError: (err) => {
                 isSubmitting.value = false;
@@ -1439,6 +1493,565 @@ const filledJamMap = computed(() => {
 });
 
 const showPreviousReports = ref(false);
+
+// =========================================================================
+// LOGIKA PENGINGAT SESI AKTIF (SUDAH DILAPORKAN VS BARU SERAH TERIMA SAJA)
+// =========================================================================
+const currentActiveHour = computed(() => {
+    const d = currentLiveDate.value;
+    try {
+        const hourStr = new Intl.DateTimeFormat("en-US", {
+            timeZone: "Asia/Makassar",
+            hour: "numeric",
+            hour12: false,
+        }).format(d);
+        return parseInt(hourStr, 10) % 24;
+    } catch {
+        return d.getHours();
+    }
+});
+
+const nextActiveInterval = computed(() => {
+    const h1 = String((currentActiveHour.value + 1) % 24).padStart(2, "0");
+    const h2 = String((currentActiveHour.value + 2) % 24).padStart(2, "0");
+    return `${h1}.00 - ${h2}.00 WITA`;
+});
+
+const countdownToNextHourText = computed(() => {
+    const d = currentLiveDate.value;
+    let min = d.getMinutes();
+    let sec = d.getSeconds();
+    try {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Asia/Makassar",
+            minute: "2-digit",
+            second: "2-digit",
+        }).formatToParts(d);
+        const mPart = parts.find((p) => p.type === "minute")?.value;
+        const sPart = parts.find((p) => p.type === "second")?.value;
+        if (mPart !== undefined) min = Number(mPart);
+        if (sPart !== undefined) sec = Number(sPart);
+    } catch {
+        // Fallback local time
+    }
+    const remSec = Math.max(0, 3600 - (min * 60 + sec));
+    const mm = String(Math.floor(remSec / 60)).padStart(2, "0");
+    const ss = String(remSec % 60).padStart(2, "0");
+    return `${mm}:${ss}`;
+});
+
+function parseHourFromStr(str) {
+    if (!str) return null;
+    const m = String(str).trim().match(/^(\d{1,2})[\.:]/);
+    return m ? parseInt(m[1], 10) % 24 : null;
+}
+
+const activeSessionHourlyReports = computed(() => {
+    const details = props.mutasiAktif?.details || [];
+    return details.filter((d) => {
+        const hasData = Boolean(d.waktu_cek || d.data_pengecekan);
+        if (!hasData) return false;
+        const matchesInterval =
+            d.jam && d.jam.trim() === currentActiveInterval.value;
+        const matchesHour =
+            parseHourFromStr(d.jam) === currentActiveHour.value ||
+            parseHourFromStr(d.waktu_cek) === currentActiveHour.value;
+        return matchesInterval || matchesHour;
+    });
+});
+
+const activeSessionSerahTerimas = computed(() => {
+    const list =
+        props.mutasiAktif?.serah_terimas ||
+        props.mutasiAktif?.serahTerimas ||
+        [];
+    return list.filter(
+        (st) => parseHourFromStr(st.waktu) === currentActiveHour.value,
+    );
+});
+
+const latestActiveSerahTerima = computed(() => {
+    const list = activeSessionSerahTerimas.value;
+    return list.length > 0 ? list[list.length - 1] : null;
+});
+
+const showSessionAlreadyReportedModal = ref(false);
+const showMandatoryHourlyWarningModal = ref(false);
+const mandatoryContextJenis = ref("");
+const waitingNextSessionInterval = ref(null);
+const confirmedExtraReportForSession = ref(null);
+
+const isWaitingForNextSession = computed(() => {
+    return (
+        waitingNextSessionInterval.value !== null &&
+        waitingNextSessionInterval.value === currentActiveInterval.value
+    );
+});
+
+function evaluateActiveSessionReminder(isInitialOrHourTick = false) {
+    if (submitSuccess.value && !isInitialOrHourTick) {
+        return;
+    }
+
+    if (activeSessionHourlyReports.value.length > 0) {
+        showMandatoryHourlyWarningModal.value = false;
+        if (
+            confirmedExtraReportForSession.value !== currentActiveInterval.value &&
+            !isWaitingForNextSession.value
+        ) {
+            showSessionAlreadyReportedModal.value = true;
+        }
+        return;
+    }
+
+    // Jika pada sesi jam aktif ini baru ada Serah Terima (Masuk Jaga / Lepas Jaga)
+    // dan BELUM ada laporan per jam, wajib tampilkan peringatan wajib isi laporan per jam
+    if (activeSessionSerahTerimas.value.length > 0) {
+        mandatoryContextJenis.value =
+            latestActiveSerahTerima.value?.jenis || "Masuk Jaga / Lepas Jaga";
+        showSessionAlreadyReportedModal.value = false;
+        showMandatoryHourlyWarningModal.value = true;
+    }
+}
+
+watch(currentActiveInterval, () => {
+    waitingNextSessionInterval.value = null;
+    confirmedExtraReportForSession.value = null;
+    showSessionAlreadyReportedModal.value = false;
+    showMandatoryHourlyWarningModal.value = false;
+    evaluateActiveSessionReminder(true);
+});
+
+function handleChooseReportAgain() {
+    confirmedExtraReportForSession.value = currentActiveInterval.value;
+    waitingNextSessionInterval.value = null;
+    showSessionAlreadyReportedModal.value = false;
+    enterFormMode("pengecekan");
+}
+
+function handleChooseWaitNextHour() {
+    waitingNextSessionInterval.value = currentActiveInterval.value;
+    showSessionAlreadyReportedModal.value = false;
+    enterFormMode("pengecekan");
+}
+
+function handleProceedMandatoryHourlyReport() {
+    showMandatoryHourlyWarningModal.value = false;
+    waitingNextSessionInterval.value = null;
+    enterFormMode("pengecekan");
+}
+
+function openPengecekanTab() {
+    enterFormMode("pengecekan");
+    evaluateActiveSessionReminder();
+}
+
+const showConfirmLeaveFormModal = ref(false);
+const confirmLeaveIntent = ref("menu"); // 'menu' | 'reload' | 'visit'
+let pendingVisitUrl = "";
+let hasFormHistoryGuard = false;
+let isBypassingPopGuard = false;
+let isAllowingUnload = false;
+let removeInertiaBeforeListener = null;
+let removePopstateGuardListener = null;
+let draftSaveTimer = null;
+
+const isActiveFormDirty = computed(() => {
+    if (submitSuccess.value || activeMode.value === "menu") {
+        return false;
+    }
+
+    switch (activeMode.value) {
+        case "pengecekan": {
+            const f = formPengecekan.value;
+            const hasUmumInput = f.pengecekan_umum.some(
+                (it) =>
+                    Boolean(it.status) ||
+                    Boolean(it.uraian && String(it.uraian).trim() !== "") ||
+                    Boolean(it.petugas_id) ||
+                    Boolean(it.catatan && String(it.catatan).trim() !== ""),
+            );
+            const hasLingkunganInput = f.lingkungan_kerja.some(
+                (it) =>
+                    Boolean(it.status) ||
+                    Boolean(it.uraian && String(it.uraian).trim() !== ""),
+            );
+            return Boolean(
+                f.petugas_id ||
+                    f.cuaca ||
+                    hasUmumInput ||
+                    hasLingkunganInput ||
+                    (f.catatan_tambahan && String(f.catatan_tambahan).trim() !== "") ||
+                    (f.lokasi_nama && String(f.lokasi_nama).trim() !== "") ||
+                    f.latitude != null ||
+                    f.longitude != null ||
+                    f.foto,
+            );
+        }
+        case "serah_terima": {
+            const f = formSerahTerima.value;
+            return Boolean(
+                f.petugas_id ||
+                    f.jenis ||
+                    (f.catatan && String(f.catatan).trim() !== "") ||
+                    (f.lokasi_nama && String(f.lokasi_nama).trim() !== "") ||
+                    f.latitude != null ||
+                    f.longitude != null ||
+                    f.foto,
+            );
+        }
+        case "keluar_jaga": {
+            const f = formKeluarJaga.value;
+            return Boolean(
+                f.petugas_id ||
+                    (f.lokasi_tujuan && String(f.lokasi_tujuan).trim() !== "") ||
+                    (f.keperluan && String(f.keperluan).trim() !== "") ||
+                    f.latitude != null ||
+                    f.longitude != null ||
+                    f.lat_awal != null ||
+                    f.lng_awal != null ||
+                    f.lat_tujuan != null ||
+                    f.lng_tujuan != null ||
+                    f.lat_kembali != null ||
+                    f.lng_kembali != null ||
+                    f.foto,
+            );
+        }
+        case "sedang_diluar": {
+            const f = formSedangDiluar.value;
+            return Boolean(
+                f.petugas_id ||
+                    (f.lokasi_nama && String(f.lokasi_nama).trim() !== "") ||
+                    f.latitude != null ||
+                    f.longitude != null ||
+                    f.foto,
+            );
+        }
+        case "kembali_jaga": {
+            const f = formKembaliJaga.value;
+            const hasIzinInput = Object.values(
+                formKembaliIzinFotos.value || {},
+            ).some(Boolean);
+            return Boolean(
+                f.petugas_id ||
+                    (f.lokasi_nama && String(f.lokasi_nama).trim() !== "") ||
+                    f.latitude != null ||
+                    f.longitude != null ||
+                    f.foto ||
+                    formKeluarJaga.value.lat_kembali != null ||
+                    formKeluarJaga.value.lng_kembali != null ||
+                    hasIzinInput,
+            );
+        }
+        default:
+            return false;
+    }
+});
+
+function getDraftStorageKey() {
+    return `sipege_keamanan_draft_${props.token || "default"}`;
+}
+
+function clearFormDraftStorage() {
+    try {
+        if (typeof window !== "undefined" && window.sessionStorage) {
+            window.sessionStorage.removeItem(getDraftStorageKey());
+        }
+    } catch {
+        // Ignore storage restriction
+    }
+}
+
+function saveFormDraftNow() {
+    if (typeof window === "undefined" || !window.sessionStorage) return;
+    if (!isActiveFormDirty.value) {
+        clearFormDraftStorage();
+        return;
+    }
+    try {
+        const mode = activeMode.value;
+        let data = null;
+        if (mode === "pengecekan") {
+            const { foto, ...rest } = formPengecekan.value;
+            data = rest;
+        } else if (mode === "serah_terima") {
+            const { foto, ...rest } = formSerahTerima.value;
+            data = rest;
+        } else if (mode === "keluar_jaga") {
+            const { foto, ...rest } = formKeluarJaga.value;
+            data = rest;
+        } else if (mode === "sedang_diluar") {
+            const { foto, ...rest } = formSedangDiluar.value;
+            data = rest;
+        } else if (mode === "kembali_jaga") {
+            const { foto, ...rest } = formKembaliJaga.value;
+            data = rest;
+        }
+        if (data) {
+            window.sessionStorage.setItem(
+                getDraftStorageKey(),
+                JSON.stringify({ mode, data, savedAt: Date.now() }),
+            );
+        }
+    } catch {
+        // Ignore quota error
+    }
+}
+
+function scheduleFormDraftSave() {
+    if (draftSaveTimer) clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(() => {
+        draftSaveTimer = null;
+        saveFormDraftNow();
+    }, 250);
+}
+
+function restoreFormDraftIfAny() {
+    if (typeof window === "undefined" || !window.sessionStorage) return;
+    try {
+        const raw = window.sessionStorage.getItem(getDraftStorageKey());
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed?.mode || !parsed?.data) return;
+        // Kedaluwarsa draf otomatis setelah 6 jam
+        if (parsed.savedAt && Date.now() - parsed.savedAt > 6 * 60 * 60 * 1000) {
+            clearFormDraftStorage();
+            return;
+        }
+
+        const mode = parsed.mode;
+        const data = parsed.data;
+        if (mode === "pengecekan") {
+            Object.assign(formPengecekan.value, { ...data, foto: null });
+        } else if (mode === "serah_terima") {
+            Object.assign(formSerahTerima.value, { ...data, foto: null });
+        } else if (mode === "keluar_jaga") {
+            Object.assign(formKeluarJaga.value, { ...data, foto: null });
+        } else if (mode === "sedang_diluar") {
+            Object.assign(formSedangDiluar.value, { ...data, foto: null });
+        } else if (mode === "kembali_jaga") {
+            Object.assign(formKembaliJaga.value, { ...data, foto: null });
+        } else {
+            return;
+        }
+
+        enterFormMode(mode);
+    } catch {
+        clearFormDraftStorage();
+    }
+}
+
+function buildGuardUrlForMode(mode) {
+    if (typeof window === "undefined") return "";
+    const url = new URL(window.location.href);
+    url.hash = `#form-${mode || "laporan"}`;
+    return url.href;
+}
+
+function ensureFormHistoryGuard(modeOverride = null) {
+    if (typeof window === "undefined" || hasFormHistoryGuard) {
+        return;
+    }
+    const targetMode = modeOverride || activeMode.value;
+    if (!targetMode || targetMode === "menu") return;
+    window.history.pushState(
+        { ...(window.history.state || {}), keamananFormGuard: true, keamananMode: targetMode },
+        "",
+        buildGuardUrlForMode(targetMode),
+    );
+    hasFormHistoryGuard = true;
+}
+
+function enterFormMode(mode) {
+    activeMode.value = mode;
+    submitSuccess.value = false;
+    ensureFormHistoryGuard(mode);
+}
+
+watch(isActiveFormDirty, (dirty) => {
+    if (typeof document !== "undefined") {
+        const overscroll = dirty ? "none" : "";
+        document.documentElement.style.overscrollBehaviorY = overscroll;
+        document.body.style.overscrollBehaviorY = overscroll;
+    }
+});
+
+watch(activeMode, (newVal, oldVal) => {
+    if (newVal !== "menu" && oldVal === "menu") {
+        ensureFormHistoryGuard(newVal);
+    }
+});
+
+watch(submitSuccess, (val) => {
+    if (val) {
+        clearFormDraftStorage();
+    }
+});
+
+watch(
+    [formPengecekan, formSerahTerima, formKeluarJaga, formSedangDiluar, formKembaliJaga],
+    () => {
+        if (activeMode.value !== "menu" && !submitSuccess.value) {
+            scheduleFormDraftSave();
+        }
+    },
+    { deep: true },
+);
+
+function clearActiveFormData() {
+    clearFormDraftStorage();
+    if (activeMode.value === "pengecekan") {
+        clearFormPengecekanFields();
+    } else if (activeMode.value === "serah_terima") {
+        resetSerahTerima();
+    } else if (activeMode.value === "keluar_jaga") {
+        resetKeluarJaga();
+    } else if (activeMode.value === "sedang_diluar") {
+        submitSuccess.value = false;
+        resetSedangDiluar();
+    } else if (activeMode.value === "kembali_jaga") {
+        submitSuccess.value = false;
+        resetKembaliJaga();
+        formKeluarJaga.value.lat_kembali = null;
+        formKeluarJaga.value.lng_kembali = null;
+        formKembaliIzinFotos.value = {};
+        errorsKembaliIzinFoto.value = {};
+    }
+}
+
+function confirmLeaveToMenu() {
+    showConfirmLeaveFormModal.value = false;
+    const intent = confirmLeaveIntent.value;
+    confirmLeaveIntent.value = "menu";
+
+    clearFormDraftStorage();
+
+    if (intent === "reload") {
+        isAllowingUnload = true;
+        window.location.reload();
+        return;
+    }
+
+    if (intent === "visit" && pendingVisitUrl) {
+        const targetUrl = pendingVisitUrl;
+        pendingVisitUrl = "";
+        isAllowingUnload = true;
+        router.visit(targetUrl);
+        return;
+    }
+
+    clearActiveFormData();
+    submitSuccess.value = false;
+    activeMode.value = "menu";
+
+    if (hasFormHistoryGuard && typeof window !== "undefined") {
+        isBypassingPopGuard = true;
+        hasFormHistoryGuard = false;
+        window.history.back();
+    } else if (
+        typeof window !== "undefined" &&
+        window.location.hash.startsWith("#form-")
+    ) {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.hash = "";
+        window.history.replaceState(window.history.state, "", cleanUrl.href);
+    }
+}
+
+function resumeEditingForm() {
+    showConfirmLeaveFormModal.value = false;
+    confirmLeaveIntent.value = "menu";
+    pendingVisitUrl = "";
+    if (activeMode.value !== "menu") {
+        ensureFormHistoryGuard(activeMode.value);
+    }
+}
+
+function requestBackToMenu() {
+    if (isActiveFormDirty.value) {
+        confirmLeaveIntent.value = "menu";
+        showConfirmLeaveFormModal.value = true;
+        return;
+    }
+    confirmLeaveIntent.value = "menu";
+    confirmLeaveToMenu();
+}
+
+function handlePopState() {
+    if (isBypassingPopGuard) {
+        isBypassingPopGuard = false;
+        return true;
+    }
+    if (activeMode.value !== "menu") {
+        hasFormHistoryGuard = false;
+        if (isActiveFormDirty.value) {
+            ensureFormHistoryGuard(activeMode.value);
+            confirmLeaveIntent.value = "menu";
+            showConfirmLeaveFormModal.value = true;
+        } else {
+            showConfirmLeaveFormModal.value = false;
+            submitSuccess.value = false;
+            activeMode.value = "menu";
+        }
+        return true;
+    }
+    return false;
+}
+
+function handleLeaveKeydown(e) {
+    if (!isActiveFormDirty.value || showConfirmLeaveFormModal.value) {
+        return;
+    }
+    const isReloadShortcut =
+        e.key === "F5" ||
+        ((e.ctrlKey || e.metaKey) && String(e.key || "").toLowerCase() === "r");
+    if (isReloadShortcut) {
+        e.preventDefault();
+        e.stopPropagation();
+        confirmLeaveIntent.value = "reload";
+        showConfirmLeaveFormModal.value = true;
+    }
+}
+
+function handleInertiaBeforeVisit(event) {
+    if (!isActiveFormDirty.value || isAllowingUnload) {
+        return;
+    }
+    const method = String(event?.detail?.visit?.method || "get").toLowerCase();
+    if (method === "get") {
+        event.preventDefault();
+        pendingVisitUrl = event?.detail?.visit?.url?.href || "";
+        confirmLeaveIntent.value = "visit";
+        showConfirmLeaveFormModal.value = true;
+        return false;
+    }
+}
+
+function handleBeforeUnload(e) {
+    if (isActiveFormDirty.value && !isAllowingUnload) {
+        saveFormDraftNow();
+        e.preventDefault();
+        e.returnValue = "";
+        return "";
+    }
+}
+
+const activeModeLabel = computed(() => {
+    switch (activeMode.value) {
+        case "pengecekan":
+            return "1. Laporan Pengecekan Per Jam";
+        case "serah_terima":
+            return "2. Serah Terima Jaga";
+        case "keluar_jaga":
+            return "3. Izin Keluar Jaga";
+        case "sedang_diluar":
+            return "4. Sedang di Luar Pos";
+        case "kembali_jaga":
+            return "5. Kembali Jaga ke Pos";
+        default:
+            return "Menu Pilihan";
+    }
+});
 
 const izinsSedangKeluar = computed(() => {
     return (props.mutasiAktif?.izins || []).filter(
@@ -1636,139 +2249,21 @@ const formattedTanggalHariIni = computed(() => {
                     </div>
                 </div>
 
-                <!-- Petunjuk Singkat -->
+                <!-- BAR KEMBALI KE MENU PILIHAN (TAMPIL HANYA SAAT MEMBUKA FORM) -->
                 <div
-                    class="mt-3 p-2.5 sm:p-3 bg-white/10 rounded-xl border border-white/15 text-[11px] sm:text-[11.5px] text-sky-100 leading-relaxed flex items-start gap-2"
+                    v-if="activeMode !== 'menu'"
+                    class="mt-3.5 pt-3 border-t border-white/20 flex items-center justify-between gap-2 flex-wrap"
                 >
-                    <Sparkles class="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
-                    <span>
-                        Waktu pelaporan tercatat <strong>otomatis</strong> dan
-                        langsung disinkronkan ke Dashboard SPPG.
+                    <button
+                        type="button"
+                        @click="requestBackToMenu"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-white/25 cursor-pointer transition-colors"
+                    >
+                        <span>← Kembali ke Menu Pilihan</span>
+                    </button>
+                    <span class="px-2.5 py-1 rounded-lg bg-white text-sky-950 text-[11px] font-black shadow-2xs">
+                        {{ activeModeLabel }}
                     </span>
-                </div>
-
-                <!-- SWITCH MODE FORM (RESPONSIVE GRID) -->
-                <!-- Tab Mode Pilihan Form: Pengecekan, Serah Terima, Keluar Jaga, Sedang Diluar, Kembali Jaga -->
-                <div
-                    class="mt-3.5 pt-3 border-t border-white/20 grid grid-cols-2 sm:grid-cols-5 gap-1.5 sm:gap-2"
-                >
-                    <!-- 1. TAB PENGECEKAN -->
-                    <button
-                        type="button"
-                        @click="
-                            () => {
-                                activeMode = 'pengecekan';
-                                submitSuccess = false;
-                            }
-                        "
-                        :class="[
-                            activeMode === 'pengecekan'
-                                ? 'bg-white text-sky-950 font-black shadow-md ring-2 ring-white/70'
-                                : 'bg-white/10 text-white hover:bg-white/20 border border-white/15',
-                            'py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 text-center',
-                        ]"
-                    >
-                        <Clock class="h-3.5 w-3.5 shrink-0" />
-                        <span class="truncate">Pengecekan</span>
-                    </button>
-
-                    <!-- 2. TAB SERAH TERIMA -->
-                    <button
-                        type="button"
-                        @click="
-                            () => {
-                                activeMode = 'serah_terima';
-                                submitSuccess = false;
-                            }
-                        "
-                        :class="[
-                            activeMode === 'serah_terima'
-                                ? 'bg-white text-indigo-950 font-black shadow-md ring-2 ring-white/70'
-                                : 'bg-white/10 text-white hover:bg-white/20 border border-white/15',
-                            'py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 text-center',
-                        ]"
-                    >
-                        <ArrowLeftRight class="h-3.5 w-3.5 shrink-0" />
-                        <span class="truncate">Serah Terima</span>
-                    </button>
-
-                    <!-- 3. TAB KELUAR JAGA -->
-                    <button
-                        type="button"
-                        @click="
-                            () => {
-                                activeMode = 'keluar_jaga';
-                                submitSuccess = false;
-                            }
-                        "
-                        :class="[
-                            activeMode === 'keluar_jaga'
-                                ? 'bg-amber-400 text-amber-950 font-black shadow-md ring-2 ring-amber-300'
-                                : 'bg-white/10 text-white hover:bg-white/20 border border-white/15',
-                            'py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 text-center',
-                        ]"
-                    >
-                        <LogOut class="h-3.5 w-3.5 shrink-0" />
-                        <span class="truncate">Keluar Jaga</span>
-                    </button>
-
-                    <!-- 4. TAB SEDANG DILUAR -->
-                    <button
-                        type="button"
-                        @click="
-                            () => {
-                                activeMode = 'sedang_diluar';
-                                submitSuccess = false;
-                            }
-                        "
-                        :class="[
-                            activeMode === 'sedang_diluar'
-                                ? 'bg-sky-300 text-sky-950 font-black shadow-md ring-2 ring-sky-200'
-                                : 'bg-white/10 text-white hover:bg-white/20 border border-white/15',
-                            'py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 text-center',
-                        ]"
-                    >
-                        <MapPin class="h-3.5 w-3.5 shrink-0" />
-                        <span class="truncate">Sedang Diluar</span>
-                    </button>
-
-                    <!-- 5. TAB KEMBALI JAGA -->
-                    <button
-                        type="button"
-                        @click="
-                            () => {
-                                activeMode = 'kembali_jaga';
-                                submitSuccess = false;
-                            }
-                        "
-                        :class="[
-                            activeMode === 'kembali_jaga'
-                                ? 'bg-white text-emerald-950 font-black shadow-md ring-2 ring-white/70'
-                                : 'bg-white/10 text-white hover:bg-white/20 border border-white/15',
-                            'col-span-2 sm:col-span-1 py-2 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 text-center',
-                        ]"
-                    >
-                        <LogIn class="h-3.5 w-3.5 shrink-0" />
-                        <span class="truncate">Kembali Jaga</span>
-                    </button>
-
-                    <button
-                        v-if="izinsSedangKeluar.length > 0"
-                        type="button"
-                        @click="
-                            () => {
-                                activeMode = 'kembali_jaga';
-                                submitSuccess = false;
-                            }
-                        "
-                        class="col-span-2 sm:col-span-5 py-2 px-3 rounded-xl text-xs bg-rose-600 hover:bg-rose-700 text-white font-bold animate-pulse cursor-pointer flex items-center justify-center gap-1.5 text-center transition-colors shadow-xs"
-                    >
-                        <LogIn class="h-3.5 w-3.5 shrink-0" />
-                        <span
-                            >{{ izinsSedangKeluar.length }} Petugas Sedang di
-                            Luar Pos (Klik untuk Kembali Jaga)</span
-                        >
-                    </button>
                 </div>
             </div>
         </header>
@@ -1797,7 +2292,14 @@ const formattedTanggalHariIni = computed(() => {
                         {{ successText }}
                     </p>
                 </div>
-                <div class="pt-1 flex items-center justify-center gap-2">
+                <div class="pt-1 flex flex-col sm:flex-row items-center justify-center gap-2">
+                    <button
+                        type="button"
+                        @click="confirmLeaveToMenu"
+                        class="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                        <span>← Pilih Jenis Laporan Lain</span>
+                    </button>
                     <button
                         type="button"
                         @click="
@@ -1806,9 +2308,13 @@ const formattedTanggalHariIni = computed(() => {
                                     resetSerahTerima();
                                 else if (activeMode === 'keluar_jaga')
                                     resetKeluarJaga();
-                                else if (activeMode === 'kembali_jaga')
+                                else if (activeMode === 'sedang_diluar') {
+                                    submitSuccess = false;
+                                    resetSedangDiluar();
+                                } else if (activeMode === 'kembali_jaga') {
+                                    submitSuccess = false;
                                     resetKembaliJaga();
-                                else resetPengecekan();
+                                } else resetPengecekan();
                             }
                         "
                         class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
@@ -1820,12 +2326,248 @@ const formattedTanggalHariIni = computed(() => {
             </div>
 
             <!-- ============================================================ -->
+            <!-- MODE 0: MENU PILIHAN AWAL (MAU LAPOR APA?)                   -->
+            <!-- ============================================================ -->
+            <div
+                v-else-if="activeMode === 'menu'"
+                class="space-y-3 sm:space-y-3.5 animate-in fade-in"
+            >
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-1">
+                    <h2 class="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
+                        <ShieldCheck class="h-5 w-5 text-sky-600 shrink-0" />
+                        <span>Mau Melaporkan Apa Sekarang?</span>
+                    </h2>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        Silakan pilih jenis laporan mutasi keamanan sesuai aktivitas Anda saat ini agar seluruh catatan jaga tercatat lengkap.
+                    </p>
+                </div>
+
+                <!-- Alert khusus jika sesi baru Serah Terima saja tanpa laporan per jam -->
+                <div
+                    v-if="activeSessionSerahTerimas.length > 0 && activeSessionHourlyReports.length === 0"
+                    class="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 flex items-start gap-2.5 text-xs text-amber-950 shadow-2xs"
+                >
+                    <AlertTriangle class="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                        <strong class="block font-black">
+                            Pengingat Wajib Laporan Per Jam ({{ currentActiveInterval }})
+                        </strong>
+                        <span>
+                            Sesi ini baru mencatat <strong>{{ latestActiveSerahTerima?.jenis || "Serah Terima Jaga" }}</strong>. Jangan lupa tetap mengisi <strong>Laporan Pengecekan Per Jam</strong> juga!
+                        </span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-2.5 sm:gap-3">
+                    <!-- 1. Pengecekan Per Jam -->
+                    <button
+                        type="button"
+                        @click="openPengecekanTab"
+                        class="w-full text-left bg-white hover:bg-sky-50/70 active:scale-[0.99] rounded-2xl border-2 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3"
+                        :class="
+                            activeSessionSerahTerimas.length > 0 && activeSessionHourlyReports.length === 0
+                                ? 'border-amber-400 ring-2 ring-amber-200/70'
+                                : 'border-slate-200 hover:border-sky-300'
+                        "
+                    >
+                        <div class="flex items-start gap-3 min-w-0 flex-1">
+                            <div class="h-11 w-11 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0 border border-sky-200">
+                                <Clock class="h-5 w-5" />
+                            </div>
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-sm font-black text-slate-900">1. Laporan Pengecekan Per Jam</span>
+                                    <span
+                                        v-if="activeSessionHourlyReports.length > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                    >
+                                        ✓ Sudah Dilaporkan ({{ activeSessionHourlyReports.length }})
+                                    </span>
+                                    <span
+                                        v-else-if="activeSessionSerahTerimas.length > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-200 animate-pulse"
+                                    >
+                                        Wajib Diisi
+                                    </span>
+                                    <span
+                                        v-else
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200"
+                                    >
+                                        Sesi {{ currentActiveInterval }}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-600 leading-relaxed">
+                                    Pengecekan rutin kondisi 21 area kerja SPPG, situasi sekitar, tamu/supplier & foto langsung setiap jam.
+                                </p>
+                            </div>
+                        </div>
+                    </button>
+
+                    <!-- 2. Serah Terima Jaga -->
+                    <button
+                        type="button"
+                        @click="enterFormMode('serah_terima')"
+                        class="w-full text-left bg-white hover:bg-indigo-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-indigo-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3"
+                    >
+                        <div class="flex items-start gap-3 min-w-0 flex-1">
+                            <div class="h-11 w-11 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 border border-indigo-200">
+                                <ArrowLeftRight class="h-5 w-5" />
+                            </div>
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-sm font-black text-slate-900">2. Serah Terima (Masuk Jaga / Lepas Jaga)</span>
+                                    <span
+                                        v-if="activeSessionSerahTerimas.length > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200"
+                                    >
+                                        Tercatat: {{ latestActiveSerahTerima?.jenis }}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-600 leading-relaxed">
+                                    Wajib diisi saat petugas mulai bertugas (Masuk Jaga) atau mengakhiri giliran jaga (Lepas Jaga).
+                                </p>
+                            </div>
+                        </div>
+                    </button>
+
+                    <!-- 3. Keluar Jaga -->
+                    <button
+                        type="button"
+                        @click="enterFormMode('keluar_jaga')"
+                        class="w-full text-left bg-white hover:bg-amber-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-amber-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3"
+                    >
+                        <div class="flex items-start gap-3 min-w-0 flex-1">
+                            <div class="h-11 w-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
+                                <LogOut class="h-5 w-5" />
+                            </div>
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <span class="text-sm font-black text-slate-900 block">3. Izin Keluar Jaga</span>
+                                <p class="text-xs text-slate-600 leading-relaxed">
+                                    Diisi sebelum meninggalkan pos SPPG sementara (dinas luar, pengawalan, atau keperluan mendesak).
+                                </p>
+                            </div>
+                        </div>
+                    </button>
+
+                    <!-- 4. Sedang di Luar -->
+                    <button
+                        type="button"
+                        @click="enterFormMode('sedang_diluar')"
+                        class="w-full text-left bg-white hover:bg-sky-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-sky-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3"
+                    >
+                        <div class="flex items-start gap-3 min-w-0 flex-1">
+                            <div class="h-11 w-11 rounded-2xl bg-cyan-100 text-cyan-700 flex items-center justify-center shrink-0 border border-cyan-200">
+                                <MapPin class="h-5 w-5" />
+                            </div>
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-sm font-black text-slate-900">4. Sedang di Luar Pos</span>
+                                    <span
+                                        v-if="izinsSedangKeluar.length > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200"
+                                    >
+                                        {{ izinsSedangKeluar.length }} Sedang Keluar
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-600 leading-relaxed">
+                                    Update posisi & foto langsung ketika petugas telah tiba di tujuan atau sedang bertugas di luar pos.
+                                </p>
+                            </div>
+                        </div>
+                    </button>
+
+                    <!-- 5. Kembali Jaga -->
+                    <button
+                        type="button"
+                        @click="enterFormMode('kembali_jaga')"
+                        class="w-full text-left bg-white hover:bg-emerald-50/70 active:scale-[0.99] rounded-2xl border p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3"
+                        :class="
+                            izinsSedangKeluar.length > 0
+                                ? 'border-rose-300 ring-2 ring-rose-200/70'
+                                : 'border-slate-200 hover:border-emerald-300'
+                        "
+                    >
+                        <div class="flex items-start gap-3 min-w-0 flex-1">
+                            <div class="h-11 w-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200">
+                                <LogIn class="h-5 w-5" />
+                            </div>
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-sm font-black text-slate-900">5. Kembali Jaga ke Pos</span>
+                                    <span
+                                        v-if="izinsSedangKeluar.length > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white animate-pulse"
+                                    >
+                                        {{ izinsSedangKeluar.length }} Petugas Perlu Konfirmasi Kembali
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-600 leading-relaxed">
+                                    Konfirmasi tiba kembali di Pos Penjagaan SPPG setelah selesai izin keluar jaga.
+                                </p>
+                            </div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
             <!-- MODE 1: LAPORAN PENGECEKAN                                   -->
             <!-- ============================================================ -->
             <div
                 v-else-if="activeMode === 'pengecekan'"
                 class="space-y-3.5 sm:space-y-4"
             >
+                <!-- MODE STANDBY MENUNGGU SESI JAM BERIKUTNYA -->
+                <div
+                    v-if="isWaitingForNextSession"
+                    class="bg-white rounded-2xl border-2 border-amber-300 p-5 sm:p-6 shadow-sm text-center space-y-4 animate-in fade-in"
+                >
+                    <div
+                        class="h-14 w-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto border border-amber-200"
+                    >
+                        <Clock class="h-7 w-7" />
+                    </div>
+                    <div class="space-y-1.5">
+                        <span
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold border border-emerald-200"
+                        >
+                            <CheckCircle2 class="h-3.5 w-3.5" />
+                            Sesi {{ currentActiveInterval }} Sudah Terlaporkan
+                        </span>
+                        <h2 class="text-base sm:text-lg font-black text-slate-900 pt-1">
+                            Menunggu Sesi Jam Berikutnya
+                        </h2>
+                        <p class="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+                            Anda memilih untuk menunggu giliran laporan berikutnya pada rentang
+                            <strong class="text-slate-900">{{ nextActiveInterval }}</strong>.
+                            Formulir akan terbuka otomatis ketika pergantian jam tiba.
+                        </p>
+                    </div>
+
+                    <div
+                        class="inline-flex flex-col items-center px-5 py-3 rounded-2xl bg-slate-900 text-white shadow-xs"
+                    >
+                        <span class="text-[10px] uppercase tracking-wider text-sky-300 font-bold">
+                            Sisa Waktu Menuju {{ nextActiveInterval }}
+                        </span>
+                        <span class="text-2xl font-mono font-black tracking-widest mt-0.5 tabular-nums">
+                            {{ countdownToNextHourText }}
+                        </span>
+                    </div>
+
+                    <div class="pt-1 flex flex-col sm:flex-row items-center justify-center gap-2">
+                        <button
+                            type="button"
+                            @click="handleChooseReportAgain"
+                            class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                            <Send class="h-3.5 w-3.5" />
+                            <span>Tetap Buat Laporan Tambahan Sekarang</span>
+                        </button>
+                    </div>
+                </div>
+
+                <template v-else>
                 <!-- Informasi jika rentang jam ini telah terisi laporan sebelumnya -->
                 <div
                     v-if="filledJamMap[currentActiveInterval]?.length > 0"
@@ -2947,6 +3689,7 @@ const formattedTanggalHariIni = computed(() => {
                         }}</span>
                     </button>
                 </div>
+                </template>
             </div>
 
             <!-- ============================================================ -->
@@ -5483,5 +6226,210 @@ const formattedTanggalHariIni = computed(() => {
                 </div>
             </div>
         </div>
+
+        <!-- MODAL 9: PERINGATAN SESI JAM AKTIF SUDAH DILAPORKAN -->
+        <Teleport to="body">
+            <div
+                v-if="showSessionAlreadyReportedModal"
+                class="fixed inset-0 z-[10000] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in"
+            >
+                <div
+                    class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95"
+                >
+                    <div class="flex items-start gap-3">
+                        <div
+                            class="h-11 w-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200"
+                        >
+                            <CheckCircle2 class="h-6 w-6" />
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <span
+                                class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold uppercase tracking-wider"
+                            >
+                                Sudah Terlaporkan
+                            </span>
+                            <h3 class="text-sm sm:text-base font-black text-slate-900 mt-1 leading-snug">
+                                Sesi {{ currentActiveInterval }} Sudah Dilaporkan
+                            </h3>
+                            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                                Laporan pengecekan per jam untuk sesi
+                                <strong class="text-slate-900">{{ currentActiveInterval }}</strong>
+                                sudah tercatat ({{ activeSessionHourlyReports.length }} laporan).
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="max-h-36 overflow-y-auto space-y-1.5 bg-slate-50 p-2.5 rounded-2xl border border-slate-200">
+                        <div
+                            v-for="(rep, rIdx) in activeSessionHourlyReports"
+                            :key="rep.id || rIdx"
+                            class="p-2 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between gap-2 text-xs"
+                        >
+                            <div class="min-w-0">
+                                <span class="font-bold text-slate-900 block truncate">
+                                    #{{ rIdx + 1 }}. {{ rep.petugas_nama || "Petugas Keamanan" }}
+                                </span>
+                                <span class="text-[10.5px] font-mono text-slate-500">
+                                    Pukul {{ formatWaktuWita(rep.waktu_cek) }}
+                                </span>
+                            </div>
+                            <span
+                                :class="[
+                                    'px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0',
+                                    rep.kondisi === 'Tidak Aman'
+                                        ? 'bg-rose-100 text-rose-700'
+                                        : 'bg-emerald-100 text-emerald-700',
+                                ]"
+                            >
+                                {{ rep.kondisi || "Aman" }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <p class="text-[11px] text-slate-500 text-center">
+                        Apakah Anda ingin membuat laporan tambahan lagi untuk sesi ini, atau menunggu jam berikutnya ({{ nextActiveInterval }})?
+                    </p>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                        <button
+                            type="button"
+                            @click="handleChooseWaitNextHour"
+                            class="w-full py-2.5 px-3.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                            <Clock class="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                            <span>Tunggu Jam Berikutnya</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="handleChooseReportAgain"
+                            class="w-full py-2.5 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                            <Send class="h-3.5 w-3.5 shrink-0" />
+                            <span>Buat Laporan Lagi</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- MODAL 10: PERINGATAN WAJIB ISI LAPORAN PER JAM (SAAT BARU MASUK / LEPAS JAGA) -->
+        <Teleport to="body">
+            <div
+                v-if="showMandatoryHourlyWarningModal"
+                class="fixed inset-0 z-[10005] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in"
+            >
+                <div
+                    class="bg-white rounded-3xl border-2 border-amber-400 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95"
+                >
+                    <div class="flex items-start gap-3">
+                        <div
+                            class="h-12 w-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-300"
+                        >
+                            <AlertTriangle class="h-6 w-6" />
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <span
+                                class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-black uppercase tracking-wider"
+                            >
+                                Wajib Diisi
+                            </span>
+                            <h3 class="text-sm sm:text-base font-black text-slate-900 mt-1 leading-snug">
+                                Wajib Isi Laporan Per Jam ({{ currentActiveInterval }})
+                            </h3>
+                        </div>
+                    </div>
+
+                    <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1.5 leading-relaxed">
+                        <p>
+                            Pada sesi aktif <strong>{{ currentActiveInterval }}</strong>, saat ini baru tercatat laporan
+                            <strong>Serah Terima ({{ mandatoryContextJenis || "Masuk Jaga / Lepas Jaga" }})</strong> dan
+                            <strong>belum ada Laporan Pengecekan Per Jam</strong>.
+                        </p>
+                        <p class="font-bold text-rose-700">
+                            Laporan Masuk Jaga / Lepas Jaga tidak menggantikan pengecekan rutin — Anda wajib mengisi Laporan Pengecekan Per Jam juga untuk sesi ini.
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        @click="handleProceedMandatoryHourlyReport"
+                        class="w-full py-3 px-4 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow-md transition-colors cursor-pointer flex items-center justify-center gap-2"
+                    >
+                        <ShieldCheck class="h-4 w-4 shrink-0" />
+                        <span>Isi Laporan Per Jam Sekarang</span>
+                    </button>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- MODAL 11: KONFIRMASI KELUAR / REFRESH SAAT PROSES MENGISI LAPORAN -->
+        <Teleport to="body">
+            <div
+                v-if="showConfirmLeaveFormModal"
+                class="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-xs"
+                @click.self="resumeEditingForm"
+            >
+                <div
+                    class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-rose-200 p-6 animate-in fade-in zoom-in-95 duration-200"
+                >
+                    <div class="flex items-start gap-3 mb-4">
+                        <div
+                            class="h-11 w-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0"
+                        >
+                            <AlertTriangle class="h-6 w-6" />
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-base font-black text-slate-900 leading-tight">
+                                {{
+                                    confirmLeaveIntent === "reload"
+                                        ? "Muat Ulang Halaman Laporan?"
+                                        : confirmLeaveIntent === "visit"
+                                          ? "Tinggalkan Halaman Laporan?"
+                                          : "Batalkan Pengisian Laporan?"
+                                }}
+                            </h3>
+                            <p class="text-[11px] font-bold text-rose-700 mt-0.5">
+                                {{ activeModeLabel }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        class="rounded-2xl bg-rose-50 border border-rose-200/80 p-3.5 text-xs text-slate-700 leading-relaxed mb-5"
+                    >
+                        {{
+                            confirmLeaveIntent === "reload"
+                                ? "Anda sedang mengisi formulir laporan yang belum dikirim. Jika halaman di-refresh sekarang, semua isian dan foto yang sudah dimasukkan akan terhapus."
+                                : confirmLeaveIntent === "visit"
+                                  ? "Anda sedang mengisi formulir laporan yang belum dikirim. Jika berpindah halaman sekarang, semua isian dan foto yang sudah dimasukkan akan terhapus."
+                                  : "Anda sedang mengisi formulir laporan yang belum dikirim. Jika kembali ke menu pilihan sekarang, semua isian dan foto yang sudah dimasukkan akan terhapus."
+                        }}
+                    </div>
+
+                    <div class="flex flex-col-reverse sm:flex-row gap-2.5">
+                        <button
+                            type="button"
+                            @click="confirmLeaveToMenu"
+                            class="w-full sm:w-1/2 py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-md transition-colors cursor-pointer"
+                        >
+                            {{
+                                confirmLeaveIntent === "reload"
+                                    ? "Ya, Muat Ulang"
+                                    : confirmLeaveIntent === "visit"
+                                      ? "Ya, Tinggalkan"
+                                      : "Ya, Kembali ke Menu"
+                            }}
+                        </button>
+                        <button
+                            type="button"
+                            @click="resumeEditingForm"
+                            class="w-full sm:w-1/2 py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-md transition-colors cursor-pointer"
+                        >
+                            Lanjut Mengisi
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </div>
 </template>

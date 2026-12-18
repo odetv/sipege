@@ -14,10 +14,12 @@ import {
     navigatingTargetSearch,
     activeAppLayoutCount,
 } from "@/Services/navigationSkeletonState";
+import { initFormNavigationGuard } from "@/Services/formNavigationGuard";
 import PageRouteSkeleton from "@/Components/Skeletons/PageRouteSkeleton.vue";
 
 const appName = import.meta.env.VITE_APP_NAME || "SIPEGE";
 
+initFormNavigationGuard();
 initNavigationSkeletonListeners();
 
 router.on("success", (event) => {

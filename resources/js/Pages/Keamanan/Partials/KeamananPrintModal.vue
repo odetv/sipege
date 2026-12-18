@@ -72,7 +72,7 @@ const securitySigners = computed(() => {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/70 backdrop-blur-xs overflow-y-auto print:p-0 print:bg-white print:static"
+            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/70 backdrop-blur-xs overflow-y-auto print:p-0 print:bg-white print:static"
             style="z-index: 99999;"
         >
             <div

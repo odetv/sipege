@@ -14,6 +14,7 @@ use App\Http\Controllers\KeuanganController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LaporanController;
 use App\Http\Controllers\PeriodeController;
+use App\Http\Controllers\PersuratanController;
 use App\Http\Controllers\PenerimaanController;
 use App\Http\Controllers\PetugasController;
 use App\Http\Controllers\PetunjukController;
@@ -343,6 +344,23 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/reverse-geocode', [KeamananController::class, 'reverseGeocodeAuth'])->name('reverse-geocode');
         Route::get('/export-data', [KeamananController::class, 'exportData'])->name('export-data');
         Route::delete('/{id}', [KeamananController::class, 'destroy'])->name('destroy');
+    });
+
+    // Menu Persuratan & Disposisi SPPG
+    Route::prefix('persuratan')->name('persuratan.')->group(function () {
+        Route::get('/', [PersuratanController::class, 'index'])->name('index');
+        Route::get('/next-number', [PersuratanController::class, 'nextNumber'])->name('next-number');
+        Route::get('/file/{uuid}', [PersuratanController::class, 'streamFile'])->name('file.stream');
+        Route::post('/', [PersuratanController::class, 'store'])->name('store');
+        Route::put('/{id}', [PersuratanController::class, 'update'])->name('update');
+        Route::delete('/{id}', [PersuratanController::class, 'destroy'])->name('destroy');
+        Route::patch('/{id}/status', [PersuratanController::class, 'quickStatus'])->name('status');
+        Route::post('/{id}/disposisi', [PersuratanController::class, 'storeDisposisi'])->name('disposisi.store');
+        Route::patch('/disposisi/{disposisiId}', [PersuratanController::class, 'updateDisposisi'])->name('disposisi.update');
+        Route::delete('/disposisi/{disposisiId}', [PersuratanController::class, 'destroyDisposisi'])->name('disposisi.destroy');
+        Route::post('/klasifikasi', [PersuratanController::class, 'storeKlasifikasi'])->name('klasifikasi.store');
+        Route::put('/klasifikasi/{id}', [PersuratanController::class, 'updateKlasifikasi'])->name('klasifikasi.update');
+        Route::delete('/klasifikasi/{id}', [PersuratanController::class, 'destroyKlasifikasi'])->name('klasifikasi.destroy');
     });
 
     // Menu Laporan SPPG

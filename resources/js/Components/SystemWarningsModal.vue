@@ -8,6 +8,7 @@ import {
     Image as ImageIcon,
     Camera,
     Store,
+    Mail,
     ArrowRight,
     BellRing,
     CheckCircle2,
@@ -150,6 +151,30 @@ const warningItems = computed(() => {
             routeName: "laporan.laporan-harian",
             routeParams: {},
             icon: Camera,
+        });
+    }
+
+    // 6. Peringatan Persuratan & Disposisi Belum Selesai / Mendekati Tenggat
+    const suratWarn = page.props?.persuratanWarning;
+    if (suratWarn && Number(suratWarn.open_count || 0) > 0) {
+        const overdue = Number(suratWarn.overdue_count || 0);
+        const dueSoon = Number(suratWarn.due_soon_count || 0);
+        const previews = Array.isArray(suratWarn.preview_titles) ? suratWarn.preview_titles.filter(Boolean) : [];
+        const previewText = previews.length > 0 ? ` (${previews.join(", ")})` : "";
+        let badge = `${suratWarn.open_count} Agenda`;
+        if (overdue > 0) badge = `${overdue} Terlambat`;
+        else if (dueSoon > 0) badge = `${dueSoon} Tenggat Dekat`;
+
+        items.push({
+            id: "persuratan",
+            title: `${suratWarn.open_count} Surat / Disposisi Menunggu Tindak Lanjut`,
+            badge,
+            tone: overdue > 0 ? "rose" : "amber",
+            description: `Terdapat ${suratWarn.open_count} agenda persuratan aktif (${overdue} melewati batas waktu, ${dueSoon} mendekati H+3)${previewText}.`,
+            actionLabel: "Kelola Persuratan",
+            routeName: "persuratan.index",
+            routeParams: { tab: "tindak_lanjut" },
+            icon: Mail,
         });
     }
 

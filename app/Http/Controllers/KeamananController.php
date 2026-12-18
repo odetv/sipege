@@ -2605,7 +2605,7 @@ class KeamananController extends Controller
 
                     return ($repDate === $sessionDate || $repDate === null);
                 })
-                ->map(function ($d) use ($sessionDate) {
+                ->map(function ($d) use ($sessionDate, $token) {
                     $repTanggal = $d->mutasi?->tanggal
                         ? Carbon::parse($d->mutasi->tanggal)->toDateString()
                         : ($d->created_at ? Carbon::parse($d->created_at)->toDateString() : $sessionDate);
@@ -2824,7 +2824,10 @@ class KeamananController extends Controller
 
             $reportsInInterval = $reportsCollector->sortBy('waktu_cek')->values()->all();
 
-            $isCurrentActive = ($i === $currentHour && $sessionDate === $currentDateWita);
+            $slotStart = Carbon::parse($sessionDate . ' 00:00:00', 'Asia/Makassar')->addHours($i);
+            $slotEnd = $slotStart->copy()->addHour();
+            $isCurrentActive = ($nowWita->gte($slotStart) && $nowWita->lt($slotEnd));
+            $isSlotPast = $nowWita->gte($slotEnd);
             if ($isCurrentActive) {
                 $activeSessionReportCount = count($reportsInInterval);
             }
@@ -2840,6 +2843,7 @@ class KeamananController extends Controller
                 'is_next_day' => $seq['is_next_day'],
                 'hour_index' => $i,
                 'is_active' => $isCurrentActive,
+                'is_past' => $isSlotPast,
                 'report_count' => count($reportsInInterval),
                 'status' => $statusSesi,
                 'petugas_names' => $petugasNames,
@@ -2847,10 +2851,64 @@ class KeamananController extends Controller
             ];
         }
 
+        // Hitung Jam Kerja & Kuota Per Petugas Keamanan (24 Jam / Jumlah Petugas)
+        $jumlahPetugasKeamanan = max(1, $petugasMonitoringList->count());
+        $targetJamPerPetugas = (24 % $jumlahPetugasKeamanan === 0)
+            ? intdiv(24, $jumlahPetugasKeamanan)
+            : round(24 / $jumlahPetugasKeamanan, 1);
+
+        $sesiCollection = collect($sesiList);
+        $petugasMonitoringList = $petugasMonitoringList->map(function ($pet) use ($sesiCollection, $jumlahPetugasKeamanan, $targetJamPerPetugas) {
+            $petId = (int) ($pet['id'] ?? 0);
+
+            $jamSudah = 0;
+            $sisaSesiTersedia = 0;
+
+            foreach ($sesiCollection as $sesi) {
+                $petWorkedInSlot = collect($sesi['reports'] ?? [])->contains(function ($r) use ($petId) {
+                    if ((int) ($r['petugas_id'] ?? 0) !== $petId) {
+                        return false;
+                    }
+                    // Serah Terima Lepas Jaga pada menit pergantian shift tidak menambah jam kerja ekstra
+                    if (($r['tipe_laporan'] ?? '') === 'serah_terima') {
+                        return stripos((string) ($r['kategori_label'] ?? ''), 'Masuk Jaga') !== false;
+                    }
+                    return true;
+                });
+
+                if ($petWorkedInSlot) {
+                    $jamSudah++;
+                } elseif (empty($sesi['is_past'])) {
+                    $sisaSesiTersedia++;
+                }
+            }
+
+            $jamBelum = max(0, round($targetJamPerPetugas - $jamSudah, 1));
+            $jamTerlewat = max(0, round($jamBelum - $sisaSesiTersedia, 1));
+            $persenKerja = $targetJamPerPetugas > 0
+                ? min(100, (int) round(($jamSudah / $targetJamPerPetugas) * 100))
+                : 0;
+
+            $pet['kerja_summary'] = [
+                'jumlah_petugas' => $jumlahPetugasKeamanan,
+                'target_jam' => $targetJamPerPetugas,
+                'jam_sudah' => $jamSudah,
+                'jam_belum' => $jamBelum,
+                'jam_terlewat' => $jamTerlewat,
+                'sisa_sesi_siklus' => $sisaSesiTersedia,
+                'persen' => $persenKerja,
+            ];
+
+            return $pet;
+        })->values();
+
         // Summary Keseluruhan Siklus Shift 24 Jam
-        $allReports = collect($sesiList)->flatMap(fn($s) => $s['reports']);
+        $allReports = $sesiCollection->flatMap(fn($s) => $s['reports']);
         $totalTerlapor = $allReports->count();
-        $totalIntervalTerisi = collect($sesiList)->filter(fn($s) => $s['report_count'] > 0)->count();
+        $totalIntervalTerisi = $sesiCollection->filter(fn($s) => $s['report_count'] > 0)->count();
+        $totalIntervalTerlewat = $sesiCollection->filter(fn($s) => $s['report_count'] === 0 && !empty($s['is_past']))->count();
+        $totalIntervalSisaBelum = $sesiCollection->filter(fn($s) => $s['report_count'] === 0 && empty($s['is_past']))->count();
+        $totalBelumTerpenuhi = max(0, 24 - $totalIntervalTerisi);
         $totalInsiden = $allReports->filter(fn($r) => $r['kondisi'] === 'Tidak Aman')->count();
         $countSedangKeluar = $allIzins->filter(fn($i) => $i->status === 'Sedang Keluar')->count();
 
@@ -2860,6 +2918,11 @@ class KeamananController extends Controller
                 'summary' => [
                     'total_terlapor' => $totalTerlapor,
                     'total_interval_terisi' => $totalIntervalTerisi,
+                    'total_interval_terlewat' => $totalIntervalTerlewat,
+                    'total_interval_sisa_belum' => $totalIntervalSisaBelum,
+                    'total_belum_terpenuhi' => $totalBelumTerpenuhi,
+                    'jumlah_petugas_keamanan' => $jumlahPetugasKeamanan,
+                    'target_jam_per_petugas' => $targetJamPerPetugas,
                     'total_insiden' => $totalInsiden,
                     'count_sedang_keluar' => $countSedangKeluar,
                     'status_keseluruhan' => $totalInsiden > 0 ? 'Tidak Aman' : 'Aman',

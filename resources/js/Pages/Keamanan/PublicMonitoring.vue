@@ -103,6 +103,12 @@ const props = defineProps({
     },
 });
 
+function formatJamLabel(val) {
+    const n = Number(val ?? 0);
+    if (!Number.isFinite(n)) return "0";
+    return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(".", ",");
+}
+
 // Sesi Aktif Saat Ini
 const activeSession = computed(() => {
     return (
@@ -133,6 +139,10 @@ function expandActive() {
     if (activeSession.value) {
         expandedSessions.value[activeSession.value] = true;
     }
+}
+
+function getSessionPhotos(sesi) {
+    return (sesi?.reports || []).filter((r) => Boolean(r?.foto_url));
 }
 
 // Hitung Jarak Geodesik (Haversine) dari Titik Koordinat ke SPPG
@@ -476,7 +486,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div
-        class="min-h-screen bg-slate-100/70 text-slate-800 font-sans pb-16 antialiased selection:bg-emerald-100 selection:text-emerald-900"
+        class="min-h-screen overflow-x-hidden bg-slate-100/70 text-slate-800 font-sans pb-16 antialiased selection:bg-emerald-100 selection:text-emerald-900"
     >
         <Head
             :title="
@@ -489,32 +499,32 @@ onBeforeUnmount(() => {
         <header
             class="bg-gradient-to-r from-sky-900 via-sky-800 to-blue-900 text-white shadow-md border-b-4 border-sky-500 sticky top-0 z-30"
         >
-            <div class="w-full px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4">
+            <div class="w-full px-3 sm:px-6 lg:px-8 py-3 sm:py-4">
                 <div
-                    class="flex flex-col md:flex-row md:items-center justify-between gap-3"
+                    class="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3"
                 >
                     <!-- Title & SPPG -->
                     <div class="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
                         <div
-                            class="relative h-10 w-10 sm:h-12 sm:w-12 rounded-2xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0 shadow-xs overflow-hidden"
+                            class="relative h-9 w-9 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0 shadow-xs overflow-hidden"
                             title="Live Streaming Monitoring Aktif"
                         >
                             <!-- Animated Streaming Radar / Pulse Ripple Effect -->
                             <span
-                                class="absolute inset-0 rounded-2xl bg-emerald-400/20 animate-ping opacity-60"
+                                class="absolute inset-0 rounded-xl sm:rounded-2xl bg-emerald-400/20 animate-ping opacity-60"
                             ></span>
                             <span
-                                class="absolute inset-1 rounded-xl bg-emerald-400/10 animate-pulse"
+                                class="absolute inset-1 rounded-lg sm:rounded-xl bg-emerald-400/10 animate-pulse"
                             ></span>
 
                             <!-- Streaming Broadcast Icon -->
                             <Radio
-                                class="h-5 w-5 sm:h-6 sm:w-6 text-emerald-300 relative z-10 animate-pulse shrink-0 drop-shadow-[0_0_8px_rgba(52,211,153,0.7)]"
+                                class="h-4.5 w-4.5 sm:h-6 sm:w-6 text-emerald-300 relative z-10 animate-pulse shrink-0 drop-shadow-[0_0_8px_rgba(52,211,153,0.7)]"
                             />
                         </div>
                         <div class="min-w-0 flex-1">
                             <h1
-                                class="text-sm sm:text-base md:text-lg font-black tracking-tight leading-snug truncate sm:whitespace-normal text-white"
+                                class="text-sm sm:text-base md:text-lg font-black tracking-tight leading-snug text-white"
                             >
                                 Monitoring Petugas Keamanan
                             </h1>
@@ -531,11 +541,11 @@ onBeforeUnmount(() => {
 
                     <!-- Live Clock & Control Actions (Glassmorphism Elegan pada Background Biru) -->
                     <div
-                        class="w-full md:w-auto flex items-center gap-2 sm:gap-2.5 pt-2.5 md:pt-0 border-t border-white/15 md:border-none"
+                        class="w-full md:w-auto flex items-stretch gap-1.5 sm:gap-2.5 pt-2.5 md:pt-0 border-t border-white/15 md:border-none"
                     >
-                        <!-- Digital Clock & Hari / Tanggal (Simetris & Rapi, mengisi proporsional pada HP) -->
+                        <!-- Digital Clock & Hari / Tanggal (Simetris & Rapi, tanggal tidak terpotong di HP) -->
                         <div
-                            class="flex-1 md:flex-initial h-11 px-2.5 sm:px-3.5 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 shadow-xs flex items-center gap-2 sm:gap-2.5 transition-colors min-w-0"
+                            class="flex-1 md:flex-initial min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 shadow-xs flex items-center gap-2 sm:gap-2.5 transition-colors min-w-0"
                         >
                             <div
                                 class="h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0"
@@ -545,22 +555,22 @@ onBeforeUnmount(() => {
                                 />
                             </div>
                             <div
-                                class="flex flex-col justify-center leading-none min-w-0"
+                                class="flex flex-col justify-center leading-none min-w-0 flex-1"
                             >
                                 <div class="flex items-center gap-1 sm:gap-1.5">
                                     <span
-                                        class="text-xs sm:text-sm font-black font-mono tracking-wider text-white"
+                                        class="text-xs sm:text-sm font-black font-mono tracking-wider text-white whitespace-nowrap"
                                     >
                                         {{ liveTime }}
                                     </span>
                                     <span
-                                        class="text-[9px] font-mono font-black text-emerald-300 bg-emerald-500/20 border border-emerald-400/30 px-1.5 py-0.5 rounded uppercase leading-none"
+                                        class="text-[8.5px] sm:text-[9px] font-mono font-black text-emerald-300 bg-emerald-500/20 border border-emerald-400/30 px-1 sm:px-1.5 py-0.5 rounded uppercase leading-none shrink-0"
                                     >
                                         WITA
                                     </span>
                                 </div>
                                 <span
-                                    class="text-[9.5px] sm:text-[10px] font-medium text-sky-200 truncate mt-1 leading-none"
+                                    class="text-[9.5px] sm:text-[10px] font-medium text-sky-200 leading-tight mt-0.5 whitespace-normal sm:whitespace-nowrap"
                                 >
                                     {{ liveDate || formattedToday }}
                                 </span>
@@ -572,7 +582,7 @@ onBeforeUnmount(() => {
                             type="button"
                             @click="refreshData"
                             :disabled="isRefreshing"
-                            class="h-11 px-2.5 sm:px-3.5 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 active:bg-white/30 text-white border border-white/20 shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
+                            class="min-h-[44px] px-2.5 sm:px-3.5 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 active:bg-white/30 text-white border border-white/20 shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
                             title="Segarkan data monitoring sekarang"
                         >
                             <RefreshCw
@@ -580,7 +590,7 @@ onBeforeUnmount(() => {
                                 :class="isRefreshing ? 'animate-spin' : ''"
                             />
                             <span
-                                class="text-[11.5px] sm:text-xs font-bold leading-none whitespace-nowrap text-white"
+                                class="text-[11px] sm:text-xs font-bold leading-none whitespace-nowrap text-white"
                                 >{{
                                     isRefreshing
                                         ? "Sinkron..."
@@ -593,7 +603,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             @click="toggleFullscreen"
-                            class="h-11 w-11 rounded-xl bg-white/15 hover:bg-white/25 active:bg-white/30 text-white border border-white/20 shadow-xs transition-all cursor-pointer flex items-center justify-center shrink-0"
+                            class="min-h-[44px] w-10 sm:w-11 rounded-xl bg-white/15 hover:bg-white/25 active:bg-white/30 text-white border border-white/20 shadow-xs transition-all cursor-pointer flex items-center justify-center shrink-0"
                             title="Layar Penuh (Cocok untuk Smart TV / Display Monitor Pos)"
                         >
                             <Minimize
@@ -636,7 +646,7 @@ onBeforeUnmount(() => {
             </template>
 
         <main
-            class="w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6"
+            class="w-full px-3 sm:px-6 lg:px-8 py-3.5 sm:py-6 space-y-4 sm:space-y-6"
         >
             <!-- TOP 3 STATUS KPI BAR (KONDISI, 24 JAM PATROLI, & SESI AKTIF SAAT INI) -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-4">
@@ -765,6 +775,29 @@ onBeforeUnmount(() => {
                                 }"
                             ></div>
                         </div>
+
+                        <!-- Rincian Jam Terisi, Belum Berjalan, Terlewat & Target Per Petugas -->
+                        <div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                                <span>Belum: {{ formatJamLabel(summary.total_interval_sisa_belum ?? 0) }} Jam</span>
+                            </span>
+                            <span
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border"
+                                :class="
+                                    (summary.total_interval_terlewat ?? 0) > 0
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                                "
+                            >
+                                <span>Terlewat: {{ formatJamLabel(summary.total_interval_terlewat ?? 0) }} Jam</span>
+                            </span>
+                            <span
+                                v-if="summary.target_jam_per_petugas"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200"
+                            >
+                                <span>Target: {{ formatJamLabel(summary.target_jam_per_petugas) }} Jam/Org (24 ÷ {{ summary.jumlah_petugas_keamanan || 1 }})</span>
+                            </span>
+                        </div>
                     </div>
                 </div>
 
@@ -864,7 +897,7 @@ onBeforeUnmount(() => {
                             class="p-3.5 sm:p-5 bg-slate-50/70 border-b border-slate-100"
                         >
                             <div
-                                class="flex items-start justify-between gap-2.5 sm:gap-3"
+                                class="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-3"
                             >
                                 <div
                                     class="flex items-center gap-2.5 sm:gap-3 min-w-0"
@@ -874,9 +907,9 @@ onBeforeUnmount(() => {
                                     >
                                         {{ pet.nama.charAt(0) }}
                                     </div>
-                                    <div class="min-w-0">
+                                    <div class="min-w-0 flex-1">
                                         <h3
-                                            class="text-xs sm:text-base font-black text-slate-900 truncate"
+                                            class="text-sm sm:text-base font-black text-slate-900 truncate"
                                         >
                                             {{ pet.nama }}
                                         </h3>
@@ -894,7 +927,7 @@ onBeforeUnmount(() => {
                                 </div>
 
                                 <!-- Badge Keberadaan Terkini Sesuai Input Formulir Petugas -->
-                                <div class="shrink-0 text-right">
+                                <div class="w-full sm:w-auto flex items-center justify-between sm:block sm:text-right pt-2 sm:pt-0 border-t border-slate-200/60 sm:border-none shrink-0 gap-2">
                                     <!-- 1. Dinas Luar / Sedang Keluar -->
                                     <span
                                         v-if="
@@ -1086,8 +1119,117 @@ onBeforeUnmount(() => {
                             </div>
                         </div>
 
-                        <!-- CARD BODY: LAPORAN TERAKHIR & PETA GOOGLE -->
+                        <!-- CARD BODY: REKAP JAM KERJA, LAPORAN TERAKHIR & PETA GOOGLE -->
                         <div class="p-3.5 sm:p-5 space-y-3 sm:space-y-4 flex-1">
+                            <!-- REKAP JAM KERJA PETUGAS PER SIKLUS 24 JAM -->
+                            <div
+                                v-if="pet.kerja_summary"
+                                class="p-3 sm:p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2.5"
+                            >
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <div class="flex items-center gap-1.5">
+                                        <Clock class="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                                        <span class="text-[11px] font-black text-slate-800 uppercase tracking-wide">
+                                            Jam Kerja Siklus Ini (24 ÷ {{ pet.kerja_summary.jumlah_petugas }} Petugas)
+                                        </span>
+                                    </div>
+                                    <span
+                                        class="text-xs font-black font-mono px-2 py-0.5 rounded-lg border"
+                                        :class="
+                                            pet.kerja_summary.jam_belum <= 0
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : pet.kerja_summary.jam_terlewat > 0
+                                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                                        "
+                                    >
+                                        {{ formatJamLabel(pet.kerja_summary.jam_sudah) }} / {{ formatJamLabel(pet.kerja_summary.target_jam) }} Jam ({{ pet.kerja_summary.persen }}%)
+                                    </span>
+                                </div>
+
+                                <div class="w-full bg-slate-200/80 rounded-full h-1.5 overflow-hidden">
+                                    <div
+                                        class="h-1.5 rounded-full transition-all duration-500"
+                                        :class="
+                                            pet.kerja_summary.jam_belum <= 0
+                                                ? 'bg-emerald-500'
+                                                : pet.kerja_summary.jam_terlewat > 0
+                                                  ? 'bg-amber-500'
+                                                  : 'bg-blue-600'
+                                        "
+                                        :style="{ width: Math.min(100, pet.kerja_summary.persen || 0) + '%' }"
+                                    ></div>
+                                </div>
+
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    <div class="rounded-xl bg-white border border-emerald-200/80 px-2.5 py-2 text-center">
+                                        <span class="block text-[9.5px] font-bold uppercase tracking-wider text-slate-500">Sudah Kerja</span>
+                                        <span class="block text-xs sm:text-sm font-black text-emerald-700 mt-0.5">
+                                            {{ formatJamLabel(pet.kerja_summary.jam_sudah) }} Jam
+                                        </span>
+                                    </div>
+                                    <div class="rounded-xl bg-white border border-blue-200/80 px-2.5 py-2 text-center">
+                                        <span class="block text-[9.5px] font-bold uppercase tracking-wider text-slate-500">Harus Dipenuhi</span>
+                                        <span class="block text-xs sm:text-sm font-black text-blue-700 mt-0.5">
+                                            {{ formatJamLabel(pet.kerja_summary.target_jam) }} Jam
+                                        </span>
+                                    </div>
+                                    <div
+                                        class="rounded-xl bg-white border px-2.5 py-2 text-center"
+                                        :class="
+                                            pet.kerja_summary.jam_belum > 0
+                                                ? 'border-amber-200'
+                                                : 'border-slate-200'
+                                        "
+                                    >
+                                        <span class="block text-[9.5px] font-bold uppercase tracking-wider text-slate-500">Lagi Belum</span>
+                                        <span
+                                            class="block text-xs sm:text-sm font-black mt-0.5"
+                                            :class="
+                                                pet.kerja_summary.jam_belum > 0
+                                                    ? 'text-amber-700'
+                                                    : 'text-emerald-700'
+                                            "
+                                        >
+                                            {{ formatJamLabel(pet.kerja_summary.jam_belum) }} Jam
+                                        </span>
+                                    </div>
+                                    <div
+                                        class="rounded-xl bg-white border px-2.5 py-2 text-center"
+                                        :class="
+                                            pet.kerja_summary.jam_terlewat > 0
+                                                ? 'border-rose-200 bg-rose-50/40'
+                                                : 'border-slate-200'
+                                        "
+                                    >
+                                        <span class="block text-[9.5px] font-bold uppercase tracking-wider text-slate-500">Terlewat</span>
+                                        <span
+                                            class="block text-xs sm:text-sm font-black mt-0.5"
+                                            :class="
+                                                pet.kerja_summary.jam_terlewat > 0
+                                                    ? 'text-rose-700'
+                                                    : 'text-slate-600'
+                                            "
+                                        >
+                                            {{ formatJamLabel(pet.kerja_summary.jam_terlewat) }} Jam
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <p
+                                    v-if="pet.kerja_summary.jam_belum <= 0"
+                                    class="text-[10.5px] font-bold text-emerald-700"
+                                >
+                                    ✓ Target jam kerja ({{ formatJamLabel(pet.kerja_summary.target_jam) }} jam) pada siklus ini sudah terpenuhi.
+                                </p>
+                                <p
+                                    v-else-if="pet.kerja_summary.jam_terlewat > 0"
+                                    class="text-[10.5px] font-semibold text-rose-700"
+                                >
+                                    ⚠ Tersisa {{ pet.kerja_summary.sisa_sesi_siklus }} sesi jam lagi di siklus ini, sehingga {{ formatJamLabel(pet.kerja_summary.jam_terlewat) }} jam target sudah terlewat.
+                                </p>
+                            </div>
+
                             <!-- JIKA PETUGAS SUDAH MEMILIKI LAPORAN -->
                             <template v-if="pet.laporan_terakhir">
                                 <!-- Info Bar Laporan Terakhir -->
@@ -1196,7 +1338,7 @@ onBeforeUnmount(() => {
                                     >
                                         <!-- 21 Area Status -->
                                         <div
-                                            class="flex items-center justify-between text-[11px]"
+                                            class="flex items-center justify-between flex-wrap gap-1.5 text-[11px]"
                                         >
                                             <span class="text-slate-500"
                                                 >Pengecekan Semua Area:</span
@@ -1553,10 +1695,10 @@ onBeforeUnmount(() => {
                                   : 'border-slate-200/70 opacity-90',
                         ]"
                     >
-                        <!-- HEADER BAR SESI (CLICKABLE UNTUK TOGGLE EXPAND/COLLAPSE) -->
+                        <!-- HEADER BAR SESI (RESPONSIVE ANTI-NUMPUK DI HP) -->
                         <div
                             @click="toggleSession(sesi.jam)"
-                            class="p-3 sm:p-4 flex items-center justify-between gap-2.5 cursor-pointer select-none transition-colors"
+                            class="p-3 sm:p-4 grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:items-center sm:justify-between gap-x-2 gap-y-2.5 sm:gap-3 cursor-pointer select-none transition-colors"
                             :class="[
                                 sesi.is_active || sesi.jam === activeSession
                                     ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
@@ -1565,12 +1707,12 @@ onBeforeUnmount(() => {
                                       : 'hover:bg-slate-50/60',
                             ]"
                         >
-                            <!-- Kiri: Jam Sesi & Badge Aktif -->
+                            <!-- Kiri: Jam Sesi, Tanggal & Nama Petugas -->
                             <div
-                                class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1"
+                                class="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 sm:flex-1 sm:order-1"
                             >
                                 <div
-                                    class="h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0"
+                                    class="h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 sm:mt-0"
                                     :class="
                                         sesi.is_active ||
                                         sesi.jam === activeSession
@@ -1583,34 +1725,14 @@ onBeforeUnmount(() => {
                                     <Clock class="h-4 w-4" />
                                 </div>
 
-                                <div class="min-w-0 flex-1">
+                                <div class="min-w-0 flex-1 space-y-1 sm:space-y-0.5">
                                     <div
                                         class="flex items-center gap-1.5 sm:gap-2 flex-wrap"
                                     >
                                         <span
-                                            class="font-mono font-black text-xs sm:text-sm text-slate-900 tracking-wide"
+                                            class="font-mono font-black text-[13px] sm:text-sm text-slate-900 tracking-tight sm:tracking-wide whitespace-nowrap"
                                         >
                                             {{ sesi.jam }}
-                                        </span>
-
-                                        <span
-                                            class="text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-md border"
-                                            :class="
-                                                sesi.is_next_day
-                                                    ? 'text-indigo-700 bg-indigo-50 border-indigo-200'
-                                                    : 'text-slate-600 bg-slate-100 border-slate-200'
-                                            "
-                                        >
-                                            <span
-                                                v-if="sesi.is_next_day"
-                                                class="font-black text-[9px] uppercase tracking-wider text-indigo-600 mr-1 bg-indigo-100/70 px-1 py-0.5 rounded"
-                                            >
-                                                Hari Berikutnya
-                                            </span>
-                                            {{
-                                                sesi.hari_tanggal ||
-                                                formattedToday
-                                            }}
                                         </span>
 
                                         <!-- Badge Sesi Aktif Saat Ini -->
@@ -1619,19 +1741,39 @@ onBeforeUnmount(() => {
                                                 sesi.is_active ||
                                                 sesi.jam === activeSession
                                             "
-                                            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-emerald-500 text-white shadow-2xs shrink-0"
+                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-emerald-500 text-white shadow-2xs shrink-0 whitespace-nowrap sm:order-3"
                                         >
                                             <span
                                                 class="h-1.5 w-1.5 rounded-full bg-white animate-ping"
                                             ></span>
                                             <span>Sesi Aktif</span>
                                         </span>
+
+                                        <span
+                                            class="inline-flex items-center flex-wrap gap-1 text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-md border leading-tight sm:order-2"
+                                            :class="
+                                                sesi.is_next_day
+                                                    ? 'text-indigo-700 bg-indigo-50 border-indigo-200'
+                                                    : 'text-slate-600 bg-slate-100 border-slate-200'
+                                            "
+                                        >
+                                            <span
+                                                v-if="sesi.is_next_day"
+                                                class="font-black text-[9px] uppercase tracking-wider text-indigo-600 bg-indigo-100/70 px-1 py-0.5 rounded"
+                                            >
+                                                Hari Berikutnya
+                                            </span>
+                                            <span>{{
+                                                sesi.hari_tanggal ||
+                                                formattedToday
+                                            }}</span>
+                                        </span>
                                     </div>
 
                                     <!-- Nama Petugas yang Telah Mengisi -->
                                     <p
                                         v-if="sesi.petugas_names?.length > 0"
-                                        class="text-[10px] sm:text-[10.5px] text-slate-500 truncate mt-0.5"
+                                        class="text-[10.5px] sm:text-[11px] text-slate-500 leading-snug break-words"
                                     >
                                         Petugas Melapor:
                                         <strong class="text-slate-700">{{
@@ -1640,16 +1782,16 @@ onBeforeUnmount(() => {
                                     </p>
                                     <p
                                         v-else
-                                        class="text-[10px] sm:text-[10.5px] text-slate-400 italic mt-0.5"
+                                        class="text-[10.5px] text-slate-400 italic leading-snug"
                                     >
                                         Belum ada petugas melapor
                                     </p>
                                 </div>
                             </div>
 
-                            <!-- Kanan: Status & Badge Jumlah Laporan & Chevron -->
+                            <!-- Kanan Atas (Mobile) / Paling Kanan (Desktop): Status, Jumlah Laporan & Chevron -->
                             <div
-                                class="flex items-center gap-2 sm:gap-3 shrink-0"
+                                class="flex items-center gap-1.5 sm:gap-2.5 shrink-0 self-start sm:self-center justify-self-end sm:order-3"
                             >
                                 <!-- Badge Kondisi (jika ada laporan) -->
                                 <template v-if="sesi.report_count > 0">
@@ -1672,20 +1814,20 @@ onBeforeUnmount(() => {
                                 <!-- Badge Jumlah Laporan -->
                                 <span
                                     v-if="sesi.report_count > 0"
-                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-blue-50 text-blue-800 border border-blue-200 shadow-2xs"
+                                    class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-blue-50 text-blue-800 border border-blue-200 shadow-2xs whitespace-nowrap"
                                 >
                                     <span>{{ sesi.report_count }} Laporan</span>
                                 </span>
                                 <span
                                     v-else
-                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-medium bg-slate-100 text-slate-400"
+                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-medium bg-slate-100 text-slate-400 whitespace-nowrap"
                                 >
                                     <span>0 Laporan</span>
                                 </span>
 
                                 <!-- Tombol Chevron Collapse / Expand -->
                                 <div
-                                    class="h-7 w-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-colors"
+                                    class="h-7 w-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-colors shrink-0"
                                 >
                                     <ChevronUp
                                         v-if="expandedSessions[sesi.jam]"
@@ -1693,6 +1835,43 @@ onBeforeUnmount(() => {
                                     />
                                     <ChevronDown v-else class="h-4 w-4" />
                                 </div>
+                            </div>
+
+                            <!-- Strip Thumbnail Foto Langsung per Jam (Baris Tersendiri di HP agar tidak menimpa teks tanggal/jam) -->
+                            <div
+                                v-if="getSessionPhotos(sesi).length > 0"
+                                class="col-span-2 pt-2 border-t border-slate-200/70 sm:col-span-1 sm:pt-0 sm:border-none sm:order-2 flex items-center gap-1.5 flex-wrap shrink-0"
+                            >
+                                <button
+                                    v-for="(pr, pIdx) in getSessionPhotos(sesi).slice(0, 3)"
+                                    :key="'sesi-foto-' + (pr.id || pIdx)"
+                                    type="button"
+                                    @click.stop="openFotoLightbox(pr.foto_url, `${sesi.jam} • ${pr.petugas_nama || 'Petugas'}`)"
+                                    :title="`Klik untuk lihat foto ${pr.petugas_nama || 'Petugas'}`"
+                                    class="relative w-11 h-11 sm:w-10 sm:h-10 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 hover:ring-2 hover:ring-emerald-400 transition-all cursor-pointer shrink-0 shadow-2xs"
+                                >
+                                    <div
+                                        v-if="isMediaPending(pr.foto_url)"
+                                        class="absolute inset-0 bg-slate-200 animate-pulse"
+                                    ></div>
+                                    <img
+                                        :ref="(el) => syncCachedMediaEl(el, pr.foto_url)"
+                                        :src="pr.foto_url"
+                                        :alt="`Foto ${pr.petugas_nama || 'Petugas'}`"
+                                        class="w-full h-full object-cover"
+                                        @load="markMediaLoaded(pr.foto_url)"
+                                        @error="markMediaError(pr.foto_url)"
+                                    />
+                                </button>
+                                <span
+                                    v-if="getSessionPhotos(sesi).length > 3"
+                                    class="px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700"
+                                >
+                                    +{{ getSessionPhotos(sesi).length - 3 }}
+                                </span>
+                                <span class="sm:hidden text-[10px] font-semibold text-slate-500 ml-1">
+                                    Ketuk foto untuk memperbesar
+                                </span>
                             </div>
                         </div>
 
@@ -1842,7 +2021,7 @@ onBeforeUnmount(() => {
                                         class="space-y-2 text-xs"
                                     >
                                         <div
-                                            class="flex items-center justify-between text-[11px] p-2 rounded-xl bg-slate-50 border border-slate-200"
+                                            class="flex items-center justify-between flex-wrap gap-1.5 text-[11px] p-2 rounded-xl bg-slate-50 border border-slate-200"
                                         >
                                             <span
                                                 class="text-slate-600 font-medium"
@@ -1952,17 +2131,6 @@ onBeforeUnmount(() => {
                                                 )?.catatanTambahan
                                             }}</span>
                                         </div>
-                                        <!-- Foto Langsung Dokumentasi -->
-                                        <div v-if="rep.foto_url" class="pt-1">
-                                            <button
-                                                type="button"
-                                                @click="openFotoLightbox(rep.foto_url, `${rep.kategori_label} • ${rep.petugas_nama}`)"
-                                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold cursor-pointer"
-                                            >
-                                                <Camera class="h-3.5 w-3.5" />
-                                                <span>Lihat Dokumentasi Foto Langsung</span>
-                                            </button>
-                                        </div>
                                     </div>
                                     <!-- Keterangan & Rincian Laporan Non-Checklist (Izin Keluar / Sedang di Luar / Kembali Jaga / Serah Terima) -->
                                     <div v-else class="space-y-2 text-xs">
@@ -2048,17 +2216,35 @@ onBeforeUnmount(() => {
                                             <span class="font-bold text-slate-900">Keterangan:</span>
                                             <span class="ml-1">{{ rep.uraian_kejadian || "Situasi aman terkendali." }}</span>
                                         </div>
+                                    </div>
 
-                                        <div v-if="rep.foto_url" class="pt-1">
-                                            <button
-                                                type="button"
-                                                @click="openFotoLightbox(rep.foto_url, `${rep.kategori_label} • ${rep.petugas_nama}`)"
-                                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                                    <!-- Preview Foto Dokumentasi Langsung di Tiap Laporan Jam -->
+                                    <div v-if="rep.foto_url" class="pt-1">
+                                        <button
+                                            type="button"
+                                            @click="openFotoLightbox(rep.foto_url, `${rep.kategori_label || 'Dokumentasi'} • ${rep.petugas_nama || 'Petugas'} (${formatWaktuWita(rep.waktu_cek)})`)"
+                                            class="group relative block w-full sm:w-64 h-44 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-2xs hover:ring-2 hover:ring-emerald-400 transition-all cursor-pointer text-left"
+                                        >
+                                            <div
+                                                v-if="isMediaPending(rep.foto_url)"
+                                                class="absolute inset-0 bg-slate-200 animate-pulse flex flex-col items-center justify-center gap-1 text-slate-400"
                                             >
-                                                <Camera class="h-3.5 w-3.5" />
-                                                <span>Lihat Dokumentasi Foto Langsung</span>
-                                            </button>
-                                        </div>
+                                                <Camera class="h-5 w-5" />
+                                                <span class="text-[10px] font-semibold">Memuat foto...</span>
+                                            </div>
+                                            <img
+                                                :ref="(el) => syncCachedMediaEl(el, rep.foto_url)"
+                                                :src="rep.foto_url"
+                                                :alt="`Foto ${rep.petugas_nama || 'Petugas'}`"
+                                                class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                                @load="markMediaLoaded(rep.foto_url)"
+                                                @error="markMediaError(rep.foto_url)"
+                                            />
+                                            <span class="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-950/75 text-white text-[10px] font-bold backdrop-blur-xs">
+                                                <Camera class="h-3 w-3 text-emerald-400" />
+                                                Perbesar Foto
+                                            </span>
+                                        </button>
                                     </div>
 
                                     <!-- Lokasi & Peta Google Mini -->

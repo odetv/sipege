@@ -54,6 +54,13 @@ const laporanHarianWarningTooltip = computed(() => {
     const pLabel = info.periode_nomor ? `Periode ${info.periode_nomor}` : "periode aktif";
     return `${info.incomplete_count} tanggal pada ${pLabel} belum melengkapi dokumentasi foto (${info.empty_count || 0} belum isi, ${info.partial_count || 0} belum lengkap)`;
 });
+const persuratanWarning = computed(() => sidebarPage.props?.persuratanWarning || null);
+const persuratanOpenCount = computed(() => Number(persuratanWarning.value?.open_count || 0));
+const persuratanOverdueCount = computed(() => Number(persuratanWarning.value?.overdue_count || 0));
+const persuratanWarningTooltip = computed(() => {
+    if (!persuratanOpenCount.value) return "";
+    return `${persuratanOpenCount.value} surat/disposisi menunggu tindak lanjut (${persuratanOverdueCount.value} melewati batas waktu)`;
+});
 import {
     LayoutDashboard,
     Users,
@@ -111,6 +118,7 @@ import {
     Calculator,
     PackageCheck,
     AlertTriangle,
+    Mail,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -1676,6 +1684,62 @@ function closeMobile() {
                     >
                     <div
                         v-if="route().current('keamanan.*')"
+                        :class="[
+                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
+                            isCollapsed
+                                ? 'inline-block lg:hidden'
+                                : 'inline-block',
+                        ]"
+                    ></div>
+                </Link>
+
+                <!-- 10. Menu Persuratan & Disposisi SPPG -->
+                <Link
+                    :href="route('persuratan.index')"
+                    :title="
+                        isCollapsed
+                            ? persuratanWarningTooltip || 'Persuratan'
+                            : persuratanWarningTooltip
+                    "
+                    :class="[
+                        'relative flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                        route().current('persuratan.*')
+                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                        isCollapsed
+                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                            : 'px-3.5 py-2.5 gap-3',
+                    ]"
+                >
+                    <Mail class="h-4 w-4 shrink-0" />
+                    <span
+                        :class="[
+                            'flex-1 truncate',
+                            isCollapsed ? 'inline lg:hidden' : 'inline',
+                        ]"
+                        >Persuratan</span
+                    >
+                    <span
+                        v-if="persuratanOpenCount > 0"
+                        :class="[
+                            'inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold tabular-nums shrink-0',
+                            persuratanOverdueCount > 0
+                                ? 'bg-rose-500 text-white'
+                                : 'bg-amber-500 text-white',
+                            isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
+                        ]"
+                        >{{ persuratanOpenCount > 99 ? '99+' : persuratanOpenCount }}</span
+                    >
+                    <span
+                        v-if="persuratanOpenCount > 0"
+                        :class="[
+                            'hidden lg:block absolute top-1.5 right-1.5 h-2 w-2 rounded-full ring-2 ring-white',
+                            persuratanOverdueCount > 0 ? 'bg-rose-500' : 'bg-amber-500',
+                            isCollapsed ? 'lg:block' : 'lg:hidden',
+                        ]"
+                    ></span>
+                    <div
+                        v-else-if="route().current('persuratan.*')"
                         :class="[
                             'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
                             isCollapsed

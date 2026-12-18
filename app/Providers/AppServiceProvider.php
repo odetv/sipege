@@ -8,6 +8,8 @@ use App\Models\Petugas;
 use App\Models\RekeningBank;
 use App\Models\SettingKopDokumen;
 use App\Models\Supplier;
+use App\Models\Surat;
+use App\Models\SuratDisposisi;
 use App\Models\TenantFile;
 use App\Models\WorkOrder;
 use Illuminate\Mail\Events\MessageSent;
@@ -65,6 +67,8 @@ class AppServiceProvider extends ServiceProvider
         $registerUnitCacheReset(SettingKopDokumen::class, ['logos']);
         $registerUnitCacheReset(RekeningBank::class, ['kas_bank']);
         $registerUnitCacheReset(Supplier::class, ['supplier_warn']);
+        $registerUnitCacheReset(Surat::class, ['persuratan_warn']);
+        $registerUnitCacheReset(SuratDisposisi::class, ['persuratan_warn']);
         Petugas::saved(function ($model) {
             if ($model->unit_sppg_id) {
                 HandleInertiaRequests::forgetUnitCache((int) $model->unit_sppg_id);

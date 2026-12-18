@@ -395,62 +395,106 @@ function drawSharpCircularLogo(ctx, img, cx, cy, radius) {
     ctx.restore();
 }
 
+function loadImageFromBlob(blob) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve(img);
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error("Gagal memuat gambar hasil kompresi."));
+        };
+        img.src = url;
+    });
+}
+
+function canvasToJpegBlob(canvas, quality = 0.9) {
+    return new Promise((resolve) => {
+        canvas.toBlob((b) => resolve(b), "image/jpeg", quality);
+    });
+}
+
 /**
- * Menempelkan watermark Timemark-style:
- * - Logo BGN bulat di atas jam
- * - Jam besar (HH:MM) | Garis Kuning | DD/MM/YYYY + Hari
- * - Nama SPPG, Alamat sesuai GPS, Titik Koordinat GPS
- * - Tanpa badge pojok kanan atas
+ * Mengompresi HANYA latar foto kamera (tanpa overlay teks) ke anggaran byte tertentu.
+ * Dengan memisahkan kompresi latar sebelum menggambar Timemark pada kanvas beresolusi penuh,
+ * teks waktu, alamat, koordinat, dan logo BGN tetap tajam & tidak buram meski total file <= 100 KB.
  */
-export async function stampKeamananPhotoTimestamp(file, meta = {}) {
-    const [, img, logoImg] = await Promise.all([
-        ensureTimemarkFontsLoaded().catch(() => {}),
-        loadImageFromFile(file),
-        meta.logoUrl
-            ? loadHtmlImage(meta.logoUrl).catch(() => null)
-            : Promise.resolve(null),
-    ]);
+async function createCompactBackgroundLayer(img, targetW, targetH, bgBudgetBytes) {
+    const bgCanvas = document.createElement("canvas");
+    const bgCtx = bgCanvas.getContext("2d");
+    if (!bgCtx) return img;
 
-    const srcW = Math.max(1, img.naturalWidth || img.width || 1280);
-    const srcH = Math.max(1, img.naturalHeight || img.height || 960);
+    const scaleSteps = [0.85, 0.72, 0.58, 0.46];
+    const qualitySteps = [0.76, 0.64, 0.52, 0.40, 0.30];
 
-    const maxSide = 1280;
-    const scaleDown = Math.max(srcW, srcH) > maxSide ? maxSide / Math.max(srcW, srcH) : 1;
-    const w = Math.max(320, Math.round(srcW * scaleDown));
-    const h = Math.max(240, Math.round(srcH * scaleDown));
+    let smallestBlob = null;
+    for (const s of scaleSteps) {
+        bgCanvas.width = Math.max(240, Math.round(targetW * s));
+        bgCanvas.height = Math.max(180, Math.round(targetH * s));
+        bgCtx.imageSmoothingEnabled = true;
+        bgCtx.imageSmoothingQuality = "high";
+        bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+        bgCtx.drawImage(img, 0, 0, bgCanvas.width, bgCanvas.height);
 
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-        throw new Error("Canvas 2D tidak tersedia.");
+        for (const q of qualitySteps) {
+            const blob = await canvasToJpegBlob(bgCanvas, q);
+            if (!blob) continue;
+            if (!smallestBlob || blob.size < smallestBlob.size) {
+                smallestBlob = blob;
+            }
+            if (blob.size <= bgBudgetBytes) {
+                return loadImageFromBlob(blob).catch(() => img);
+            }
+        }
     }
 
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(img, 0, 0, w, h);
+    if (smallestBlob) {
+        return loadImageFromBlob(smallestBlob).catch(() => img);
+    }
+    return img;
+}
 
-    const tm = getWitaTimemarkParts(meta.capturedAt || new Date());
-    const sppgText = String(meta.sppgName || "").trim();
-    const alamatRaw = String(meta.address || meta.lokasi || "").trim();
-    const coordStr = hasValidCoord(meta.latitude, meta.longitude)
-        ? `Koordinat: ${Number(meta.latitude).toFixed(6)}, ${Number(meta.longitude).toFixed(6)}`
-        : "Koordinat GPS: Tidak tersedia (aktifkan izin lokasi)";
+function drawCrispTimemarkText(ctx, text, x, y, maxW, outlineWidth = 2) {
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    ctx.save();
+    ctx.shadowColor = "transparent";
+    ctx.lineJoin = "round";
+    ctx.miterLimit = 2;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.52)";
+    ctx.lineWidth = Math.max(1.2, outlineWidth);
+    if (maxW) {
+        ctx.strokeText(text, rx, ry, maxW);
+    } else {
+        ctx.strokeText(text, rx, ry);
+    }
+    ctx.restore();
 
-    const uiScale = Math.max(0.65, Math.min(1.35, Math.min(w, h) / 768));
+    if (maxW) {
+        ctx.fillText(text, rx, ry, maxW);
+    } else {
+        ctx.fillText(text, rx, ry);
+    }
+}
+
+function renderTimemarkOverlay(ctx, w, h, { tm, sppgText, alamatRaw, coordStr, logoImg }) {
+    const uiScale = Math.max(0.75, Math.min(1.28, Math.min(w, h) / 760));
     const padX = Math.round(24 * uiScale);
     const padBottom = Math.round(22 * uiScale);
-    const maxTextW = Math.max(200, Math.round(w * 0.78));
+    const maxTextW = Math.max(220, Math.round(w * 0.8));
 
-    const logoRadius = logoImg ? Math.round(52 * uiScale) : 0;
+    const logoRadius = logoImg ? Math.round(50 * uiScale) : 0;
     const logoGap = logoImg ? Math.round(14 * uiScale) : 0;
-    const timeFontSize = Math.round(70 * uiScale);
+    const timeFontSize = Math.round(68 * uiScale);
     const dateFontSize = Math.round(21 * uiScale);
-    const subFontSize = Math.round(19 * uiScale);
+    const subFontSize = Math.round(18.5 * uiScale);
+    const coordFontSize = Math.round(16 * uiScale);
     const subLineH = Math.round(25 * uiScale);
 
-    ctx.font = `400 ${subFontSize}px 'Roboto', sans-serif`;
+    ctx.font = `500 ${subFontSize}px 'Roboto', sans-serif`;
     const addressLines = alamatRaw ? wrapTextLines(ctx, alamatRaw, maxTextW, 3) : [];
 
     const timeRowH = Math.round(timeFontSize * 1.02);
@@ -463,11 +507,11 @@ export async function stampKeamananPhotoTimestamp(file, meta = {}) {
         detailsGap +
         detailsLinesCount * subLineH;
 
-    const gradTop = Math.max(0, h - padBottom - totalBlockH - Math.round(50 * uiScale));
+    const gradTop = Math.max(0, h - padBottom - totalBlockH - Math.round(54 * uiScale));
     const grad = ctx.createLinearGradient(0, gradTop, 0, h);
     grad.addColorStop(0, "rgba(0, 0, 0, 0)");
-    grad.addColorStop(0.4, "rgba(0, 0, 0, 0.28)");
-    grad.addColorStop(1, "rgba(0, 0, 0, 0.56)");
+    grad.addColorStop(0.38, "rgba(0, 0, 0, 0.36)");
+    grad.addColorStop(1, "rgba(0, 0, 0, 0.68)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, gradTop, w, h - gradTop);
 
@@ -475,14 +519,20 @@ export async function stampKeamananPhotoTimestamp(file, meta = {}) {
 
     // 1. Logo BGN bulat di atas jam (jika tersedia)
     if (logoImg) {
-        drawSharpCircularLogo(ctx, logoImg, padX + logoRadius, cursorY + logoRadius, logoRadius);
+        drawSharpCircularLogo(
+            ctx,
+            logoImg,
+            Math.round(padX + logoRadius),
+            Math.round(cursorY + logoRadius),
+            logoRadius,
+        );
         cursorY += logoRadius * 2 + logoGap;
     }
 
     ctx.save();
-    ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 2;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.62)";
+    ctx.shadowBlur = Math.max(1.5, Math.round(2.5 * uiScale));
+    ctx.shadowOffsetY = 1;
     ctx.textAlign = "left";
 
     // 2. Baris Jam Besar (22:02) | Garis Kuning | Tanggal (16/12/2026) & Hari (Rabu)
@@ -490,26 +540,33 @@ export async function stampKeamananPhotoTimestamp(file, meta = {}) {
     ctx.textBaseline = "top";
     ctx.font = `500 ${timeFontSize}px 'Roboto Condensed', sans-serif`;
     const hmWidth = ctx.measureText(tm.hm).width;
-    ctx.fillText(tm.hm, padX, cursorY);
+    drawCrispTimemarkText(ctx, tm.hm, padX, cursorY, null, Math.max(2, 2.8 * uiScale));
 
     // Garis vertikal kuning Timemark
-    const barX = padX + hmWidth + Math.round(14 * uiScale);
+    const barX = Math.round(padX + hmWidth + 14 * uiScale);
     const barW = Math.max(3, Math.round(4 * uiScale));
     ctx.fillStyle = "#FACC15";
     ctx.fillRect(
         barX,
-        cursorY + Math.round(8 * uiScale),
+        Math.round(cursorY + 8 * uiScale),
         barW,
-        timeRowH - Math.round(14 * uiScale),
+        Math.round(timeRowH - 14 * uiScale),
     );
 
     // Tanggal DD/MM/YYYY & Hari di sebelah garis kuning
-    const dateX = barX + barW + Math.round(12 * uiScale);
+    const dateX = Math.round(barX + barW + 12 * uiScale);
     const maxDateW = Math.max(120, w - dateX - padX);
     ctx.fillStyle = "#FFFFFF";
     ctx.font = `500 ${dateFontSize}px 'Roboto', sans-serif`;
-    ctx.fillText(tm.dateSlash, dateX, cursorY + Math.round(6 * uiScale), maxDateW);
-    ctx.fillText(tm.dayName || "", dateX, cursorY + Math.round(timeRowH - dateFontSize - 6 * uiScale), maxDateW);
+    drawCrispTimemarkText(ctx, tm.dateSlash, dateX, cursorY + 6 * uiScale, maxDateW, 1.8 * uiScale);
+    drawCrispTimemarkText(
+        ctx,
+        tm.dayName || "",
+        dateX,
+        cursorY + timeRowH - dateFontSize - 6 * uiScale,
+        maxDateW,
+        1.8 * uiScale,
+    );
 
     cursorY += timeRowH + detailsGap;
 
@@ -517,36 +574,139 @@ export async function stampKeamananPhotoTimestamp(file, meta = {}) {
     if (sppgText) {
         ctx.fillStyle = "#FFFFFF";
         ctx.font = `700 ${subFontSize}px 'Roboto', sans-serif`;
-        ctx.fillText(sppgText, padX, cursorY, maxTextW);
+        drawCrispTimemarkText(ctx, sppgText, padX, cursorY, maxTextW, 1.9 * uiScale);
         cursorY += subLineH;
     }
 
     if (addressLines.length > 0) {
         ctx.fillStyle = "#FFFFFF";
-        ctx.font = `400 ${subFontSize}px 'Roboto', sans-serif`;
+        ctx.font = `500 ${subFontSize}px 'Roboto', sans-serif`;
         addressLines.forEach((ln) => {
-            ctx.fillText(ln, padX, cursorY, maxTextW);
+            drawCrispTimemarkText(ctx, ln, padX, cursorY, maxTextW, 1.7 * uiScale);
             cursorY += subLineH;
         });
     }
 
-    ctx.fillStyle = "#E2E8F0";
-    ctx.font = `500 ${Math.round(16 * uiScale)}px 'Roboto', sans-serif`;
-    ctx.fillText(coordStr, padX, cursorY, maxTextW);
+    ctx.fillStyle = "#F1F5F9";
+    ctx.font = `500 ${coordFontSize}px 'Roboto', sans-serif`;
+    drawCrispTimemarkText(ctx, coordStr, padX, cursorY, maxTextW, 1.6 * uiScale);
     ctx.restore();
+}
 
-    const blob = await new Promise((resolve) =>
-        canvas.toBlob((b) => resolve(b), "image/jpeg", 0.9),
-    );
-    if (!blob) {
+/**
+ * Menempelkan watermark Timemark-style dengan ketajaman maksimal meski hasil <= 100 KB:
+ * - Memisahkan kompresi latar foto terlebih dahulu
+ * - Menggambar overlay Timemark langsung pada kanvas beresolusi tinggi (min 960px sisi terpanjang)
+ * - Mengekspor satu kali pada kualitas JPEG optimal agar teks & logo tetap jernih.
+ */
+export async function stampKeamananPhotoTimestamp(file, meta = {}) {
+    const [, img, logoImg] = await Promise.all([
+        ensureTimemarkFontsLoaded().catch(() => {}),
+        loadImageFromFile(file),
+        meta.logoUrl
+            ? loadHtmlImage(meta.logoUrl).catch(() => null)
+            : Promise.resolve(null),
+    ]);
+
+    const srcW = Math.max(1, img.naturalWidth || img.width || 1080);
+    const srcH = Math.max(1, img.naturalHeight || img.height || 810);
+    const aspect = srcW / srcH;
+
+    const tm = getWitaTimemarkParts(meta.capturedAt || new Date());
+    const sppgText = String(meta.sppgName || "").trim();
+    const alamatRaw = String(meta.address || meta.lokasi || "").trim();
+    const coordStr = hasValidCoord(meta.latitude, meta.longitude)
+        ? `Koordinat: ${Number(meta.latitude).toFixed(6)}, ${Number(meta.longitude).toFixed(6)}`
+        : "Koordinat GPS: Tidak tersedia (aktifkan izin lokasi)";
+
+    const overlayData = { tm, sppgText, alamatRaw, coordStr, logoImg };
+    const maxBytes = Number(meta.maxBytes) > 0 ? Number(meta.maxBytes) : 0;
+
+    // Tanpa batas maxBytes: render langsung resolusi penuh (maks 1280px) kualitas 0.92
+    if (!maxBytes) {
+        const longSide = Math.min(1280, Math.max(960, Math.max(srcW, srcH)));
+        const w = aspect >= 1 ? longSide : Math.max(320, Math.round(longSide * aspect));
+        const h = aspect >= 1 ? Math.max(240, Math.round(longSide / aspect)) : longSide;
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Canvas 2D tidak tersedia.");
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, w, h);
+        renderTimemarkOverlay(ctx, w, h, overlayData);
+        const blob = await canvasToJpegBlob(canvas, 0.92);
+        if (!blob) throw new Error("Gagal membuat gambar Timemark.");
+        const baseName = String(file.name || `keamanan_${Date.now()}.jpg`).replace(/\.[^.]+$/, "");
+        return {
+            file: new File([blob], `${baseName}_timemark.jpg`, { type: "image/jpeg" }),
+            stampText: tm.stampText,
+            address: alamatRaw,
+            latitude: meta.latitude,
+            longitude: meta.longitude,
+        };
+    }
+
+    // Dengan batas maxBytes (mis. 100 KB): latar dikompresi lebih dulu agar teks Timemark bisa
+    // digambar di resolusi >= 900px pada kualitas tinggi dalam 1 kali ekspor.
+    const canvasLongSides = [1080, 960, 860];
+    const bgBudgetRatios = [0.56, 0.42];
+    const finalQualitySteps = [0.88, 0.82, 0.76, 0.70, 0.62, 0.54];
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas 2D tidak tersedia.");
+
+    let bestBlob = null;
+
+    for (const budgetRatio of bgBudgetRatios) {
+        const bgBudget = Math.max(18 * 1024, Math.round(maxBytes * budgetRatio));
+        const firstLong = canvasLongSides[0];
+        const initW = aspect >= 1 ? firstLong : Math.max(320, Math.round(firstLong * aspect));
+        const initH = aspect >= 1 ? Math.max(240, Math.round(firstLong / aspect)) : firstLong;
+        const compactBgImg = await createCompactBackgroundLayer(img, initW, initH, bgBudget);
+
+        for (const longSide of canvasLongSides) {
+            const w = aspect >= 1 ? longSide : Math.max(320, Math.round(longSide * aspect));
+            const h = aspect >= 1 ? Math.max(240, Math.round(longSide / aspect)) : longSide;
+
+            canvas.width = w;
+            canvas.height = h;
+            ctx.fillStyle = "#0F172A";
+            ctx.fillRect(0, 0, w, h);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(compactBgImg, 0, 0, w, h);
+            renderTimemarkOverlay(ctx, w, h, overlayData);
+
+            for (const q of finalQualitySteps) {
+                const blob = await canvasToJpegBlob(canvas, q);
+                if (!blob) continue;
+                if (!bestBlob || blob.size < bestBlob.size) {
+                    bestBlob = blob;
+                }
+                if (blob.size <= maxBytes) {
+                    const baseName = String(file.name || `keamanan_${Date.now()}.jpg`).replace(/\.[^.]+$/, "");
+                    return {
+                        file: new File([blob], `${baseName}_timemark.jpg`, { type: "image/jpeg" }),
+                        stampText: tm.stampText,
+                        address: alamatRaw,
+                        latitude: meta.latitude,
+                        longitude: meta.longitude,
+                    };
+                }
+            }
+        }
+    }
+
+    if (!bestBlob) {
         throw new Error("Gagal membuat gambar Timemark.");
     }
 
     const baseName = String(file.name || `keamanan_${Date.now()}.jpg`).replace(/\.[^.]+$/, "");
-    const stampedFile = new File([blob], `${baseName}_timemark.jpg`, { type: "image/jpeg" });
-
     return {
-        file: stampedFile,
+        file: new File([bestBlob], `${baseName}_timemark.jpg`, { type: "image/jpeg" }),
         stampText: tm.stampText,
         address: alamatRaw,
         latitude: meta.latitude,
