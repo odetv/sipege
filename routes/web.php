@@ -276,6 +276,9 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // Supplier Rekanan SPPG
+    Route::get('/supplier/template-excel', [SupplierController::class, 'downloadTemplate'])->name('supplier.template-excel');
+    Route::get('/supplier/export-excel', [SupplierController::class, 'exportExcel'])->name('supplier.export-excel');
+    Route::post('/supplier/import-excel', [SupplierController::class, 'importExcel'])->name('supplier.import-excel');
     Route::patch('/supplier/{id}/toggle-status', [SupplierController::class, 'toggleStatus'])->name('supplier.toggle-status');
     Route::resource('supplier', SupplierController::class)->only(['index', 'store', 'update', 'destroy']);
 

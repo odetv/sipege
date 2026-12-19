@@ -120,14 +120,20 @@ function formatJamLabel(val) {
     return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(".", ",");
 }
 
-// Sesi Aktif Saat Ini
+// Sesi Aktif Saat Ini (kosong jika sedang melihat tanggal sebelumnya / arsip)
 const activeSession = computed(() => {
+    if (props.isHistoricalDate) return "";
     return (
         props.currentActiveSession ||
         props.summary?.current_active_session ||
         ""
     );
 });
+
+function isSesiActive(sesi) {
+    if (props.isHistoricalDate || !sesi) return false;
+    return Boolean(sesi.is_active || (activeSession.value && sesi.jam === activeSession.value));
+}
 
 // State Expand/Collapse Sesi (Default Tertutup Semua / Collapsed)
 const expandedSessions = ref({});
@@ -1823,6 +1829,7 @@ onBeforeUnmount(() => {
                     <!-- Tombol Kontrol Cepat: Buka Sesi Aktif, Buka Semua, Tutup Semua -->
                     <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
                         <button
+                            v-if="!isHistoricalDate && activeSession"
                             type="button"
                             @click="expandActive"
                             class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
@@ -1862,7 +1869,7 @@ onBeforeUnmount(() => {
                         :key="sesi.jam"
                         class="bg-white rounded-2xl border transition-all duration-200 overflow-hidden shadow-2xs"
                         :class="[
-                            sesi.is_active || sesi.jam === activeSession
+                            isSesiActive(sesi)
                                 ? 'border-emerald-400 ring-2 ring-emerald-400/20 shadow-xs'
                                 : sesi.is_klarifikasi_only
                                   ? 'border-orange-300 bg-orange-50/20 hover:border-orange-400'
@@ -1876,7 +1883,7 @@ onBeforeUnmount(() => {
                             @click="toggleSession(sesi.jam)"
                             class="p-3 sm:p-4 grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:items-center sm:justify-between gap-x-2 gap-y-2.5 sm:gap-3 cursor-pointer select-none transition-colors"
                             :class="[
-                                sesi.is_active || sesi.jam === activeSession
+                                isSesiActive(sesi)
                                     ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
                                     : expandedSessions[sesi.jam]
                                       ? 'bg-slate-50/80'
@@ -1890,8 +1897,7 @@ onBeforeUnmount(() => {
                                 <div
                                     class="h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 sm:mt-0"
                                     :class="
-                                        sesi.is_active ||
-                                        sesi.jam === activeSession
+                                        isSesiActive(sesi)
                                             ? 'bg-emerald-600 text-white shadow-2xs'
                                             : sesi.report_count > 0
                                               ? 'bg-blue-50 text-blue-700 border border-blue-200'
@@ -1911,12 +1917,9 @@ onBeforeUnmount(() => {
                                             {{ sesi.jam }}
                                         </span>
 
-                                        <!-- Badge Sesi Aktif Saat Ini -->
+                                        <!-- Badge Sesi Aktif Saat Ini (hanya tampil pada tanggal hari ini) -->
                                         <span
-                                            v-if="
-                                                sesi.is_active ||
-                                                sesi.jam === activeSession
-                                            "
+                                            v-if="isSesiActive(sesi)"
                                             class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-emerald-500 text-white shadow-2xs shrink-0 whitespace-nowrap sm:order-3"
                                         >
                                             <span

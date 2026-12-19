@@ -5,13 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Supplier;
 use App\Models\TenantFile;
 use App\Services\MasterHistoryService;
+use App\Services\SupplierExcelService;
 use App\Services\TenantFileService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SupplierController extends Controller
 {
@@ -382,5 +386,122 @@ class SupplierController extends Controller
         });
 
         return back()->with('success', 'Data Supplier berhasil diarsipkan (jejak histori transaksi lama tetap terjaga).');
+    }
+
+    /**
+     * Download Template Excel pakem import supplier sesuai contoh data-supplier.xlsx.
+     */
+    public function downloadTemplate(Request $request, SupplierExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $spreadsheet = $excelService->buildTemplateSpreadsheet($unitSppg);
+        $fileName = 'Template_Import_Supplier_SIPEGE.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    /**
+     * Download / Export seluruh data supplier SPPG ke format Excel pakem (.xlsx).
+     */
+    public function exportExcel(Request $request, SupplierExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $asOfDate = $request->filled('tanggal') ? MasterHistoryService::normalizeDate($request->input('tanggal')) : null;
+        if ($asOfDate) {
+            $suppliers = MasterHistoryService::supplierAsOf($unitSppg->id, $asOfDate);
+        } else {
+            $suppliers = Supplier::where('unit_sppg_id', $unitSppg->id)
+                ->orderBy('is_aktif', 'desc')
+                ->orderBy('id', 'asc')
+                ->get();
+        }
+
+        $spreadsheet = $excelService->buildExportSpreadsheet($suppliers, $unitSppg);
+        $slugSppg = Str::slug($unitSppg->nama ?: 'sppg', '_');
+        $dateSuffix = Carbon::now('Asia/Makassar')->format('Y-m-d');
+        $fileName = "Data_Supplier_{$slugSppg}_{$dateSuffix}.xlsx";
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    /**
+     * Import & sinkronisasi data supplier dari file Excel (.xlsx / .xls).
+     */
+    public function importExcel(Request $request, SupplierExcelService $excelService): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
+            'mode' => ['nullable', 'string', 'in:upsert,create_only'],
+            'berlaku_mulai' => ['nullable', 'date'],
+            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
+        ], [
+            'file.required' => 'File Excel (.xlsx atau .xls) wajib dipilih.',
+            'file.file' => 'File Excel yang diunggah tidak valid.',
+            'file.mimes' => 'Format file harus Excel (.xlsx atau .xls).',
+            'file.max' => 'Ukuran file Excel maksimal 5 MB.',
+        ]);
+
+        try {
+            $result = $excelService->importFromPath(
+                $request->file('file')->getRealPath(),
+                $unitSppg->id,
+                $user->id,
+                $validated['berlaku_mulai'] ?? null,
+                $validated['mode'] ?? 'upsert',
+                $validated['alasan_perubahan'] ?? null
+            );
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Gagal memproses file Excel supplier: ' . $e->getMessage());
+        }
+
+        if ($result['total_processed'] === 0) {
+            return back()->with('error', 'Tidak ada baris supplier yang valid untuk diimpor dari file Excel tersebut.');
+        }
+
+        $msgParts = [];
+        if ($result['updated'] > 0) {
+            $msgParts[] = "{$result['updated']} supplier diperbarui";
+        }
+        if ($result['created'] > 0) {
+            $msgParts[] = "{$result['created']} supplier baru ditambahkan";
+        }
+        if ($result['skipped'] > 0) {
+            $msgParts[] = "{$result['skipped']} baris dilewati";
+        }
+
+        return back()->with('success', 'Import Excel selesai: ' . implode(', ', $msgParts) . '.');
     }
 }

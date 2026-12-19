@@ -30,6 +30,10 @@ import {
     FileText,
     UploadCloud,
     ExternalLink,
+    Download,
+    Upload,
+    FileSpreadsheet,
+    Info,
 } from "lucide-vue-next";
 import {
     getProvinces,
@@ -947,18 +951,115 @@ function submitDelete() {
     });
 }
 
+// ─── Modal Import & Download Excel ───────────────────────────────────────────
+const isImportModalOpen = ref(false);
+const importFileInputRef = ref(null);
+const importClientError = ref("");
+
+const importForm = useForm({
+    file: null,
+    mode: "upsert",
+    berlaku_mulai: todayIso(),
+    alasan_perubahan: "",
+});
+
+const exportExcelUrl = computed(() =>
+    route("supplier.export-excel", props.asOfDate ? { tanggal: props.asOfDate } : {}),
+);
+
+const templateExcelUrl = computed(() => route("supplier.template-excel"));
+
+function openImportModal() {
+    importClientError.value = "";
+    importForm.reset();
+    importForm.clearErrors();
+    importForm.mode = "upsert";
+    importForm.berlaku_mulai = todayIso();
+    importForm.alasan_perubahan = "";
+    if (importFileInputRef.value) {
+        importFileInputRef.value.value = "";
+    }
+    isImportModalOpen.value = true;
+}
+
+function closeImportModal() {
+    if (importForm.processing) return;
+    isImportModalOpen.value = false;
+    importClientError.value = "";
+}
+
+function handleImportFileChange(e) {
+    importClientError.value = "";
+    importForm.clearErrors("file");
+    const file = e.target?.files?.[0] || null;
+    if (!file) {
+        importForm.file = null;
+        return;
+    }
+    const lowerName = (file.name || "").toLowerCase();
+    if (!lowerName.endsWith(".xlsx") && !lowerName.endsWith(".xls")) {
+        importClientError.value = "Format file harus Excel (.xlsx atau .xls).";
+        importForm.file = null;
+        if (importFileInputRef.value) {
+            importFileInputRef.value.value = "";
+        }
+        return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        importClientError.value = "Ukuran file Excel maksimal 5 MB.";
+        importForm.file = null;
+        if (importFileInputRef.value) {
+            importFileInputRef.value.value = "";
+        }
+        return;
+    }
+    importForm.file = file;
+}
+
+function clearImportFile() {
+    importForm.file = null;
+    importClientError.value = "";
+    importForm.clearErrors("file");
+    if (importFileInputRef.value) {
+        importFileInputRef.value.value = "";
+    }
+}
+
+function submitImportExcel() {
+    if (importForm.processing) return;
+    importClientError.value = "";
+    if (!importForm.file) {
+        importClientError.value = "Silakan pilih file Excel (.xlsx / .xls) terlebih dahulu.";
+        return;
+    }
+    importForm.post(route("supplier.import-excel"), {
+        forceFormData: true,
+        preserveScroll: true,
+        onSuccess: (pageResp) => {
+            const nextError = pageResp?.props?.flash?.error;
+            if (nextError) {
+                importClientError.value = nextError;
+                return;
+            }
+            closeImportModal();
+        },
+    });
+}
+
 // ─── Global Key & Body Scroll Lock ────────────────────────────────────────────
 function handleModalEscape(e) {
     if (e.key !== "Escape") return;
     if (isDeleteModalOpen.value) {
         closeDeleteModal();
+    } else if (isImportModalOpen.value && !importForm.processing) {
+        closeImportModal();
     } else if (isModalOpen.value && !form.processing) {
         closeModal();
     }
 }
 
 watch(
-    () => isModalOpen.value || isDeleteModalOpen.value,
+    () => isModalOpen.value || isDeleteModalOpen.value || isImportModalOpen.value,
     (open) => {
         if (typeof document !== "undefined") {
             document.body.style.overflow = open ? "hidden" : "";
@@ -1039,7 +1140,23 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
+                <div class="flex items-center gap-2 shrink-0 flex-wrap w-full md:w-auto">
+                    <a
+                        :href="exportExcelUrl"
+                        class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800 text-xs sm:text-sm font-bold shadow-2xs transition-all cursor-pointer active:scale-98"
+                    >
+                        <Download class="w-4 h-4 shrink-0" />
+                        <span>Download Excel</span>
+                    </a>
+                    <button
+                        v-if="!asOfDate"
+                        type="button"
+                        @click="openImportModal"
+                        class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-bold shadow-2xs transition-all cursor-pointer active:scale-98"
+                    >
+                        <Upload class="w-4 h-4 shrink-0 text-primary" />
+                        <span>Import Excel</span>
+                    </button>
                     <button
                         v-if="!asOfDate"
                         type="button"
@@ -1077,14 +1194,24 @@ onUnmounted(() => {
                         </p>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    @click="openCreateModal"
-                    class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
-                >
-                    <Plus class="w-4 h-4" />
-                    <span>Tambah Supplier Sekarang</span>
-                </button>
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full sm:w-auto">
+                    <button
+                        type="button"
+                        @click="openImportModal"
+                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-rose-100/70 text-rose-800 border border-rose-300 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                    >
+                        <Upload class="w-4 h-4" />
+                        <span>Import Excel</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="openCreateModal"
+                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                    >
+                        <Plus class="w-4 h-4" />
+                        <span>Tambah Supplier Sekarang</span>
+                    </button>
+                </div>
             </div>
 
             <div
@@ -3421,5 +3548,190 @@ onUnmounted(() => {
             :histories="historyModalTarget?.histories || []"
             @close="historyModalTarget = null"
         />
+
+        <!-- ─── MODAL IMPORT EXCEL SUPPLIER ──────────────────────────────── -->
+        <Teleport to="body">
+            <Transition
+                enter-active-class="transition duration-200 ease-out"
+                enter-from-class="opacity-0"
+                enter-to-class="opacity-100"
+                leave-active-class="transition duration-150 ease-in"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0"
+            >
+                <div
+                    v-if="isImportModalOpen"
+                    @click.self="closeImportModal"
+                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+                >
+                    <div
+                        class="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-lg overflow-hidden my-auto"
+                    >
+                        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/70">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                                    <FileSpreadsheet class="w-5 h-5" />
+                                </div>
+                                <div class="min-w-0">
+                                    <h3 class="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                                        Import Data Supplier (Excel)
+                                    </h3>
+                                    <p class="text-[11px] sm:text-xs text-slate-500 truncate">
+                                        Gunakan template pakem Excel untuk tambah / perbarui supplier massal
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="closeImportModal"
+                                :disabled="importForm.processing"
+                                class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                <X class="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div class="p-5 space-y-4 max-h-[78vh] overflow-y-auto">
+                            <!-- Step 1: Download Template Pakem -->
+                            <div class="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div class="space-y-0.5 min-w-0">
+                                    <p class="text-xs font-extrabold text-blue-950">
+                                        1. Download Template Excel Pakem (.xlsx)
+                                    </p>
+                                    <p class="text-[11px] text-blue-800 leading-relaxed">
+                                        Berisi kolom pakem (baris judul terkunci), dropdown wajib pada Jenis Supplier, Jenis Usaha, Provinsi, dan Bank, serta validasi ketat pada seluruh sel.
+                                    </p>
+                                </div>
+                                <a
+                                    :href="templateExcelUrl"
+                                    class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-colors shrink-0"
+                                >
+                                    <Download class="w-3.5 h-3.5" />
+                                    <span>Template .xlsx</span>
+                                </a>
+                            </div>
+
+                            <!-- Step 2: Pilih File Excel -->
+                            <div class="space-y-2">
+                                <label class="block text-xs font-bold text-slate-700">
+                                    2. Unggah File Excel (.xlsx / .xls) <span class="text-rose-500">*</span>
+                                </label>
+
+                                <div
+                                    v-if="importForm.file"
+                                    class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2.5"
+                                >
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <FileSpreadsheet class="w-5 h-5 text-emerald-600 shrink-0" />
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-bold text-emerald-950 truncate">
+                                                {{ importForm.file.name }}
+                                            </p>
+                                            <p class="text-[11px] text-emerald-700">
+                                                {{ formatBytesReadable(importForm.file.size) }} • Siap diimpor
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        @click="clearImportFile"
+                                        :disabled="importForm.processing"
+                                        class="p-1.5 rounded-lg hover:bg-emerald-100 text-emerald-700 cursor-pointer shrink-0 disabled:opacity-50"
+                                    >
+                                        <X class="w-4 h-4" />
+                                    </button>
+                                </div>
+
+                                <label
+                                    :class="[
+                                        'flex flex-col items-center justify-center gap-1.5 w-full rounded-xl border-2 border-dashed py-5 px-4 text-center cursor-pointer transition-all',
+                                        importClientError || importForm.errors.file
+                                            ? 'border-rose-400 bg-rose-50/40 text-rose-700'
+                                            : 'border-slate-300 bg-slate-50/60 hover:bg-blue-50/40 hover:border-primary/50 text-slate-700',
+                                    ]"
+                                >
+                                    <UploadCloud class="w-6 h-6 text-primary" />
+                                    <span class="text-xs font-bold">
+                                        {{ importForm.file ? "Ganti File Excel" : "Klik untuk Memilih File Excel (.xlsx / .xls)" }}
+                                    </span>
+                                    <span class="text-[11px] text-slate-400">
+                                        Maksimal 5 MB • Mendukung format Template Pakem &amp; Download Data Supplier
+                                    </span>
+                                    <input
+                                        ref="importFileInputRef"
+                                        type="file"
+                                        accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                                        class="hidden"
+                                        @change="handleImportFileChange"
+                                    />
+                                </label>
+
+                                <p
+                                    v-if="importClientError || importForm.errors.file"
+                                    class="text-[11px] font-semibold text-rose-600 flex items-center gap-1.5"
+                                >
+                                    <AlertCircle class="w-3.5 h-3.5 shrink-0" />
+                                    <span>{{ importClientError || importForm.errors.file }}</span>
+                                </p>
+                            </div>
+
+                            <!-- Opsi Mode & Tanggal Efektif -->
+                            <div class="space-y-3 pt-1">
+                                <div class="space-y-1.5">
+                                    <label class="block text-xs font-bold text-slate-700">
+                                        Mode Import
+                                    </label>
+                                    <select
+                                        v-model="importForm.mode"
+                                        class="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 px-3 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                    >
+                                        <option value="upsert">Perbarui Data yang Sudah Ada dan Tambahkan Data Baru</option>
+                                        <option value="create_only">Hanya Tambahkan Supplier Baru (Lewati yang Sudah Ada)</option>
+                                    </select>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <label class="block text-xs font-bold text-slate-700">
+                                        Tanggal Berlaku
+                                    </label>
+                                    <input
+                                        v-model="importForm.berlaku_mulai"
+                                        type="date"
+                                        class="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 px-3 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+                                <Info class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                <span>
+                                    File PDF NIB &amp; NPWP yang sudah diunggah sebelumnya tetap terjaga saat pembaruan via Excel, dan dapat dilengkapi terpisah melalui tombol Edit per supplier.
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/60 flex items-center justify-end gap-2.5">
+                            <button
+                                type="button"
+                                @click="closeImportModal"
+                                :disabled="importForm.processing"
+                                class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                @click="submitImportExcel"
+                                :disabled="importForm.processing || !importForm.file"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <Loader2 v-if="importForm.processing" class="w-4 h-4 animate-spin" />
+                                <Upload v-else class="w-4 h-4" />
+                                <span>{{ importForm.processing ? "Mengimpor..." : "Import Data Supplier" }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </Transition>
+        </Teleport>
     </AppLayout>
 </template>

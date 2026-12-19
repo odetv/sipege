@@ -79,6 +79,10 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    activeIzinsSedangKeluar: {
+        type: Array,
+        default: () => [],
+    },
     klarifikasiCycles: {
         type: Array,
         default: () => [],
@@ -948,6 +952,77 @@ const totalMissedDetectedForOfficer = computed(() => {
     return Math.max(officerMissed, totalMissedAll.value);
 });
 
+function formatKlarifikasiCountdown(deadlineIso) {
+    if (!deadlineIso) return "";
+    const targetMs = new Date(deadlineIso).getTime();
+    if (!Number.isFinite(targetMs)) return "";
+    const diffSec = Math.max(0, Math.floor((targetMs - currentLiveDate.value.getTime()) / 1000));
+    if (diffSec <= 0) return "Batas Waktu Berakhir";
+    const days = Math.floor(diffSec / 86400);
+    const hours = Math.floor((diffSec % 86400) / 3600);
+    const mins = Math.floor((diffSec % 3600) / 60);
+    const secs = diffSec % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    if (days > 0) {
+        return `${days}h ${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+    }
+    return `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+}
+
+function isKlarifikasiDeadlineUrgent(deadlineIso) {
+    if (!deadlineIso) return false;
+    const targetMs = new Date(deadlineIso).getTime();
+    if (!Number.isFinite(targetMs)) return false;
+    const diffSec = Math.floor((targetMs - currentLiveDate.value.getTime()) / 1000);
+    return diffSec <= 3 * 3600;
+}
+
+function earliestDeadlineInfoFor(typeKey = null) {
+    const list = typeKey
+        ? missedItemsFor(typeKey)
+        : KLARIFIKASI_TYPE_META.flatMap((t) => missedItemsFor(t.key));
+    let best = null;
+    let bestMs = Infinity;
+    for (const item of list) {
+        if (!item?.klarifikasi_deadline_at) continue;
+        const ms = new Date(item.klarifikasi_deadline_at).getTime();
+        if (Number.isFinite(ms) && ms < bestMs) {
+            bestMs = ms;
+            best = {
+                at: item.klarifikasi_deadline_at,
+                label: item.klarifikasi_deadline_label || "",
+            };
+        }
+    }
+    return best;
+}
+
+const activeKlarifikasiDeadlineInfo = computed(() => {
+    const jenis = formKlarifikasi.value.jenis_laporan;
+    if (jenis === "pengecekan") {
+        if (selectedKlarifikasiSlotObj.value?.klarifikasi_deadline_at) {
+            return {
+                at: selectedKlarifikasiSlotObj.value.klarifikasi_deadline_at,
+                label: selectedKlarifikasiSlotObj.value.klarifikasi_deadline_label || "",
+            };
+        }
+        if (activeKlarifikasiCycleObj.value?.klarifikasi_deadline_at) {
+            return {
+                at: activeKlarifikasiCycleObj.value.klarifikasi_deadline_at,
+                label: activeKlarifikasiCycleObj.value.klarifikasi_deadline_label || "",
+            };
+        }
+        return earliestDeadlineInfoFor("pengecekan");
+    }
+    if (selectedNonJamMissedItem.value?.klarifikasi_deadline_at) {
+        return {
+            at: selectedNonJamMissedItem.value.klarifikasi_deadline_at,
+            label: selectedNonJamMissedItem.value.klarifikasi_deadline_label || "",
+        };
+    }
+    return earliestDeadlineInfoFor(jenis);
+});
+
 function openKlarifikasiFromDetection(item, officerPetugasId = null) {
     if (!arePermissionsReady.value) {
         ensureLiveLocationReady();
@@ -1002,11 +1077,13 @@ function openDirectFormFromDetection(pItem, officerPetugasId = null) {
         return;
     }
     if (mode === "sedang_diluar") {
+        if (!canOpenSedangDiluar.value) return;
         formSedangDiluar.value.petugas_id = targetPetugasId;
         enterFormMode("sedang_diluar");
         return;
     }
     if (mode === "kembali_jaga") {
+        if (!canOpenKembaliJaga.value) return;
         formKembaliJaga.value.petugas_id = targetPetugasId;
         enterFormMode("kembali_jaga");
         return;
@@ -2658,16 +2735,46 @@ const activeSessionHourlyReports = computed(() => {
     const details = props.mutasiAktif?.details || [];
     return details.filter((d) => {
         if (Number(d.petugas_id) !== pid) return false;
-        const hasData = Boolean(d.waktu_cek || d.data_pengecekan);
+        const hasData = Boolean(d.waktu_cek || d.data_pengecekan || d.is_klarifikasi);
         if (!hasData) return false;
         const matchesInterval =
             d.jam && d.jam.trim() === currentActiveInterval.value;
-        const matchesHour =
-            parseHourFromStr(d.jam) === currentActiveHour.value ||
+        const matchesJamHour =
+            parseHourFromStr(d.jam) === currentActiveHour.value;
+        if (d.is_klarifikasi) {
+            return matchesInterval || matchesJamHour;
+        }
+        const matchesWaktuHour =
             parseHourFromStr(d.waktu_cek) === currentActiveHour.value;
-        return matchesInterval || matchesHour;
+        return matchesInterval || matchesJamHour || matchesWaktuHour;
     });
 });
+
+// Gabungan riwayat di Modal 9: laporan sesi ini + pemenuhan klarifikasi yang dikirim pada jam berjalan
+const modalSessionHourlyReports = computed(() => {
+    const pid = Number(selectedPetugasId.value || 0);
+    if (!pid) return [];
+    const details = props.mutasiAktif?.details || [];
+    return details.filter((d) => {
+        if (Number(d.petugas_id) !== pid) return false;
+        const hasData = Boolean(d.waktu_cek || d.data_pengecekan || d.is_klarifikasi);
+        if (!hasData) return false;
+        const matchesInterval =
+            d.jam && d.jam.trim() === currentActiveInterval.value;
+        const matchesJamHour =
+            parseHourFromStr(d.jam) === currentActiveHour.value;
+        const matchesWaktuHour =
+            parseHourFromStr(d.waktu_cek) === currentActiveHour.value;
+        return matchesInterval || matchesJamHour || matchesWaktuHour;
+    });
+});
+
+const modalSessionRegularCount = computed(
+    () => modalSessionHourlyReports.value.filter((d) => !d.is_klarifikasi).length,
+);
+const modalSessionKlarifikasiCount = computed(
+    () => modalSessionHourlyReports.value.filter((d) => Boolean(d.is_klarifikasi)).length,
+);
 
 const activeSessionSerahTerimas = computed(() => {
     const pid = Number(selectedPetugasId.value || 0);
@@ -2771,6 +2878,9 @@ function openMenuReportMode(mode) {
         return;
     }
     if (!selectedPetugasId.value) return;
+    if (mode === "keluar_jaga" && !canOpenKeluarJaga.value) return;
+    if (mode === "sedang_diluar" && !canOpenSedangDiluar.value) return;
+    if (mode === "kembali_jaga" && !canOpenKembaliJaga.value) return;
     syncSelectedPetugasToForms();
     enterFormMode(mode);
 }
@@ -3203,10 +3313,33 @@ const activeModeLabel = computed(() => {
 const izinsSedangKeluar = computed(() => {
     const pid = Number(selectedPetugasId.value || 0);
     if (!pid) return [];
-    return (props.mutasiAktif?.izins || []).filter(
+    const source = Array.isArray(props.activeIzinsSedangKeluar)
+        ? props.activeIzinsSedangKeluar
+        : [];
+    return source.filter(
         (i) => i.status === "Sedang Keluar" && Number(i.petugas_id) === pid,
     );
 });
+
+// Alur Terorganisir Izin Keluar -> Sedang di Luar -> Kembali Jaga (khusus per petugas terpilih)
+const hasActiveIzinKeluar = computed(() => izinsSedangKeluar.value.length > 0);
+const hasReportedSedangDiluar = computed(() =>
+    izinsSedangKeluar.value.some((i) =>
+        Boolean(i.foto_diluar_uuid || i.is_klarifikasi_diluar),
+    ),
+);
+const canOpenKeluarJaga = computed(
+    () => canSelectReportActions.value && !hasActiveIzinKeluar.value,
+);
+const canOpenSedangDiluar = computed(
+    () => canSelectReportActions.value && hasActiveIzinKeluar.value,
+);
+const canOpenKembaliJaga = computed(
+    () =>
+        canSelectReportActions.value &&
+        hasActiveIzinKeluar.value &&
+        hasReportedSedangDiluar.value,
+);
 
 const formattedTanggalHariIni = computed(() => {
     try {
@@ -3492,20 +3625,48 @@ const formattedTanggalHariIni = computed(() => {
                         <span>← Pilih Jenis Laporan Lain</span>
                     </button>
                     <button
-                        v-if="!(activeMode === 'klarifikasi' && totalMissedAll === 0)"
+                        v-if="activeMode === 'keluar_jaga' && canOpenSedangDiluar"
+                        type="button"
+                        @click="
+                            () => {
+                                submitSuccess = false;
+                                openMenuReportMode('sedang_diluar');
+                            }
+                        "
+                        class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                        <MapPin class="h-4 w-4" />
+                        <span>Lanjut Lapor Sedang di Luar →</span>
+                    </button>
+                    <button
+                        v-else-if="activeMode === 'sedang_diluar' && canOpenKembaliJaga"
+                        type="button"
+                        @click="
+                            () => {
+                                submitSuccess = false;
+                                openMenuReportMode('kembali_jaga');
+                            }
+                        "
+                        class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                        <LogIn class="h-4 w-4" />
+                        <span>Lanjut Konfirmasi Kembali Jaga →</span>
+                    </button>
+                    <button
+                        v-if="
+                            !(activeMode === 'klarifikasi' && totalMissedAll === 0) &&
+                            activeMode !== 'keluar_jaga' &&
+                            activeMode !== 'kembali_jaga' &&
+                            !(activeMode === 'sedang_diluar' && !canOpenSedangDiluar)
+                        "
                         type="button"
                         @click="
                             () => {
                                 if (activeMode === 'serah_terima')
                                     resetSerahTerima();
-                                else if (activeMode === 'keluar_jaga')
-                                    resetKeluarJaga();
                                 else if (activeMode === 'sedang_diluar') {
                                     submitSuccess = false;
                                     resetSedangDiluar();
-                                } else if (activeMode === 'kembali_jaga') {
-                                    submitSuccess = false;
-                                    resetKembaliJaga();
                                 } else if (activeMode === 'klarifikasi') {
                                     const nextType = availableKlarifikasiTypes[0]?.key;
                                     if (nextType) {
@@ -3520,7 +3681,7 @@ const formattedTanggalHariIni = computed(() => {
                         class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                     >
                         <Clock class="h-4 w-4" />
-                        <span>{{ activeMode === 'klarifikasi' ? 'Klarifikasi Terlewat Lainnya' : 'Input Laporan Baru' }}</span>
+                        <span>{{ activeMode === 'klarifikasi' ? 'Klarifikasi Terlewat Lainnya' : (activeMode === 'sedang_diluar' ? 'Update Posisi di Luar Lagi' : 'Input Laporan Baru') }}</span>
                     </button>
                 </div>
             </div>
@@ -3654,7 +3815,20 @@ const formattedTanggalHariIni = computed(() => {
                                 </p>
                             </div>
                         </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
+                        <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                            <span
+                                v-if="earliestDeadlineInfoFor()?.at"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-black border tabular-nums"
+                                :class="
+                                    isKlarifikasiDeadlineUrgent(earliestDeadlineInfoFor().at)
+                                        ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
+                                        : 'bg-white text-orange-900 border-orange-300'
+                                "
+                                :title="earliestDeadlineInfoFor()?.label ? `Batas terdekat: ${earliestDeadlineInfoFor().label}` : ''"
+                            >
+                                <Clock class="h-2.5 w-2.5 shrink-0" />
+                                <span>{{ formatKlarifikasiCountdown(earliestDeadlineInfoFor().at) }}</span>
+                            </span>
                             <span
                                 v-if="totalMissedDetectedForOfficer > 0"
                                 class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-600 text-white"
@@ -3715,9 +3889,24 @@ const formattedTanggalHariIni = computed(() => {
                                     class="flex items-center justify-between gap-2 bg-white rounded-lg border border-orange-200/80 px-2.5 py-2"
                                 >
                                     <div class="min-w-0 flex-1">
-                                        <span class="inline-block text-[9.5px] font-black uppercase tracking-wider text-orange-700">
-                                            {{ mItem.jenis_label }}
-                                        </span>
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="inline-block text-[9.5px] font-black uppercase tracking-wider text-orange-700">
+                                                {{ mItem.jenis_label }}
+                                            </span>
+                                            <span
+                                                v-if="mItem.klarifikasi_deadline_at"
+                                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-mono font-bold border tabular-nums"
+                                                :class="
+                                                    isKlarifikasiDeadlineUrgent(mItem.klarifikasi_deadline_at)
+                                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                "
+                                                :title="mItem.klarifikasi_deadline_label ? `Batas hingga ${mItem.klarifikasi_deadline_label}` : ''"
+                                            >
+                                                <Clock class="h-2.5 w-2.5 shrink-0" />
+                                                <span>Batas {{ formatKlarifikasiCountdown(mItem.klarifikasi_deadline_at) }}</span>
+                                            </span>
+                                        </div>
                                         <p class="text-[11px] font-bold text-slate-800 leading-snug">
                                             {{ mItem.title }}
                                         </p>
@@ -3786,9 +3975,23 @@ const formattedTanggalHariIni = computed(() => {
                                     class="flex items-center justify-between gap-2 bg-white rounded-lg border border-amber-200 px-2.5 py-2"
                                 >
                                     <div class="min-w-0 flex-1">
-                                        <span class="inline-block text-[9.5px] font-black uppercase tracking-wider text-amber-700">
-                                            {{ uItem.jenis_label }}
-                                        </span>
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="inline-block text-[9.5px] font-black uppercase tracking-wider text-amber-700">
+                                                {{ uItem.jenis_label }}
+                                            </span>
+                                            <span
+                                                v-if="uItem.klarifikasi_deadline_at"
+                                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-mono font-bold border tabular-nums"
+                                                :class="
+                                                    isKlarifikasiDeadlineUrgent(uItem.klarifikasi_deadline_at)
+                                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                "
+                                            >
+                                                <Clock class="h-2.5 w-2.5 shrink-0" />
+                                                <span>Batas {{ formatKlarifikasiCountdown(uItem.klarifikasi_deadline_at) }}</span>
+                                            </span>
+                                        </div>
                                         <p class="text-[11px] font-bold text-slate-800 leading-snug">{{ uItem.title }}</p>
                                         <p class="text-[10px] text-slate-500 leading-snug">{{ uItem.subtitle }}</p>
                                     </div>
@@ -3895,7 +4098,7 @@ const formattedTanggalHariIni = computed(() => {
                     <!-- 3. Keluar Jaga -->
                     <button
                         type="button"
-                        :disabled="!canSelectReportActions"
+                        :disabled="!canOpenKeluarJaga"
                         @click="openMenuReportMode('keluar_jaga')"
                         class="w-full text-left bg-white hover:bg-amber-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-amber-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200 disabled:active:scale-100"
                     >
@@ -3906,6 +4109,12 @@ const formattedTanggalHariIni = computed(() => {
                             <div class="min-w-0 flex-1 space-y-1">
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     <span class="text-sm font-black text-slate-900">3. Izin Keluar Jaga</span>
+                                    <span
+                                        v-if="hasActiveIzinKeluar"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200"
+                                    >
+                                        Sudah Terlapor • Selesaikan Kembali Jaga Dahulu
+                                    </span>
                                     <span
                                         v-if="missedCountFor('keluar_jaga') > 0"
                                         class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-300"
@@ -3923,9 +4132,14 @@ const formattedTanggalHariIni = computed(() => {
                     <!-- 4. Sedang di Luar -->
                     <button
                         type="button"
-                        :disabled="!canSelectReportActions"
+                        :disabled="!canOpenSedangDiluar"
                         @click="openMenuReportMode('sedang_diluar')"
-                        class="w-full text-left bg-white hover:bg-sky-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-sky-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200 disabled:active:scale-100"
+                        class="w-full text-left bg-white hover:bg-sky-50/70 active:scale-[0.99] rounded-2xl border p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200 disabled:active:scale-100"
+                        :class="
+                            hasActiveIzinKeluar && !hasReportedSedangDiluar
+                                ? 'border-cyan-400 ring-2 ring-cyan-200/70'
+                                : 'border-slate-200 hover:border-sky-300'
+                        "
                     >
                         <div class="flex items-start gap-3 min-w-0 flex-1">
                             <div class="h-11 w-11 rounded-2xl bg-cyan-100 text-cyan-700 flex items-center justify-center shrink-0 border border-cyan-200">
@@ -3935,10 +4149,22 @@ const formattedTanggalHariIni = computed(() => {
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     <span class="text-sm font-black text-slate-900">4. Sedang di Luar Pos</span>
                                     <span
-                                        v-if="izinsSedangKeluar.length > 0"
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200"
+                                        v-if="!hasActiveIzinKeluar && selectedPetugasId"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
                                     >
-                                        {{ izinsSedangKeluar.length }} Sedang Keluar
+                                        Terkunci (Isi Izin Keluar Dulu)
+                                    </span>
+                                    <span
+                                        v-else-if="hasActiveIzinKeluar && !hasReportedSedangDiluar"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-600 text-white animate-pulse"
+                                    >
+                                        Wajib Diisi • Sedang Keluar
+                                    </span>
+                                    <span
+                                        v-else-if="hasActiveIzinKeluar"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                    >
+                                        ✓ Sudah Dilaporkan (Bisa Update Posisi)
                                     </span>
                                     <span
                                         v-if="missedCountFor('sedang_diluar') > 0"
@@ -3957,11 +4183,11 @@ const formattedTanggalHariIni = computed(() => {
                     <!-- 5. Kembali Jaga -->
                     <button
                         type="button"
-                        :disabled="!canSelectReportActions"
+                        :disabled="!canOpenKembaliJaga"
                         @click="openMenuReportMode('kembali_jaga')"
                         class="w-full text-left bg-white hover:bg-emerald-50/70 active:scale-[0.99] rounded-2xl border p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:active:scale-100"
                         :class="
-                            izinsSedangKeluar.length > 0
+                            canOpenKembaliJaga
                                 ? 'border-rose-300 ring-2 ring-rose-200/70'
                                 : 'border-slate-200 hover:border-emerald-300'
                         "
@@ -3974,10 +4200,22 @@ const formattedTanggalHariIni = computed(() => {
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     <span class="text-sm font-black text-slate-900">5. Kembali Jaga ke Pos</span>
                                     <span
-                                        v-if="izinsSedangKeluar.length > 0"
+                                        v-if="!hasActiveIzinKeluar && selectedPetugasId"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                                    >
+                                        Terkunci (Belum Izin Keluar)
+                                    </span>
+                                    <span
+                                        v-else-if="hasActiveIzinKeluar && !hasReportedSedangDiluar"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200"
+                                    >
+                                        Terkunci (Lapor Sedang di Luar Dulu)
+                                    </span>
+                                    <span
+                                        v-else-if="canOpenKembaliJaga"
                                         class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white animate-pulse"
                                     >
-                                        {{ izinsSedangKeluar.length }} Petugas Perlu Konfirmasi Kembali
+                                        Siap Konfirmasi Kembali ke Pos
                                     </span>
                                     <span
                                         v-if="missedCountFor('kembali_jaga') > 0"
@@ -4021,6 +4259,32 @@ const formattedTanggalHariIni = computed(() => {
                     <p class="text-[11px] sm:text-xs text-orange-50 leading-relaxed">
                         Khusus mengisi klarifikasi laporan <strong>{{ activeKlarifikasiTypeMeta.label }}</strong> yang terlewat. Data dicatat dengan waktu kirim asli sebagai <strong>Klarifikasi Terlambat</strong>.
                     </p>
+                    <div
+                        v-if="activeKlarifikasiDeadlineInfo?.at"
+                        class="mt-1 px-3 py-2 rounded-xl bg-slate-950/25 border border-white/25 flex items-center justify-between gap-2 flex-wrap"
+                    >
+                        <div class="flex items-center gap-2 min-w-0">
+                            <Clock class="h-4 w-4 text-amber-200 shrink-0" />
+                            <div class="min-w-0">
+                                <span class="block text-[10px] uppercase tracking-wider font-bold text-orange-100">
+                                    Sisa Waktu Batas Klarifikasi
+                                </span>
+                                <span v-if="activeKlarifikasiDeadlineInfo.label" class="block text-[10.5px] text-white/90 truncate">
+                                    Berakhir {{ activeKlarifikasiDeadlineInfo.label }}
+                                </span>
+                            </div>
+                        </div>
+                        <span
+                            class="px-2.5 py-1 rounded-lg font-mono font-black text-xs sm:text-sm tracking-wider tabular-nums shadow-2xs shrink-0"
+                            :class="
+                                isKlarifikasiDeadlineUrgent(activeKlarifikasiDeadlineInfo.at)
+                                    ? 'bg-rose-600 text-white animate-pulse'
+                                    : 'bg-white text-orange-950'
+                            "
+                        >
+                            {{ formatKlarifikasiCountdown(activeKlarifikasiDeadlineInfo.at) }}
+                        </span>
+                    </div>
                 </div>
 
                 <!-- TAMPILKAN PENGALIHAN JENIS LAIN HANYA JIKA MEMANG ADA >1 JENIS YG TERLEWAT -->
@@ -4075,6 +4339,14 @@ const formattedTanggalHariIni = computed(() => {
                                     </span>
                                 </div>
                                 <span class="block text-[10.5px] text-slate-500 leading-snug">{{ cyc.date_range_label }}</span>
+                                <span
+                                    v-if="cyc.klarifikasi_deadline_at"
+                                    class="inline-flex items-center gap-1 text-[10px] font-mono font-bold tabular-nums"
+                                    :class="isKlarifikasiDeadlineUrgent(cyc.klarifikasi_deadline_at) ? 'text-rose-600' : 'text-orange-700'"
+                                >
+                                    <Clock class="h-3 w-3 shrink-0" />
+                                    <span>Sisa {{ formatKlarifikasiCountdown(cyc.klarifikasi_deadline_at) }}</span>
+                                </span>
                             </button>
                         </div>
                     </div>
@@ -4114,6 +4386,14 @@ const formattedTanggalHariIni = computed(() => {
                                     </span>
                                     <span v-if="slot.petugas_nama" class="inline-block mt-0.5 text-[10px] font-bold text-orange-700">
                                         Piket: {{ slot.petugas_nama }}
+                                    </span>
+                                    <span
+                                        v-if="slot.klarifikasi_deadline_at"
+                                        class="inline-flex items-center gap-1 mt-0.5 ml-1.5 text-[9.5px] font-mono font-bold tabular-nums"
+                                        :class="isKlarifikasiDeadlineUrgent(slot.klarifikasi_deadline_at) ? 'text-rose-600' : 'text-slate-500'"
+                                    >
+                                        <Clock class="h-2.5 w-2.5 shrink-0" />
+                                        <span>{{ formatKlarifikasiCountdown(slot.klarifikasi_deadline_at) }}</span>
                                     </span>
                                 </div>
                                 <CheckCircle2
@@ -4156,6 +4436,14 @@ const formattedTanggalHariIni = computed(() => {
                                 <div class="min-w-0 space-y-0.5">
                                     <span class="block text-xs font-black text-slate-900">{{ item.title }}</span>
                                     <span class="block text-[11px] text-slate-600 leading-snug">{{ item.subtitle }}</span>
+                                    <span
+                                        v-if="item.klarifikasi_deadline_at"
+                                        class="inline-flex items-center gap-1 pt-0.5 text-[10px] font-mono font-bold tabular-nums"
+                                        :class="isKlarifikasiDeadlineUrgent(item.klarifikasi_deadline_at) ? 'text-rose-600' : 'text-orange-700'"
+                                    >
+                                        <Clock class="h-3 w-3 shrink-0" />
+                                        <span>Batas klarifikasi: {{ formatKlarifikasiCountdown(item.klarifikasi_deadline_at) }} ({{ item.klarifikasi_deadline_label }})</span>
+                                    </span>
                                 </div>
                                 <CheckCircle2
                                     v-if="formKlarifikasi.selected_item_id === item.id"
@@ -4389,7 +4677,15 @@ const formattedTanggalHariIni = computed(() => {
                         <AlertCircle class="h-4 w-4 text-orange-600 shrink-0 mt-0.5" />
                         <div class="text-xs text-orange-950">
                             <strong class="block font-black">Ada {{ missedCountFor('pengecekan') }} Jam Pengecekan yang Terlewat</strong>
-                            <span class="text-[11px] text-orange-800">Anda bisa mengisi klarifikasinya tanpa mengganggu sesi aktif saat ini.</span>
+                            <span class="text-[11px] text-orange-800 block">Anda bisa mengisi klarifikasinya tanpa mengganggu sesi aktif saat ini.</span>
+                            <span
+                                v-if="earliestDeadlineInfoFor('pengecekan')?.at"
+                                class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border tabular-nums"
+                                :class="isKlarifikasiDeadlineUrgent(earliestDeadlineInfoFor('pengecekan').at) ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-white text-orange-900 border-orange-200'"
+                            >
+                                <Clock class="h-3 w-3 shrink-0" />
+                                <span>Batas: {{ formatKlarifikasiCountdown(earliestDeadlineInfoFor('pengecekan').at) }}</span>
+                            </span>
                         </div>
                     </div>
                     <button
@@ -4494,12 +4790,20 @@ const formattedTanggalHariIni = computed(() => {
                             class="p-2.5 rounded-xl bg-white border border-blue-100 text-slate-800 space-y-1 text-xs shadow-2xs"
                         >
                             <div
-                                class="flex items-center justify-between gap-2"
+                                class="flex items-center justify-between gap-2 flex-wrap"
                             >
-                                <span class="font-extrabold text-slate-900">
-                                    #{{ rIdx + 1 }}.
-                                    {{ rep.petugas_nama || "Petugas Keamanan" }}
-                                </span>
+                                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                    <span class="font-extrabold text-slate-900">
+                                        #{{ rIdx + 1 }}.
+                                        {{ rep.petugas_nama || "Petugas Keamanan" }}
+                                    </span>
+                                    <span
+                                        v-if="rep.is_klarifikasi"
+                                        class="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-200"
+                                    >
+                                        Pemenuhan Klarifikasi{{ rep.jam ? ` (${rep.jam})` : "" }}
+                                    </span>
+                                </div>
                                 <span
                                     class="text-[10.5px] font-mono font-bold text-slate-500"
                                 >
@@ -5453,7 +5757,15 @@ const formattedTanggalHariIni = computed(() => {
                         <AlertCircle class="h-4 w-4 text-orange-600 shrink-0 mt-0.5" />
                         <div class="text-xs text-orange-950">
                             <strong class="block font-black">Ada {{ missedCountFor('keluar_jaga') }} Izin Keluar Jaga Terlewat</strong>
-                            <span class="text-[11px] text-orange-800">Terdapat catatan di luar/kembali tanpa pengisian Izin Keluar terlebih dahulu.</span>
+                            <span class="text-[11px] text-orange-800 block">Terdapat catatan di luar/kembali tanpa pengisian Izin Keluar terlebih dahulu.</span>
+                            <span
+                                v-if="earliestDeadlineInfoFor('keluar_jaga')?.at"
+                                class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border tabular-nums"
+                                :class="isKlarifikasiDeadlineUrgent(earliestDeadlineInfoFor('keluar_jaga').at) ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-white text-orange-900 border-orange-200'"
+                            >
+                                <Clock class="h-3 w-3 shrink-0" />
+                                <span>Batas: {{ formatKlarifikasiCountdown(earliestDeadlineInfoFor('keluar_jaga').at) }}</span>
+                            </span>
                         </div>
                     </div>
                     <button
@@ -5667,7 +5979,15 @@ const formattedTanggalHariIni = computed(() => {
                         <AlertCircle class="h-4 w-4 text-orange-600 shrink-0 mt-0.5" />
                         <div class="text-xs text-orange-950">
                             <strong class="block font-black">Ada {{ missedCountFor('sedang_diluar') }} Laporan Sedang di Luar Terlewat</strong>
-                            <span class="text-[11px] text-orange-800">Izin keluar belum disertai update posisi Sedang di Luar Pos.</span>
+                            <span class="text-[11px] text-orange-800 block">Izin keluar belum disertai update posisi Sedang di Luar Pos.</span>
+                            <span
+                                v-if="earliestDeadlineInfoFor('sedang_diluar')?.at"
+                                class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border tabular-nums"
+                                :class="isKlarifikasiDeadlineUrgent(earliestDeadlineInfoFor('sedang_diluar').at) ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-white text-orange-900 border-orange-200'"
+                            >
+                                <Clock class="h-3 w-3 shrink-0" />
+                                <span>Batas: {{ formatKlarifikasiCountdown(earliestDeadlineInfoFor('sedang_diluar').at) }}</span>
+                            </span>
                         </div>
                     </div>
                     <button
@@ -5841,7 +6161,15 @@ const formattedTanggalHariIni = computed(() => {
                         <AlertCircle class="h-4 w-4 text-orange-600 shrink-0 mt-0.5" />
                         <div class="text-xs text-orange-950">
                             <strong class="block font-black">Ada {{ missedCountFor('kembali_jaga') }} Konfirmasi Kembali Jaga Terlewat</strong>
-                            <span class="text-[11px] text-orange-800">Izin keluar sudah lama/lintas hari tanpa konfirmasi Kembali Jaga.</span>
+                            <span class="text-[11px] text-orange-800 block">Izin keluar sudah lama/lintas hari tanpa konfirmasi Kembali Jaga.</span>
+                            <span
+                                v-if="earliestDeadlineInfoFor('kembali_jaga')?.at"
+                                class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border tabular-nums"
+                                :class="isKlarifikasiDeadlineUrgent(earliestDeadlineInfoFor('kembali_jaga').at) ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-white text-orange-900 border-orange-200'"
+                            >
+                                <Clock class="h-3 w-3 shrink-0" />
+                                <span>Batas: {{ formatKlarifikasiCountdown(earliestDeadlineInfoFor('kembali_jaga').at) }}</span>
+                            </span>
                         </div>
                     </div>
                     <button
@@ -6008,7 +6336,15 @@ const formattedTanggalHariIni = computed(() => {
                         <AlertCircle class="h-4 w-4 text-orange-600 shrink-0 mt-0.5" />
                         <div class="text-xs text-orange-950">
                             <strong class="block font-black">Ada {{ missedCountFor('serah_terima') }} Serah Terima yang Terlewat</strong>
-                            <span class="text-[11px] text-orange-800">Masuk Jaga atau Lepas Jaga hari ini/kemarin belum tercatat.</span>
+                            <span class="text-[11px] text-orange-800 block">Masuk Jaga atau Lepas Jaga hari ini/kemarin belum tercatat.</span>
+                            <span
+                                v-if="earliestDeadlineInfoFor('serah_terima')?.at"
+                                class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border tabular-nums"
+                                :class="isKlarifikasiDeadlineUrgent(earliestDeadlineInfoFor('serah_terima').at) ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-white text-orange-900 border-orange-200'"
+                            >
+                                <Clock class="h-3 w-3 shrink-0" />
+                                <span>Batas: {{ formatKlarifikasiCountdown(earliestDeadlineInfoFor('serah_terima').at) }}</span>
+                            </span>
                         </div>
                     </div>
                     <button
@@ -7769,28 +8105,57 @@ const formattedTanggalHariIni = computed(() => {
                             <p class="text-xs text-slate-600 mt-1 leading-relaxed">
                                 Laporan pengecekan per jam untuk sesi
                                 <strong class="text-slate-900">{{ currentActiveInterval }}</strong>
-                                sudah tercatat ({{ activeSessionHourlyReports.length }} laporan).
+                                sudah tercatat
+                                <template v-if="modalSessionKlarifikasiCount > 0">
+                                    ({{ modalSessionRegularCount }} laporan sesi &amp; {{ modalSessionKlarifikasiCount }} pemenuhan klarifikasi).
+                                </template>
+                                <template v-else>
+                                    ({{ modalSessionHourlyReports.length }} laporan).
+                                </template>
                             </p>
                         </div>
                     </div>
 
-                    <div class="max-h-36 overflow-y-auto space-y-1.5 bg-slate-50 p-2.5 rounded-2xl border border-slate-200">
+                    <div class="max-h-44 overflow-y-auto space-y-1.5 bg-slate-50 p-2.5 rounded-2xl border border-slate-200">
                         <div
-                            v-for="(rep, rIdx) in activeSessionHourlyReports"
+                            v-for="(rep, rIdx) in modalSessionHourlyReports"
                             :key="rep.id || rIdx"
-                            class="p-2 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between gap-2 text-xs"
+                            class="p-2.5 rounded-xl bg-white border flex items-start justify-between gap-2 text-xs"
+                            :class="rep.is_klarifikasi ? 'border-orange-200 bg-orange-50/30' : 'border-slate-200/80'"
                         >
-                            <div class="min-w-0">
-                                <span class="font-bold text-slate-900 block truncate">
-                                    #{{ rIdx + 1 }}. {{ rep.petugas_nama || "Petugas Keamanan" }}
-                                </span>
-                                <span class="text-[10.5px] font-mono text-slate-500">
-                                    Pukul {{ formatWaktuWita(rep.waktu_cek) }}
-                                </span>
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="font-bold text-slate-900 truncate">
+                                        #{{ rIdx + 1 }}. {{ rep.petugas_nama || "Petugas Keamanan" }}
+                                    </span>
+                                    <span
+                                        v-if="rep.is_klarifikasi"
+                                        class="px-1.5 py-0.5 rounded-md text-[9.5px] font-black bg-orange-100 text-orange-800 border border-orange-300 shrink-0"
+                                    >
+                                        Pemenuhan Klarifikasi
+                                    </span>
+                                    <span
+                                        v-else
+                                        class="px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-sky-50 text-sky-700 border border-sky-200 shrink-0"
+                                    >
+                                        Laporan Sesi Ini
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-1.5 flex-wrap text-[10.5px] text-slate-500">
+                                    <span class="font-mono">
+                                        Dikirim {{ formatWaktuWita(rep.waktu_cek) }}
+                                    </span>
+                                    <span
+                                        v-if="rep.is_klarifikasi && rep.jam"
+                                        class="font-semibold text-orange-700"
+                                    >
+                                        • Untuk Jam {{ rep.jam }}
+                                    </span>
+                                </div>
                             </div>
                             <span
                                 :class="[
-                                    'px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0',
+                                    'px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 mt-0.5',
                                     rep.kondisi === 'Tidak Aman'
                                         ? 'bg-rose-100 text-rose-700'
                                         : 'bg-emerald-100 text-emerald-700',

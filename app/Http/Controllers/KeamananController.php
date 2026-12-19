@@ -1633,6 +1633,7 @@ class KeamananController extends Controller
             }
         }
 
+        $activeIzinsSedangKeluar = $this->getActiveCycleIzins($unitId, $nowWita)->values();
         $klarifikasiBundle = $this->buildKlarifikasiBundle($unitId, $nowWita, $petugasKeamanan);
 
         return Inertia::render('Keamanan/PublicForm', [
@@ -1645,10 +1646,48 @@ class KeamananController extends Controller
             'petugasKeamanan' => $petugasKeamanan,
             'petugasSppgAktif' => $petugasSppgAktif,
             'mutasiAktif' => $mutasiAktif,
+            'activeIzinsSedangKeluar' => $activeIzinsSedangKeluar,
             'klarifikasiCycles' => $klarifikasiBundle['cycles'],
             'klarifikasiData' => $klarifikasiBundle['data'],
             'missedDetection' => $klarifikasiBundle['detection'],
         ]);
+    }
+
+    /**
+     * Ambil seluruh catatan Izin Keluar yang masih berstatus 'Sedang Keluar' pada siklus operasional 24 jam berjalan (06.00 s/d 06.00 WITA).
+     */
+    private function getActiveCycleIzins(int $unitId, Carbon $nowWita)
+    {
+        $baseToday = ($nowWita->hour < 6)
+            ? $nowWita->copy()->subDay()->startOfDay()
+            : $nowWita->copy()->startOfDay();
+        $cycleStart = $baseToday->copy()->setTime(6, 0, 0);
+        $cycleEnd = $baseToday->copy()->addDay()->setTime(6, 0, 0);
+        $dates = [$baseToday->toDateString(), $baseToday->copy()->addDay()->toDateString()];
+
+        return MutasiKeamananIzin::whereHas('mutasiKeamanan', fn($q) => $q->where('unit_sppg_id', $unitId))
+            ->where('status', 'Sedang Keluar')
+            ->where(function ($q) use ($dates) {
+                $q->whereIn('tanggal_keluar', $dates)
+                  ->orWhereIn('tanggal_izin', $dates);
+            })
+            ->orderByDesc('id')
+            ->get()
+            ->filter(function ($iz) use ($cycleStart, $cycleEnd) {
+                $tgl = $iz->tanggal_keluar?->toDateString() ?? $iz->tanggal_izin?->toDateString();
+                $wkt = $iz->waktu_keluar ?: $iz->waktu_izin;
+                if (!$tgl || !$wkt) {
+                    return false;
+                }
+                $dt = $this->parseTimeCarbon($tgl, $wkt);
+                return $dt && $dt->gte($cycleStart) && $dt->lt($cycleEnd);
+            });
+    }
+
+    private function findActiveCycleIzinForPetugas(int $unitId, int $petugasId, Carbon $nowWita): ?MutasiKeamananIzin
+    {
+        return $this->getActiveCycleIzins($unitId, $nowWita)
+            ->first(fn($iz) => (int) $iz->petugas_id === $petugasId);
     }
 
     /**
@@ -1708,6 +1747,9 @@ class KeamananController extends Controller
             $base = $cfg['base'];
             $hariPertama = $base->toDateString();
             $hariKedua = $base->copy()->addDay()->toDateString();
+            $deadlineDt = $base->copy()->addDays(2)->setTime(6, 0, 0);
+            $deadlineAtIso = $deadlineDt->toIso8601String();
+            $deadlineLabel = $deadlineDt->copy()->locale('id')->isoFormat('dddd, D MMM Y [pukul] HH.mm [WITA]');
             $dateRangeLabel = Carbon::parse($hariPertama)->locale('id')->isoFormat('dddd, D MMM Y')
                 . ' (06.00) s/d '
                 . Carbon::parse($hariKedua)->locale('id')->isoFormat('dddd, D MMM Y')
@@ -1804,9 +1846,9 @@ class KeamananController extends Controller
                     return ($repDate === $sessionDate || $repDate === null);
                 });
 
-                // Hitung jam kerja reguler per petugas di siklus ini
+                // Hitung jam kerja reguler maupun yang sudah dipenuhi via klarifikasi di siklus ini
                 foreach ($officerQuotaStats as $pid => $_) {
-                    $workedSlot = $matchingDetails->contains(fn($d) => (int) $d->petugas_id === $pid && empty($d->is_klarifikasi))
+                    $workedSlot = $matchingDetails->contains(fn($d) => (int) $d->petugas_id === $pid)
                         || $allIzins->contains(function ($iz) use ($pid, $sessionDate, $i) {
                             if ((int) $iz->petugas_id !== $pid) return false;
                             $tglKeluar = $iz->tanggal_keluar ? Carbon::parse($iz->tanggal_keluar)->toDateString() : ($iz->tanggal_izin ? Carbon::parse($iz->tanggal_izin)->toDateString() : null);
@@ -1820,7 +1862,7 @@ class KeamananController extends Controller
                             return false;
                         })
                         || $cycleSerahTerimas->contains(function ($st) use ($pid, $sessionDate, $i) {
-                            if ((int) $st->petugas_id !== $pid || !empty($st->is_klarifikasi)) return false;
+                            if ((int) $st->petugas_id !== $pid) return false;
                             if ($st->jenis !== 'Masuk Jaga') return false;
                             $stDate = $st->tanggal ? Carbon::parse($st->tanggal)->toDateString() : null;
                             $stHour = $this->parseHourFromWaktuStr($st->waktu);
@@ -1938,6 +1980,8 @@ class KeamananController extends Controller
                     'petugas_id' => $suspectedPetId,
                     'petugas_ids' => $suspectedPetIds,
                     'petugas_nama' => $suspectedPetNama,
+                    'klarifikasi_deadline_at' => $deadlineAtIso,
+                    'klarifikasi_deadline_label' => $deadlineLabel,
                 ];
             }
 
@@ -1960,6 +2004,8 @@ class KeamananController extends Controller
                         'jenis' => 'Masuk Jaga',
                         'petugas_id' => $petId,
                         'petugas_nama' => $petNama,
+                        'klarifikasi_deadline_at' => $deadlineAtIso,
+                        'klarifikasi_deadline_label' => $deadlineLabel,
                         'title' => "Masuk Jaga Terlewat — {$petNama} ({$cfg['label']})",
                         'subtitle' => $sudahLepasTanpaMasuk
                             ? "Sudah melakukan Lepas Jaga di {$cfg['label']}, tetapi di awal belum mencatat Masuk Jaga."
@@ -1982,6 +2028,8 @@ class KeamananController extends Controller
                             'jenis' => 'Masuk Jaga',
                             'petugas_id' => $petId,
                             'petugas_nama' => $petNama,
+                            'klarifikasi_deadline_at' => $deadlineAtIso,
+                            'klarifikasi_deadline_label' => $deadlineLabel,
                             'title' => "Masuk Jaga Terlewat — {$petNama} ({$cfg['label']})",
                             'subtitle' => "Belum mencatat Serah Terima Masuk Jaga pada {$dateRangeLabel}.",
                         ];
@@ -2002,6 +2050,8 @@ class KeamananController extends Controller
                             'jenis' => 'Lepas Jaga',
                             'petugas_id' => $petId,
                             'petugas_nama' => $petNama,
+                            'klarifikasi_deadline_at' => $deadlineAtIso,
+                            'klarifikasi_deadline_label' => $deadlineLabel,
                             'title' => "Lepas Jaga Terlewat — {$petNama} ({$cfg['label']})",
                             'subtitle' => "Belum mencatat Serah Terima Lepas Jaga pada {$dateRangeLabel}.",
                         ];
@@ -2018,6 +2068,8 @@ class KeamananController extends Controller
                     'jenis' => 'Masuk Jaga',
                     'petugas_id' => null,
                     'petugas_nama' => null,
+                    'klarifikasi_deadline_at' => $deadlineAtIso,
+                    'klarifikasi_deadline_label' => $deadlineLabel,
                     'title' => "Masuk Jaga Belum Tercatat ({$cfg['label']})",
                     'subtitle' => "Belum ada laporan Serah Terima Masuk Jaga pada {$dateRangeLabel}.",
                 ];
@@ -2059,7 +2111,11 @@ class KeamananController extends Controller
                 });
 
                 $minutesSinceMasuk = $masukDt ? $masukDt->diffInMinutes($nowWita, false) : 0;
-                $isOverdueLepas = ($cfg['key'] === 'kemarin') || $hasLaterMasukByOther || ($minutesSinceMasuk >= $shiftLimitMinutes);
+                $minLepasReminderMinutes = max(60, $shiftLimitMinutes - 30);
+                $overdueLepasMinutes = $shiftLimitMinutes + 30;
+                $isOverdueLepas = ($cfg['key'] === 'kemarin')
+                    || ($minutesSinceMasuk >= $overdueLepasMinutes)
+                    || ($hasLaterMasukByOther && $minutesSinceMasuk >= max(180, $shiftLimitMinutes - 60));
                 $petNama = $stMasuk->petugas_nama ?: ($petugasNameById[$petId] ?? 'Petugas Keamanan');
 
                 if ($isOverdueLepas) {
@@ -2079,12 +2135,14 @@ class KeamananController extends Controller
                             'jenis' => 'Lepas Jaga',
                             'petugas_id' => $petId ?: null,
                             'petugas_nama' => $petNama,
+                            'klarifikasi_deadline_at' => $deadlineAtIso,
+                            'klarifikasi_deadline_label' => $deadlineLabel,
                             'title' => "Lepas Jaga Belum Dilanjutkan — {$petNama} ({$cfg['label']})",
                             'subtitle' => "Sudah Masuk Jaga pukul {$stMasuk->waktu}, tetapi belum melanjutkan Serah Terima Lepas Jaga.",
                         ];
                     }
                 } elseif ($cfg['key'] === 'hari_ini' && $petId > 0) {
-                    // Petugas masih aktif piket di siklus hari ini (Masuk Jaga sudah, Lepas Jaga menunggu pergantian shift)
+                    // Petugas masih aktif piket di siklus hari ini (hanya ingatkan Lepas Jaga jika sudah masuk/mendekati waktu selesai shift)
                     $curH = $nowWita->hour;
                     $curJamStr = str_pad($curH, 2, '0', STR_PAD_LEFT) . '.00 - ' . str_pad(($curH + 1) % 24, 2, '0', STR_PAD_LEFT) . '.00 WITA';
                     $curDateStr = $nowWita->toDateString();
@@ -2106,17 +2164,19 @@ class KeamananController extends Controller
                             'subtitle' => "Sudah Masuk Jaga, silakan lanjutkan laporan pengecekan jam aktif saat ini.",
                         ];
                     }
-                    $pendingContinuations[] = [
-                        'id' => "pend-st-lepas-{$stMasuk->id}",
-                        'petugas_id' => $petId,
-                        'jenis_laporan' => 'serah_terima',
-                        'jenis_label' => 'Menunggu Lepas Jaga',
-                        'action_type' => 'direct',
-                        'action_label' => 'Lepas Jaga →',
-                        'preset_jenis' => 'Lepas Jaga',
-                        'title' => "Sudah Masuk Jaga ({$stMasuk->waktu}), Belum Lepas Jaga",
-                        'subtitle' => "Nanti saat shift selesai, jangan lupa lanjutkan Serah Terima Lepas Jaga.",
-                    ];
+                    if ($minutesSinceMasuk >= $minLepasReminderMinutes) {
+                        $pendingContinuations[] = [
+                            'id' => "pend-st-lepas-{$stMasuk->id}",
+                            'petugas_id' => $petId,
+                            'jenis_laporan' => 'serah_terima',
+                            'jenis_label' => 'Waktunya Lepas Jaga',
+                            'action_type' => 'direct',
+                            'action_label' => 'Lepas Jaga →',
+                            'preset_jenis' => 'Lepas Jaga',
+                            'title' => "Sudah Masuk Jaga ({$stMasuk->waktu}), Segera Lepas Jaga",
+                            'subtitle' => "Shift jaga sudah memasuki waktu selesai, silakan lanjutkan Serah Terima Lepas Jaga.",
+                        ];
+                    }
                 }
             }
 
@@ -2129,6 +2189,8 @@ class KeamananController extends Controller
                 'hari_pertama' => $hariPertama,
                 'hari_kedua' => $hariKedua,
                 'date_range_label' => $dateRangeLabel,
+                'klarifikasi_deadline_at' => $deadlineAtIso,
+                'klarifikasi_deadline_label' => $deadlineLabel,
                 'missed_slots' => $missedSlots,
             ];
         }
@@ -2151,6 +2213,12 @@ class KeamananController extends Controller
                 continue;
             }
             $petNama = $iz->petugas_nama ?: ($petugasNameById[(int) $iz->petugas_id] ?? 'Petugas Keamanan');
+            $izinCycleBase = ($keluarDtCheck && $keluarDtCheck->lt($baseToday->copy()->setTime(6, 0, 0)))
+                ? $baseYesterday
+                : $baseToday;
+            $izinDeadlineDt = $izinCycleBase->copy()->addDays(2)->setTime(6, 0, 0);
+            $izinDeadlineAtIso = $izinDeadlineDt->toIso8601String();
+            $izinDeadlineLabel = $izinDeadlineDt->copy()->locale('id')->isoFormat('dddd, D MMM Y [pukul] HH.mm [WITA]');
             $keperluanStr = (string) ($iz->keperluan ?? '');
             $isAutoCreatedPlaceholder = empty($iz->foto_keluar_uuid) && (
                 str_starts_with($keperluanStr, 'Patroli / bertugas di lingkungan luar SPPG') ||
@@ -2167,6 +2235,8 @@ class KeamananController extends Controller
                     'tanggal_keluar' => $tglKeluar,
                     'waktu_keluar' => $wktKeluar,
                     'lokasi_tujuan' => $iz->lokasi_tujuan,
+                    'klarifikasi_deadline_at' => $izinDeadlineAtIso,
+                    'klarifikasi_deadline_label' => $izinDeadlineLabel,
                     'title' => "Izin Keluar Terlewat — {$petNama} ({$wktKeluar})",
                     'subtitle' => "Tercatat langsung di luar/kembali tanpa mengisi form Izin Keluar Jaga terlebih dahulu.",
                 ];
@@ -2186,6 +2256,8 @@ class KeamananController extends Controller
                         'tanggal_keluar' => $tglKeluar,
                         'waktu_keluar' => $wktKeluar,
                         'lokasi_tujuan' => $iz->lokasi_tujuan ?: 'Luar Pos SPPG',
+                        'klarifikasi_deadline_at' => $izinDeadlineAtIso,
+                        'klarifikasi_deadline_label' => $izinDeadlineLabel,
                         'title' => "Sedang di Luar Belum Dilanjutkan — {$petNama} ({$wktKeluar})",
                         'subtitle' => "Sudah Izin Keluar ke {$iz->lokasi_tujuan} pukul {$wktKeluar}, tetapi belum update posisi Sedang di Luar Pos.",
                     ];
@@ -2215,10 +2287,12 @@ class KeamananController extends Controller
                         'tanggal_keluar' => $tglKeluar,
                         'waktu_keluar' => $wktKeluar,
                         'lokasi_tujuan' => $iz->lokasi_tujuan ?: 'Luar Pos SPPG',
+                        'klarifikasi_deadline_at' => $izinDeadlineAtIso,
+                        'klarifikasi_deadline_label' => $izinDeadlineLabel,
                         'title' => "Kembali Jaga Belum Dilanjutkan — {$petNama} ({$wktKeluar})",
                         'subtitle' => "Sudah Izin Keluar ke {$iz->lokasi_tujuan} sejak {$wktKeluar}, belum konfirmasi Kembali Jaga ke Pos.",
                     ];
-                } elseif ($iz->petugas_id) {
+                } elseif ($iz->petugas_id && (!empty($iz->foto_diluar_uuid) || !empty($iz->is_klarifikasi_diluar))) {
                     $pendingContinuations[] = [
                         'id' => "pend-kembali-{$iz->id}",
                         'petugas_id' => (int) $iz->petugas_id,
@@ -2266,6 +2340,8 @@ class KeamananController extends Controller
                         'jenis_label' => 'Pengecekan Per Jam',
                         'title' => "{$slot['jam']} ({$slot['cycle_label']})",
                         'subtitle' => $slot['hari_tanggal'],
+                        'klarifikasi_deadline_at' => $slot['klarifikasi_deadline_at'] ?? null,
+                        'klarifikasi_deadline_label' => $slot['klarifikasi_deadline_label'] ?? null,
                         'payload_slot' => $slot,
                     ];
                 }
@@ -2277,23 +2353,27 @@ class KeamananController extends Controller
             $specificSlotCountToday = collect($items)->where('jenis_laporan', 'pengecekan')->filter(fn($it) => ($it['payload_slot']['cycle_key'] ?? '') === 'hari_ini')->count();
             $specificSlotCountYesterday = collect($items)->where('jenis_laporan', 'pengecekan')->filter(fn($it) => ($it['payload_slot']['cycle_key'] ?? '') === 'kemarin')->count();
 
-            if ($quotaTerlewatToday > 0 && $specificSlotCountToday === 0 && count(array_filter($flatPengecekan, fn($s) => $s['cycle_key'] === 'hari_ini')) > 0) {
+            if ($quotaTerlewatToday > 0 && $specificSlotCountToday === 0 && count(array_filter($flatPengecekan, fn($s) => $s['cycle_key'] === 'hari_ini' && empty($s['petugas_id']) && empty($s['petugas_ids']))) > 0) {
                 $items[] = [
                     'id' => "det-quota-today-{$pid}",
                     'jenis_laporan' => 'pengecekan',
                     'jenis_label' => 'Pengecekan Per Jam',
                     'title' => "Kurang {$quotaTerlewatToday} Jam Target (Hari Ini)",
                     'subtitle' => "Baru {$qStat['hari_ini']['jam_sudah']}/{$targetJamPerPetugas} jam di Siklus Hari Ini.",
+                    'klarifikasi_deadline_at' => $baseToday->copy()->addDays(2)->setTime(6, 0, 0)->toIso8601String(),
+                    'klarifikasi_deadline_label' => $baseToday->copy()->addDays(2)->setTime(6, 0, 0)->locale('id')->isoFormat('dddd, D MMM Y [pukul] HH.mm [WITA]'),
                     'payload_cycle_key' => 'hari_ini',
                 ];
             }
-            if ($quotaTerlewatYesterday > 0 && $specificSlotCountYesterday === 0 && count(array_filter($flatPengecekan, fn($s) => $s['cycle_key'] === 'kemarin')) > 0) {
+            if ($quotaTerlewatYesterday > 0 && $specificSlotCountYesterday === 0 && count(array_filter($flatPengecekan, fn($s) => $s['cycle_key'] === 'kemarin' && empty($s['petugas_id']) && empty($s['petugas_ids']))) > 0) {
                 $items[] = [
                     'id' => "det-quota-yesterday-{$pid}",
                     'jenis_laporan' => 'pengecekan',
                     'jenis_label' => 'Pengecekan Per Jam',
                     'title' => "Kurang {$quotaTerlewatYesterday} Jam Target (Kemarin H-1)",
                     'subtitle' => "Hanya {$qStat['kemarin']['jam_sudah']}/{$targetJamPerPetugas} jam di Siklus Kemarin.",
+                    'klarifikasi_deadline_at' => $baseYesterday->copy()->addDays(2)->setTime(6, 0, 0)->toIso8601String(),
+                    'klarifikasi_deadline_label' => $baseYesterday->copy()->addDays(2)->setTime(6, 0, 0)->locale('id')->isoFormat('dddd, D MMM Y [pukul] HH.mm [WITA]'),
                     'payload_cycle_key' => 'kemarin',
                 ];
             }
@@ -2307,6 +2387,8 @@ class KeamananController extends Controller
                         'jenis_label' => 'Serah Terima',
                         'title' => $stMiss['title'],
                         'subtitle' => $stMiss['subtitle'],
+                        'klarifikasi_deadline_at' => $stMiss['klarifikasi_deadline_at'] ?? null,
+                        'klarifikasi_deadline_label' => $stMiss['klarifikasi_deadline_label'] ?? null,
                         'payload_item' => $stMiss,
                     ];
                 }
@@ -2321,6 +2403,8 @@ class KeamananController extends Controller
                         'jenis_label' => 'Izin Keluar Jaga',
                         'title' => $kMiss['title'],
                         'subtitle' => $kMiss['subtitle'],
+                        'klarifikasi_deadline_at' => $kMiss['klarifikasi_deadline_at'] ?? null,
+                        'klarifikasi_deadline_label' => $kMiss['klarifikasi_deadline_label'] ?? null,
                         'payload_item' => $kMiss,
                     ];
                 }
@@ -2333,6 +2417,8 @@ class KeamananController extends Controller
                         'jenis_label' => 'Sedang di Luar Pos',
                         'title' => $dMiss['title'],
                         'subtitle' => $dMiss['subtitle'],
+                        'klarifikasi_deadline_at' => $dMiss['klarifikasi_deadline_at'] ?? null,
+                        'klarifikasi_deadline_label' => $dMiss['klarifikasi_deadline_label'] ?? null,
                         'payload_item' => $dMiss,
                     ];
                 }
@@ -2345,6 +2431,8 @@ class KeamananController extends Controller
                         'jenis_label' => 'Kembali Jaga ke Pos',
                         'title' => $kmMiss['title'],
                         'subtitle' => $kmMiss['subtitle'],
+                        'klarifikasi_deadline_at' => $kmMiss['klarifikasi_deadline_at'] ?? null,
+                        'klarifikasi_deadline_label' => $kmMiss['klarifikasi_deadline_label'] ?? null,
                         'payload_item' => $kmMiss,
                     ];
                 }
@@ -2380,6 +2468,8 @@ class KeamananController extends Controller
                     'jenis_label' => 'Serah Terima',
                     'title' => $stMiss['title'],
                     'subtitle' => $stMiss['subtitle'],
+                    'klarifikasi_deadline_at' => $stMiss['klarifikasi_deadline_at'] ?? null,
+                    'klarifikasi_deadline_label' => $stMiss['klarifikasi_deadline_label'] ?? null,
                     'payload_item' => $stMiss,
                 ];
             }
@@ -2397,6 +2487,8 @@ class KeamananController extends Controller
                 'jenis_label' => 'Pengecekan Per Jam',
                 'title' => count($unassignedSlots) . ' Jam Belum Ada Petugas Piket Masuk Jaga',
                 'subtitle' => "Jam kosong: {$sampleJams}{$extraCount}.",
+                'klarifikasi_deadline_at' => $unassignedSlots[0]['klarifikasi_deadline_at'] ?? null,
+                'klarifikasi_deadline_label' => $unassignedSlots[0]['klarifikasi_deadline_label'] ?? null,
                 'payload_slot' => $unassignedSlots[0],
             ];
         }
@@ -2927,6 +3019,13 @@ class KeamananController extends Controller
 
         $petugas = Petugas::where('unit_sppg_id', $unitId)->findOrFail($validated['petugas_id']);
         $now = Carbon::now('Asia/Makassar');
+
+        if ($this->findActiveCycleIzinForPetugas($unitId, (int) $petugas->id, $now)) {
+            return back()->withErrors([
+                'petugas_id' => "Petugas {$petugas->nama} masih memiliki Izin Keluar Jaga aktif. Laporkan Kembali Jaga ke Pos terlebih dahulu sebelum membuat Izin Keluar baru.",
+            ]);
+        }
+
         $tanggal = $now->toDateString();
         $waktu = $now->format('H.i') . ' WITA';
 
@@ -3027,62 +3126,25 @@ class KeamananController extends Controller
         $today = $now->toDateString();
         $waktuStr = $now->format('H.i') . ' WITA';
 
-        // 1. Dapatkan / buat Mutasi Keamanan aktif hari ini
-        $mutasi = MutasiKeamanan::firstOrCreate(
-            [
-                'unit_sppg_id' => $unitId,
-                'tanggal' => $today,
-                'shift' => '24 Jam',
-            ],
-            [
-                'petugas_id' => $petugas->id,
-                'petugas_nama' => $petugasNama,
-                'status_keseluruhan' => 'Aman',
-            ]
-        );
+        // Wajib ada Izin Keluar Jaga yang aktif untuk petugas ini pada siklus berjalan
+        $izinKeluar = $this->findActiveCycleIzinForPetugas($unitId, (int) $petugas->id, $now);
 
-        // 2. Cek apakah ada catatan izin keluar petugas ini yang masih 'Sedang Keluar' (termasuk lintas hari)
-        $izinKeluar = MutasiKeamananIzin::whereHas('mutasiKeamanan', fn($q) => $q->where('unit_sppg_id', $unitId))
-            ->where('petugas_id', $petugas->id)
-            ->where('status', 'Sedang Keluar')
-            ->latest()
-            ->first();
-
-        if ($izinKeluar) {
-            $catatanBaru = ($izinKeluar->laporan_kegiatan ? $izinKeluar->laporan_kegiatan . "\n" : '') .
-                "[{$waktuStr}] Checkpoint Sedang Diluar di: {$lokasiNama}.";
-
-            $izinKeluar->update([
-                'lokasi_tujuan' => $lokasiNama,
-                'lat_tujuan' => $validated['latitude'],
-                'lng_tujuan' => $validated['longitude'],
-                'laporan_kegiatan' => $catatanBaru,
-            ]);
-            $targetIzinDiluar = $izinKeluar;
-        } else {
-            $targetIzinDiluar = MutasiKeamananIzin::create([
-                'mutasi_keamanan_id' => $mutasi->id,
-                'petugas_id' => $petugas->id,
-                'petugas_nama' => $petugasNama,
-                'snapshot_petugas' => MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $today) ?? MasterHistoryService::buildPetugasSnapshot($petugas),
-                'keperluan' => 'Patroli / bertugas di lingkungan luar SPPG',
-                'tanggal_izin' => $today,
-                'waktu_izin' => $waktuStr,
-                'lokasi_izin' => 'Pos Penjagaan SPPG',
-                'lat_izin' => $validated['latitude'],
-                'lng_izin' => $validated['longitude'],
-                'tanggal_keluar' => $today,
-                'waktu_keluar' => $waktuStr,
-                'lokasi_awal' => 'Pos Penjagaan SPPG',
-                'lat_awal' => $validated['latitude'],
-                'lng_awal' => $validated['longitude'],
-                'lokasi_tujuan' => $lokasiNama,
-                'lat_tujuan' => $validated['latitude'],
-                'lng_tujuan' => $validated['longitude'],
-                'status' => 'Sedang Keluar',
-                'laporan_kegiatan' => "[{$waktuStr}] Laporan posisi petugas sedang di luar: {$lokasiNama}.",
+        if (!$izinKeluar) {
+            return back()->withErrors([
+                'petugas_id' => "Petugas {$petugasNama} belum melaporkan Izin Keluar Jaga. Isi Izin Keluar Jaga terlebih dahulu.",
             ]);
         }
+
+        $catatanBaru = ($izinKeluar->laporan_kegiatan ? $izinKeluar->laporan_kegiatan . "\n" : '') .
+            "[{$waktuStr}] Checkpoint Sedang Diluar di: {$lokasiNama}.";
+
+        $izinKeluar->update([
+            'lokasi_tujuan' => $lokasiNama,
+            'lat_tujuan' => $validated['latitude'],
+            'lng_tujuan' => $validated['longitude'],
+            'laporan_kegiatan' => $catatanBaru,
+        ]);
+        $targetIzinDiluar = $izinKeluar;
 
         if ($request->hasFile('foto')) {
             $photoRecord = $this->storeKeamananPhoto(
@@ -3210,81 +3272,43 @@ class KeamananController extends Controller
         $today = $now->toDateString();
         $waktuStr = $now->format('H.i') . ' WITA';
 
-        // 1. Dapatkan / buat Mutasi Keamanan aktif hari ini
-        $mutasi = MutasiKeamanan::firstOrCreate(
-            [
-                'unit_sppg_id' => $unitId,
-                'tanggal' => $today,
-                'shift' => '24 Jam',
-            ],
-            [
-                'petugas_id' => $petugas->id,
-                'petugas_nama' => $petugasNama,
-                'status_keseluruhan' => 'Aman',
-            ]
-        );
+        // Wajib ada Izin Keluar Jaga aktif & sudah melapor Sedang di Luar Pos terlebih dahulu
+        $izinKeluar = $this->findActiveCycleIzinForPetugas($unitId, (int) $petugas->id, $now);
 
-        // 2. Cek apakah ada catatan izin keluar petugas ini yang masih 'Sedang Keluar' (termasuk lintas hari)
-        $izinKeluar = MutasiKeamananIzin::whereHas('mutasiKeamanan', fn($q) => $q->where('unit_sppg_id', $unitId))
-            ->where('petugas_id', $petugas->id)
-            ->where('status', 'Sedang Keluar')
-            ->latest()
-            ->first();
-
-        if ($izinKeluar) {
-            $tglKeluar = $izinKeluar->tanggal_keluar?->toDateString() ?: ($izinKeluar->tanggal_izin?->toDateString() ?: $today);
-            $wktKeluar = $izinKeluar->waktu_keluar ?: $izinKeluar->waktu_izin;
-            $durasiKeluar = null;
-            if ($wktKeluar) {
-                try {
-                    $cleanTime = preg_replace('/[^0-9:]/', '', str_replace('.', ':', $wktKeluar));
-                    $dtKeluar = Carbon::createFromFormat('Y-m-d H:i', $tglKeluar . ' ' . $cleanTime, 'Asia/Makassar');
-                    $durasiKeluar = (int) $dtKeluar->diffInMinutes($now);
-                } catch (\Throwable $e) {}
-            }
-
-            $izinKeluar->update([
-                'tanggal_kembali' => $today,
-                'waktu_kembali' => $waktuStr,
-                'lokasi_kembali' => $validated['lokasi_nama'],
-                'lat_kembali' => $validated['latitude'],
-                'lng_kembali' => $validated['longitude'],
-                'durasi_keluar_menit' => $durasiKeluar,
-                'durasi_total_menit' => $durasiKeluar,
-                'status' => 'Sudah Kembali',
-                'laporan_kegiatan' => $izinKeluar->laporan_kegiatan ?: "Petugas telah kembali jaga di {$validated['lokasi_nama']}.",
-            ]);
-            $targetIzinKembali = $izinKeluar;
-        } else {
-            // Jika belum ada catatan keluar sebelumnya, buat catatan kembali jaga / kembali ke pos
-            $targetIzinKembali = MutasiKeamananIzin::create([
-                'mutasi_keamanan_id' => $mutasi->id,
-                'petugas_id' => $petugas->id,
-                'petugas_nama' => $petugasNama,
-                'snapshot_petugas' => MasterHistoryService::petugasSnapshotOnDate($unitId, $petugas->id, $today) ?? MasterHistoryService::buildPetugasSnapshot($petugas),
-                'keperluan' => 'Kembali ke Pos Penjagaan SPPG setelah berpatroli / bertugas di lingkungan',
-                'tanggal_izin' => $today,
-                'waktu_izin' => $waktuStr,
-                'lokasi_izin' => $validated['lokasi_nama'],
-                'lat_izin' => $validated['latitude'],
-                'lng_izin' => $validated['longitude'],
-                'tanggal_keluar' => $today,
-                'waktu_keluar' => $waktuStr,
-                'lokasi_awal' => $validated['lokasi_nama'],
-                'lat_awal' => $validated['latitude'],
-                'lng_awal' => $validated['longitude'],
-                'lokasi_tujuan' => $validated['lokasi_nama'],
-                'lat_tujuan' => $validated['latitude'],
-                'lng_tujuan' => $validated['longitude'],
-                'tanggal_kembali' => $today,
-                'waktu_kembali' => $waktuStr,
-                'lokasi_kembali' => $validated['lokasi_nama'],
-                'lat_kembali' => $validated['latitude'],
-                'lng_kembali' => $validated['longitude'],
-                'status' => 'Sudah Kembali',
-                'laporan_kegiatan' => "Petugas telah kembali jaga di {$validated['lokasi_nama']}.",
+        if (!$izinKeluar) {
+            return back()->withErrors([
+                'petugas_id' => "Petugas {$petugasNama} tidak memiliki Izin Keluar Jaga yang aktif.",
             ]);
         }
+        if (empty($izinKeluar->foto_diluar_uuid) && empty($izinKeluar->is_klarifikasi_diluar)) {
+            return back()->withErrors([
+                'petugas_id' => "Petugas {$petugasNama} wajib melaporkan posisi Sedang di Luar Pos terlebih dahulu sebelum konfirmasi Kembali Jaga ke Pos.",
+            ]);
+        }
+
+        $tglKeluar = $izinKeluar->tanggal_keluar?->toDateString() ?: ($izinKeluar->tanggal_izin?->toDateString() ?: $today);
+        $wktKeluar = $izinKeluar->waktu_keluar ?: $izinKeluar->waktu_izin;
+        $durasiKeluar = null;
+        if ($wktKeluar) {
+            try {
+                $cleanTime = preg_replace('/[^0-9:]/', '', str_replace('.', ':', $wktKeluar));
+                $dtKeluar = Carbon::createFromFormat('Y-m-d H:i', $tglKeluar . ' ' . $cleanTime, 'Asia/Makassar');
+                $durasiKeluar = (int) $dtKeluar->diffInMinutes($now);
+            } catch (\Throwable $e) {}
+        }
+
+        $izinKeluar->update([
+            'tanggal_kembali' => $today,
+            'waktu_kembali' => $waktuStr,
+            'lokasi_kembali' => $validated['lokasi_nama'],
+            'lat_kembali' => $validated['latitude'],
+            'lng_kembali' => $validated['longitude'],
+            'durasi_keluar_menit' => $durasiKeluar,
+            'durasi_total_menit' => $durasiKeluar,
+            'status' => 'Sudah Kembali',
+            'laporan_kegiatan' => $izinKeluar->laporan_kegiatan ?: "Petugas telah kembali jaga di {$validated['lokasi_nama']}.",
+        ]);
+        $targetIzinKembali = $izinKeluar;
 
         if ($request->hasFile('foto')) {
             $photoRecord = $this->storeKeamananPhoto(
@@ -3443,7 +3467,7 @@ class KeamananController extends Controller
         $currentHour = $nowWita->hour;
         $curH1 = str_pad($currentHour, 2, '0', STR_PAD_LEFT);
         $curH2 = str_pad(($currentHour + 1) % 24, 2, '0', STR_PAD_LEFT);
-        $currentActiveSession = "{$curH1}.00 - {$curH2}.00 WITA";
+        $currentActiveSession = $isHistoricalDate ? '' : "{$curH1}.00 - {$curH2}.00 WITA";
 
         $memoMonitoring = null;
         $resolveMonitoring = function () use (&$memoMonitoring, $unitId, $nowWita, $hariPertama, $hariKedua, $today, $token, $currentHour, $isHistoricalDate): array {
@@ -4115,8 +4139,8 @@ class KeamananController extends Controller
                     'total_insiden' => $totalInsiden,
                     'count_sedang_keluar' => $countSedangKeluar,
                     'status_keseluruhan' => $totalInsiden > 0 ? 'Tidak Aman' : 'Aman',
-                    'current_active_session' => "{$curH1}.00 - {$curH2}.00 WITA",
-                    'active_session_report_count' => $activeSessionReportCount,
+                    'current_active_session' => $isHistoricalDate ? '' : "{$curH1}.00 - {$curH2}.00 WITA",
+                    'active_session_report_count' => $isHistoricalDate ? 0 : $activeSessionReportCount,
                 ],
             ];
         };
