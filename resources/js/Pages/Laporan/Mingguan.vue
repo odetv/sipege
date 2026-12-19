@@ -496,14 +496,38 @@ const defaultPenutupText =
 const latarBelakangInput = ref(defaultLatarBelakangText);
 const tujuanInput = ref(defaultTujuanText);
 const sasaranIntroInput = ref(buildDefaultSasaranIntro());
+const sasaranIntroDirty = ref(false);
 const persiapanIntroInput = ref(buildDefaultPersiapanIntro());
+const persiapanIntroDirty = ref(false);
 const persiapanListInput = ref(defaultPersiapanListText);
 const penutupInput = ref(defaultPenutupText);
+
+watch(
+    sasaranSummary,
+    () => {
+        if (!sasaranIntroDirty.value) {
+            sasaranIntroInput.value = buildDefaultSasaranIntro();
+        }
+    },
+    { immediate: true },
+);
+
+watch(
+    kabupatenSppg,
+    () => {
+        if (!persiapanIntroDirty.value) {
+            persiapanIntroInput.value = buildDefaultPersiapanIntro();
+        }
+    },
+    { immediate: true },
+);
 
 function resetNaskahDefault() {
     latarBelakangInput.value = defaultLatarBelakangText;
     tujuanInput.value = defaultTujuanText;
+    sasaranIntroDirty.value = false;
     sasaranIntroInput.value = buildDefaultSasaranIntro();
+    persiapanIntroDirty.value = false;
     persiapanIntroInput.value = buildDefaultPersiapanIntro();
     persiapanListInput.value = defaultPersiapanListText;
     penutupInput.value = defaultPenutupText;
@@ -1928,6 +1952,7 @@ async function handleDownloadPdf() {
                         </label>
                         <textarea
                             v-model="sasaranIntroInput"
+                            @input="sasaranIntroDirty = true"
                             rows="4"
                             class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
                         ></textarea>
@@ -1939,6 +1964,7 @@ async function handleDownloadPdf() {
                         </label>
                         <textarea
                             v-model="persiapanIntroInput"
+                            @input="persiapanIntroDirty = true"
                             rows="3"
                             class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
                         ></textarea>
