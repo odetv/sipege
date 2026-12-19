@@ -56,6 +56,7 @@ const capturedPreviewUrl = ref("");
 const capturedFile = ref(null);
 const isStarting = ref(false);
 const errorMsg = ref("");
+const isPermissionBlocked = ref(false);
 const videoDims = ref({ w: 4, h: 3 });
 const capturedDims = ref({ w: 4, h: 3 });
 const screenAngle = ref(0);
@@ -266,6 +267,7 @@ function stopStream() {
 async function startCamera() {
     stopStream();
     errorMsg.value = "";
+    isPermissionBlocked.value = false;
     capturedPreviewUrl.value = "";
     capturedFile.value = null;
 
@@ -292,12 +294,25 @@ async function startCamera() {
             await videoRef.value.play().catch(() => {});
         }
     } catch (err) {
+        const name = String(err?.name || "");
+        isPermissionBlocked.value =
+            name === "NotAllowedError" ||
+            name === "PermissionDeniedError" ||
+            name === "SecurityError";
         errorMsg.value = props.allowGalleryFallback
             ? "Kamera tidak dapat diakses. Pastikan izin kamera aktif atau gunakan tombol Ambil via Sistem."
-            : "Kamera tidak dapat diakses. Fitur ini mewajibkan foto langsung dari kamera (tidak diperbolehkan dari galeri). Izinkan akses kamera lalu coba lagi.";
+            : isPermissionBlocked.value
+              ? "Izin kamera ditolak/diblokir oleh browser. Ketuk ikon pengaturan/gembok di bilah alamat browser, ubah izin Kamera ke Izinkan, lalu coba lagi."
+              : "Kamera tidak dapat diakses. Fitur ini mewajibkan foto langsung dari kamera (tidak diperbolehkan dari galeri). Izinkan akses kamera lalu coba lagi.";
     } finally {
         isStarting.value = false;
     }
+}
+
+function handleModalVisibilityRecheck() {
+    if (!props.show || !errorMsg.value) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    startCamera();
 }
 
 function toggleFacing() {
@@ -387,9 +402,13 @@ watch(
             facingMode.value = props.defaultFacingMode === "user" ? "user" : "environment";
             videoDims.value = { w: 4, h: 3 };
             attachOrientationListeners();
+            window.addEventListener("focus", handleModalVisibilityRecheck);
+            document.addEventListener("visibilitychange", handleModalVisibilityRecheck);
             startCamera();
         } else {
             detachOrientationListeners();
+            window.removeEventListener("focus", handleModalVisibilityRecheck);
+            document.removeEventListener("visibilitychange", handleModalVisibilityRecheck);
             stopStream();
         }
     },
@@ -413,6 +432,12 @@ watch(
 
 onBeforeUnmount(() => {
     detachOrientationListeners();
+    if (typeof window !== "undefined") {
+        window.removeEventListener("focus", handleModalVisibilityRecheck);
+    }
+    if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleModalVisibilityRecheck);
+    }
     if (resizeObs) {
         resizeObs.disconnect();
         resizeObs = null;

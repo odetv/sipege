@@ -33,6 +33,9 @@ import {
     ArrowLeftRight,
     ChevronDown,
     ChevronUp,
+    ChevronLeft,
+    ChevronRight,
+    History,
     ListChecks,
     Sparkles,
     Truck,
@@ -61,6 +64,14 @@ const props = defineProps({
     todayDate: {
         type: String,
         default: () => new Date().toISOString().split("T")[0],
+    },
+    maxDate: {
+        type: String,
+        default: () => new Date().toISOString().split("T")[0],
+    },
+    isHistoricalDate: {
+        type: Boolean,
+        default: false,
     },
     hariPertama: {
         type: String,
@@ -235,6 +246,42 @@ function refreshData() {
             refreshCountdown.value = 15;
         },
     });
+}
+
+function selectTanggalCycle(newDateStr) {
+    if (!newDateStr) return;
+    const clamped = props.maxDate && newDateStr > props.maxDate ? props.maxDate : newDateStr;
+    if (props.maxDate && clamped === props.maxDate) {
+        goToTodayCycle();
+        return;
+    }
+    router.get(
+        route("keamanan.public-monitoring", { token: props.token }),
+        { tanggal: clamped },
+        { preserveScroll: false },
+    );
+}
+
+function shiftTanggalCycle(deltaDays) {
+    const baseStr = props.hariPertama || props.todayDate;
+    if (!baseStr) return;
+    try {
+        const [y, m, d] = baseStr.split("-").map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+        const nextStr = dt.toISOString().slice(0, 10);
+        if (props.maxDate && nextStr > props.maxDate) return;
+        selectTanggalCycle(nextStr);
+    } catch {
+        // ignore invalid date
+    }
+}
+
+function goToTodayCycle() {
+    router.get(
+        route("keamanan.public-monitoring", { token: props.token }),
+        {},
+        { preserveScroll: false },
+    );
 }
 
 // Fullscreen Toggle (Cocok untuk Smart TV / Layar Monitor Pos)
@@ -465,16 +512,18 @@ onMounted(() => {
     updateClock();
     clockTimer = setInterval(updateClock, 1000);
 
-    // Auto-refresh setiap 15 detik
-    autoRefreshTimer = setInterval(refreshData, 15000);
+    // Auto-refresh setiap 15 detik hanya saat melihat siklus Live hari ini
+    if (!props.isHistoricalDate) {
+        autoRefreshTimer = setInterval(refreshData, 15000);
 
-    countdownTimer = setInterval(() => {
-        if (refreshCountdown.value > 1) {
-            refreshCountdown.value--;
-        } else {
-            refreshCountdown.value = 15;
-        }
-    }, 1000);
+        countdownTimer = setInterval(() => {
+            if (refreshCountdown.value > 1) {
+                refreshCountdown.value--;
+            } else {
+                refreshCountdown.value = 15;
+            }
+        }, 1000);
+    }
 });
 
 onBeforeUnmount(() => {
@@ -594,7 +643,9 @@ onBeforeUnmount(() => {
                                 >{{
                                     isRefreshing
                                         ? "Sinkron..."
-                                        : `Sync (${refreshCountdown}s)`
+                                        : isHistoricalDate
+                                          ? "Segarkan"
+                                          : `Sync (${refreshCountdown}s)`
                                 }}</span
                             >
                         </button>
@@ -648,6 +699,89 @@ onBeforeUnmount(() => {
         <main
             class="w-full px-3 sm:px-6 lg:px-8 py-3.5 sm:py-6 space-y-4 sm:space-y-6"
         >
+            <!-- BAR NAVIGASI TANGGAL SIKLUS (LIHAT HARI INI ATAU TANGGAL YANG SUDAH LEWAT) -->
+            <div
+                class="bg-white rounded-2xl border p-3 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
+                :class="isHistoricalDate ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'"
+            >
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div
+                        class="h-9 w-9 rounded-xl flex items-center justify-center shrink-0 border"
+                        :class="
+                            isHistoricalDate
+                                ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                : 'bg-sky-50 text-sky-700 border-sky-200'
+                        "
+                    >
+                        <History v-if="isHistoricalDate" class="h-4.5 w-4.5" />
+                        <Calendar v-else class="h-4.5 w-4.5" />
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs sm:text-sm font-black text-slate-900">
+                                {{ isHistoricalDate ? "Arsip Tanggal Lampau" : "Monitoring Siklus Hari Ini" }}
+                            </span>
+                            <span
+                                v-if="isHistoricalDate"
+                                class="px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300"
+                            >
+                                Riwayat
+                            </span>
+                            <span
+                                v-else
+                                class="px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200"
+                            >
+                                Live
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-600 leading-snug">
+                            {{ formattedHariPertama }} s/d {{ formattedHariKedua || formattedHariPertama }} (06.00 - 06.00 WITA)
+                        </p>
+                    </div>
+                </div>
+
+                <div class="w-full sm:w-auto flex items-center gap-1.5 flex-wrap sm:flex-nowrap shrink-0">
+                    <button
+                        type="button"
+                        @click="shiftTanggalCycle(-1)"
+                        class="h-9 px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+                        title="Lihat 1 hari sebelumnya"
+                    >
+                        <ChevronLeft class="h-4 w-4 shrink-0" />
+                        <span class="hidden sm:inline">Kemarin</span>
+                    </button>
+
+                    <input
+                        type="date"
+                        :value="hariPertama || todayDate"
+                        :max="maxDate"
+                        @change="selectTanggalCycle($event.target.value)"
+                        aria-label="Pilih tanggal monitoring keamanan"
+                        class="h-9 flex-1 sm:flex-initial min-w-0 px-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 cursor-pointer"
+                    />
+
+                    <button
+                        type="button"
+                        @click="shiftTanggalCycle(1)"
+                        :disabled="!isHistoricalDate"
+                        class="h-9 px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                        title="Lihat 1 hari berikutnya"
+                    >
+                        <span class="hidden sm:inline">Besoknya</span>
+                        <ChevronRight class="h-4 w-4 shrink-0" />
+                    </button>
+
+                    <button
+                        v-if="isHistoricalDate"
+                        type="button"
+                        @click="goToTodayCycle"
+                        class="h-9 w-full sm:w-auto justify-center px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-2xs cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                    >
+                        <span>Hari Ini (Live)</span>
+                    </button>
+                </div>
+            </div>
+
             <!-- TOP 3 STATUS KPI BAR (KONDISI, 24 JAM PATROLI, & SESI AKTIF SAAT INI) -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-4">
                 <!-- 1. Status Kondisi SPPG -->
@@ -792,6 +926,12 @@ onBeforeUnmount(() => {
                                 <span>Terlewat: {{ formatJamLabel(summary.total_interval_terlewat ?? 0) }} Jam</span>
                             </span>
                             <span
+                                v-if="(summary.total_interval_diklarifikasi ?? 0) > 0"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-50 text-orange-800 border border-orange-200"
+                            >
+                                <span>{{ summary.total_interval_diklarifikasi }} Diklarifikasi</span>
+                            </span>
+                            <span
                                 v-if="summary.target_jam_per_petugas"
                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200"
                             >
@@ -801,73 +941,107 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
 
-                <!-- 3. Sesi Jam Aktif Saat Ini -->
+                <!-- 3. Sesi Jam Aktif Saat Ini / Status Siklus Arsip -->
                 <div
                     class="bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 p-3.5 sm:p-4 shadow-xs transition-colors flex flex-col justify-between"
                 >
-                    <div>
-                        <div
-                            class="flex items-center justify-between text-xs text-slate-500 mb-1"
-                        >
-                            <span
-                                class="font-bold uppercase tracking-wider text-[10px] text-emerald-800 flex items-center gap-1.5"
+                    <template v-if="isHistoricalDate">
+                        <div>
+                            <div
+                                class="flex items-center justify-between text-xs text-slate-500 mb-1"
                             >
-                                <span class="relative flex h-2 w-2">
-                                    <span
-                                        class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"
-                                    ></span>
-                                    <span
-                                        class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"
-                                    ></span>
+                                <span
+                                    class="font-bold uppercase tracking-wider text-[10px] text-amber-800 flex items-center gap-1.5"
+                                >
+                                    <History class="h-3.5 w-3.5 text-amber-600" />
+                                    <span>Status Siklus Arsip</span>
                                 </span>
-                                <span>Sesi Jam Aktif Saat Ini</span>
-                            </span>
-                            <span
-                                class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                <span
+                                    class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300"
+                                >
+                                    Selesai
+                                </span>
+                            </div>
+                            <div
+                                class="text-base sm:text-xl font-black text-slate-900 tracking-tight"
                             >
-                                WITA
-                            </span>
-                        </div>
-                        <div
-                            class="text-base sm:text-xl font-black text-emerald-950 font-mono tracking-tight"
-                        >
-                            {{ activeSession || "Memuat Sesi..." }}
-                        </div>
-                        <div
-                            v-if="activeSessionItem"
-                            class="text-[10px] sm:text-[10.5px] font-semibold text-slate-600 flex items-center gap-1.5 mt-1"
-                        >
-                            <span
-                                v-if="activeSessionItem.is_next_day"
-                                class="px-1 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[9px] font-black uppercase tracking-wider"
+                                Siklus 24 Jam Telah Selesai
+                            </div>
+                            <div
+                                class="text-[10px] sm:text-[10.5px] font-semibold text-slate-600 mt-1"
                             >
-                                Hari Berikutnya
-                            </span>
-                            <span>🗓️ {{ activeSessionItem.hari_tanggal }}</span>
+                                🗓️ {{ formattedHariPertama }}
+                            </div>
                         </div>
-                    </div>
+                        <div class="mt-2 text-[10.5px] sm:text-[11px] font-bold text-slate-600">
+                            Menampilkan riwayat laporan tanggal lampau (06.00 - 06.00 WITA).
+                        </div>
+                    </template>
+                    <template v-else>
+                        <div>
+                            <div
+                                class="flex items-center justify-between text-xs text-slate-500 mb-1"
+                            >
+                                <span
+                                    class="font-bold uppercase tracking-wider text-[10px] text-emerald-800 flex items-center gap-1.5"
+                                >
+                                    <span class="relative flex h-2 w-2">
+                                        <span
+                                            class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"
+                                        ></span>
+                                        <span
+                                            class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"
+                                        ></span>
+                                    </span>
+                                    <span>Sesi Jam Aktif Saat Ini</span>
+                                </span>
+                                <span
+                                    class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                >
+                                    WITA
+                                </span>
+                            </div>
+                            <div
+                                class="text-base sm:text-xl font-black text-emerald-950 font-mono tracking-tight"
+                            >
+                                {{ activeSession || "Memuat Sesi..." }}
+                            </div>
+                            <div
+                                v-if="activeSessionItem"
+                                class="text-[10px] sm:text-[10.5px] font-semibold text-slate-600 flex items-center gap-1.5 mt-1"
+                            >
+                                <span
+                                    v-if="activeSessionItem.is_next_day"
+                                    class="px-1 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[9px] font-black uppercase tracking-wider"
+                                >
+                                    Hari Berikutnya
+                                </span>
+                                <span>🗓️ {{ activeSessionItem.hari_tanggal }}</span>
+                            </div>
+                        </div>
 
-                    <div
-                        class="flex items-center justify-between gap-1 mt-2 text-[10.5px] sm:text-[11px]"
-                    >
-                        <span
-                            v-if="
-                                (summary.active_session_report_count || 0) > 0
-                            "
-                            class="font-black text-emerald-700 flex items-center gap-1"
+                        <div
+                            class="flex items-center justify-between gap-1 mt-2 text-[10.5px] sm:text-[11px]"
                         >
-                            <Check class="h-3 w-3" />
                             <span
-                                >{{
-                                    summary.active_session_report_count
-                                }}
-                                Laporan Masuk di Sesi Ini</span
+                                v-if="
+                                    (summary.active_session_report_count || 0) > 0
+                                "
+                                class="font-black text-emerald-700 flex items-center gap-1"
                             >
-                        </span>
-                        <span v-else class="text-slate-500 font-medium">
-                            Belum Ada Laporan di Sesi Ini
-                        </span>
-                    </div>
+                                <Check class="h-3 w-3" />
+                                <span
+                                    >{{
+                                        summary.active_session_report_count
+                                    }}
+                                    Laporan Masuk di Sesi Ini</span
+                                >
+                            </span>
+                            <span v-else class="text-slate-500 font-medium">
+                                Belum Ada Laporan di Sesi Ini
+                            </span>
+                        </div>
+                    </template>
                 </div>
             </div>
 
@@ -1018,7 +1192,7 @@ onBeforeUnmount(() => {
                                     </span>
 
                                     <span
-                                        class="text-[9.5px] sm:text-[10px] text-slate-400 block mt-0.5 sm:mt-1 font-mono"
+                                        class="text-[9.5px] sm:text-[10px] text-slate-400 block sm:mt-1 font-mono"
                                     >
                                         {{ pet.total_laporan_hari_ini }} laporan
                                         hari ini
@@ -1120,7 +1294,7 @@ onBeforeUnmount(() => {
                         </div>
 
                         <!-- CARD BODY: REKAP JAM KERJA, LAPORAN TERAKHIR & PETA GOOGLE -->
-                        <div class="p-3.5 sm:p-5 space-y-3 sm:space-y-4 flex-1">
+                        <div class="p-3.5 sm:p-5 flex flex-col gap-3 sm:gap-4 flex-1">
                             <!-- REKAP JAM KERJA PETUGAS PER SIKLUS 24 JAM -->
                             <div
                                 v-if="pet.kerja_summary"
@@ -1226,7 +1400,7 @@ onBeforeUnmount(() => {
                                     v-else-if="pet.kerja_summary.jam_terlewat > 0"
                                     class="text-[10.5px] font-semibold text-rose-700"
                                 >
-                                    ⚠ Tersisa {{ pet.kerja_summary.sisa_sesi_siklus }} sesi jam lagi di siklus ini, sehingga {{ formatJamLabel(pet.kerja_summary.jam_terlewat) }} jam target sudah terlewat.
+                                    ⚠ Tersisa {{ pet.kerja_summary.sisa_sesi_siklus }} sesi jam lagi di siklus ini, sehingga {{ formatJamLabel(pet.kerja_summary.jam_terlewat) }} jam target sudah terlewat<span v-if="(pet.kerja_summary.jam_diklarifikasi || 0) > 0" class="text-orange-700 font-bold"> ({{ pet.kerja_summary.jam_diklarifikasi }} jam sudah diklarifikasi)</span>.
                                 </p>
                             </div>
 
@@ -1599,7 +1773,7 @@ onBeforeUnmount(() => {
                             <!-- JIKA BELUM ADA LAPORAN -->
                             <template v-else>
                                 <div
-                                    class="h-full min-h-[260px] flex flex-col items-center justify-center p-8 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200 text-center space-y-2"
+                                    class="flex-1 min-h-[150px] sm:min-h-[200px] flex flex-col items-center justify-center p-5 sm:p-8 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200 text-center space-y-2"
                                 >
                                     <Clock
                                         class="h-8 w-8 text-slate-400 mx-auto"
@@ -1613,8 +1787,8 @@ onBeforeUnmount(() => {
                                         class="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed"
                                     >
                                         Petugas ini belum mengirimkan laporan
-                                        patroli pengecekan jam melalui formulir
-                                        mandiri smartphone hari ini.
+                                        pengecekan jam melalui formulir
+                                        mandiri smartphone {{ isHistoricalDate ? 'pada siklus tanggal ini.' : 'pada siklus ini.' }}
                                     </p>
                                 </div>
                             </template>
@@ -1690,9 +1864,11 @@ onBeforeUnmount(() => {
                         :class="[
                             sesi.is_active || sesi.jam === activeSession
                                 ? 'border-emerald-400 ring-2 ring-emerald-400/20 shadow-xs'
-                                : sesi.report_count > 0
-                                  ? 'border-slate-200 hover:border-slate-300'
-                                  : 'border-slate-200/70 opacity-90',
+                                : sesi.is_klarifikasi_only
+                                  ? 'border-orange-300 bg-orange-50/20 hover:border-orange-400'
+                                  : sesi.report_count > 0
+                                    ? 'border-slate-200 hover:border-slate-300'
+                                    : 'border-slate-200/70 opacity-90',
                         ]"
                     >
                         <!-- HEADER BAR SESI (RESPONSIVE ANTI-NUMPUK DI HP) -->
@@ -1803,6 +1979,13 @@ onBeforeUnmount(() => {
                                         <span>Ada Kendala</span>
                                     </span>
                                     <span
+                                        v-else-if="sesi.is_klarifikasi_only"
+                                        class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-orange-50 text-orange-800 border border-orange-300"
+                                    >
+                                        <Clock class="h-3 w-3" />
+                                        <span>Klarifikasi Terlambat</span>
+                                    </span>
+                                    <span
                                         v-else
                                         class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
                                     >
@@ -1813,7 +1996,13 @@ onBeforeUnmount(() => {
 
                                 <!-- Badge Jumlah Laporan -->
                                 <span
-                                    v-if="sesi.report_count > 0"
+                                    v-if="sesi.is_klarifikasi_only"
+                                    class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-orange-100 text-orange-800 border border-orange-300 shadow-2xs whitespace-nowrap"
+                                >
+                                    <span>{{ sesi.report_count }} Klarifikasi</span>
+                                </span>
+                                <span
+                                    v-else-if="sesi.report_count > 0"
                                     class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-blue-50 text-blue-800 border border-blue-200 shadow-2xs whitespace-nowrap"
                                 >
                                     <span>{{ sesi.report_count }} Laporan</span>
@@ -1939,6 +2128,20 @@ onBeforeUnmount(() => {
                                                     >
                                                         <ArrowLeftRight class="h-3 w-3 text-indigo-600" />
                                                         <span>{{ rep.kategori_label || 'Serah Terima Jaga' }}</span>
+                                                    </span>
+                                                    <span
+                                                        v-else-if="rep.tipe_laporan === 'klarifikasi' || rep.is_klarifikasi"
+                                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-black bg-orange-100 text-orange-800 border border-orange-300"
+                                                    >
+                                                        <Clock class="h-3 w-3 text-orange-700" />
+                                                        <span>Klarifikasi Terlambat</span>
+                                                    </span>
+                                                    <span
+                                                        v-if="rep.is_klarifikasi && rep.tipe_laporan !== 'klarifikasi'"
+                                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-black bg-orange-100 text-orange-800 border border-orange-300"
+                                                    >
+                                                        <Clock class="h-3 w-3 text-orange-700" />
+                                                        <span>Klarifikasi Terlambat</span>
                                                     </span>
                                                 </div>
                                                 <span
@@ -2209,6 +2412,25 @@ onBeforeUnmount(() => {
                                                 <span class="text-[11px] font-mono text-indigo-700 font-semibold">{{ rep.lokasi_nama }}</span>
                                             </div>
                                             <p class="text-slate-700">{{ rep.uraian_kejadian }}</p>
+                                        </div>
+
+                                        <!-- Card Klarifikasi Terlambat -->
+                                        <div
+                                            v-else-if="rep.tipe_laporan === 'klarifikasi' || rep.is_klarifikasi"
+                                            class="p-3 bg-orange-50/80 rounded-xl border border-orange-200 space-y-1.5 text-xs"
+                                        >
+                                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                                <span class="font-black text-orange-900">
+                                                    Klarifikasi Jam Terlewat • {{ rep.klarifikasi_alasan || 'Terlambat Melapor' }}
+                                                </span>
+                                                <span
+                                                    v-if="rep.waktu_klarifikasi_label"
+                                                    class="text-[10.5px] font-mono font-bold text-orange-800 bg-white px-2 py-0.5 rounded-md border border-orange-200"
+                                                >
+                                                    Dikirim: {{ rep.waktu_klarifikasi_label }}
+                                                </span>
+                                            </div>
+                                            <p class="text-slate-700 leading-relaxed">{{ rep.uraian_kejadian }}</p>
                                         </div>
 
                                         <!-- Fallback Keterangan Biasa -->

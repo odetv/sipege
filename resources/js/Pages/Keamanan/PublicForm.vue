@@ -34,8 +34,11 @@ import {
     ArrowLeftRight,
     BookOpen,
     Truck,
+    ChevronDown,
+    ChevronUp,
+    Camera,
+    RefreshCw,
 } from "lucide-vue-next";
-import MiniGoogleMap from "./Partials/MiniGoogleMap.vue";
 import KeamananLivePhotoBox from "./Partials/KeamananLivePhotoBox.vue";
 import { registerPopstateGuard } from "@/Services/formNavigationGuard";
 
@@ -76,7 +79,112 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    klarifikasiCycles: {
+        type: Array,
+        default: () => [],
+    },
+    klarifikasiData: {
+        type: Object,
+        default: () => ({
+            pengecekan: [],
+            serah_terima: [],
+            keluar_jaga: [],
+            sedang_diluar: [],
+            kembali_jaga: [],
+        }),
+    },
+    missedDetection: {
+        type: Object,
+        default: () => ({
+            officers: [],
+            unassigned: [],
+        }),
+    },
 });
+
+// Petugas Keamanan Aktif yang Dipilih di Awal Halaman (tersimpan di localStorage agar cukup dipilih sekali)
+function getSavedPetugasStorageKey() {
+    return `sipege_keamanan_active_petugas_${props.token || props.unitSppg?.id || "default"}`;
+}
+
+function loadSavedPetugasId() {
+    try {
+        if (typeof window === "undefined" || !window.localStorage) return null;
+        const raw = window.localStorage.getItem(getSavedPetugasStorageKey());
+        const parsed = raw ? Number(raw) : null;
+        if (!parsed) return null;
+        const exists = (props.petugasKeamanan || []).some(
+            (p) => Number(p.id) === parsed,
+        );
+        if (!exists) {
+            window.localStorage.removeItem(getSavedPetugasStorageKey());
+            return null;
+        }
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
+function persistSavedPetugasId(petId) {
+    try {
+        if (typeof window === "undefined" || !window.localStorage) return;
+        if (petId) {
+            window.localStorage.setItem(
+                getSavedPetugasStorageKey(),
+                String(petId),
+            );
+        } else {
+            window.localStorage.removeItem(getSavedPetugasStorageKey());
+        }
+    } catch {
+        // Ignore storage restriction
+    }
+}
+
+const selectedPetugasId = ref(loadSavedPetugasId());
+const showSelectPetugasModal = ref(false);
+const selectedPetugas = computed(() => {
+    if (!selectedPetugasId.value) return null;
+    return (
+        (props.petugasKeamanan || []).find(
+            (p) => Number(p.id) === Number(selectedPetugasId.value),
+        ) || null
+    );
+});
+
+function syncSelectedPetugasToForms(petId = selectedPetugasId.value) {
+    const idVal = petId ? Number(petId) : null;
+    formPengecekan.value.petugas_id = idVal;
+    formSerahTerima.value.petugas_id = idVal;
+    formKeluarJaga.value.petugas_id = idVal;
+    formSedangDiluar.value.petugas_id = idVal;
+    formKembaliJaga.value.petugas_id = idVal;
+    formKlarifikasi.value.petugas_id = idVal;
+}
+
+function openSelectPetugasModal() {
+    showSelectPetugasModal.value = true;
+}
+
+function selectActivePetugas(petId) {
+    const nextId = petId ? Number(petId) : null;
+    if (Number(selectedPetugasId.value) !== nextId) {
+        confirmedExtraReportForSession.value = null;
+        waitingNextSessionInterval.value = null;
+        showSessionAlreadyReportedModal.value = false;
+        showMandatoryHourlyWarningModal.value = false;
+        showPreviousReports.value = false;
+        isMissedDetectionExpanded.value = false;
+    }
+    selectedPetugasId.value = nextId;
+    persistSavedPetugasId(nextId);
+    syncSelectedPetugasToForms(nextId);
+    showSelectPetugasModal.value = false;
+    if (activeMode.value === "pengecekan") {
+        evaluateActiveSessionReminder();
+    }
+}
 
 // Mode Form: 'menu' (Pilihan Awal) | 'pengecekan' | 'serah_terima' | 'keluar_jaga' | 'sedang_diluar' | 'kembali_jaga'
 const activeMode = ref("menu");
@@ -92,18 +200,27 @@ onMounted(() => {
     removePopstateGuardListener = registerPopstateGuard(handlePopState);
     window.addEventListener("beforeunload", handleBeforeUnload);
     window.addEventListener("keydown", handleLeaveKeydown, true);
+    window.addEventListener("focus", handleWindowLocationRecheck);
+    document.addEventListener("visibilitychange", handleWindowLocationRecheck);
     removeInertiaBeforeListener = router.on("before", handleInertiaBeforeVisit);
+    if (selectedPetugasId.value) {
+        syncSelectedPetugasToForms(selectedPetugasId.value);
+    }
     restoreFormDraftIfAny();
+    initPermissionsFlow();
 });
 
 onUnmounted(() => {
     if (liveTimer) clearInterval(liveTimer);
+    stopRealtimeLocationTracking();
     if (typeof removePopstateGuardListener === "function") {
         removePopstateGuardListener();
         removePopstateGuardListener = null;
     }
     window.removeEventListener("beforeunload", handleBeforeUnload);
     window.removeEventListener("keydown", handleLeaveKeydown, true);
+    window.removeEventListener("focus", handleWindowLocationRecheck);
+    document.removeEventListener("visibilitychange", handleWindowLocationRecheck);
     if (typeof removeInertiaBeforeListener === "function") {
         removeInertiaBeforeListener();
         removeInertiaBeforeListener = null;
@@ -442,7 +559,6 @@ function scrollToElement(id) {
 const showPetunjukModal = ref(false);
 const showConfirmSetAmanModal = ref(false);
 const showLocationPermissionModal = ref(false);
-const pendingLocationTarget = ref("pengecekan");
 const showLocationErrorModal = ref(false);
 const locationErrorMessage = ref("");
 const showConfirmKirimPengecekanModal = ref(false);
@@ -557,93 +673,1082 @@ watch(
 
 function resetKembaliJaga() {
     formKembaliJaga.value = {
-        petugas_id: null,
+        petugas_id: selectedPetugasId.value || null,
         lokasi_nama: "",
-        latitude: null,
-        longitude: null,
+        latitude: liveLocation.value.latitude,
+        longitude: liveLocation.value.longitude,
         foto: null,
     };
     errorsKembaliJaga.value = {};
 }
 
-// GPS Location Handler Langsung (Tanpa Dobel Modal)
+// State Form Klarifikasi Laporan Terlewat (Untuk Seluruh Jenis Laporan)
+const KLARIFIKASI_ALASAN_OPTIONS = [
+    "Lupa Melapor",
+    "Sedang Penanganan / Tugas Lapangan",
+    "Pendampingan Tamu / Supplier",
+    "Kendala HP / Sinyal",
+    "Lainnya",
+];
+
+const KLARIFIKASI_TYPE_META = [
+    { key: "pengecekan", label: "Pengecekan Per Jam", short: "Per Jam" },
+    { key: "serah_terima", label: "Serah Terima Jaga", short: "Serah Terima" },
+    { key: "keluar_jaga", label: "Izin Keluar Jaga", short: "Izin Keluar" },
+    { key: "sedang_diluar", label: "Sedang di Luar Pos", short: "Di Luar Pos" },
+    { key: "kembali_jaga", label: "Kembali Jaga ke Pos", short: "Kembali Jaga" },
+];
+
+const formKlarifikasi = ref({
+    jenis_laporan: "pengecekan",
+    selected_item_id: "",
+    cycle_key: "hari_ini",
+    cycle_date: "",
+    jam: "",
+    session_date: "",
+    jenis_serah_terima: "",
+    izin_id: null,
+    petugas_id: null,
+    klarifikasi_alasan: "",
+    kondisi: null,
+    lokasi_tujuan: "",
+    keperluan: "",
+    uraian_kejadian: "",
+    lokasi_nama: "",
+    latitude: null,
+    longitude: null,
+    foto: null,
+});
+
+const errorsKlarifikasi = ref({});
+const showConfirmKlarifikasiModal = ref(false);
+
+function clearErrorKlarifikasi(key) {
+    if (errorsKlarifikasi.value[key]) {
+        const next = { ...errorsKlarifikasi.value };
+        delete next[key];
+        errorsKlarifikasi.value = next;
+    }
+}
+
+watch(
+    () => formKlarifikasi.value.selected_item_id,
+    () => clearErrorKlarifikasi("item"),
+);
+watch(
+    () => formKlarifikasi.value.jam,
+    () => clearErrorKlarifikasi("jam"),
+);
+watch(
+    () => formKlarifikasi.value.petugas_id,
+    () => clearErrorKlarifikasi("petugas_id"),
+);
+watch(
+    () => formKlarifikasi.value.klarifikasi_alasan,
+    () => clearErrorKlarifikasi("klarifikasi_alasan"),
+);
+watch(
+    () => formKlarifikasi.value.kondisi,
+    () => clearErrorKlarifikasi("kondisi"),
+);
+watch(
+    () => formKlarifikasi.value.uraian_kejadian,
+    () => clearErrorKlarifikasi("uraian_kejadian"),
+);
+watch(
+    () => formKlarifikasi.value.lokasi_tujuan,
+    () => clearErrorKlarifikasi("lokasi_tujuan"),
+);
+watch(
+    () => formKlarifikasi.value.foto,
+    () => clearErrorKlarifikasi("foto"),
+);
+
+function slotBelongsToOfficer(slot, pid) {
+    if (!slot || !pid) return false;
+    if (Number(slot.petugas_id) === pid) return true;
+    if (Array.isArray(slot.petugas_ids) && slot.petugas_ids.length > 0) {
+        return slot.petugas_ids.map((x) => Number(x)).includes(pid);
+    }
+    return false;
+}
+
+function missedItemsFor(typeKey) {
+    const pid = Number(selectedPetugasId.value || 0);
+    if (!pid) return [];
+    const data = props.klarifikasiData || {};
+    const list = Array.isArray(data[typeKey]) ? data[typeKey] : [];
+    if (typeKey === "pengecekan") {
+        return list.filter((it) => slotBelongsToOfficer(it, pid));
+    }
+    if (typeKey === "serah_terima") {
+        return list.filter((it) => Number(it.petugas_id) === pid || !it.petugas_id);
+    }
+    return list.filter((it) => Number(it.petugas_id) === pid);
+}
+
+function missedCountFor(typeKey) {
+    return missedItemsFor(typeKey).length;
+}
+
+const availableKlarifikasiTypes = computed(() => {
+    return KLARIFIKASI_TYPE_META.filter((t) => missedCountFor(t.key) > 0);
+});
+
+const totalMissedAll = computed(() => {
+    return KLARIFIKASI_TYPE_META.reduce((acc, t) => acc + missedCountFor(t.key), 0);
+});
+
+const activeKlarifikasiTypeMeta = computed(() => {
+    return (
+        KLARIFIKASI_TYPE_META.find((t) => t.key === formKlarifikasi.value.jenis_laporan) ||
+        KLARIFIKASI_TYPE_META[0]
+    );
+});
+
+const includeUnassignedPengecekan = ref(false);
+
+const cyclesWithMissedPengecekan = computed(() => {
+    const pid = Number(selectedPetugasId.value || 0);
+    if (!pid) return [];
+    return (props.klarifikasiCycles || [])
+        .map((c) => ({
+            ...c,
+            missed_slots: (c.missed_slots || []).filter(
+                (s) =>
+                    slotBelongsToOfficer(s, pid) ||
+                    (includeUnassignedPengecekan.value &&
+                        !s.petugas_id &&
+                        (!Array.isArray(s.petugas_ids) || s.petugas_ids.length === 0)),
+            ),
+        }))
+        .filter((c) => c.missed_slots.length > 0);
+});
+
+const activeKlarifikasiCycleObj = computed(() => {
+    const list = cyclesWithMissedPengecekan.value;
+    return (
+        list.find((c) => c.key === formKlarifikasi.value.cycle_key) ||
+        list[0] ||
+        null
+    );
+});
+
+const selectedKlarifikasiSlotObj = computed(() => {
+    const slots = activeKlarifikasiCycleObj.value?.missed_slots || [];
+    return (
+        slots.find(
+            (s) =>
+                s.jam === formKlarifikasi.value.jam &&
+                s.session_date === formKlarifikasi.value.session_date,
+        ) || null
+    );
+});
+
+const activeNonJamMissedItems = computed(() => {
+    return missedItemsFor(formKlarifikasi.value.jenis_laporan);
+});
+
+const selectedNonJamMissedItem = computed(() => {
+    return (
+        activeNonJamMissedItems.value.find(
+            (it) => it.id === formKlarifikasi.value.selected_item_id,
+        ) || null
+    );
+});
+
+const selectedPetugasKlarifikasiNama = computed(() => {
+    if (selectedNonJamMissedItem.value?.petugas_nama && ["keluar_jaga", "sedang_diluar", "kembali_jaga"].includes(formKlarifikasi.value.jenis_laporan)) {
+        return selectedNonJamMissedItem.value.petugas_nama;
+    }
+    if (!formKlarifikasi.value.petugas_id) return "-";
+    const pet = props.petugasKeamanan.find(
+        (p) => p.id === formKlarifikasi.value.petugas_id,
+    );
+    return pet ? `${pet.nama} - ${pet.jabatan || "Petugas Keamanan"}` : "-";
+});
+
+function selectKlarifikasiType(typeKey) {
+    formKlarifikasi.value.jenis_laporan = typeKey;
+    formKlarifikasi.value.selected_item_id = "";
+    formKlarifikasi.value.jam = "";
+    formKlarifikasi.value.session_date = "";
+    formKlarifikasi.value.cycle_date = "";
+    formKlarifikasi.value.jenis_serah_terima = "";
+    formKlarifikasi.value.izin_id = null;
+    formKlarifikasi.value.lokasi_tujuan = "";
+    formKlarifikasi.value.keperluan = "";
+    errorsKlarifikasi.value = {};
+
+    if (typeKey === "pengecekan") {
+        const firstCycle = cyclesWithMissedPengecekan.value[0];
+        if (firstCycle) {
+            formKlarifikasi.value.cycle_key = firstCycle.key;
+        }
+    } else {
+        const firstItem = missedItemsFor(typeKey)[0];
+        if (firstItem) {
+            selectNonJamMissedItem(firstItem);
+        }
+    }
+}
+
+function selectKlarifikasiCycle(key) {
+    formKlarifikasi.value.cycle_key = key;
+    formKlarifikasi.value.jam = "";
+    formKlarifikasi.value.session_date = "";
+    clearErrorKlarifikasi("jam");
+}
+
+function selectKlarifikasiSlot(slot) {
+    formKlarifikasi.value.jam = slot.jam;
+    formKlarifikasi.value.session_date = slot.session_date;
+    formKlarifikasi.value.petugas_id =
+        slot.petugas_id || selectedPetugasId.value || formKlarifikasi.value.petugas_id || null;
+    clearErrorKlarifikasi("jam");
+}
+
+function selectNonJamMissedItem(item) {
+    formKlarifikasi.value.selected_item_id = item.id;
+    formKlarifikasi.value.cycle_date = item.cycle_date || "";
+    formKlarifikasi.value.jenis_serah_terima = item.jenis || "";
+    formKlarifikasi.value.izin_id = item.izin_id || null;
+    if (item.petugas_id) {
+        formKlarifikasi.value.petugas_id = item.petugas_id;
+    } else {
+        formKlarifikasi.value.petugas_id = selectedPetugasId.value || null;
+    }
+    if (item.lokasi_tujuan && !formKlarifikasi.value.lokasi_tujuan) {
+        formKlarifikasi.value.lokasi_tujuan = item.lokasi_tujuan;
+    }
+    clearErrorKlarifikasi("item");
+}
+
+const detectedMissedOfficers = computed(() => {
+    const pid = Number(selectedPetugasId.value || 0);
+    if (!pid) return [];
+    return (props.missedDetection?.officers || []).filter(
+        (o) => Number(o.petugas_id) === pid,
+    );
+});
+const detectedUnassignedMissed = computed(() => {
+    if (!selectedPetugasId.value) return [];
+    // Jika petugas sudah punya daftar deteksi terlewat spesifik miliknya, tampilkan hanya item tim yang belum terwakili
+    const raw = props.missedDetection?.unassigned || [];
+    if (detectedMissedOfficers.value.length === 0) return raw;
+    return raw.filter((u) => !detectedMissedOfficers.value[0]?.items?.some((it) => it.jenis_laporan === u.jenis_laporan));
+});
+const isMissedDetectionExpanded = ref(false);
+const hasMissedDetection = computed(() => {
+    if (!selectedPetugasId.value) return false;
+    return detectedMissedOfficers.value.length > 0 || detectedUnassignedMissed.value.length > 0;
+});
+const totalMissedDetectedForOfficer = computed(() => {
+    const officerMissed = detectedMissedOfficers.value.reduce((acc, o) => acc + (o.missed_count || 0), 0);
+    return Math.max(officerMissed, totalMissedAll.value);
+});
+
+function openKlarifikasiFromDetection(item, officerPetugasId = null) {
+    if (!arePermissionsReady.value) {
+        ensureLiveLocationReady();
+        return;
+    }
+    if (!selectedPetugasId.value || !item?.jenis_laporan) return;
+    resetKlarifikasi();
+    const isUnassignedSlot =
+        item.jenis_laporan === "pengecekan" &&
+        item.payload_slot &&
+        !item.payload_slot.petugas_id &&
+        (!Array.isArray(item.payload_slot.petugas_ids) ||
+            item.payload_slot.petugas_ids.length === 0);
+    includeUnassignedPengecekan.value = Boolean(isUnassignedSlot);
+    selectKlarifikasiType(item.jenis_laporan);
+
+    if (item.jenis_laporan === "pengecekan") {
+        if (item.payload_slot) {
+            formKlarifikasi.value.cycle_key = item.payload_slot.cycle_key || "hari_ini";
+            selectKlarifikasiSlot(item.payload_slot);
+        } else if (item.payload_cycle_key) {
+            formKlarifikasi.value.cycle_key = item.payload_cycle_key;
+        }
+        formKlarifikasi.value.petugas_id = officerPetugasId || selectedPetugasId.value;
+    } else if (item.payload_item) {
+        selectNonJamMissedItem(item.payload_item);
+        if (!formKlarifikasi.value.petugas_id) {
+            formKlarifikasi.value.petugas_id = officerPetugasId || selectedPetugasId.value;
+        }
+    }
+
+    enterFormMode("klarifikasi");
+}
+
+function openDirectFormFromDetection(pItem, officerPetugasId = null) {
+    if (!arePermissionsReady.value) {
+        ensureLiveLocationReady();
+        return;
+    }
+    if (!selectedPetugasId.value || !pItem?.jenis_laporan) return;
+    const mode = pItem.jenis_laporan;
+    const targetPetugasId = officerPetugasId || selectedPetugasId.value;
+    if (mode === "pengecekan") {
+        formPengecekan.value.petugas_id = targetPetugasId;
+        openPengecekanTab();
+        return;
+    }
+    if (mode === "serah_terima") {
+        formSerahTerima.value.petugas_id = targetPetugasId;
+        if (pItem.preset_jenis) formSerahTerima.value.jenis = pItem.preset_jenis;
+        enterFormMode("serah_terima");
+        return;
+    }
+    if (mode === "sedang_diluar") {
+        formSedangDiluar.value.petugas_id = targetPetugasId;
+        enterFormMode("sedang_diluar");
+        return;
+    }
+    if (mode === "kembali_jaga") {
+        formKembaliJaga.value.petugas_id = targetPetugasId;
+        enterFormMode("kembali_jaga");
+        return;
+    }
+    enterFormMode(mode);
+}
+
+function openKlarifikasiMode(preferredType = null) {
+    if (!arePermissionsReady.value) {
+        ensureLiveLocationReady();
+        return;
+    }
+    if (!selectedPetugasId.value) return;
+    const avail = availableKlarifikasiTypes.value;
+    if (avail.length === 0) return;
+
+    const targetType =
+        preferredType && missedCountFor(preferredType) > 0
+            ? preferredType
+            : avail[0].key;
+
+    resetKlarifikasi();
+    selectKlarifikasiType(targetType);
+    enterFormMode("klarifikasi");
+}
+
+function resetKlarifikasi() {
+    submitSuccess.value = false;
+    includeUnassignedPengecekan.value = false;
+    errorsKlarifikasi.value = {};
+    formKlarifikasi.value.selected_item_id = "";
+    formKlarifikasi.value.jam = "";
+    formKlarifikasi.value.session_date = "";
+    formKlarifikasi.value.cycle_date = "";
+    formKlarifikasi.value.jenis_serah_terima = "";
+    formKlarifikasi.value.izin_id = null;
+    formKlarifikasi.value.petugas_id = selectedPetugasId.value || null;
+    formKlarifikasi.value.klarifikasi_alasan = "";
+    formKlarifikasi.value.kondisi = null;
+    formKlarifikasi.value.lokasi_tujuan = "";
+    formKlarifikasi.value.keperluan = "";
+    formKlarifikasi.value.uraian_kejadian = "";
+    formKlarifikasi.value.lokasi_nama = "";
+    formKlarifikasi.value.latitude = liveLocation.value.latitude;
+    formKlarifikasi.value.longitude = liveLocation.value.longitude;
+    formKlarifikasi.value.foto = null;
+}
+
+function validateKlarifikasi() {
+    const errs = {};
+    let firstErrorElementId = null;
+    const jenis = formKlarifikasi.value.jenis_laporan;
+
+    if (jenis === "pengecekan") {
+        if (!formKlarifikasi.value.jam || !formKlarifikasi.value.session_date) {
+            errs.jam = "Pilih jam yang terlewat yang ingin diklarifikasi terlebih dahulu!";
+            if (!firstErrorElementId) firstErrorElementId = "field-klarifikasi-slot";
+        }
+        if (!formKlarifikasi.value.petugas_id) {
+            errs.petugas_id = "Nama Petugas Keamanan wajib dipilih!";
+            if (!firstErrorElementId) firstErrorElementId = "field-klarifikasi-petugas";
+        }
+        if (!formKlarifikasi.value.kondisi) {
+            errs.kondisi = "Kondisi lingkungan pada jam tersebut (Aman / Tidak Aman) wajib dipilih!";
+            if (!firstErrorElementId) firstErrorElementId = "field-klarifikasi-kondisi";
+        }
+    } else {
+        if (!formKlarifikasi.value.selected_item_id) {
+            errs.item = "Pilih laporan yang terlewat terlebih dahulu!";
+            if (!firstErrorElementId) firstErrorElementId = "field-klarifikasi-item";
+        }
+        if (jenis === "serah_terima" && !formKlarifikasi.value.petugas_id) {
+            errs.petugas_id = "Nama Petugas Keamanan wajib dipilih!";
+            if (!firstErrorElementId) firstErrorElementId = "field-klarifikasi-petugas";
+        }
+        if (jenis === "keluar_jaga" && !formKlarifikasi.value.lokasi_tujuan?.trim()) {
+            errs.lokasi_tujuan = "Tujuan keluar pos wajib diisi!";
+            if (!firstErrorElementId) firstErrorElementId = "field-klarifikasi-tujuan";
+        }
+    }
+
+    if (!formKlarifikasi.value.klarifikasi_alasan?.trim()) {
+        errs.klarifikasi_alasan = "Alasan keterlambatan wajib dipilih!";
+        if (!firstErrorElementId) firstErrorElementId = "field-klarifikasi-alasan";
+    }
+
+    if (!formKlarifikasi.value.uraian_kejadian?.trim() || formKlarifikasi.value.uraian_kejadian.trim().length < 5) {
+        errs.uraian_kejadian = "Penjelasan klarifikasi wajib diisi minimal 5 karakter!";
+        if (!firstErrorElementId) firstErrorElementId = "field-klarifikasi-uraian";
+    }
+
+    if (!formKlarifikasi.value.foto) {
+        errs.foto = "Foto bukti klarifikasi wajib diisi (kamera langsung atau galeri, maks. 100 KB)!";
+        if (!firstErrorElementId) firstErrorElementId = "field-klarifikasi-foto";
+    }
+
+    errorsKlarifikasi.value = errs;
+    if (firstErrorElementId) {
+        scrollToElement(firstErrorElementId);
+        return false;
+    }
+    return true;
+}
+
+function handleKirimKlarifikasiClick() {
+    if (validateKlarifikasi()) {
+        showConfirmKlarifikasiModal.value = true;
+    }
+}
+
+function executeSubmitKlarifikasi() {
+    showConfirmKlarifikasiModal.value = false;
+    isSubmitting.value = true;
+    syncLiveLocationToForms();
+
+    const jenis = formKlarifikasi.value.jenis_laporan;
+    const cycleObj = activeKlarifikasiCycleObj.value;
+    const currentLat = liveLocation.value.latitude ?? formKlarifikasi.value.latitude;
+    const currentLng = liveLocation.value.longitude ?? formKlarifikasi.value.longitude;
+
+    let payload = {
+        jenis_laporan: jenis,
+        klarifikasi_alasan: formKlarifikasi.value.klarifikasi_alasan.trim(),
+        uraian_kejadian: formKlarifikasi.value.uraian_kejadian.trim(),
+        lokasi_nama: formKlarifikasi.value.lokasi_nama
+            ? formKlarifikasi.value.lokasi_nama.trim()
+            : null,
+        latitude: currentLat,
+        longitude: currentLng,
+        foto: formKlarifikasi.value.foto || null,
+    };
+
+    if (jenis === "pengecekan") {
+        payload = {
+            ...payload,
+            petugas_id: formKlarifikasi.value.petugas_id,
+            cycle_date: cycleObj?.cycle_date || props.todayDate,
+            session_date: formKlarifikasi.value.session_date,
+            jam: formKlarifikasi.value.jam,
+            kondisi: formKlarifikasi.value.kondisi,
+        };
+    } else if (jenis === "serah_terima") {
+        payload = {
+            ...payload,
+            petugas_id: formKlarifikasi.value.petugas_id,
+            cycle_date: formKlarifikasi.value.cycle_date || props.todayDate,
+            jenis_serah_terima: formKlarifikasi.value.jenis_serah_terima,
+        };
+    } else {
+        payload = {
+            ...payload,
+            izin_id: formKlarifikasi.value.izin_id,
+            lokasi_tujuan: formKlarifikasi.value.lokasi_tujuan?.trim() || null,
+            keperluan: formKlarifikasi.value.keperluan?.trim() || null,
+        };
+    }
+
+    router.post(
+        route("keamanan.public-store-klarifikasi", { token: props.token }),
+        payload,
+        {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                isSubmitting.value = false;
+                submitSuccess.value = true;
+                successText.value = `Klarifikasi ${activeKlarifikasiTypeMeta.value.label} berhasil dicatat dengan label Klarifikasi Terlambat!`;
+            },
+            onError: (err) => {
+                isSubmitting.value = false;
+                locationErrorMessage.value =
+                    Object.values(err)[0] ||
+                    "Terjadi kesalahan saat mengirim klarifikasi laporan terlewat.";
+                showLocationErrorModal.value = true;
+            },
+        },
+    );
+}
+
+// =========================================================================
+// REALTIME AUTOMATIC GPS & KAMERA PERMISSION GATE (TANPA TOMBOL MANUAL)
+// =========================================================================
 const isLocating = ref(false);
-const locatingTarget = ref("");
+const isCheckingCamera = ref(false);
+const showPrePermissionIntroModal = ref(false);
+const hasAcceptedPrePermissionIntro = ref(false);
+const locationBlockedByBrowser = ref(false);
+const cameraBlockedByBrowser = ref(false);
 
-function requestLocation(target = "pengecekan") {
-    executeFetchLocation(target);
+const liveLocation = ref({
+    latitude: null,
+    longitude: null,
+    accuracy: null,
+    updatedAt: null,
+    status: "initializing", // 'initializing' | 'active' | 'denied' | 'error'
+    errorCode: null,
+    errorMessage: "",
+});
+
+const cameraPermission = ref({
+    status: "initializing", // 'initializing' | 'active' | 'denied' | 'unavailable' | 'error'
+    errorMessage: "",
+});
+
+const isPermissionModalBusy = computed(() => isLocating.value || isCheckingCamera.value);
+const arePermissionsReady = computed(() => {
+    const locReady =
+        liveLocation.value.status === "active" &&
+        liveLocation.value.latitude !== null &&
+        liveLocation.value.longitude !== null;
+    const camReady =
+        cameraPermission.value.status === "active" ||
+        cameraPermission.value.status === "unavailable";
+    return locReady && camReady;
+});
+const canSelectReportActions = computed(
+    () => arePermissionsReady.value && Boolean(selectedPetugasId.value),
+);
+watch(
+    arePermissionsReady,
+    (ready) => {
+        if (
+            ready &&
+            !selectedPetugasId.value &&
+            !showPrePermissionIntroModal.value &&
+            !showLocationPermissionModal.value
+        ) {
+            showSelectPetugasModal.value = true;
+        }
+    },
+    { immediate: true },
+);
+const isAnyPermissionBlockedByBrowser = computed(
+    () =>
+        (locationBlockedByBrowser.value && liveLocation.value.status !== "active") ||
+        (cameraBlockedByBrowser.value && cameraPermission.value.status === "denied"),
+);
+
+let geoWatchId = null;
+let geoHeartbeatTimer = null;
+let geoRetryTimer = null;
+let geoPermissionStatus = null;
+let camPermissionStatus = null;
+let autoRepromptedOnDenied = false;
+let hasTriggeredInitialCameraProbe = false;
+
+const geoOptions = {
+    enableHighAccuracy: true,
+    timeout: 15000,
+    maximumAge: 0,
+};
+
+function syncPermissionGateVisibility() {
+    const locNeedsAction =
+        liveLocation.value.status === "denied" ||
+        (liveLocation.value.status === "error" && liveLocation.value.latitude === null);
+    const camNeedsAction = cameraPermission.value.status === "denied";
+    showLocationPermissionModal.value = locNeedsAction || camNeedsAction;
 }
 
-function handleAgreeLocationPermission() {
-    showLocationPermissionModal.value = false;
-    executeFetchLocation(pendingLocationTarget.value);
+function syncLiveLocationToForms(lat = liveLocation.value.latitude, lng = liveLocation.value.longitude) {
+    if (lat === null || lat === undefined || lng === null || lng === undefined) return;
+    formPengecekan.value.latitude = lat;
+    formPengecekan.value.longitude = lng;
+    formKeluarJaga.value.latitude = lat;
+    formKeluarJaga.value.longitude = lng;
+    formKeluarJaga.value.lat_awal = lat;
+    formKeluarJaga.value.lng_awal = lng;
+    formKeluarJaga.value.lat_tujuan = lat;
+    formKeluarJaga.value.lng_tujuan = lng;
+    formSedangDiluar.value.latitude = lat;
+    formSedangDiluar.value.longitude = lng;
+    formSerahTerima.value.latitude = lat;
+    formSerahTerima.value.longitude = lng;
+    formKembaliJaga.value.latitude = lat;
+    formKembaliJaga.value.longitude = lng;
+    formKlarifikasi.value.latitude = lat;
+    formKlarifikasi.value.longitude = lng;
 }
 
-function executeFetchLocation(target = "pengecekan") {
-    if (!navigator.geolocation) {
-        locationErrorMessage.value =
-            "Browser atau perangkat HP Anda tidak mendukung deteksi GPS lokasi.";
-        showLocationErrorModal.value = true;
+function ensureInitialCameraProbe() {
+    if (hasTriggeredInitialCameraProbe) return;
+    hasTriggeredInitialCameraProbe = true;
+    probeCameraPermission({ forceGetUserMedia: false });
+}
+
+async function probeCameraPermission({ forceGetUserMedia = false } = {}) {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraPermission.value = {
+            status: "unavailable",
+            errorMessage: "Browser tidak mendukung akses kamera langsung.",
+        };
+        syncPermissionGateVisibility();
         return;
     }
 
-    isLocating.value = true;
-    locatingTarget.value = target;
-
-    navigator.geolocation.getCurrentPosition(
-        (pos) => {
-            const lat = Number(pos.coords.latitude.toFixed(7));
-            const lng = Number(pos.coords.longitude.toFixed(7));
-
-            if (target === "pengecekan") {
-                formPengecekan.value.latitude = lat;
-                formPengecekan.value.longitude = lng;
-                clearErrorPengecekan("lokasi");
-            } else if (
-                target === "keluar_jaga" ||
-                target === "keluar_awal" ||
-                target === "keluar_tujuan"
-            ) {
-                formKeluarJaga.value.latitude = lat;
-                formKeluarJaga.value.longitude = lng;
-                formKeluarJaga.value.lat_awal = lat;
-                formKeluarJaga.value.lng_awal = lng;
-                formKeluarJaga.value.lat_tujuan = lat;
-                formKeluarJaga.value.lng_tujuan = lng;
-                clearErrorKeluarJaga("latitude");
-                clearErrorKeluarJaga("lat_awal");
-                clearErrorKeluarJaga("lat_tujuan");
-            } else if (target === "sedang_diluar") {
-                formSedangDiluar.value.latitude = lat;
-                formSedangDiluar.value.longitude = lng;
-                clearErrorSedangDiluar("lokasi");
-            } else if (target === "keluar_kembali") {
-                formKeluarJaga.value.lat_kembali = lat;
-                formKeluarJaga.value.lng_kembali = lng;
-                clearErrorKeluarJaga("lat_kembali");
-            } else if (target === "serah_terima") {
-                formSerahTerima.value.latitude = lat;
-                formSerahTerima.value.longitude = lng;
-                clearErrorSerahTerima("lokasi");
-            } else if (target === "kembali_jaga") {
-                formKembaliJaga.value.latitude = lat;
-                formKembaliJaga.value.longitude = lng;
-                clearErrorKembaliJaga("lokasi");
+    isCheckingCamera.value = true;
+    try {
+        if (!forceGetUserMedia && navigator.permissions?.query) {
+            try {
+                const st = await navigator.permissions.query({ name: "camera" });
+                if (st.state === "granted") {
+                    cameraPermission.value = { status: "active", errorMessage: "" };
+                    cameraBlockedByBrowser.value = false;
+                    syncPermissionGateVisibility();
+                    return;
+                }
+                if (st.state === "denied") {
+                    cameraPermission.value = {
+                        status: "denied",
+                        errorMessage: "Izin akses kamera diblokir di browser. Aktifkan izin Kamera agar foto dokumentasi dapat diambil.",
+                    };
+                    cameraBlockedByBrowser.value = true;
+                    syncPermissionGateVisibility();
+                    return;
+                }
+            } catch {
+                // Safari/browser lain mungkin tidak mendukung query({ name: 'camera' })
             }
+        }
 
-            isLocating.value = false;
-            locatingTarget.value = "";
-        },
-        (err) => {
-            isLocating.value = false;
-            locatingTarget.value = "";
-            locationErrorMessage.value =
-                err.message ||
-                "Izin lokasi belum aktif pada browser HP Anda. Silakan aktifkan izin lokasi di pengaturan situs browser HP Anda lalu coba lagi.";
-            showLocationErrorModal.value = true;
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "user" } },
+            audio: false,
+        });
+        stream.getTracks().forEach((t) => t.stop());
+        cameraPermission.value = { status: "active", errorMessage: "" };
+        cameraBlockedByBrowser.value = false;
+    } catch (err) {
+        const name = String(err?.name || "");
+        if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+            cameraPermission.value = {
+                status: "unavailable",
+                errorMessage: "Perangkat kamera tidak terdeteksi.",
+            };
+            cameraBlockedByBrowser.value = false;
+        } else if (
+            name === "NotAllowedError" ||
+            name === "PermissionDeniedError" ||
+            name === "SecurityError" ||
+            name === "AbortError"
+        ) {
+            let blockedPersistently = false;
+            if (navigator.permissions?.query) {
+                try {
+                    const st = await navigator.permissions.query({ name: "camera" });
+                    blockedPersistently = st.state === "denied";
+                } catch {
+                    blockedPersistently = true;
+                }
+            } else {
+                blockedPersistently = true;
+            }
+            cameraBlockedByBrowser.value = blockedPersistently;
+            cameraPermission.value = {
+                status: "denied",
+                errorMessage: blockedPersistently
+                    ? "Izin kamera ditolak/diblokir oleh browser. Aktifkan izin Kamera di pengaturan situs browser lalu coba lagi."
+                    : "Izin kamera belum diberikan. Izinkan akses kamera saat diminta browser.",
+            };
+        } else {
+            cameraPermission.value = {
+                status: "error",
+                errorMessage: err?.message || "Gagal memeriksa akses kamera.",
+            };
+        }
+    } finally {
+        isCheckingCamera.value = false;
+        syncPermissionGateVisibility();
+    }
+}
+
+function handleGeoSuccess(pos) {
+    const lat = Number(pos.coords.latitude.toFixed(7));
+    const lng = Number(pos.coords.longitude.toFixed(7));
+    const acc = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
+
+    liveLocation.value = {
+        latitude: lat,
+        longitude: lng,
+        accuracy: acc,
+        updatedAt: Date.now(),
+        status: "active",
+        errorCode: null,
+        errorMessage: "",
+    };
+    isLocating.value = false;
+    autoRepromptedOnDenied = false;
+    locationBlockedByBrowser.value = false;
+    if (geoRetryTimer) {
+        clearTimeout(geoRetryTimer);
+        geoRetryTimer = null;
+    }
+    syncLiveLocationToForms(lat, lng);
+    syncPermissionGateVisibility();
+    ensureInitialCameraProbe();
+}
+
+function handleGeoError(err) {
+    isLocating.value = false;
+    const code = err?.code || 0;
+    liveLocation.value.errorCode = code;
+
+    if (code === 1) {
+        liveLocation.value.status = "denied";
+        liveLocation.value.errorMessage =
+            "Izin akses lokasi ditolak pada browser. Lapor Keamanan mewajibkan akses lokasi aktif terus-menerus.";
+
+        if (navigator.permissions?.query) {
+            navigator.permissions
+                .query({ name: "geolocation" })
+                .then((st) => {
+                    locationBlockedByBrowser.value = st.state === "denied";
+                    if (st.state === "prompt" && !autoRepromptedOnDenied) {
+                        autoRepromptedOnDenied = true;
+                        setTimeout(() => {
+                            navigator.geolocation.getCurrentPosition(
+                                handleGeoSuccess,
+                                () => {
+                                    syncPermissionGateVisibility();
+                                },
+                                geoOptions,
+                            );
+                        }, 400);
+                    }
+                    syncPermissionGateVisibility();
+                    ensureInitialCameraProbe();
+                })
+                .catch(() => {
+                    locationBlockedByBrowser.value = true;
+                    syncPermissionGateVisibility();
+                    ensureInitialCameraProbe();
+                });
+        } else {
+            locationBlockedByBrowser.value = true;
+            syncPermissionGateVisibility();
+            ensureInitialCameraProbe();
+        }
+        return;
+    }
+
+    if (liveLocation.value.latitude === null || liveLocation.value.longitude === null) {
+        liveLocation.value.status = "error";
+        liveLocation.value.errorMessage =
+            code === 2
+                ? "Sinyal GPS perangkat tidak tersedia. Pastikan GPS / Layanan Lokasi HP Anda sudah menyala."
+                : "Waktu pencarian sinyal GPS habis. Pastikan GPS / Layanan Lokasi HP aktif dan coba lagi.";
+
+        if (!geoRetryTimer) {
+            geoRetryTimer = setTimeout(() => {
+                geoRetryTimer = null;
+                fetchSingleGeoPosition();
+            }, 3500);
+        }
+    }
+    syncPermissionGateVisibility();
+    ensureInitialCameraProbe();
+}
+
+function fetchSingleGeoPosition() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    isLocating.value = true;
+    navigator.geolocation.getCurrentPosition(handleGeoSuccess, handleGeoError, geoOptions);
+}
+
+function restartGeoWatcher() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    if (geoWatchId !== null) {
+        navigator.geolocation.clearWatch(geoWatchId);
+        geoWatchId = null;
+    }
+    geoWatchId = navigator.geolocation.watchPosition(
+        handleGeoSuccess,
+        handleGeoError,
+        geoOptions,
     );
+}
+
+function startRealtimeLocationTracking() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+        liveLocation.value.status = "error";
+        liveLocation.value.errorMessage =
+            "Browser atau perangkat HP Anda tidak mendukung deteksi GPS lokasi.";
+        syncPermissionGateVisibility();
+        ensureInitialCameraProbe();
+        return;
+    }
+
+    if (navigator.permissions?.query) {
+        navigator.permissions
+            .query({ name: "geolocation" })
+            .then((status) => {
+                geoPermissionStatus = status;
+                if (status.state === "denied") {
+                    liveLocation.value.status = "denied";
+                    locationBlockedByBrowser.value = true;
+                    liveLocation.value.errorMessage =
+                        "Izin akses lokasi sedang diblokir di pengaturan situs browser HP Anda.";
+                    syncPermissionGateVisibility();
+                }
+                status.onchange = () => {
+                    if (status.state === "granted" || status.state === "prompt") {
+                        autoRepromptedOnDenied = false;
+                        locationBlockedByBrowser.value = false;
+                        fetchSingleGeoPosition();
+                        restartGeoWatcher();
+                    } else if (status.state === "denied") {
+                        liveLocation.value.status = "denied";
+                        locationBlockedByBrowser.value = true;
+                        syncPermissionGateVisibility();
+                    }
+                };
+            })
+            .catch(() => {});
+
+        navigator.permissions
+            .query({ name: "camera" })
+            .then((status) => {
+                camPermissionStatus = status;
+                if (status.state === "granted") {
+                    cameraPermission.value = { status: "active", errorMessage: "" };
+                    cameraBlockedByBrowser.value = false;
+                } else if (status.state === "denied") {
+                    cameraPermission.value = {
+                        status: "denied",
+                        errorMessage: "Izin kamera sedang diblokir di pengaturan situs browser HP Anda.",
+                    };
+                    cameraBlockedByBrowser.value = true;
+                    syncPermissionGateVisibility();
+                }
+                status.onchange = () => {
+                    if (status.state === "granted") {
+                        cameraPermission.value = { status: "active", errorMessage: "" };
+                        cameraBlockedByBrowser.value = false;
+                        syncPermissionGateVisibility();
+                    } else if (status.state === "prompt") {
+                        cameraBlockedByBrowser.value = false;
+                        probeCameraPermission({ forceGetUserMedia: false });
+                    } else if (status.state === "denied") {
+                        cameraPermission.value = {
+                            status: "denied",
+                            errorMessage: "Izin kamera ditolak pada browser.",
+                        };
+                        cameraBlockedByBrowser.value = true;
+                        syncPermissionGateVisibility();
+                    }
+                };
+            })
+            .catch(() => {});
+    }
+
+    fetchSingleGeoPosition();
+    restartGeoWatcher();
+
+    if (geoHeartbeatTimer) clearInterval(geoHeartbeatTimer);
+    geoHeartbeatTimer = setInterval(() => {
+        const lastUpdate = liveLocation.value.updatedAt || 0;
+        const staleMs = Date.now() - lastUpdate;
+        if (liveLocation.value.status === "active" && staleMs >= 12000) {
+            fetchSingleGeoPosition();
+        } else if (liveLocation.value.status === "denied" && navigator.permissions?.query) {
+            navigator.permissions
+                .query({ name: "geolocation" })
+                .then((st) => {
+                    if (st.state === "granted" || st.state === "prompt") {
+                        locationBlockedByBrowser.value = false;
+                        fetchSingleGeoPosition();
+                        restartGeoWatcher();
+                    }
+                })
+                .catch(() => {});
+        }
+        if (cameraPermission.value.status === "denied" && navigator.permissions?.query) {
+            navigator.permissions
+                .query({ name: "camera" })
+                .then((st) => {
+                    if (st.state === "granted") {
+                        cameraPermission.value = { status: "active", errorMessage: "" };
+                        cameraBlockedByBrowser.value = false;
+                        syncPermissionGateVisibility();
+                    } else if (st.state === "prompt") {
+                        cameraBlockedByBrowser.value = false;
+                        probeCameraPermission({ forceGetUserMedia: false });
+                    }
+                })
+                .catch(() => {});
+        }
+    }, 10000);
+}
+
+function stopRealtimeLocationTracking() {
+    if (typeof navigator !== "undefined" && navigator.geolocation && geoWatchId !== null) {
+        navigator.geolocation.clearWatch(geoWatchId);
+        geoWatchId = null;
+    }
+    if (geoHeartbeatTimer) {
+        clearInterval(geoHeartbeatTimer);
+        geoHeartbeatTimer = null;
+    }
+    if (geoRetryTimer) {
+        clearTimeout(geoRetryTimer);
+        geoRetryTimer = null;
+    }
+    if (geoPermissionStatus) {
+        geoPermissionStatus.onchange = null;
+        geoPermissionStatus = null;
+    }
+    if (camPermissionStatus) {
+        camPermissionStatus.onchange = null;
+        camPermissionStatus = null;
+    }
+}
+
+function handleWindowLocationRecheck() {
+    if (showPrePermissionIntroModal.value) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+    }
+    if (
+        liveLocation.value.status !== "active" ||
+        liveLocation.value.latitude === null ||
+        Date.now() - (liveLocation.value.updatedAt || 0) > 10000
+    ) {
+        fetchSingleGeoPosition();
+        restartGeoWatcher();
+    }
+    if (cameraPermission.value.status === "denied" || cameraPermission.value.status === "error") {
+        probeCameraPermission({ forceGetUserMedia: false });
+    }
+}
+
+function retryMandatoryLocationPermission() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+        liveLocation.value.status = "error";
+        liveLocation.value.errorMessage =
+            "Perangkat Anda tidak mendukung fitur GPS.";
+        syncPermissionGateVisibility();
+        return;
+    }
+
+    const needLocation = liveLocation.value.status !== "active" || liveLocation.value.latitude === null;
+    const needCamera = cameraPermission.value.status === "denied" || cameraPermission.value.status === "error" || cameraPermission.value.status === "initializing";
+
+    if (needLocation) {
+        isLocating.value = true;
+        autoRepromptedOnDenied = false;
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                handleGeoSuccess(pos);
+                restartGeoWatcher();
+                if (needCamera) {
+                    probeCameraPermission({ forceGetUserMedia: true });
+                }
+            },
+            (err) => {
+                isLocating.value = false;
+                liveLocation.value.errorCode = err?.code || 0;
+                if (err?.code === 1) {
+                    liveLocation.value.status = "denied";
+                    locationBlockedByBrowser.value = true;
+                    liveLocation.value.errorMessage =
+                        "Browser memblokir dialog izin lokasi karena sebelumnya ditolak.";
+                } else {
+                    liveLocation.value.status = "error";
+                    liveLocation.value.errorMessage =
+                        err?.message ||
+                        "GPS belum merespons. Pastikan Layanan Lokasi (GPS) HP aktif lalu coba lagi.";
+                }
+                syncPermissionGateVisibility();
+                if (needCamera) {
+                    probeCameraPermission({ forceGetUserMedia: true });
+                }
+            },
+            geoOptions,
+        );
+    } else if (needCamera) {
+        probeCameraPermission({ forceGetUserMedia: true });
+    } else {
+        syncPermissionGateVisibility();
+    }
+}
+
+function ensureLiveLocationReady() {
+    syncLiveLocationToForms();
+    const locOk = liveLocation.value.latitude !== null && liveLocation.value.longitude !== null;
+    const camOk = cameraPermission.value.status !== "denied";
+    if (locOk && camOk) {
+        return true;
+    }
+    retryMandatoryLocationPermission();
+    showLocationPermissionModal.value = true;
+    return false;
+}
+
+function handleRefreshPermissions() {
+    retryMandatoryLocationPermission();
+    setTimeout(() => {
+        if (showLocationPermissionModal.value && typeof window !== "undefined") {
+            isAllowingUnload = true;
+            window.location.reload();
+        }
+    }, 600);
+}
+
+async function initPermissionsFlow() {
+    let geoState = "prompt";
+    let camState = "prompt";
+
+    if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+        try {
+            const gs = await navigator.permissions.query({ name: "geolocation" });
+            geoState = gs.state;
+        } catch {
+            geoState = "prompt";
+        }
+        try {
+            const cs = await navigator.permissions.query({ name: "camera" });
+            camState = cs.state;
+        } catch {
+            camState = geoState === "granted" ? "unknown_granted_geo" : "prompt";
+        }
+    }
+
+    if (geoState === "denied" || camState === "denied") {
+        hasAcceptedPrePermissionIntro.value = true;
+        startRealtimeLocationTracking();
+        return;
+    }
+
+    if (geoState === "granted" && (camState === "granted" || camState === "unknown_granted_geo")) {
+        hasAcceptedPrePermissionIntro.value = true;
+        startRealtimeLocationTracking();
+        return;
+    }
+
+    showPrePermissionIntroModal.value = true;
+}
+
+function handleAcceptPrePermissionIntro() {
+    showPrePermissionIntroModal.value = false;
+    hasAcceptedPrePermissionIntro.value = true;
+    startRealtimeLocationTracking();
 }
 
 // Hitung Jarak Geodesik (Haversine) dari Titik Koordinat Pengguna ke SPPG
@@ -834,16 +1939,6 @@ function validatePengecekan() {
             firstErrorElementId = "field-pengecekan-tempat";
     }
 
-    if (
-        formPengecekan.value.latitude === null ||
-        formPengecekan.value.longitude === null
-    ) {
-        errs.lokasi =
-            'Titik lokasi koordinat GPS belum terekam! Klik tombol "Ambil Lokasi".';
-        if (!firstErrorElementId)
-            firstErrorElementId = "field-pengecekan-lokasi";
-    }
-
     if (!formPengecekan.value.foto) {
         errs.foto =
             "Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB)!";
@@ -855,6 +1950,9 @@ function validatePengecekan() {
 
     if (firstErrorElementId) {
         scrollToElement(firstErrorElementId);
+        return false;
+    }
+    if (!ensureLiveLocationReady()) {
         return false;
     }
     return true;
@@ -869,6 +1967,10 @@ function handleKirimPengecekanClick() {
 
 // Eksekusi Submit Laporan Pengecekan
 function executeSubmitPengecekan() {
+    if (!ensureLiveLocationReady()) {
+        showConfirmKirimPengecekanModal.value = false;
+        return;
+    }
     showConfirmKirimPengecekanModal.value = false;
     isSubmitting.value = true;
 
@@ -877,8 +1979,8 @@ function executeSubmitPengecekan() {
         lokasi_nama: formPengecekan.value.lokasi_nama
             ? formPengecekan.value.lokasi_nama.trim()
             : null,
-        latitude: formPengecekan.value.latitude,
-        longitude: formPengecekan.value.longitude,
+        latitude: liveLocation.value.latitude ?? formPengecekan.value.latitude,
+        longitude: liveLocation.value.longitude ?? formPengecekan.value.longitude,
         foto: formPengecekan.value.foto,
         data_pengecekan: {
             cuaca: formPengecekan.value.cuaca,
@@ -917,7 +2019,7 @@ function executeSubmitPengecekan() {
 function clearFormPengecekanFields() {
     submitSuccess.value = false;
     errorsPengecekan.value = {};
-    formPengecekan.value.petugas_id = null;
+    formPengecekan.value.petugas_id = selectedPetugasId.value || null;
     formPengecekan.value.cuaca = null;
     formPengecekan.value.pengecekan_umum = JSON.parse(
         JSON.stringify(DEFAULT_PENGECEKAN_UMUM),
@@ -925,8 +2027,8 @@ function clearFormPengecekanFields() {
     formPengecekan.value.lingkungan_kerja = createDefaultLingkunganKerja();
     formPengecekan.value.catatan_tambahan = "";
     formPengecekan.value.lokasi_nama = "";
-    formPengecekan.value.latitude = null;
-    formPengecekan.value.longitude = null;
+    formPengecekan.value.latitude = liveLocation.value.latitude;
+    formPengecekan.value.longitude = liveLocation.value.longitude;
     formPengecekan.value.foto = null;
 }
 
@@ -939,18 +2041,11 @@ function resetPengecekan() {
 function resetKeluarJaga() {
     submitSuccess.value = false;
     errorsKeluarJaga.value = {};
-    formKeluarJaga.value.petugas_id = null;
+    formKeluarJaga.value.petugas_id = selectedPetugasId.value || null;
     formKeluarJaga.value.lokasi_tujuan = "";
     formKeluarJaga.value.keperluan = "";
-    formKeluarJaga.value.latitude = null;
-    formKeluarJaga.value.longitude = null;
-    formKeluarJaga.value.lat_awal = null;
-    formKeluarJaga.value.lng_awal = null;
-    formKeluarJaga.value.lat_tujuan = null;
-    formKeluarJaga.value.lng_tujuan = null;
-    formKeluarJaga.value.lat_kembali = null;
-    formKeluarJaga.value.lng_kembali = null;
     formKeluarJaga.value.foto = null;
+    syncLiveLocationToForms();
 }
 
 // Validasi Form Keluar Jaga Tanpa Alert (Arahkan Scroll & Tandai Merah)
@@ -977,14 +2072,6 @@ function validateKeluarJaga() {
         if (!firstErrorElementId)
             firstErrorElementId = "field-keluar-keperluan";
     }
-    if (
-        formKeluarJaga.value.latitude === null ||
-        formKeluarJaga.value.longitude === null
-    ) {
-        errs.lokasi =
-            'Titik Lokasi Pengecekan Terakhir (koordinat GPS) belum diambil! Klik "Ambil Lokasi".';
-        if (!firstErrorElementId) firstErrorElementId = "field-keluar-lokasi";
-    }
     if (!formKeluarJaga.value.foto) {
         errs.foto =
             "Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB)!";
@@ -995,6 +2082,9 @@ function validateKeluarJaga() {
 
     if (firstErrorElementId) {
         scrollToElement(firstErrorElementId);
+        return false;
+    }
+    if (!ensureLiveLocationReady()) {
         return false;
     }
     return true;
@@ -1009,22 +2099,38 @@ function handleKirimKeluarJagaClick() {
 
 // Eksekusi Submit Laporan Keluar Jaga
 function executeSubmitKeluarJaga() {
+    if (!ensureLiveLocationReady()) {
+        showConfirmKirimKeluarModal.value = false;
+        return;
+    }
     showConfirmKirimKeluarModal.value = false;
     isSubmitting.value = true;
 
-    // Pastikan fallback lat_awal & lat_tujuan juga terisi dari latitude jika ada controller lawas
-    if (formKeluarJaga.value.latitude) {
-        formKeluarJaga.value.lat_awal = formKeluarJaga.value.latitude;
-        formKeluarJaga.value.lat_tujuan = formKeluarJaga.value.latitude;
-    }
-    if (formKeluarJaga.value.longitude) {
-        formKeluarJaga.value.lng_awal = formKeluarJaga.value.longitude;
-        formKeluarJaga.value.lng_tujuan = formKeluarJaga.value.longitude;
-    }
+    const currentLat = liveLocation.value.latitude ?? formKeluarJaga.value.latitude;
+    const currentLng = liveLocation.value.longitude ?? formKeluarJaga.value.longitude;
+    formKeluarJaga.value.latitude = currentLat;
+    formKeluarJaga.value.longitude = currentLng;
+    formKeluarJaga.value.lat_awal = currentLat;
+    formKeluarJaga.value.lat_tujuan = currentLat;
+    formKeluarJaga.value.lng_awal = currentLng;
+    formKeluarJaga.value.lng_tujuan = currentLng;
+    formKeluarJaga.value.lat_kembali = null;
+    formKeluarJaga.value.lng_kembali = null;
 
     router.post(
         route("keamanan.public-store-izin", { token: props.token }),
-        formKeluarJaga.value,
+        {
+            petugas_id: formKeluarJaga.value.petugas_id,
+            lokasi_tujuan: formKeluarJaga.value.lokasi_tujuan,
+            keperluan: formKeluarJaga.value.keperluan,
+            latitude: currentLat,
+            longitude: currentLng,
+            lat_awal: currentLat,
+            lng_awal: currentLng,
+            lat_tujuan: currentLat,
+            lng_tujuan: currentLng,
+            foto: formKeluarJaga.value.foto,
+        },
         {
             forceFormData: true,
             preserveScroll: true,
@@ -1036,15 +2142,8 @@ function executeSubmitKeluarJaga() {
                 formKeluarJaga.value.petugas_id = null;
                 formKeluarJaga.value.lokasi_tujuan = "";
                 formKeluarJaga.value.keperluan = "";
-                formKeluarJaga.value.latitude = null;
-                formKeluarJaga.value.longitude = null;
-                formKeluarJaga.value.lat_awal = null;
-                formKeluarJaga.value.lng_awal = null;
-                formKeluarJaga.value.lat_tujuan = null;
-                formKeluarJaga.value.lng_tujuan = null;
-                formKeluarJaga.value.lat_kembali = null;
-                formKeluarJaga.value.lng_kembali = null;
                 formKeluarJaga.value.foto = null;
+                syncLiveLocationToForms();
                 activeMode.value = "pengecekan";
             },
             onError: (err) => {
@@ -1075,15 +2174,6 @@ function validateSedangDiluar() {
         if (!firstErrorElementId)
             firstErrorElementId = "field-sedang-lokasi-nama";
     }
-    if (
-        formSedangDiluar.value.latitude === null ||
-        formSedangDiluar.value.longitude === null
-    ) {
-        errs.lokasi =
-            'Titik Lokasi Pengecekan Terakhir (koordinat GPS) belum diambil! Klik "Ambil Lokasi".';
-        if (!firstErrorElementId)
-            firstErrorElementId = "field-sedang-lokasi-gps";
-    }
     if (!formSedangDiluar.value.foto) {
         errs.foto =
             "Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB)!";
@@ -1095,6 +2185,9 @@ function validateSedangDiluar() {
 
     if (firstErrorElementId) {
         scrollToElement(firstErrorElementId);
+        return false;
+    }
+    if (!ensureLiveLocationReady()) {
         return false;
     }
     return true;
@@ -1109,12 +2202,21 @@ function handleKirimSedangDiluarClick() {
 
 // Eksekusi Submit Laporan Sedang Diluar
 function executeSubmitSedangDiluar() {
+    if (!ensureLiveLocationReady()) {
+        showConfirmSedangDiluarModal.value = false;
+        return;
+    }
     showConfirmSedangDiluarModal.value = false;
     isSubmitting.value = true;
+    syncLiveLocationToForms();
 
     router.post(
         route("keamanan.public-store-sedang-diluar", { token: props.token }),
-        formSedangDiluar.value,
+        {
+            ...formSedangDiluar.value,
+            latitude: liveLocation.value.latitude ?? formSedangDiluar.value.latitude,
+            longitude: liveLocation.value.longitude ?? formSedangDiluar.value.longitude,
+        },
         {
             forceFormData: true,
             preserveScroll: true,
@@ -1141,10 +2243,10 @@ function executeSubmitSedangDiluar() {
 
 function resetSedangDiluar() {
     formSedangDiluar.value = {
-        petugas_id: null,
+        petugas_id: selectedPetugasId.value || null,
         lokasi_nama: "",
-        latitude: null,
-        longitude: null,
+        latitude: liveLocation.value.latitude,
+        longitude: liveLocation.value.longitude,
         foto: null,
     };
     errorsSedangDiluar.value = {
@@ -1172,15 +2274,6 @@ function validateKembaliJaga() {
         if (!firstErrorElementId)
             firstErrorElementId = "field-kembali-lokasi-nama";
     }
-    if (
-        formKembaliJaga.value.latitude === null ||
-        formKembaliJaga.value.longitude === null
-    ) {
-        errs.lokasi =
-            'Titik Lokasi Pengecekan Terakhir (koordinat GPS) belum diambil! Klik "Ambil Lokasi Kembali".';
-        if (!firstErrorElementId)
-            firstErrorElementId = "field-kembali-lokasi-gps";
-    }
     if (!formKembaliJaga.value.foto) {
         errs.foto =
             "Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB)!";
@@ -1192,6 +2285,9 @@ function validateKembaliJaga() {
 
     if (firstErrorElementId) {
         scrollToElement(firstErrorElementId);
+        return false;
+    }
+    if (!ensureLiveLocationReady()) {
         return false;
     }
     return true;
@@ -1206,12 +2302,21 @@ function handleKirimKembaliJagaClick() {
 
 // Eksekusi Submit Laporan Kembali Jaga
 function executeSubmitKembaliJaga() {
+    if (!ensureLiveLocationReady()) {
+        showConfirmKembaliJagaModal.value = false;
+        return;
+    }
     showConfirmKembaliJagaModal.value = false;
     isSubmitting.value = true;
+    syncLiveLocationToForms();
 
     router.post(
         route("keamanan.public-store-kembali-jaga", { token: props.token }),
-        formKembaliJaga.value,
+        {
+            ...formKembaliJaga.value,
+            latitude: liveLocation.value.latitude ?? formKembaliJaga.value.latitude,
+            longitude: liveLocation.value.longitude ?? formKembaliJaga.value.longitude,
+        },
         {
             forceFormData: true,
             preserveScroll: true,
@@ -1238,12 +2343,6 @@ function executeSubmitKembaliJaga() {
 
 // Konfirmasi Petugas Kembali ke Penjagaan
 function handleKembaliClick(iz) {
-    if (!formKeluarJaga.value.lat_kembali) {
-        errorsKeluarJaga.value.lat_kembali =
-            "Titik koordinat Lokasi Kembali wajib diambil terlebih dahulu!";
-        scrollToElement("field-keluar-lokasi-kembali");
-        return;
-    }
     if (!formKembaliIzinFotos.value?.[iz.id]) {
         errorsKembaliIzinFoto.value = {
             ...errorsKembaliIzinFoto.value,
@@ -1252,12 +2351,19 @@ function handleKembaliClick(iz) {
         scrollToElement(`field-kembali-izin-foto-${iz.id}`);
         return;
     }
+    if (!ensureLiveLocationReady()) {
+        return;
+    }
     pendingKembaliIzin.value = iz;
     showConfirmKembaliModal.value = true;
 }
 
 function executeSubmitKembali() {
     if (!pendingKembaliIzin.value) return;
+    if (!ensureLiveLocationReady()) {
+        showConfirmKembaliModal.value = false;
+        return;
+    }
     const iz = pendingKembaliIzin.value;
     const fotoFile = formKembaliIzinFotos.value?.[iz.id] || null;
     showConfirmKembaliModal.value = false;
@@ -1271,8 +2377,8 @@ function executeSubmitKembali() {
         {
             _method: "put",
             lokasi_kembali: "Pos Penjagaan SPPG",
-            lat_kembali: formKeluarJaga.value.lat_kembali,
-            lng_kembali: formKeluarJaga.value.lng_kembali,
+            lat_kembali: liveLocation.value.latitude ?? formKeluarJaga.value.lat_kembali,
+            lng_kembali: liveLocation.value.longitude ?? formKeluarJaga.value.lng_kembali,
             laporan_kegiatan: "Telah tiba kembali di pos penjagaan.",
             foto: fotoFile,
         },
@@ -1343,16 +2449,6 @@ function validateSerahTerima() {
             firstErrorElementId = "field-serah-terima-tempat";
     }
 
-    if (
-        formSerahTerima.value.latitude === null ||
-        formSerahTerima.value.longitude === null
-    ) {
-        errs.lokasi =
-            'Titik Lokasi Serah Terima (Koordinat GPS) belum diambil! Klik tombol "Ambil Lokasi".';
-        if (!firstErrorElementId)
-            firstErrorElementId = "field-serah-terima-lokasi";
-    }
-
     if (!formSerahTerima.value.foto) {
         errs.foto =
             "Dokumentasi foto langsung dari kamera saat serah terima wajib diambil (maks. 100 KB)!";
@@ -1366,6 +2462,9 @@ function validateSerahTerima() {
         scrollToElement(firstErrorElementId);
         return false;
     }
+    if (!ensureLiveLocationReady()) {
+        return false;
+    }
     return true;
 }
 
@@ -1376,6 +2475,10 @@ function handleKirimSerahTerimaClick() {
 }
 
 function executeSubmitSerahTerima() {
+    if (!ensureLiveLocationReady()) {
+        showConfirmSerahTerimaModal.value = false;
+        return;
+    }
     showConfirmSerahTerimaModal.value = false;
     isSubmitting.value = true;
 
@@ -1388,8 +2491,8 @@ function executeSubmitSerahTerima() {
         lokasi_nama: formSerahTerima.value.lokasi_nama
             ? formSerahTerima.value.lokasi_nama.trim()
             : null,
-        latitude: formSerahTerima.value.latitude,
-        longitude: formSerahTerima.value.longitude,
+        latitude: liveLocation.value.latitude ?? formSerahTerima.value.latitude,
+        longitude: liveLocation.value.longitude ?? formSerahTerima.value.longitude,
         foto: formSerahTerima.value.foto,
     };
 
@@ -1427,12 +2530,12 @@ function executeSubmitSerahTerima() {
 function resetSerahTerima() {
     submitSuccess.value = false;
     errorsSerahTerima.value = {};
-    formSerahTerima.value.petugas_id = null;
+    formSerahTerima.value.petugas_id = selectedPetugasId.value || null;
     formSerahTerima.value.jenis = null;
     formSerahTerima.value.catatan = "";
     formSerahTerima.value.lokasi_nama = "";
-    formSerahTerima.value.latitude = null;
-    formSerahTerima.value.longitude = null;
+    formSerahTerima.value.latitude = liveLocation.value.latitude;
+    formSerahTerima.value.longitude = liveLocation.value.longitude;
     formSerahTerima.value.foto = null;
 }
 
@@ -1477,11 +2580,14 @@ const selectedPetugasSedangDiluarNama = computed(() => {
     );
 });
 
-// List laporan jam yang sudah terisi hari ini (dapat menampung > 1 laporan per rentang jam)
+// List laporan jam yang sudah terisi hari ini sesuai petugas aktif yang dipilih
 const filledJamMap = computed(() => {
     const map = {};
+    const pid = Number(selectedPetugasId.value || 0);
+    if (!pid) return map;
     if (props.mutasiAktif?.details) {
         props.mutasiAktif.details.forEach((d) => {
+            if (Number(d.petugas_id) !== pid) return;
             if (d.jam) {
                 const k = d.jam.trim();
                 if (!map[k]) map[k] = [];
@@ -1547,8 +2653,11 @@ function parseHourFromStr(str) {
 }
 
 const activeSessionHourlyReports = computed(() => {
+    const pid = Number(selectedPetugasId.value || 0);
+    if (!pid) return [];
     const details = props.mutasiAktif?.details || [];
     return details.filter((d) => {
+        if (Number(d.petugas_id) !== pid) return false;
         const hasData = Boolean(d.waktu_cek || d.data_pengecekan);
         if (!hasData) return false;
         const matchesInterval =
@@ -1561,12 +2670,16 @@ const activeSessionHourlyReports = computed(() => {
 });
 
 const activeSessionSerahTerimas = computed(() => {
+    const pid = Number(selectedPetugasId.value || 0);
+    if (!pid) return [];
     const list =
         props.mutasiAktif?.serah_terimas ||
         props.mutasiAktif?.serahTerimas ||
         [];
     return list.filter(
-        (st) => parseHourFromStr(st.waktu) === currentActiveHour.value,
+        (st) =>
+            Number(st.petugas_id) === pid &&
+            parseHourFromStr(st.waktu) === currentActiveHour.value,
     );
 });
 
@@ -1642,8 +2755,24 @@ function handleProceedMandatoryHourlyReport() {
 }
 
 function openPengecekanTab() {
+    if (!arePermissionsReady.value) {
+        ensureLiveLocationReady();
+        return;
+    }
+    if (!selectedPetugasId.value) return;
+    syncSelectedPetugasToForms();
     enterFormMode("pengecekan");
     evaluateActiveSessionReminder();
+}
+
+function openMenuReportMode(mode) {
+    if (!arePermissionsReady.value) {
+        ensureLiveLocationReady();
+        return;
+    }
+    if (!selectedPetugasId.value) return;
+    syncSelectedPetugasToForms();
+    enterFormMode(mode);
 }
 
 const showConfirmLeaveFormModal = ref(false);
@@ -1677,53 +2806,39 @@ const isActiveFormDirty = computed(() => {
                     Boolean(it.uraian && String(it.uraian).trim() !== ""),
             );
             return Boolean(
-                f.petugas_id ||
+                (f.petugas_id && Number(f.petugas_id) !== Number(selectedPetugasId.value)) ||
                     f.cuaca ||
                     hasUmumInput ||
                     hasLingkunganInput ||
                     (f.catatan_tambahan && String(f.catatan_tambahan).trim() !== "") ||
                     (f.lokasi_nama && String(f.lokasi_nama).trim() !== "") ||
-                    f.latitude != null ||
-                    f.longitude != null ||
                     f.foto,
             );
         }
         case "serah_terima": {
             const f = formSerahTerima.value;
             return Boolean(
-                f.petugas_id ||
+                (f.petugas_id && Number(f.petugas_id) !== Number(selectedPetugasId.value)) ||
                     f.jenis ||
                     (f.catatan && String(f.catatan).trim() !== "") ||
                     (f.lokasi_nama && String(f.lokasi_nama).trim() !== "") ||
-                    f.latitude != null ||
-                    f.longitude != null ||
                     f.foto,
             );
         }
         case "keluar_jaga": {
             const f = formKeluarJaga.value;
             return Boolean(
-                f.petugas_id ||
+                (f.petugas_id && Number(f.petugas_id) !== Number(selectedPetugasId.value)) ||
                     (f.lokasi_tujuan && String(f.lokasi_tujuan).trim() !== "") ||
                     (f.keperluan && String(f.keperluan).trim() !== "") ||
-                    f.latitude != null ||
-                    f.longitude != null ||
-                    f.lat_awal != null ||
-                    f.lng_awal != null ||
-                    f.lat_tujuan != null ||
-                    f.lng_tujuan != null ||
-                    f.lat_kembali != null ||
-                    f.lng_kembali != null ||
                     f.foto,
             );
         }
         case "sedang_diluar": {
             const f = formSedangDiluar.value;
             return Boolean(
-                f.petugas_id ||
+                (f.petugas_id && Number(f.petugas_id) !== Number(selectedPetugasId.value)) ||
                     (f.lokasi_nama && String(f.lokasi_nama).trim() !== "") ||
-                    f.latitude != null ||
-                    f.longitude != null ||
                     f.foto,
             );
         }
@@ -1733,14 +2848,25 @@ const isActiveFormDirty = computed(() => {
                 formKembaliIzinFotos.value || {},
             ).some(Boolean);
             return Boolean(
-                f.petugas_id ||
+                (f.petugas_id && Number(f.petugas_id) !== Number(selectedPetugasId.value)) ||
                     (f.lokasi_nama && String(f.lokasi_nama).trim() !== "") ||
-                    f.latitude != null ||
-                    f.longitude != null ||
                     f.foto ||
-                    formKeluarJaga.value.lat_kembali != null ||
-                    formKeluarJaga.value.lng_kembali != null ||
                     hasIzinInput,
+            );
+        }
+        case "klarifikasi": {
+            const f = formKlarifikasi.value;
+            return Boolean(
+                f.selected_item_id ||
+                    f.jam ||
+                    (f.petugas_id && Number(f.petugas_id) !== Number(selectedPetugasId.value)) ||
+                    (f.klarifikasi_alasan && String(f.klarifikasi_alasan).trim() !== "") ||
+                    f.kondisi ||
+                    (f.lokasi_tujuan && String(f.lokasi_tujuan).trim() !== "") ||
+                    (f.keperluan && String(f.keperluan).trim() !== "") ||
+                    (f.uraian_kejadian && String(f.uraian_kejadian).trim() !== "") ||
+                    (f.lokasi_nama && String(f.lokasi_nama).trim() !== "") ||
+                    f.foto,
             );
         }
         default:
@@ -1785,6 +2911,9 @@ function saveFormDraftNow() {
             data = rest;
         } else if (mode === "kembali_jaga") {
             const { foto, ...rest } = formKembaliJaga.value;
+            data = rest;
+        } else if (mode === "klarifikasi") {
+            const { foto, ...rest } = formKlarifikasi.value;
             data = rest;
         }
         if (data) {
@@ -1831,11 +2960,25 @@ function restoreFormDraftIfAny() {
             Object.assign(formSedangDiluar.value, { ...data, foto: null });
         } else if (mode === "kembali_jaga") {
             Object.assign(formKembaliJaga.value, { ...data, foto: null });
+        } else if (mode === "klarifikasi") {
+            Object.assign(formKlarifikasi.value, { ...data, foto: null });
         } else {
             return;
         }
 
+        if (data?.petugas_id) {
+            const restoredId = Number(data.petugas_id);
+            if (
+                (props.petugasKeamanan || []).some(
+                    (p) => Number(p.id) === restoredId,
+                )
+            ) {
+                selectedPetugasId.value = restoredId;
+                persistSavedPetugasId(restoredId);
+            }
+        }
         enterFormMode(mode);
+        syncLiveLocationToForms();
     } catch {
         clearFormDraftStorage();
     }
@@ -1889,7 +3032,7 @@ watch(submitSuccess, (val) => {
 });
 
 watch(
-    [formPengecekan, formSerahTerima, formKeluarJaga, formSedangDiluar, formKembaliJaga],
+    [formPengecekan, formSerahTerima, formKeluarJaga, formSedangDiluar, formKembaliJaga, formKlarifikasi],
     () => {
         if (activeMode.value !== "menu" && !submitSuccess.value) {
             scheduleFormDraftSave();
@@ -1916,6 +3059,8 @@ function clearActiveFormData() {
         formKeluarJaga.value.lng_kembali = null;
         formKembaliIzinFotos.value = {};
         errorsKembaliIzinFoto.value = {};
+    } else if (activeMode.value === "klarifikasi") {
+        resetKlarifikasi();
     }
 }
 
@@ -2048,14 +3193,18 @@ const activeModeLabel = computed(() => {
             return "4. Sedang di Luar Pos";
         case "kembali_jaga":
             return "5. Kembali Jaga ke Pos";
+        case "klarifikasi":
+            return `Klarifikasi • ${activeKlarifikasiTypeMeta.value.label}`;
         default:
             return "Menu Pilihan";
     }
 });
 
 const izinsSedangKeluar = computed(() => {
+    const pid = Number(selectedPetugasId.value || 0);
+    if (!pid) return [];
     return (props.mutasiAktif?.izins || []).filter(
-        (i) => i.status === "Sedang Keluar",
+        (i) => i.status === "Sedang Keluar" && Number(i.petugas_id) === pid,
     );
 });
 
@@ -2220,30 +3369,64 @@ const formattedTanggalHariIni = computed(() => {
                             </span>
                         </div>
 
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
                             <span
-                                v-if="
-                                    (filledJamMap[currentActiveInterval]
-                                        ?.length || 0) > 0
-                                "
-                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-black bg-emerald-400 text-emerald-950 shadow-xs"
+                                v-if="liveLocation.status === 'active' && liveLocation.latitude !== null"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/30"
+                                :title="`Koordinat realtime: ${liveLocation.latitude}, ${liveLocation.longitude}`"
                             >
-                                <span
-                                    class="h-1.5 w-1.5 rounded-full bg-emerald-950 animate-ping"
-                                ></span>
-                                <span
-                                    >{{
-                                        filledJamMap[currentActiveInterval]
-                                            .length
-                                    }}
-                                    Laporan Masuk di Sesi Ini</span
-                                >
+                                <MapPin class="h-3 w-3 text-emerald-300 shrink-0" />
+                                <span>GPS Aktif Realtime{{ getDistanceFromSppg(liveLocation.latitude, liveLocation.longitude) ? ` • ${getDistanceFromSppg(liveLocation.latitude, liveLocation.longitude)} dari SPPG` : "" }}</span>
                             </span>
+                            <button
+                                v-else
+                                type="button"
+                                @click="retryMandatoryLocationPermission"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-bold bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 cursor-pointer"
+                            >
+                                <Navigation class="h-3 w-3 animate-spin shrink-0" />
+                                <span>{{ liveLocation.status === "denied" ? "Izin Lokasi Wajib Diaktifkan" : "Mendeteksi Lokasi GPS..." }}</span>
+                            </button>
+                            <button
+                                v-if="cameraPermission.status === 'denied'"
+                                type="button"
+                                @click="retryMandatoryLocationPermission"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-bold bg-rose-500/30 hover:bg-rose-500/40 text-rose-100 border border-rose-400/50 cursor-pointer"
+                            >
+                                <Camera class="h-3 w-3 shrink-0" />
+                                <span>Izin Kamera Wajib Diaktifkan</span>
+                            </button>
+                            <template v-if="selectedPetugasId">
+                                <span
+                                    v-if="
+                                        (filledJamMap[currentActiveInterval]
+                                            ?.length || 0) > 0
+                                    "
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-black bg-emerald-400 text-emerald-950 shadow-xs"
+                                >
+                                    <span
+                                        class="h-1.5 w-1.5 rounded-full bg-emerald-950 animate-ping"
+                                    ></span>
+                                    <span
+                                        >{{
+                                            filledJamMap[currentActiveInterval]
+                                                .length
+                                        }}
+                                        Laporan Masuk di Sesi Ini</span
+                                    >
+                                </span>
+                                <span
+                                    v-else
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-semibold bg-white/15 text-sky-200 border border-white/20"
+                                >
+                                    <span>Belum Ada Laporan di Sesi Ini</span>
+                                </span>
+                            </template>
                             <span
                                 v-else
                                 class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-semibold bg-white/15 text-sky-200 border border-white/20"
                             >
-                                <span>Belum Ada Laporan di Sesi Ini</span>
+                                <span>Pilih Petugas Terlebih Dahulu</span>
                             </span>
                         </div>
                     </div>
@@ -2261,9 +3444,17 @@ const formattedTanggalHariIni = computed(() => {
                     >
                         <span>← Kembali ke Menu Pilihan</span>
                     </button>
-                    <span class="px-2.5 py-1 rounded-lg bg-white text-sky-950 text-[11px] font-black shadow-2xs">
-                        {{ activeModeLabel }}
-                    </span>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span
+                            v-if="selectedPetugas"
+                            class="px-2.5 py-1 rounded-lg bg-sky-500/30 text-white border border-white/25 text-[11px] font-bold"
+                        >
+                            👤 {{ selectedPetugas.nama }}
+                        </span>
+                        <span class="px-2.5 py-1 rounded-lg bg-white text-sky-950 text-[11px] font-black shadow-2xs">
+                            {{ activeModeLabel }}
+                        </span>
+                    </div>
                 </div>
             </div>
         </header>
@@ -2301,6 +3492,7 @@ const formattedTanggalHariIni = computed(() => {
                         <span>← Pilih Jenis Laporan Lain</span>
                     </button>
                     <button
+                        v-if="!(activeMode === 'klarifikasi' && totalMissedAll === 0)"
                         type="button"
                         @click="
                             () => {
@@ -2314,13 +3506,21 @@ const formattedTanggalHariIni = computed(() => {
                                 } else if (activeMode === 'kembali_jaga') {
                                     submitSuccess = false;
                                     resetKembaliJaga();
+                                } else if (activeMode === 'klarifikasi') {
+                                    const nextType = availableKlarifikasiTypes[0]?.key;
+                                    if (nextType) {
+                                        resetKlarifikasi();
+                                        selectKlarifikasiType(nextType);
+                                    } else {
+                                        confirmLeaveToMenu();
+                                    }
                                 } else resetPengecekan();
                             }
                         "
                         class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                     >
                         <Clock class="h-4 w-4" />
-                        <span>Input Laporan Baru</span>
+                        <span>{{ activeMode === 'klarifikasi' ? 'Klarifikasi Terlewat Lainnya' : 'Input Laporan Baru' }}</span>
                     </button>
                 </div>
             </div>
@@ -2332,14 +3532,86 @@ const formattedTanggalHariIni = computed(() => {
                 v-else-if="activeMode === 'menu'"
                 class="space-y-3 sm:space-y-3.5 animate-in fade-in"
             >
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-1">
+                <!-- BAR RINGKAS PETUGAS AKTIF + TOMBOL GANTI VIA MODAL -->
+                <div
+                    v-if="arePermissionsReady"
+                    class="bg-white rounded-2xl border p-3.5 sm:p-4 shadow-xs flex items-center justify-between gap-2.5 flex-wrap"
+                    :class="selectedPetugas ? 'border-slate-200' : 'border-amber-300 bg-amber-50/40'"
+                >
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div
+                            class="h-9 w-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0"
+                            :class="selectedPetugas ? 'bg-sky-600 text-white' : 'bg-amber-100 text-amber-700'"
+                        >
+                            {{ selectedPetugas ? selectedPetugas.nama.charAt(0) : '?' }}
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                Petugas Keamanan Aktif
+                            </span>
+                            <span class="block text-xs sm:text-sm font-black text-slate-900 truncate">
+                                {{ selectedPetugas ? selectedPetugas.nama : "Belum Dipilih" }}
+                            </span>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="openSelectPetugasModal"
+                        class="px-3 py-1.5 rounded-xl text-xs font-black transition-colors cursor-pointer shrink-0"
+                        :class="
+                            selectedPetugas
+                                ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200'
+                                : 'bg-sky-600 hover:bg-sky-700 text-white shadow-2xs'
+                        "
+                    >
+                        {{ selectedPetugas ? "Ganti Petugas" : "Pilih Petugas" }}
+                    </button>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
                     <h2 class="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
                         <ShieldCheck class="h-5 w-5 text-sky-600 shrink-0" />
-                        <span>Mau Melaporkan Apa Sekarang?</span>
+                        <span>Mau Lapor Apa Sekarang?</span>
                     </h2>
-                    <p class="text-xs text-slate-600 leading-relaxed">
-                        Silakan pilih jenis laporan mutasi keamanan sesuai aktivitas Anda saat ini agar seluruh catatan jaga tercatat lengkap.
-                    </p>
+                </div>
+
+                <!-- Banner Kunci Tombol Selama Izin Lokasi & Kamera Belum Aktif -->
+                <div
+                    v-if="!arePermissionsReady"
+                    class="p-3.5 rounded-2xl bg-sky-50 border border-sky-300 flex items-center justify-between gap-2.5 flex-wrap text-xs text-sky-950 shadow-2xs"
+                >
+                    <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                        <Navigation class="h-4 w-4 text-sky-600 shrink-0 mt-0.5 animate-spin" />
+                        <div>
+                            <strong class="block font-black">
+                                Mengaktifkan Lokasi (GPS) &amp; Kamera...
+                            </strong>
+                            <span class="text-[11px] text-sky-800">
+                                Seluruh tombol laporan dikunci sementara sampai izin Lokasi &amp; Kamera aktif.
+                            </span>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="retryMandatoryLocationPermission"
+                        class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-black shadow-2xs cursor-pointer shrink-0"
+                    >
+                        Aktifkan Izin
+                    </button>
+                </div>
+
+                <!-- Info Jika Izin Sudah Aktif Tapi Petugas Belum Dipilih -->
+                <div
+                    v-else-if="!selectedPetugasId"
+                    class="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 flex items-start gap-2.5 text-xs text-amber-950 shadow-2xs"
+                >
+                    <Info class="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                        <strong class="block font-black">Pilih Nama Petugas di Atas</strong>
+                        <span class="text-[11px] text-amber-800">
+                            Data laporan, status sesi, serta deteksi terlewat akan menyesuaikan sesuai petugas yang Anda pilih.
+                        </span>
+                    </div>
                 </div>
 
                 <!-- Alert khusus jika sesi baru Serah Terima saja tanpa laporan per jam -->
@@ -2358,12 +3630,189 @@ const formattedTanggalHariIni = computed(() => {
                     </div>
                 </div>
 
+                <!-- DETEKSI TERLEWAT MELAPORKAN (DEFAULT DISEMBUNYIKAN, BISA DIBUKA/TUTUP) -->
+                <div
+                    v-if="hasMissedDetection"
+                    class="bg-white rounded-2xl border-2 border-orange-300 shadow-xs overflow-hidden"
+                >
+                    <button
+                        type="button"
+                        @click="isMissedDetectionExpanded = !isMissedDetectionExpanded"
+                        class="w-full text-left px-4 py-3 bg-gradient-to-r from-orange-50 to-amber-50 hover:from-orange-100/80 hover:to-amber-100/80 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                        :class="isMissedDetectionExpanded ? 'border-b border-orange-200' : ''"
+                    >
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <div class="h-7 w-7 rounded-lg bg-orange-600 text-white flex items-center justify-center shrink-0">
+                                <AlertCircle class="h-4 w-4" />
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="text-xs sm:text-sm font-black text-orange-950 leading-tight">
+                                    Deteksi Terlewat Melaporkan
+                                </h3>
+                                <p class="text-[10.5px] font-semibold text-orange-800">
+                                    {{ isMissedDetectionExpanded ? 'Sembunyikan' : 'Tampilkan' }}
+                                </p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span
+                                v-if="totalMissedDetectedForOfficer > 0"
+                                class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-600 text-white"
+                            >
+                                {{ totalMissedDetectedForOfficer }} Terlewat
+                            </span>
+                            <span
+                                v-if="detectedMissedOfficers.some((o) => (o.pending_count || 0) > 0)"
+                                class="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-600 text-white"
+                            >
+                                {{ detectedMissedOfficers.reduce((s, o) => s + (o.pending_count || 0), 0) }} Belum Lanjut
+                            </span>
+                            <span class="h-7 w-7 rounded-lg bg-white/80 border border-orange-200 flex items-center justify-center text-orange-700 shrink-0">
+                                <ChevronUp v-if="isMissedDetectionExpanded" class="h-4 w-4" />
+                                <ChevronDown v-else class="h-4 w-4" />
+                            </span>
+                        </div>
+                    </button>
+
+                    <div v-if="isMissedDetectionExpanded" class="p-3 sm:p-4 space-y-2.5 animate-in fade-in duration-150">
+                        <!-- Daftar Per Petugas yang Terdeteksi Terlewat / Belum Melanjutkan -->
+                        <div
+                            v-for="off in detectedMissedOfficers"
+                            :key="'miss-off-' + off.petugas_id"
+                            class="rounded-xl border border-orange-200 bg-orange-50/40 p-3 space-y-2"
+                        >
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <div class="h-7 w-7 rounded-lg bg-orange-600 text-white font-black text-xs flex items-center justify-center shrink-0">
+                                        {{ off.nama.charAt(0) }}
+                                    </div>
+                                    <div class="min-w-0">
+                                        <span class="block text-xs font-black text-slate-900 truncate">{{ off.nama }}</span>
+                                        <span class="block text-[10px] text-slate-500 truncate">{{ off.jabatan }}</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <span
+                                        v-if="off.missed_count > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-300"
+                                    >
+                                        {{ off.missed_count }} Terlewat
+                                    </span>
+                                    <span
+                                        v-if="(off.pending_count || 0) > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-100 text-sky-800 border border-sky-300"
+                                    >
+                                        {{ off.pending_count }} Belum Lanjut
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Item yang Sudah Terlewat (Perlu Klarifikasi) -->
+                            <div v-if="(off.items || []).length > 0" class="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
+                                <div
+                                    v-for="mItem in off.items"
+                                    :key="mItem.id"
+                                    class="flex items-center justify-between gap-2 bg-white rounded-lg border border-orange-200/80 px-2.5 py-2"
+                                >
+                                    <div class="min-w-0 flex-1">
+                                        <span class="inline-block text-[9.5px] font-black uppercase tracking-wider text-orange-700">
+                                            {{ mItem.jenis_label }}
+                                        </span>
+                                        <p class="text-[11px] font-bold text-slate-800 leading-snug">
+                                            {{ mItem.title }}
+                                        </p>
+                                        <p v-if="mItem.subtitle" class="text-[10px] text-slate-500 leading-snug">
+                                            {{ mItem.subtitle }}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        :disabled="!canSelectReportActions"
+                                        @click="openKlarifikasiFromDetection(mItem, off.petugas_id)"
+                                        class="px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[10.5px] font-black cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        Klarifikasi →
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Item yang Baru Dilakukan Awalnya, Belum Dilanjutkan (Arahkan ke Form Lanjutan) -->
+                            <div v-if="(off.pending_items || []).length > 0" class="space-y-1.5">
+                                <div
+                                    v-for="pItem in off.pending_items"
+                                    :key="pItem.id"
+                                    class="flex items-center justify-between gap-2 bg-white rounded-lg border border-sky-200 px-2.5 py-2"
+                                >
+                                    <div class="min-w-0 flex-1">
+                                        <span class="inline-block text-[9.5px] font-black uppercase tracking-wider text-sky-700">
+                                            {{ pItem.jenis_label }}
+                                        </span>
+                                        <p class="text-[11px] font-bold text-slate-800 leading-snug">
+                                            {{ pItem.title }}
+                                        </p>
+                                        <p class="text-[10px] text-slate-500 leading-snug">
+                                            {{ pItem.subtitle }}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        :disabled="!canSelectReportActions"
+                                        @click="openDirectFormFromDetection(pItem, off.petugas_id)"
+                                        class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10.5px] font-black cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        {{ pItem.action_label || 'Lanjutkan →' }}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Item Terlewat yang Belum Teridentifikasi Petugasnya (Misal Belum Ada Masuk Jaga Sama Sekali) -->
+                        <div
+                            v-if="detectedUnassignedMissed.length > 0"
+                            class="rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-2"
+                        >
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-black text-amber-950">
+                                    Petugas Piket Belum Tercatat (Belum Masuk Jaga)
+                                </span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+                                    Perlu Cek Tim
+                                </span>
+                            </div>
+                            <div class="space-y-1.5">
+                                <div
+                                    v-for="uItem in detectedUnassignedMissed"
+                                    :key="uItem.id"
+                                    class="flex items-center justify-between gap-2 bg-white rounded-lg border border-amber-200 px-2.5 py-2"
+                                >
+                                    <div class="min-w-0 flex-1">
+                                        <span class="inline-block text-[9.5px] font-black uppercase tracking-wider text-amber-700">
+                                            {{ uItem.jenis_label }}
+                                        </span>
+                                        <p class="text-[11px] font-bold text-slate-800 leading-snug">{{ uItem.title }}</p>
+                                        <p class="text-[10px] text-slate-500 leading-snug">{{ uItem.subtitle }}</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        :disabled="!canSelectReportActions"
+                                        @click="openKlarifikasiFromDetection(uItem, null)"
+                                        class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10.5px] font-black cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        Klarifikasi →
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 gap-2.5 sm:gap-3">
                     <!-- 1. Pengecekan Per Jam -->
                     <button
                         type="button"
+                        :disabled="!canSelectReportActions"
                         @click="openPengecekanTab"
-                        class="w-full text-left bg-white hover:bg-sky-50/70 active:scale-[0.99] rounded-2xl border-2 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3"
+                        class="w-full text-left bg-white hover:bg-sky-50/70 active:scale-[0.99] rounded-2xl border-2 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:active:scale-100"
                         :class="
                             activeSessionSerahTerimas.length > 0 && activeSessionHourlyReports.length === 0
                                 ? 'border-amber-400 ring-2 ring-amber-200/70'
@@ -2395,6 +3844,12 @@ const formattedTanggalHariIni = computed(() => {
                                     >
                                         Sesi {{ currentActiveInterval }}
                                     </span>
+                                    <span
+                                        v-if="missedCountFor('pengecekan') > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-300"
+                                    >
+                                        {{ missedCountFor('pengecekan') }} Terlewat
+                                    </span>
                                 </div>
                                 <p class="text-xs text-slate-600 leading-relaxed">
                                     Pengecekan rutin kondisi 21 area kerja SPPG, situasi sekitar, tamu/supplier & foto langsung setiap jam.
@@ -2406,8 +3861,9 @@ const formattedTanggalHariIni = computed(() => {
                     <!-- 2. Serah Terima Jaga -->
                     <button
                         type="button"
-                        @click="enterFormMode('serah_terima')"
-                        class="w-full text-left bg-white hover:bg-indigo-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-indigo-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3"
+                        :disabled="!canSelectReportActions"
+                        @click="openMenuReportMode('serah_terima')"
+                        class="w-full text-left bg-white hover:bg-indigo-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-indigo-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200 disabled:active:scale-100"
                     >
                         <div class="flex items-start gap-3 min-w-0 flex-1">
                             <div class="h-11 w-11 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 border border-indigo-200">
@@ -2422,6 +3878,12 @@ const formattedTanggalHariIni = computed(() => {
                                     >
                                         Tercatat: {{ latestActiveSerahTerima?.jenis }}
                                     </span>
+                                    <span
+                                        v-if="missedCountFor('serah_terima') > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-300"
+                                    >
+                                        {{ missedCountFor('serah_terima') }} Terlewat
+                                    </span>
                                 </div>
                                 <p class="text-xs text-slate-600 leading-relaxed">
                                     Wajib diisi saat petugas mulai bertugas (Masuk Jaga) atau mengakhiri giliran jaga (Lepas Jaga).
@@ -2433,15 +3895,24 @@ const formattedTanggalHariIni = computed(() => {
                     <!-- 3. Keluar Jaga -->
                     <button
                         type="button"
-                        @click="enterFormMode('keluar_jaga')"
-                        class="w-full text-left bg-white hover:bg-amber-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-amber-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3"
+                        :disabled="!canSelectReportActions"
+                        @click="openMenuReportMode('keluar_jaga')"
+                        class="w-full text-left bg-white hover:bg-amber-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-amber-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200 disabled:active:scale-100"
                     >
                         <div class="flex items-start gap-3 min-w-0 flex-1">
                             <div class="h-11 w-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
                                 <LogOut class="h-5 w-5" />
                             </div>
                             <div class="min-w-0 flex-1 space-y-1">
-                                <span class="text-sm font-black text-slate-900 block">3. Izin Keluar Jaga</span>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-sm font-black text-slate-900">3. Izin Keluar Jaga</span>
+                                    <span
+                                        v-if="missedCountFor('keluar_jaga') > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-300"
+                                    >
+                                        {{ missedCountFor('keluar_jaga') }} Terlewat
+                                    </span>
+                                </div>
                                 <p class="text-xs text-slate-600 leading-relaxed">
                                     Diisi sebelum meninggalkan pos SPPG sementara (dinas luar, pengawalan, atau keperluan mendesak).
                                 </p>
@@ -2452,8 +3923,9 @@ const formattedTanggalHariIni = computed(() => {
                     <!-- 4. Sedang di Luar -->
                     <button
                         type="button"
-                        @click="enterFormMode('sedang_diluar')"
-                        class="w-full text-left bg-white hover:bg-sky-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-sky-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3"
+                        :disabled="!canSelectReportActions"
+                        @click="openMenuReportMode('sedang_diluar')"
+                        class="w-full text-left bg-white hover:bg-sky-50/70 active:scale-[0.99] rounded-2xl border border-slate-200 hover:border-sky-300 p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200 disabled:active:scale-100"
                     >
                         <div class="flex items-start gap-3 min-w-0 flex-1">
                             <div class="h-11 w-11 rounded-2xl bg-cyan-100 text-cyan-700 flex items-center justify-center shrink-0 border border-cyan-200">
@@ -2468,6 +3940,12 @@ const formattedTanggalHariIni = computed(() => {
                                     >
                                         {{ izinsSedangKeluar.length }} Sedang Keluar
                                     </span>
+                                    <span
+                                        v-if="missedCountFor('sedang_diluar') > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-300"
+                                    >
+                                        {{ missedCountFor('sedang_diluar') }} Terlewat
+                                    </span>
                                 </div>
                                 <p class="text-xs text-slate-600 leading-relaxed">
                                     Update posisi & foto langsung ketika petugas telah tiba di tujuan atau sedang bertugas di luar pos.
@@ -2479,8 +3957,9 @@ const formattedTanggalHariIni = computed(() => {
                     <!-- 5. Kembali Jaga -->
                     <button
                         type="button"
-                        @click="enterFormMode('kembali_jaga')"
-                        class="w-full text-left bg-white hover:bg-emerald-50/70 active:scale-[0.99] rounded-2xl border p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3"
+                        :disabled="!canSelectReportActions"
+                        @click="openMenuReportMode('kembali_jaga')"
+                        class="w-full text-left bg-white hover:bg-emerald-50/70 active:scale-[0.99] rounded-2xl border p-4 shadow-2xs transition-all cursor-pointer flex items-start justify-between gap-3 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:active:scale-100"
                         :class="
                             izinsSedangKeluar.length > 0
                                 ? 'border-rose-300 ring-2 ring-rose-200/70'
@@ -2500,12 +3979,396 @@ const formattedTanggalHariIni = computed(() => {
                                     >
                                         {{ izinsSedangKeluar.length }} Petugas Perlu Konfirmasi Kembali
                                     </span>
+                                    <span
+                                        v-if="missedCountFor('kembali_jaga') > 0"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-300"
+                                    >
+                                        {{ missedCountFor('kembali_jaga') }} Terlewat
+                                    </span>
                                 </div>
                                 <p class="text-xs text-slate-600 leading-relaxed">
                                     Konfirmasi tiba kembali di Pos Penjagaan SPPG setelah selesai izin keluar jaga.
                                 </p>
                             </div>
                         </div>
+                    </button>
+
+                    <!-- Menu 6 sengaja tidak ditampilkan langsung di menu utama; klarifikasi hanya diakses melalui masing-masing jenis laporan jika ada yang terlewat. -->
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- KLARIFIKASI LAPORAN TERLEWAT (PER JENIS LAPORAN)             -->
+            <!-- ============================================================ -->
+            <div
+                v-else-if="activeMode === 'klarifikasi'"
+                class="space-y-3.5 sm:space-y-4 animate-in fade-in"
+            >
+                <div class="bg-gradient-to-br from-orange-500 to-amber-600 text-white p-4 rounded-2xl shadow-xs space-y-2">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2">
+                            <AlertCircle class="h-5 w-5 shrink-0" />
+                            <h3 class="text-sm sm:text-base font-black">Klarifikasi {{ activeKlarifikasiTypeMeta.label }} Terlewat</h3>
+                        </div>
+                        <button
+                            type="button"
+                            @click="enterFormMode(formKlarifikasi.jenis_laporan)"
+                            class="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-[11px] font-bold border border-white/25 cursor-pointer"
+                        >
+                            ← Kembali ke Form {{ activeKlarifikasiTypeMeta.short }}
+                        </button>
+                    </div>
+                    <p class="text-[11px] sm:text-xs text-orange-50 leading-relaxed">
+                        Khusus mengisi klarifikasi laporan <strong>{{ activeKlarifikasiTypeMeta.label }}</strong> yang terlewat. Data dicatat dengan waktu kirim asli sebagai <strong>Klarifikasi Terlambat</strong>.
+                    </p>
+                </div>
+
+                <!-- TAMPILKAN PENGALIHAN JENIS LAIN HANYA JIKA MEMANG ADA >1 JENIS YG TERLEWAT -->
+                <div v-if="availableKlarifikasiTypes.length > 1" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-2.5">
+                    <label class="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                        Jenis Laporan yang Terlewat Lainnya
+                    </label>
+                    <div class="flex flex-wrap gap-2">
+                        <button
+                            v-for="t in availableKlarifikasiTypes"
+                            :key="t.key"
+                            type="button"
+                            @click="selectKlarifikasiType(t.key)"
+                            class="px-3 py-2 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                            :class="
+                                formKlarifikasi.jenis_laporan === t.key
+                                    ? 'border-orange-500 bg-orange-50 text-orange-900 shadow-2xs'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-orange-300'
+                            "
+                        >
+                            <span>{{ t.label }}</span>
+                            <span class="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-orange-100 text-orange-800 border border-orange-200">
+                                {{ missedCountFor(t.key) }}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- JIKA JENIS = PENGECEKAN PER JAM -->
+                <template v-if="formKlarifikasi.jenis_laporan === 'pengecekan' && cyclesWithMissedPengecekan.length > 0">
+                    <div v-if="cyclesWithMissedPengecekan.length > 1" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-2.5">
+                        <label class="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                            Pilih Siklus Jaga <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <button
+                                v-for="cyc in cyclesWithMissedPengecekan"
+                                :key="cyc.key"
+                                type="button"
+                                @click="selectKlarifikasiCycle(cyc.key)"
+                                class="text-left p-3 rounded-xl border-2 transition-all cursor-pointer space-y-1"
+                                :class="
+                                    formKlarifikasi.cycle_key === cyc.key
+                                        ? 'border-orange-500 bg-orange-50/70'
+                                        : 'border-slate-200 bg-white hover:border-slate-300'
+                                "
+                            >
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs font-black text-slate-900">{{ cyc.label }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 border border-orange-200">
+                                        {{ cyc.missed_slots?.length || 0 }} Terlewat
+                                    </span>
+                                </div>
+                                <span class="block text-[10.5px] text-slate-500 leading-snug">{{ cyc.date_range_label }}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div
+                        id="field-klarifikasi-slot"
+                        class="bg-white rounded-2xl border p-4 shadow-2xs space-y-2.5"
+                        :class="errorsKlarifikasi.jam ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200'"
+                    >
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <label class="text-xs font-black uppercase tracking-wider text-slate-700">
+                                2. Pilih Jam yang Terlewat <span class="text-rose-500">*</span>
+                            </label>
+                            <span v-if="activeKlarifikasiCycleObj" class="text-[10.5px] font-semibold text-orange-700">
+                                {{ activeKlarifikasiCycleObj.label }}
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+                            <button
+                                v-for="slot in activeKlarifikasiCycleObj?.missed_slots || []"
+                                :key="`${slot.session_date}-${slot.jam}`"
+                                type="button"
+                                @click="selectKlarifikasiSlot(slot)"
+                                class="text-left p-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center justify-between gap-2"
+                                :class="
+                                    formKlarifikasi.jam === slot.jam && formKlarifikasi.session_date === slot.session_date
+                                        ? 'border-orange-500 bg-orange-50 ring-1 ring-orange-200'
+                                        : 'border-slate-200 bg-slate-50/50 hover:border-orange-300'
+                                "
+                            >
+                                <div class="min-w-0">
+                                    <span class="block font-mono font-black text-xs text-slate-900">{{ slot.jam }}</span>
+                                    <span class="block text-[10.5px] text-slate-500 truncate">
+                                        {{ slot.hari_tanggal }}
+                                        <span v-if="slot.is_next_day" class="text-indigo-600 font-bold">(Hari Berikutnya)</span>
+                                    </span>
+                                    <span v-if="slot.petugas_nama" class="inline-block mt-0.5 text-[10px] font-bold text-orange-700">
+                                        Piket: {{ slot.petugas_nama }}
+                                    </span>
+                                </div>
+                                <CheckCircle2
+                                    v-if="formKlarifikasi.jam === slot.jam && formKlarifikasi.session_date === slot.session_date"
+                                    class="h-4 w-4 text-orange-600 shrink-0"
+                                />
+                            </button>
+                        </div>
+
+                        <p v-if="errorsKlarifikasi.jam" class="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+                            <AlertCircle class="h-4 w-4 shrink-0" />
+                            <span>{{ errorsKlarifikasi.jam }}</span>
+                        </p>
+                    </div>
+                </template>
+
+                <!-- JIKA JENIS = SERAH TERIMA / IZIN KELUAR / SEDANG DI LUAR / KEMBALI JAGA -->
+                <template v-else-if="activeNonJamMissedItems.length > 0">
+                    <div
+                        id="field-klarifikasi-item"
+                        class="bg-white rounded-2xl border p-4 shadow-2xs space-y-2.5"
+                        :class="errorsKlarifikasi.item ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200'"
+                    >
+                        <label class="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                            2. Pilih {{ activeKlarifikasiTypeMeta.label }} yang Terlewat <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="space-y-2">
+                            <button
+                                v-for="item in activeNonJamMissedItems"
+                                :key="item.id"
+                                type="button"
+                                @click="selectNonJamMissedItem(item)"
+                                class="w-full text-left p-3 rounded-xl border-2 transition-all cursor-pointer flex items-start justify-between gap-2.5"
+                                :class="
+                                    formKlarifikasi.selected_item_id === item.id
+                                        ? 'border-orange-500 bg-orange-50/70 ring-1 ring-orange-200'
+                                        : 'border-slate-200 bg-slate-50/50 hover:border-orange-300'
+                                "
+                            >
+                                <div class="min-w-0 space-y-0.5">
+                                    <span class="block text-xs font-black text-slate-900">{{ item.title }}</span>
+                                    <span class="block text-[11px] text-slate-600 leading-snug">{{ item.subtitle }}</span>
+                                </div>
+                                <CheckCircle2
+                                    v-if="formKlarifikasi.selected_item_id === item.id"
+                                    class="h-4 w-4 text-orange-600 shrink-0 mt-0.5"
+                                />
+                            </button>
+                        </div>
+                        <p v-if="errorsKlarifikasi.item" class="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+                            <AlertCircle class="h-4 w-4 shrink-0" />
+                            <span>{{ errorsKlarifikasi.item }}</span>
+                        </p>
+                    </div>
+                </template>
+
+                <!-- 3. DETAIL ISIAN KLARIFIKASI -->
+                <div v-if="availableKlarifikasiTypes.length > 0 || (formKlarifikasi.jenis_laporan === 'pengecekan' && cyclesWithMissedPengecekan.length > 0)" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-4">
+                    <!-- Petugas (otomatis mengikuti petugas aktif yang dipilih di awal) -->
+                    <div
+                        v-if="formKlarifikasi.jenis_laporan === 'pengecekan' || (formKlarifikasi.jenis_laporan === 'serah_terima' && !selectedNonJamMissedItem?.petugas_id)"
+                        id="field-klarifikasi-petugas"
+                        class="space-y-2"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="text-xs font-black uppercase tracking-wider text-slate-700">
+                                3. Petugas yang Bertugas
+                            </label>
+                            <button
+                                type="button"
+                                @click="requestBackToMenu"
+                                class="text-[11px] font-bold text-orange-700 hover:text-orange-900 underline cursor-pointer"
+                            >
+                                Ganti Petugas
+                            </button>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 p-3 rounded-xl border-2 border-orange-300 bg-orange-50/60">
+                            <div class="min-w-0">
+                                <span class="block text-xs font-black text-slate-900 truncate">{{ selectedPetugas?.nama || selectedPetugasKlarifikasiNama }}</span>
+                                <span class="block text-[10.5px] text-slate-500 truncate">{{ formatPetugasJabatan(selectedPetugas?.jabatan || "Petugas Keamanan") }}</span>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-600 text-white shrink-0">✓ Aktif</span>
+                        </div>
+                        <p v-if="errorsKlarifikasi.petugas_id" class="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+                            <AlertCircle class="h-4 w-4 shrink-0" />
+                            <span>{{ errorsKlarifikasi.petugas_id }}</span>
+                        </p>
+                    </div>
+
+                    <!-- Field Tambahan Khusus Klarifikasi Izin Keluar -->
+                    <div v-if="formKlarifikasi.jenis_laporan === 'keluar_jaga'" id="field-klarifikasi-tujuan" class="space-y-3">
+                        <div class="space-y-1.5">
+                            <label class="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                                Tujuan Keluar Pos <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                v-model="formKlarifikasi.lokasi_tujuan"
+                                type="text"
+                                placeholder="Contoh: Pasar Buleleng / Antar Dokumen / Pengawalan"
+                                class="w-full rounded-xl border text-xs p-2.5"
+                                :class="errorsKlarifikasi.lokasi_tujuan ? 'border-rose-400 bg-rose-50/30' : 'border-slate-300'"
+                            />
+                            <p v-if="errorsKlarifikasi.lokasi_tujuan" class="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+                                <AlertCircle class="h-4 w-4 shrink-0" />
+                                <span>{{ errorsKlarifikasi.lokasi_tujuan }}</span>
+                            </p>
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                                Keperluan Izin Keluar
+                            </label>
+                            <input
+                                v-model="formKlarifikasi.keperluan"
+                                type="text"
+                                placeholder="Jelaskan keperluan keluar saat itu..."
+                                class="w-full rounded-xl border border-slate-300 text-xs p-2.5"
+                            />
+                        </div>
+                    </div>
+
+                    <!-- Alasan Keterlambatan -->
+                    <div id="field-klarifikasi-alasan" class="space-y-2 pt-2 border-t border-slate-100">
+                        <label class="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                            Alasan Terlewat / Terlambat <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button
+                                v-for="al in KLARIFIKASI_ALASAN_OPTIONS"
+                                :key="al"
+                                type="button"
+                                @click="formKlarifikasi.klarifikasi_alasan = al"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer"
+                                :class="
+                                    formKlarifikasi.klarifikasi_alasan === al
+                                        ? 'bg-orange-600 text-white border-orange-600 shadow-2xs'
+                                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-orange-300'
+                                "
+                            >
+                                {{ al }}
+                            </button>
+                        </div>
+                        <p v-if="errorsKlarifikasi.klarifikasi_alasan" class="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+                            <AlertCircle class="h-4 w-4 shrink-0" />
+                            <span>{{ errorsKlarifikasi.klarifikasi_alasan }}</span>
+                        </p>
+                    </div>
+
+                    <!-- Kondisi Lingkungan (khusus klarifikasi pengecekan per jam) -->
+                    <div v-if="formKlarifikasi.jenis_laporan === 'pengecekan'" id="field-klarifikasi-kondisi" class="space-y-2 pt-2 border-t border-slate-100">
+                        <label class="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                            Kondisi Lingkungan pada Jam Tersebut <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                @click="formKlarifikasi.kondisi = 'Aman'"
+                                class="p-3 rounded-xl border-2 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                                :class="
+                                    formKlarifikasi.kondisi === 'Aman'
+                                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                                "
+                            >
+                                <Check class="h-4 w-4" />
+                                <span>Aman Terkendali</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="formKlarifikasi.kondisi = 'Tidak Aman'"
+                                class="p-3 rounded-xl border-2 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                                :class="
+                                    formKlarifikasi.kondisi === 'Tidak Aman'
+                                        ? 'border-rose-500 bg-rose-50 text-rose-800'
+                                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                                "
+                            >
+                                <AlertTriangle class="h-4 w-4" />
+                                <span>Ada Kendala / Insiden</span>
+                            </button>
+                        </div>
+                        <p v-if="errorsKlarifikasi.kondisi" class="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+                            <AlertCircle class="h-4 w-4 shrink-0" />
+                            <span>{{ errorsKlarifikasi.kondisi }}</span>
+                        </p>
+                    </div>
+
+                    <!-- Penjelasan / Uraian -->
+                    <div id="field-klarifikasi-uraian" class="space-y-2 pt-2 border-t border-slate-100">
+                        <label class="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                            Penjelasan Klarifikasi <span class="text-rose-500">*</span>
+                        </label>
+                        <textarea
+                            v-model="formKlarifikasi.uraian_kejadian"
+                            rows="3"
+                            placeholder="Jelaskan alasan keterlambatan serta kondisi/aktivitas yang terjadi pada saat tersebut..."
+                            class="w-full rounded-xl border text-xs sm:text-sm p-3 focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+                            :class="errorsKlarifikasi.uraian_kejadian ? 'border-rose-400 bg-rose-50/30' : 'border-slate-300'"
+                        ></textarea>
+                        <p v-if="errorsKlarifikasi.uraian_kejadian" class="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+                            <AlertCircle class="h-4 w-4 shrink-0" />
+                            <span>{{ errorsKlarifikasi.uraian_kejadian }}</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 4. POSISI & FOTO BUKTI KLARIFIKASI (WAJIB) -->
+                <div
+                    v-if="availableKlarifikasiTypes.length > 0 || (formKlarifikasi.jenis_laporan === 'pengecekan' && cyclesWithMissedPengecekan.length > 0)"
+                    id="field-klarifikasi-foto"
+                    class="bg-white rounded-2xl border p-4 shadow-2xs space-y-3"
+                    :class="errorsKlarifikasi.foto ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200'"
+                >
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <label class="text-xs font-black uppercase tracking-wider text-slate-700">
+                            Posisi & Foto Bukti Klarifikasi <span class="text-rose-500">*</span>
+                        </label>
+                        <span class="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0">
+                            Wajib Diisi
+                        </span>
+                    </div>
+
+                    <input
+                        v-model="formKlarifikasi.lokasi_nama"
+                        type="text"
+                        placeholder="Posisi saat mengisi klarifikasi (misal: Pos Penjagaan SPPG / Rumah)"
+                        class="w-full rounded-xl border border-slate-300 text-xs p-2.5"
+                    />
+
+                    <KeamananLivePhotoBox
+                        v-model="formKlarifikasi.foto"
+                        label="Foto Bukti Klarifikasi"
+                        stamp-category="Klarifikasi Terlambat"
+                        :public-token="token"
+                        :logo-url="bgnLogoUrl"
+                        :sppg-name="unitSppg?.nama || ''"
+                        :sppg-address="unitSppg?.alamat_lengkap || ''"
+                        :lokasi="formKlarifikasi.lokasi_nama || 'Klarifikasi Mandiri'"
+                        :latitude="liveLocation.latitude ?? formKlarifikasi.latitude"
+                        :longitude="liveLocation.longitude ?? formKlarifikasi.longitude"
+                        :required="true"
+                        :allow-gallery="true"
+                        :error="errorsKlarifikasi.foto"
+                    />
+                </div>
+
+                <!-- TOMBOL KIRIM KLARIFIKASI -->
+                <div v-if="availableKlarifikasiTypes.length > 0 || (formKlarifikasi.jenis_laporan === 'pengecekan' && cyclesWithMissedPengecekan.length > 0)" class="pt-1">
+                    <button
+                        type="button"
+                        @click="handleKirimKlarifikasiClick"
+                        :disabled="isSubmitting || !arePermissionsReady"
+                        class="w-full py-3.5 px-4 rounded-2xl bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white font-black text-sm shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                        <Send class="h-4 w-4" :class="isSubmitting ? 'animate-spin' : ''" />
+                        <span>{{ isSubmitting ? "Mengirim Klarifikasi..." : `Kirim Klarifikasi ${activeKlarifikasiTypeMeta.short}` }}</span>
                     </button>
                 </div>
             </div>
@@ -2517,6 +4380,27 @@ const formattedTanggalHariIni = computed(() => {
                 v-else-if="activeMode === 'pengecekan'"
                 class="space-y-3.5 sm:space-y-4"
             >
+                <!-- BANNER KLARIFIKASI (HANYA MUNCUL JIKA ADA PENGECEKAN JAM YANG TERLEWAT) -->
+                <div
+                    v-if="missedCountFor('pengecekan') > 0"
+                    class="p-3.5 rounded-2xl bg-orange-50 border border-orange-300 flex items-center justify-between gap-2.5 flex-wrap shadow-2xs"
+                >
+                    <div class="flex items-start gap-2.5 min-w-0">
+                        <AlertCircle class="h-4 w-4 text-orange-600 shrink-0 mt-0.5" />
+                        <div class="text-xs text-orange-950">
+                            <strong class="block font-black">Ada {{ missedCountFor('pengecekan') }} Jam Pengecekan yang Terlewat</strong>
+                            <span class="text-[11px] text-orange-800">Anda bisa mengisi klarifikasinya tanpa mengganggu sesi aktif saat ini.</span>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="openKlarifikasiMode('pengecekan')"
+                        class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
+                    >
+                        Klarifikasi Sekarang →
+                    </button>
+                </div>
+
                 <!-- MODE STANDBY MENUNGGU SESI JAM BERIKUTNYA -->
                 <div
                     v-if="isWaitingForNextSession"
@@ -2658,59 +4542,41 @@ const formattedTanggalHariIni = computed(() => {
                 <!-- 1. NAMA PETUGAS JAGA -->
                 <div
                     id="field-pengecekan-petugas"
-                    class="bg-white rounded-2xl border p-3.5 sm:p-5 shadow-xs space-y-3 transition-all"
+                    class="bg-white rounded-2xl border p-3.5 sm:p-4 shadow-xs space-y-2.5 transition-all"
                     :class="
                         errorsPengecekan.petugas_id
                             ? 'border-rose-500 ring-2 ring-rose-400 bg-rose-50/20'
                             : 'border-slate-200'
                     "
                 >
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <label
                             class="text-xs font-bold text-slate-900 flex items-center gap-2 uppercase tracking-wider"
                         >
                             <Users class="h-4 w-4 text-blue-600 shrink-0" />
-                            <span>1. Nama Petugas Jaga</span>
-                            <span class="text-rose-500">*</span>
+                            <span>1. Petugas Jaga</span>
                         </label>
-                        <span
-                            class="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0"
+                        <button
+                            type="button"
+                            @click="requestBackToMenu"
+                            class="text-[11px] font-bold text-blue-700 hover:text-blue-900 underline cursor-pointer shrink-0"
                         >
-                            Wajib Dipilih
-                        </span>
+                            Ganti Petugas
+                        </button>
                     </div>
 
-                    <div
-                        class="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5"
-                    >
-                        <label
-                            v-for="p in petugasKeamanan"
-                            :key="p.id"
-                            :class="[
-                                formPengecekan.petugas_id === p.id
-                                    ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-500/20 text-blue-950 font-bold'
-                                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700',
-                                'p-3 rounded-xl border flex items-center gap-3 cursor-pointer transition-all',
-                            ]"
-                        >
-                            <input
-                                type="radio"
-                                name="petugas_jaga_pengecekan"
-                                :value="p.id"
-                                v-model="formPengecekan.petugas_id"
-                                class="h-4 w-4 text-blue-600 focus:ring-blue-500 shrink-0"
-                            />
-                            <div class="min-w-0 flex-1">
-                                <span
-                                    class="text-xs block font-bold truncate"
-                                    >{{ p.nama }}</span
-                                >
-                                <span
-                                    class="text-[10.5px] text-slate-400 block truncate"
-                                    >{{ formatPetugasJabatan(p.jabatan || "Keamanan") }}</span
-                                >
-                            </div>
-                        </label>
+                    <div class="p-3 rounded-xl border border-blue-200 bg-blue-50/70 flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <span class="text-xs sm:text-sm font-black text-blue-950 block truncate">
+                                {{ selectedPetugas?.nama || selectedPetugasPengecekanNama }}
+                            </span>
+                            <span class="text-[10.5px] text-slate-500 block truncate">
+                                {{ formatPetugasJabatan(selectedPetugas?.jabatan || "Keamanan") }}
+                            </span>
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            ✓ Terpilih
+                        </span>
                     </div>
 
                     <p
@@ -3531,127 +5397,6 @@ const formattedTanggalHariIni = computed(() => {
                     </p>
                 </div>
 
-                <!-- 5. TITIK LOKASI PENGECEKAN TERAKHIR -->
-                <div
-                    id="field-pengecekan-lokasi"
-                    class="bg-white rounded-2xl border p-3.5 sm:p-5 shadow-xs space-y-3 transition-all"
-                    :class="
-                        errorsPengecekan.lokasi
-                            ? 'border-rose-500 ring-2 ring-rose-400 bg-rose-50/20'
-                            : 'border-slate-200'
-                    "
-                >
-                    <div class="flex items-center justify-between gap-2">
-                        <label
-                            class="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider min-w-0"
-                        >
-                            <MapPin class="h-4 w-4 text-rose-500 shrink-0" />
-                            <span class="truncate"
-                                >5. Titik Lokasi Pengecekan Terakhir</span
-                            >
-                            <span class="text-rose-500 shrink-0">*</span>
-                        </label>
-                        <span
-                            class="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0"
-                        >
-                            Wajib Diisi
-                        </span>
-                    </div>
-
-                    <div
-                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                    >
-                        <span class="text-xs text-slate-500 italic">
-                            * Rekam titik koordinat GPS posisi pengecekan saat
-                            ini.
-                        </span>
-                        <button
-                            type="button"
-                            @click="requestLocation('pengecekan')"
-                            :disabled="isLocating"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-2xs cursor-pointer transition-colors shrink-0"
-                        >
-                            <Navigation
-                                class="h-3.5 w-3.5 shrink-0"
-                                :class="
-                                    isLocating &&
-                                    locatingTarget === 'pengecekan'
-                                        ? 'animate-spin'
-                                        : ''
-                                "
-                            />
-                            <span>{{
-                                isLocating && locatingTarget === "pengecekan"
-                                    ? "Mencari..."
-                                    : formPengecekan.latitude
-                                      ? "Perbarui Lokasi"
-                                      : "Ambil Lokasi"
-                            }}</span>
-                        </button>
-                    </div>
-
-                    <!-- Tampilan Peta Google Style saat lokasi didapatkan -->
-                    <div
-                        v-if="
-                            formPengecekan.latitude && formPengecekan.longitude
-                        "
-                        class="animate-in fade-in"
-                    >
-                        <MiniGoogleMap
-                            :latitude="formPengecekan.latitude"
-                            :longitude="formPengecekan.longitude"
-                            :label="
-                                formPengecekan.lokasi_nama ||
-                                'Titik Lokasi Pengecekan Terakhir'
-                            "
-                            :sppg-latitude="unitSppg?.latitude"
-                            :sppg-longitude="unitSppg?.longitude"
-                            :sppg-label="unitSppg?.nama || 'Pos SPPG'"
-                            height="210px"
-                        />
-                        <div
-                            v-if="
-                                getDistanceFromSppg(
-                                    formPengecekan.latitude,
-                                    formPengecekan.longitude,
-                                )
-                            "
-                            class="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-800 text-xs font-semibold rounded-xl border border-emerald-200 shadow-2xs"
-                        >
-                            <Navigation
-                                class="w-3.5 h-3.5 text-emerald-600 shrink-0"
-                            />
-                            <span
-                                >Jarak lokasi Anda ke SPPG:
-                                <strong class="font-black text-emerald-950">{{
-                                    getDistanceFromSppg(
-                                        formPengecekan.latitude,
-                                        formPengecekan.longitude,
-                                    )
-                                }}</strong></span
-                            >
-                        </div>
-                    </div>
-                    <div
-                        v-else
-                        class="p-2.5 sm:p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-700 flex items-center gap-2"
-                    >
-                        <AlertTriangle class="h-4 w-4 shrink-0" />
-                        <span>
-                            Titik koordinat GPS belum diambil. Klik tombol biru
-                            <strong>"Ambil Lokasi"</strong> di atas.
-                        </span>
-                    </div>
-
-                    <p
-                        v-if="errorsPengecekan.lokasi"
-                        class="text-xs font-bold text-rose-600 flex items-center gap-1.5 pt-1 animate-in fade-in"
-                    >
-                        <AlertCircle class="h-4 w-4 shrink-0 text-rose-600" />
-                        <span>{{ errorsPengecekan.lokasi }}</span>
-                    </p>
-                </div>
-
                 <!-- DOKUMENTASI FOTO LANGSUNG PENGECEKAN -->
                 <div id="field-pengecekan-foto">
                     <KeamananLivePhotoBox
@@ -3663,8 +5408,8 @@ const formattedTanggalHariIni = computed(() => {
                         :sppg-name="unitSppg?.nama || ''"
                         :sppg-address="unitSppg?.alamat_lengkap || ''"
                         :lokasi="formPengecekan.lokasi_nama || ''"
-                        :latitude="formPengecekan.latitude"
-                        :longitude="formPengecekan.longitude"
+                        :latitude="liveLocation.latitude ?? formPengecekan.latitude"
+                        :longitude="liveLocation.longitude ?? formPengecekan.longitude"
                         :required="true"
                         :error="errorsPengecekan.foto"
                     />
@@ -3675,7 +5420,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="handleKirimPengecekanClick"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                         <Send
@@ -3699,62 +5444,65 @@ const formattedTanggalHariIni = computed(() => {
                 v-else-if="activeMode === 'keluar_jaga'"
                 class="space-y-3.5 sm:space-y-4"
             >
+                <!-- BANNER KLARIFIKASI (HANYA MUNCUL JIKA ADA IZIN KELUAR YANG TERLEWAT) -->
+                <div
+                    v-if="missedCountFor('keluar_jaga') > 0"
+                    class="p-3.5 rounded-2xl bg-orange-50 border border-orange-300 flex items-center justify-between gap-2.5 flex-wrap shadow-2xs"
+                >
+                    <div class="flex items-start gap-2.5 min-w-0">
+                        <AlertCircle class="h-4 w-4 text-orange-600 shrink-0 mt-0.5" />
+                        <div class="text-xs text-orange-950">
+                            <strong class="block font-black">Ada {{ missedCountFor('keluar_jaga') }} Izin Keluar Jaga Terlewat</strong>
+                            <span class="text-[11px] text-orange-800">Terdapat catatan di luar/kembali tanpa pengisian Izin Keluar terlebih dahulu.</span>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="openKlarifikasiMode('keluar_jaga')"
+                        class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
+                    >
+                        Klarifikasi Sekarang →
+                    </button>
+                </div>
+
                 <!-- 1. NAMA PETUGAS JAGA -->
                 <div
                     id="field-keluar-petugas"
-                    class="bg-white rounded-2xl border p-3.5 sm:p-5 shadow-xs space-y-3 transition-all"
+                    class="bg-white rounded-2xl border p-3.5 sm:p-4 shadow-xs space-y-2.5 transition-all"
                     :class="
                         errorsKeluarJaga.petugas_id
                             ? 'border-rose-500 ring-2 ring-rose-400 bg-rose-50/20'
                             : 'border-slate-200'
                     "
                 >
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <label
                             class="text-xs font-bold text-slate-900 flex items-center gap-2 uppercase tracking-wider"
                         >
-                            <Users class="h-4 w-4 text-blue-600 shrink-0" />
-                            <span>1. Nama Petugas Jaga</span>
-                            <span class="text-rose-500">*</span>
+                            <Users class="h-4 w-4 text-amber-600 shrink-0" />
+                            <span>1. Petugas Jaga</span>
                         </label>
-                        <span
-                            class="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0"
+                        <button
+                            type="button"
+                            @click="requestBackToMenu"
+                            class="text-[11px] font-bold text-amber-700 hover:text-amber-900 underline cursor-pointer shrink-0"
                         >
-                            Wajib Dipilih
-                        </span>
+                            Ganti Petugas
+                        </button>
                     </div>
 
-                    <div
-                        class="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5"
-                    >
-                        <label
-                            v-for="p in petugasKeamanan"
-                            :key="p.id"
-                            :class="[
-                                formKeluarJaga.petugas_id === p.id
-                                    ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-500/20 text-blue-950 font-bold'
-                                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700',
-                                'p-3 rounded-xl border flex items-center gap-3 cursor-pointer transition-all',
-                            ]"
-                        >
-                            <input
-                                type="radio"
-                                name="petugas_jaga_keluar"
-                                :value="p.id"
-                                v-model="formKeluarJaga.petugas_id"
-                                class="h-4 w-4 text-blue-600 focus:ring-blue-500 shrink-0"
-                            />
-                            <div class="min-w-0 flex-1">
-                                <span
-                                    class="text-xs block font-bold truncate"
-                                    >{{ p.nama }}</span
-                                >
-                                <span
-                                    class="text-[10.5px] text-slate-400 block truncate"
-                                    >{{ formatPetugasJabatan(p.jabatan || "Keamanan") }}</span
-                                >
-                            </div>
-                        </label>
+                    <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/70 flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <span class="text-xs sm:text-sm font-black text-amber-950 block truncate">
+                                {{ selectedPetugas?.nama || selectedPetugasKeluarNama }}
+                            </span>
+                            <span class="text-[10.5px] text-slate-500 block truncate">
+                                {{ formatPetugasJabatan(selectedPetugas?.jabatan || "Keamanan") }}
+                            </span>
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            ✓ Terpilih
+                        </span>
                     </div>
 
                     <p
@@ -3864,124 +5612,6 @@ const formattedTanggalHariIni = computed(() => {
                     </p>
                 </div>
 
-                <!-- 4. TITIK LOKASI PENGECEKAN TERAKHIR -->
-                <div
-                    id="field-keluar-lokasi"
-                    class="bg-white rounded-2xl border p-3.5 sm:p-5 shadow-xs space-y-3 transition-all"
-                    :class="
-                        errorsKeluarJaga.lokasi
-                            ? 'border-rose-500 ring-2 ring-rose-400 bg-rose-50/20'
-                            : 'border-slate-200'
-                    "
-                >
-                    <div class="flex items-center justify-between gap-2">
-                        <label
-                            class="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider min-w-0"
-                        >
-                            <MapPin class="h-4 w-4 text-rose-500 shrink-0" />
-                            <span class="truncate"
-                                >4. Titik Lokasi Pengecekan Terakhir</span
-                            >
-                            <span class="text-rose-500 shrink-0">*</span>
-                        </label>
-                        <span
-                            class="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0"
-                        >
-                            Wajib Diisi
-                        </span>
-                    </div>
-
-                    <div
-                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                    >
-                        <span class="text-xs text-slate-500 italic">
-                            * Rekam koordinat GPS titik lokasi pengecekan
-                            terakhir Anda saat ini.
-                        </span>
-                        <button
-                            type="button"
-                            @click="requestLocation('keluar_jaga')"
-                            :disabled="isLocating"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-2xs cursor-pointer transition-colors shrink-0"
-                        >
-                            <Navigation
-                                class="h-3.5 w-3.5 shrink-0"
-                                :class="
-                                    isLocating &&
-                                    locatingTarget === 'keluar_jaga'
-                                        ? 'animate-spin'
-                                        : ''
-                                "
-                            />
-                            <span>{{
-                                isLocating && locatingTarget === "keluar_jaga"
-                                    ? "Mencari..."
-                                    : formKeluarJaga.latitude
-                                      ? "Perbarui Lokasi"
-                                      : "Ambil Lokasi"
-                            }}</span>
-                        </button>
-                    </div>
-
-                    <!-- Tampilan Peta Google Style saat lokasi didapatkan -->
-                    <div
-                        v-if="
-                            formKeluarJaga.latitude && formKeluarJaga.longitude
-                        "
-                        class="animate-in fade-in"
-                    >
-                        <MiniGoogleMap
-                            :latitude="formKeluarJaga.latitude"
-                            :longitude="formKeluarJaga.longitude"
-                            label="Titik Lokasi Pengecekan Terakhir"
-                            :sppg-latitude="unitSppg?.latitude"
-                            :sppg-longitude="unitSppg?.longitude"
-                            :sppg-label="unitSppg?.nama || 'Pos SPPG'"
-                            height="210px"
-                        />
-                        <div
-                            v-if="
-                                getDistanceFromSppg(
-                                    formKeluarJaga.latitude,
-                                    formKeluarJaga.longitude,
-                                )
-                            "
-                            class="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-800 text-xs font-semibold rounded-xl border border-emerald-200 shadow-2xs"
-                        >
-                            <Navigation
-                                class="w-3.5 h-3.5 text-emerald-600 shrink-0"
-                            />
-                            <span
-                                >Jarak lokasi Anda ke SPPG:
-                                <strong class="font-black text-emerald-950">{{
-                                    getDistanceFromSppg(
-                                        formKeluarJaga.latitude,
-                                        formKeluarJaga.longitude,
-                                    )
-                                }}</strong></span
-                            >
-                        </div>
-                    </div>
-                    <div
-                        v-else
-                        class="p-2.5 sm:p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-700 flex items-center gap-2"
-                    >
-                        <AlertTriangle class="h-4 w-4 shrink-0" />
-                        <span>
-                            Titik koordinat GPS belum diambil. Klik tombol biru
-                            <strong>"Ambil Lokasi"</strong> di atas.
-                        </span>
-                    </div>
-
-                    <p
-                        v-if="errorsKeluarJaga.lokasi"
-                        class="text-xs font-bold text-rose-600 flex items-center gap-1.5 pt-1 animate-in fade-in"
-                    >
-                        <AlertCircle class="h-4 w-4 shrink-0 text-rose-600" />
-                        <span>{{ errorsKeluarJaga.lokasi }}</span>
-                    </p>
-                </div>
-
                 <!-- DOKUMENTASI FOTO LANGSUNG KELUAR JAGA -->
                 <div id="field-keluar-foto">
                     <KeamananLivePhotoBox
@@ -3993,8 +5623,8 @@ const formattedTanggalHariIni = computed(() => {
                         :sppg-name="unitSppg?.nama || ''"
                         :sppg-address="unitSppg?.alamat_lengkap || ''"
                         :lokasi="formKeluarJaga.lokasi_tujuan || ''"
-                        :latitude="formKeluarJaga.latitude"
-                        :longitude="formKeluarJaga.longitude"
+                        :latitude="liveLocation.latitude ?? formKeluarJaga.latitude"
+                        :longitude="liveLocation.longitude ?? formKeluarJaga.longitude"
                         :required="true"
                         :error="errorsKeluarJaga.foto"
                     />
@@ -4005,7 +5635,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="handleKirimKeluarJagaClick"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="w-full py-3.5 px-4 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-black text-sm shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                         <LogOut
@@ -4028,62 +5658,65 @@ const formattedTanggalHariIni = computed(() => {
                 v-else-if="activeMode === 'sedang_diluar'"
                 class="space-y-3.5 sm:space-y-4"
             >
+                <!-- BANNER KLARIFIKASI (HANYA MUNCUL JIKA ADA SEDANG DI LUAR YANG TERLEWAT) -->
+                <div
+                    v-if="missedCountFor('sedang_diluar') > 0"
+                    class="p-3.5 rounded-2xl bg-orange-50 border border-orange-300 flex items-center justify-between gap-2.5 flex-wrap shadow-2xs"
+                >
+                    <div class="flex items-start gap-2.5 min-w-0">
+                        <AlertCircle class="h-4 w-4 text-orange-600 shrink-0 mt-0.5" />
+                        <div class="text-xs text-orange-950">
+                            <strong class="block font-black">Ada {{ missedCountFor('sedang_diluar') }} Laporan Sedang di Luar Terlewat</strong>
+                            <span class="text-[11px] text-orange-800">Izin keluar belum disertai update posisi Sedang di Luar Pos.</span>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="openKlarifikasiMode('sedang_diluar')"
+                        class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
+                    >
+                        Klarifikasi Sekarang →
+                    </button>
+                </div>
+
                 <!-- 1. NAMA PETUGAS KEAMANAN -->
                 <div
                     id="field-sedang-petugas"
-                    class="bg-white rounded-2xl border p-3.5 sm:p-5 shadow-xs space-y-3 transition-all"
+                    class="bg-white rounded-2xl border p-3.5 sm:p-4 shadow-xs space-y-2.5 transition-all"
                     :class="
                         errorsSedangDiluar.petugas_id
                             ? 'border-rose-500 ring-2 ring-rose-400 bg-rose-50/20'
                             : 'border-slate-200'
                     "
                 >
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <label
                             class="text-xs font-bold text-slate-900 flex items-center gap-2 uppercase tracking-wider"
                         >
                             <Users class="h-4 w-4 text-sky-600 shrink-0" />
-                            <span>1. Nama Petugas Keamanan</span>
-                            <span class="text-rose-500">*</span>
+                            <span>1. Petugas Keamanan</span>
                         </label>
-                        <span
-                            class="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0"
+                        <button
+                            type="button"
+                            @click="requestBackToMenu"
+                            class="text-[11px] font-bold text-sky-700 hover:text-sky-900 underline cursor-pointer shrink-0"
                         >
-                            Wajib Dipilih
-                        </span>
+                            Ganti Petugas
+                        </button>
                     </div>
 
-                    <div
-                        class="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5"
-                    >
-                        <label
-                            v-for="p in petugasKeamanan"
-                            :key="p.id"
-                            :class="[
-                                formSedangDiluar.petugas_id === p.id
-                                    ? 'bg-sky-50 border-sky-500 ring-2 ring-sky-500/20 text-sky-950 font-bold'
-                                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700',
-                                'p-3 rounded-xl border flex items-center gap-3 cursor-pointer transition-all',
-                            ]"
-                        >
-                            <input
-                                type="radio"
-                                name="petugas_sedang_diluar"
-                                :value="p.id"
-                                v-model="formSedangDiluar.petugas_id"
-                                class="h-4 w-4 text-sky-600 focus:ring-sky-500 shrink-0"
-                            />
-                            <div class="min-w-0 flex-1">
-                                <span
-                                    class="text-xs block font-bold truncate"
-                                    >{{ p.nama }}</span
-                                >
-                                <span
-                                    class="text-[10.5px] text-slate-400 block truncate"
-                                    >{{ formatPetugasJabatan(p.jabatan || "Keamanan") }}</span
-                                >
-                            </div>
-                        </label>
+                    <div class="p-3 rounded-xl border border-sky-200 bg-sky-50/70 flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <span class="text-xs sm:text-sm font-black text-sky-950 block truncate">
+                                {{ selectedPetugas?.nama || selectedPetugasSedangDiluarNama }}
+                            </span>
+                            <span class="text-[10.5px] text-slate-500 block truncate">
+                                {{ formatPetugasJabatan(selectedPetugas?.jabatan || "Keamanan") }}
+                            </span>
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            ✓ Terpilih
+                        </span>
                     </div>
 
                     <p
@@ -4100,8 +5733,7 @@ const formattedTanggalHariIni = computed(() => {
                     id="field-sedang-lokasi-nama"
                     class="bg-white rounded-2xl border p-3.5 sm:p-5 shadow-xs space-y-3 transition-all"
                     :class="
-                        errorsSedangDiluar.lokasi_nama ||
-                        errorsSedangDiluar.lokasi
+                        errorsSedangDiluar.lokasi_nama
                             ? 'border-rose-500 ring-2 ring-rose-400 bg-rose-50/20'
                             : 'border-slate-200'
                     "
@@ -4152,102 +5784,6 @@ const formattedTanggalHariIni = computed(() => {
                             <span>{{ errorsSedangDiluar.lokasi_nama }}</span>
                         </p>
                     </div>
-
-                    <!-- Tombol Ambil Lokasi GPS -->
-                    <div
-                        id="field-sedang-lokasi-gps"
-                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-100"
-                    >
-                        <span class="text-xs text-slate-500 italic">
-                            * Rekam koordinat GPS titik lokasi pengecekan
-                            terakhir Anda saat ini.
-                        </span>
-                        <button
-                            type="button"
-                            @click="requestLocation('sedang_diluar')"
-                            :disabled="isLocating"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-2xs cursor-pointer transition-colors shrink-0"
-                        >
-                            <Navigation
-                                class="h-3.5 w-3.5 shrink-0"
-                                :class="
-                                    isLocating &&
-                                    locatingTarget === 'sedang_diluar'
-                                        ? 'animate-spin'
-                                        : ''
-                                "
-                            />
-                            <span>{{
-                                isLocating && locatingTarget === "sedang_diluar"
-                                    ? "Mencari..."
-                                    : formSedangDiluar.latitude
-                                      ? "Perbarui Lokasi"
-                                      : "Ambil Lokasi"
-                            }}</span>
-                        </button>
-                    </div>
-
-                    <!-- Tampilan Peta Google Style saat lokasi didapatkan -->
-                    <div
-                        v-if="
-                            formSedangDiluar.latitude &&
-                            formSedangDiluar.longitude
-                        "
-                        class="animate-in fade-in"
-                    >
-                        <MiniGoogleMap
-                            :latitude="formSedangDiluar.latitude"
-                            :longitude="formSedangDiluar.longitude"
-                            :label="
-                                formSedangDiluar.lokasi_nama ||
-                                'Titik Lokasi Pengecekan Terakhir'
-                            "
-                            :sppg-latitude="unitSppg?.latitude"
-                            :sppg-longitude="unitSppg?.longitude"
-                            :sppg-label="unitSppg?.nama || 'Pos SPPG'"
-                            height="210px"
-                        />
-                        <div
-                            v-if="
-                                getDistanceFromSppg(
-                                    formSedangDiluar.latitude,
-                                    formSedangDiluar.longitude,
-                                )
-                            "
-                            class="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-800 text-xs font-semibold rounded-xl border border-emerald-200 shadow-2xs"
-                        >
-                            <Navigation
-                                class="w-3.5 h-3.5 text-emerald-600 shrink-0"
-                            />
-                            <span
-                                >Jarak lokasi Anda ke SPPG:
-                                <strong class="font-black text-emerald-950">{{
-                                    getDistanceFromSppg(
-                                        formSedangDiluar.latitude,
-                                        formSedangDiluar.longitude,
-                                    )
-                                }}</strong></span
-                            >
-                        </div>
-                    </div>
-                    <div
-                        v-else
-                        class="p-2.5 sm:p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-700 flex items-center gap-2"
-                    >
-                        <AlertTriangle class="h-4 w-4 shrink-0" />
-                        <span>
-                            Titik koordinat GPS belum diambil. Klik tombol biru
-                            <strong>"Ambil Lokasi"</strong> di atas.
-                        </span>
-                    </div>
-
-                    <p
-                        v-if="errorsSedangDiluar.lokasi"
-                        class="text-xs font-bold text-rose-600 flex items-center gap-1.5 pt-1 animate-in fade-in"
-                    >
-                        <AlertCircle class="h-4 w-4 shrink-0 text-rose-600" />
-                        <span>{{ errorsSedangDiluar.lokasi }}</span>
-                    </p>
                 </div>
 
                 <!-- DOKUMENTASI FOTO LANGSUNG SEDANG DILUAR -->
@@ -4261,8 +5797,8 @@ const formattedTanggalHariIni = computed(() => {
                         :sppg-name="unitSppg?.nama || ''"
                         :sppg-address="unitSppg?.alamat_lengkap || ''"
                         :lokasi="formSedangDiluar.lokasi_nama || ''"
-                        :latitude="formSedangDiluar.latitude"
-                        :longitude="formSedangDiluar.longitude"
+                        :latitude="liveLocation.latitude ?? formSedangDiluar.latitude"
+                        :longitude="liveLocation.longitude ?? formSedangDiluar.longitude"
                         :required="true"
                         :error="errorsSedangDiluar.foto"
                     />
@@ -4273,7 +5809,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="handleKirimSedangDiluarClick"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="w-full py-3.5 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-black text-sm shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                         <MapPin
@@ -4296,62 +5832,65 @@ const formattedTanggalHariIni = computed(() => {
                 v-else-if="activeMode === 'kembali_jaga'"
                 class="space-y-3.5 sm:space-y-4"
             >
+                <!-- BANNER KLARIFIKASI (HANYA MUNCUL JIKA ADA KEMBALI JAGA YANG TERLEWAT) -->
+                <div
+                    v-if="missedCountFor('kembali_jaga') > 0"
+                    class="p-3.5 rounded-2xl bg-orange-50 border border-orange-300 flex items-center justify-between gap-2.5 flex-wrap shadow-2xs"
+                >
+                    <div class="flex items-start gap-2.5 min-w-0">
+                        <AlertCircle class="h-4 w-4 text-orange-600 shrink-0 mt-0.5" />
+                        <div class="text-xs text-orange-950">
+                            <strong class="block font-black">Ada {{ missedCountFor('kembali_jaga') }} Konfirmasi Kembali Jaga Terlewat</strong>
+                            <span class="text-[11px] text-orange-800">Izin keluar sudah lama/lintas hari tanpa konfirmasi Kembali Jaga.</span>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="openKlarifikasiMode('kembali_jaga')"
+                        class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
+                    >
+                        Klarifikasi Sekarang →
+                    </button>
+                </div>
+
                 <!-- 1. NAMA PETUGAS JAGA -->
                 <div
                     id="field-kembali-petugas"
-                    class="bg-white rounded-2xl border p-3.5 sm:p-5 shadow-xs space-y-3 transition-all"
+                    class="bg-white rounded-2xl border p-3.5 sm:p-4 shadow-xs space-y-2.5 transition-all"
                     :class="
                         errorsKembaliJaga.petugas_id
                             ? 'border-rose-500 ring-2 ring-rose-400 bg-rose-50/20'
                             : 'border-slate-200'
                     "
                 >
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <label
                             class="text-xs font-bold text-slate-900 flex items-center gap-2 uppercase tracking-wider"
                         >
                             <Users class="h-4 w-4 text-emerald-600 shrink-0" />
-                            <span>1. Nama Petugas Jaga</span>
-                            <span class="text-rose-500">*</span>
+                            <span>1. Petugas Jaga</span>
                         </label>
-                        <span
-                            class="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0"
+                        <button
+                            type="button"
+                            @click="requestBackToMenu"
+                            class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 underline cursor-pointer shrink-0"
                         >
-                            Wajib Dipilih
-                        </span>
+                            Ganti Petugas
+                        </button>
                     </div>
 
-                    <div
-                        class="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5"
-                    >
-                        <label
-                            v-for="p in petugasKeamanan"
-                            :key="p.id"
-                            :class="[
-                                formKembaliJaga.petugas_id === p.id
-                                    ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-950 font-bold'
-                                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700',
-                                'p-3 rounded-xl border flex items-center gap-3 cursor-pointer transition-all',
-                            ]"
-                        >
-                            <input
-                                type="radio"
-                                name="petugas_jaga_kembali"
-                                :value="p.id"
-                                v-model="formKembaliJaga.petugas_id"
-                                class="h-4 w-4 text-emerald-600 focus:ring-emerald-500 shrink-0"
-                            />
-                            <div class="min-w-0 flex-1">
-                                <span
-                                    class="text-xs block font-bold truncate"
-                                    >{{ p.nama }}</span
-                                >
-                                <span
-                                    class="text-[10.5px] text-slate-400 block truncate"
-                                    >{{ formatPetugasJabatan(p.jabatan || "Keamanan") }}</span
-                                >
-                            </div>
-                        </label>
+                    <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <span class="text-xs sm:text-sm font-black text-emerald-950 block truncate">
+                                {{ selectedPetugas?.nama || "-" }}
+                            </span>
+                            <span class="text-[10.5px] text-slate-500 block truncate">
+                                {{ formatPetugasJabatan(selectedPetugas?.jabatan || "Keamanan") }}
+                            </span>
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            ✓ Terpilih
+                        </span>
                     </div>
 
                     <p
@@ -4414,128 +5953,6 @@ const formattedTanggalHariIni = computed(() => {
                     </p>
                 </div>
 
-                <!-- 3. TITIK LOKASI PENGECEKAN TERAKHIR -->
-                <div
-                    id="field-kembali-lokasi-gps"
-                    class="bg-white rounded-2xl border p-3.5 sm:p-5 shadow-xs space-y-3 transition-all"
-                    :class="
-                        errorsKembaliJaga.lokasi
-                            ? 'border-rose-500 ring-2 ring-rose-400 bg-rose-50/20'
-                            : 'border-slate-200'
-                    "
-                >
-                    <div class="flex items-center justify-between gap-2">
-                        <label
-                            class="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider min-w-0"
-                        >
-                            <MapPin class="h-4 w-4 text-rose-500 shrink-0" />
-                            <span class="truncate"
-                                >3. Titik Lokasi Pengecekan Terakhir</span
-                            >
-                            <span class="text-rose-500 shrink-0">*</span>
-                        </label>
-                        <span
-                            class="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0"
-                        >
-                            Wajib Diisi
-                        </span>
-                    </div>
-
-                    <div
-                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                    >
-                        <span class="text-xs text-slate-500 italic">
-                            * Rekam titik koordinat GPS posisi pengecekan saat
-                            ini.
-                        </span>
-                        <button
-                            type="button"
-                            @click="requestLocation('kembali_jaga')"
-                            :disabled="isLocating"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-2xs cursor-pointer transition-colors shrink-0"
-                        >
-                            <Navigation
-                                class="h-3.5 w-3.5 shrink-0"
-                                :class="
-                                    isLocating &&
-                                    locatingTarget === 'kembali_jaga'
-                                        ? 'animate-spin'
-                                        : ''
-                                "
-                            />
-                            <span>{{
-                                isLocating && locatingTarget === "kembali_jaga"
-                                    ? "Mencari..."
-                                    : formKembaliJaga.latitude
-                                      ? "Perbarui Lokasi"
-                                      : "Ambil Lokasi"
-                            }}</span>
-                        </button>
-                    </div>
-
-                    <!-- Tampilan Peta Google Style saat lokasi didapatkan -->
-                    <div
-                        v-if="
-                            formKembaliJaga.latitude &&
-                            formKembaliJaga.longitude
-                        "
-                        class="animate-in fade-in"
-                    >
-                        <MiniGoogleMap
-                            :latitude="formKembaliJaga.latitude"
-                            :longitude="formKembaliJaga.longitude"
-                            :label="
-                                formKembaliJaga.lokasi_nama ||
-                                'Titik Lokasi Pengecekan Terakhir'
-                            "
-                            :sppg-latitude="unitSppg?.latitude"
-                            :sppg-longitude="unitSppg?.longitude"
-                            :sppg-label="unitSppg?.nama || 'Pos SPPG'"
-                            height="210px"
-                        />
-                        <div
-                            v-if="
-                                getDistanceFromSppg(
-                                    formKembaliJaga.latitude,
-                                    formKembaliJaga.longitude,
-                                )
-                            "
-                            class="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-800 text-xs font-semibold rounded-xl border border-emerald-200 shadow-2xs"
-                        >
-                            <Navigation
-                                class="w-3.5 h-3.5 text-emerald-600 shrink-0"
-                            />
-                            <span
-                                >Jarak lokasi Anda ke SPPG:
-                                <strong class="font-black text-emerald-950">{{
-                                    getDistanceFromSppg(
-                                        formKembaliJaga.latitude,
-                                        formKembaliJaga.longitude,
-                                    )
-                                }}</strong></span
-                            >
-                        </div>
-                    </div>
-                    <div
-                        v-else
-                        class="p-2.5 sm:p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-700 flex items-center gap-2"
-                    >
-                        <AlertTriangle class="h-4 w-4 shrink-0" />
-                        <span>
-                            Titik koordinat GPS belum diambil. Klik tombol biru
-                            <strong>"Ambil Lokasi"</strong> di atas.
-                        </span>
-                    </div>
-
-                    <p
-                        v-if="errorsKembaliJaga.lokasi"
-                        class="text-xs font-bold text-rose-600 flex items-center gap-1.5 pt-1 animate-in fade-in"
-                    >
-                        <AlertCircle class="h-4 w-4 shrink-0 text-rose-600" />
-                        <span>{{ errorsKembaliJaga.lokasi }}</span>
-                    </p>
-                </div>
-
                 <!-- DOKUMENTASI FOTO LANGSUNG KEMBALI JAGA -->
                 <div id="field-kembali-foto">
                     <KeamananLivePhotoBox
@@ -4547,8 +5964,8 @@ const formattedTanggalHariIni = computed(() => {
                         :sppg-name="unitSppg?.nama || ''"
                         :sppg-address="unitSppg?.alamat_lengkap || ''"
                         :lokasi="formKembaliJaga.lokasi_nama || ''"
-                        :latitude="formKembaliJaga.latitude"
-                        :longitude="formKembaliJaga.longitude"
+                        :latitude="liveLocation.latitude ?? formKembaliJaga.latitude"
+                        :longitude="liveLocation.longitude ?? formKembaliJaga.longitude"
                         :required="true"
                         :error="errorsKembaliJaga.foto"
                     />
@@ -4559,7 +5976,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="handleKirimKembaliJagaClick"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                         <LogIn
@@ -4582,63 +5999,65 @@ const formattedTanggalHariIni = computed(() => {
                 v-else-if="activeMode === 'serah_terima'"
                 class="space-y-3.5 sm:space-y-4"
             >
+                <!-- BANNER KLARIFIKASI (HANYA MUNCUL JIKA ADA SERAH TERIMA YANG TERLEWAT) -->
+                <div
+                    v-if="missedCountFor('serah_terima') > 0"
+                    class="p-3.5 rounded-2xl bg-orange-50 border border-orange-300 flex items-center justify-between gap-2.5 flex-wrap shadow-2xs"
+                >
+                    <div class="flex items-start gap-2.5 min-w-0">
+                        <AlertCircle class="h-4 w-4 text-orange-600 shrink-0 mt-0.5" />
+                        <div class="text-xs text-orange-950">
+                            <strong class="block font-black">Ada {{ missedCountFor('serah_terima') }} Serah Terima yang Terlewat</strong>
+                            <span class="text-[11px] text-orange-800">Masuk Jaga atau Lepas Jaga hari ini/kemarin belum tercatat.</span>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="openKlarifikasiMode('serah_terima')"
+                        class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
+                    >
+                        Klarifikasi Sekarang →
+                    </button>
+                </div>
+
                 <!-- 1. PILIH PETUGAS KEAMANAN -->
                 <div
                     id="field-serah-terima-petugas"
-                    class="bg-white rounded-2xl border p-3.5 sm:p-5 shadow-xs space-y-2.5 transition-all"
+                    class="bg-white rounded-2xl border p-3.5 sm:p-4 shadow-xs space-y-2.5 transition-all"
                     :class="
                         errorsSerahTerima.petugas_id
                             ? 'border-rose-500 ring-2 ring-rose-400 bg-rose-50/20'
                             : 'border-slate-200'
                     "
                 >
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                         <label
                             class="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider"
                         >
                             <Users class="h-4 w-4 text-indigo-600 shrink-0" />
-                            <span>1. Nama Petugas Keamanan</span>
-                            <span class="text-rose-500">*</span>
+                            <span>1. Petugas Keamanan</span>
                         </label>
-                        <span
-                            class="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0"
+                        <button
+                            type="button"
+                            @click="requestBackToMenu"
+                            class="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 underline cursor-pointer shrink-0"
                         >
-                            Wajib Dipilih
-                        </span>
+                            Ganti Petugas
+                        </button>
                     </div>
 
-                    <div
-                        class="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5"
-                    >
-                        <label
-                            v-for="pet in props.petugasKeamanan"
-                            :key="pet.id"
-                            :class="[
-                                formSerahTerima.petugas_id === pet.id
-                                    ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-500/20 text-blue-950 font-bold'
-                                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700',
-                                'p-3 rounded-xl border flex items-center gap-3 cursor-pointer transition-all',
-                            ]"
-                        >
-                            <input
-                                type="radio"
-                                name="petugas_serah_terima"
-                                :value="pet.id"
-                                v-model="formSerahTerima.petugas_id"
-                                @change="clearErrorSerahTerima('petugas_id')"
-                                class="h-4 w-4 text-blue-600 focus:ring-blue-500 shrink-0"
-                            />
-                            <div class="min-w-0 flex-1">
-                                <span
-                                    class="text-xs block font-bold truncate"
-                                    >{{ pet.nama }}</span
-                                >
-                                <span
-                                    class="text-[10.5px] text-slate-400 block truncate"
-                                    >{{ formatPetugasJabatan(pet.jabatan || "Keamanan") }}</span
-                                >
-                            </div>
-                        </label>
+                    <div class="p-3 rounded-xl border border-indigo-200 bg-indigo-50/70 flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <span class="text-xs sm:text-sm font-black text-indigo-950 block truncate">
+                                {{ selectedPetugas?.nama || selectedPetugasSerahTerimaNama }}
+                            </span>
+                            <span class="text-[10.5px] text-slate-500 block truncate">
+                                {{ formatPetugasJabatan(selectedPetugas?.jabatan || "Keamanan") }}
+                            </span>
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            ✓ Terpilih
+                        </span>
                     </div>
 
                     <p
@@ -4848,128 +6267,6 @@ const formattedTanggalHariIni = computed(() => {
                     </p>
                 </div>
 
-                <!-- 5. TITIK LOKASI SERAH TERIMA -->
-                <div
-                    id="field-serah-terima-lokasi"
-                    class="bg-white rounded-2xl border p-3.5 sm:p-5 shadow-xs space-y-3 transition-all"
-                    :class="
-                        errorsSerahTerima.lokasi
-                            ? 'border-rose-500 ring-2 ring-rose-400 bg-rose-50/20'
-                            : 'border-slate-200'
-                    "
-                >
-                    <div class="flex items-center justify-between gap-2">
-                        <label
-                            class="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider min-w-0"
-                        >
-                            <MapPin class="h-4 w-4 text-rose-500 shrink-0" />
-                            <span class="truncate"
-                                >5. Titik Lokasi Serah Terima</span
-                            >
-                            <span class="text-rose-500 shrink-0">*</span>
-                        </label>
-                        <span
-                            class="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0"
-                        >
-                            Wajib Diisi
-                        </span>
-                    </div>
-
-                    <div
-                        class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                    >
-                        <span class="text-xs text-slate-500 italic">
-                            * Rekam titik koordinat GPS posisi serah terima saat
-                            ini.
-                        </span>
-                        <button
-                            type="button"
-                            @click="requestLocation('serah_terima')"
-                            :disabled="isLocating"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-2xs cursor-pointer transition-colors shrink-0"
-                        >
-                            <Navigation
-                                class="h-3.5 w-3.5 shrink-0"
-                                :class="
-                                    isLocating &&
-                                    locatingTarget === 'serah_terima'
-                                        ? 'animate-spin'
-                                        : ''
-                                "
-                            />
-                            <span>{{
-                                isLocating && locatingTarget === "serah_terima"
-                                    ? "Mencari..."
-                                    : formSerahTerima.latitude
-                                      ? "Perbarui Lokasi"
-                                      : "Ambil Lokasi"
-                            }}</span>
-                        </button>
-                    </div>
-
-                    <!-- Tampilan Peta Google Style saat lokasi didapatkan -->
-                    <div
-                        v-if="
-                            formSerahTerima.latitude &&
-                            formSerahTerima.longitude
-                        "
-                        class="animate-in fade-in"
-                    >
-                        <MiniGoogleMap
-                            :latitude="formSerahTerima.latitude"
-                            :longitude="formSerahTerima.longitude"
-                            :label="
-                                formSerahTerima.lokasi_nama ||
-                                'Titik Lokasi Serah Terima'
-                            "
-                            :sppg-latitude="unitSppg?.latitude"
-                            :sppg-longitude="unitSppg?.longitude"
-                            :sppg-label="unitSppg?.nama || 'Pos SPPG'"
-                            height="210px"
-                        />
-                        <div
-                            v-if="
-                                getDistanceFromSppg(
-                                    formSerahTerima.latitude,
-                                    formSerahTerima.longitude,
-                                )
-                            "
-                            class="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-800 text-xs font-semibold rounded-xl border border-emerald-200 shadow-2xs"
-                        >
-                            <Navigation
-                                class="w-3.5 h-3.5 text-emerald-600 shrink-0"
-                            />
-                            <span
-                                >Jarak lokasi Anda ke SPPG:
-                                <strong class="font-black text-emerald-950">{{
-                                    getDistanceFromSppg(
-                                        formSerahTerima.latitude,
-                                        formSerahTerima.longitude,
-                                    )
-                                }}</strong></span
-                            >
-                        </div>
-                    </div>
-                    <div
-                        v-else
-                        class="p-2.5 sm:p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-700 flex items-center gap-2"
-                    >
-                        <AlertTriangle class="h-4 w-4 shrink-0" />
-                        <span>
-                            Titik koordinat GPS belum diambil. Klik tombol biru
-                            <strong>"Ambil Lokasi"</strong> di atas.
-                        </span>
-                    </div>
-
-                    <p
-                        v-if="errorsSerahTerima.lokasi"
-                        class="text-xs font-bold text-rose-600 flex items-center gap-1.5 pt-1 animate-in fade-in"
-                    >
-                        <AlertCircle class="h-4 w-4 shrink-0 text-rose-600" />
-                        <span>{{ errorsSerahTerima.lokasi }}</span>
-                    </p>
-                </div>
-
                 <!-- DOKUMENTASI FOTO LANGSUNG SERAH TERIMA -->
                 <div id="field-serah-terima-foto">
                     <KeamananLivePhotoBox
@@ -4981,8 +6278,8 @@ const formattedTanggalHariIni = computed(() => {
                         :sppg-name="unitSppg?.nama || ''"
                         :sppg-address="unitSppg?.alamat_lengkap || ''"
                         :lokasi="formSerahTerima.lokasi_nama || ''"
-                        :latitude="formSerahTerima.latitude"
-                        :longitude="formSerahTerima.longitude"
+                        :latitude="liveLocation.latitude ?? formSerahTerima.latitude"
+                        :longitude="liveLocation.longitude ?? formSerahTerima.longitude"
                         :required="true"
                         :error="errorsSerahTerima.foto"
                     />
@@ -4993,7 +6290,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="handleKirimSerahTerimaClick"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-black text-sm shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                         <Send
@@ -5067,64 +6364,22 @@ const formattedTanggalHariIni = computed(() => {
                                 :sppg-name="unitSppg?.nama || ''"
                                 :sppg-address="unitSppg?.alamat_lengkap || ''"
                                 lokasi="Pos Penjagaan SPPG"
-                                :latitude="formKeluarJaga.lat_kembali"
-                                :longitude="formKeluarJaga.lng_kembali"
+                                :latitude="liveLocation.latitude ?? formKeluarJaga.lat_kembali"
+                                :longitude="liveLocation.longitude ?? formKeluarJaga.lng_kembali"
                                 :required="true"
                                 :error="errorsKembaliIzinFoto[iz.id] || ''"
                             />
                         </div>
 
-                        <div
-                            class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                        >
-                            <button
-                                type="button"
-                                @click="requestLocation('keluar_kembali')"
-                                class="w-full sm:w-auto px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 cursor-pointer text-center"
-                            >
-                                <Navigation class="h-3 w-3 inline mr-1" />
-                                <span>{{
-                                    formKeluarJaga.lat_kembali
-                                        ? "Perbarui Lokasi"
-                                        : "Ambil Lokasi Kembali"
-                                }}</span>
-                            </button>
-
+                        <div class="pt-2 border-t border-slate-100 flex justify-end">
                             <button
                                 type="button"
                                 @click="handleKembaliClick(iz)"
-                                class="w-full sm:w-auto px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs cursor-pointer flex items-center justify-center gap-1.5 text-center"
+                                class="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs cursor-pointer flex items-center justify-center gap-1.5 text-center"
                             >
                                 <LogIn class="h-3.5 w-3.5 shrink-0" />
                                 <span>Simpan Kembali</span>
                             </button>
-                        </div>
-                        <div
-                            v-if="formKeluarJaga.lat_kembali"
-                            class="text-[10.5px] font-mono text-emerald-800 flex flex-wrap items-center gap-2"
-                        >
-                            <span
-                                >📍 Titik Terkunci:
-                                {{ formKeluarJaga.lat_kembali }},
-                                {{ formKeluarJaga.lng_kembali }}</span
-                            >
-                            <span
-                                v-if="
-                                    getDistanceFromSppg(
-                                        formKeluarJaga.lat_kembali,
-                                        formKeluarJaga.lng_kembali,
-                                    )
-                                "
-                                class="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200"
-                            >
-                                Jarak ke SPPG:
-                                {{
-                                    getDistanceFromSppg(
-                                        formKeluarJaga.lat_kembali,
-                                        formKeluarJaga.lng_kembali,
-                                    )
-                                }}
-                            </span>
                         </div>
                     </div>
                 </div>
@@ -5203,73 +6458,259 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 2: IZIN AKSES LOKASI (GPS) PETUGAS -->
+        <!-- MODAL 2B: PILIHAN PETUGAS KEAMANAN DI AWAL -->
         <div
-            v-if="showLocationPermissionModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            v-if="showSelectPetugasModal && arePermissionsReady"
+            class="fixed inset-0 z-[100015] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95"
+                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto relative"
             >
-                <div class="text-center space-y-2">
+                <button
+                    v-if="selectedPetugasId"
+                    type="button"
+                    @click="showSelectPetugasModal = false"
+                    class="absolute top-4 right-4 h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+                    aria-label="Tutup pilihan petugas"
+                >
+                    <X class="h-4 w-4" />
+                </button>
+                <div class="text-center space-y-1.5">
                     <div
-                        class="h-14 w-14 rounded-2xl bg-blue-100 text-blue-700 mx-auto flex items-center justify-center border border-blue-200 shadow-xs"
+                        class="h-12 w-12 rounded-2xl mx-auto flex items-center justify-center border shadow-xs bg-sky-50 text-sky-600 border-sky-200"
                     >
-                        <Navigation
-                            class="h-7 w-7 text-blue-600 animate-pulse"
-                        />
+                        <Users class="h-6 w-6" />
                     </div>
-                    <h3
-                        class="text-base font-black text-slate-900 tracking-tight"
-                    >
-                        Izin Akses Lokasi (GPS)
+                    <h3 class="text-base font-black text-slate-900 tracking-tight">
+                        Pilih Petugas Keamanan
                     </h3>
                     <p class="text-xs text-slate-500 leading-relaxed">
-                        Pencatatan koordinat GPS kehadiran &amp; patroli
-                        keamanan SPPG
+                        Pilih nama Anda terlebih dahulu agar status sesi, laporan, dan deteksi terlewat sesuai dengan tugas Anda.
                     </p>
                 </div>
 
-                <div
-                    class="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-xs text-slate-700 leading-relaxed space-y-2"
-                >
-                    <p>
-                        Aplikasi memerlukan akses lokasi GPS perangkat HP Anda
-                        untuk memvalidasi posisi petugas di pos jaga atau titik
-                        dinas luar.
-                    </p>
-                    <div
-                        class="p-2.5 bg-blue-50/80 rounded-xl border border-blue-200/80 text-[11px] text-blue-900 flex items-start gap-2"
+                <div class="space-y-2">
+                    <button
+                        v-for="p in petugasKeamanan"
+                        :key="'modal-pet-' + p.id"
+                        type="button"
+                        @click="selectActivePetugas(p.id)"
+                        class="w-full text-left p-3.5 rounded-2xl border-2 flex items-center gap-3 cursor-pointer transition-all"
+                        :class="
+                            Number(selectedPetugasId) === Number(p.id)
+                                ? 'bg-sky-50 border-sky-500 ring-2 ring-sky-500/20 text-sky-950'
+                                : 'bg-white border-slate-200 hover:bg-sky-50/50 hover:border-sky-300 text-slate-800'
+                        "
                     >
-                        <Info class="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
-                        <span>
-                            Tekan tombol
-                            <strong>"Setuju &amp; Izinkan Lokasi"</strong> di
-                            bawah, kemudian pilih
-                            <strong>"Izinkan / Allow"</strong> pada notifikasi
-                            browser HP Anda agar lokasi terus diizinkan secara
-                            otomatis.
-                        </span>
+                        <div
+                            class="h-10 w-10 rounded-xl flex items-center justify-center font-black text-sm shrink-0"
+                            :class="
+                                Number(selectedPetugasId) === Number(p.id)
+                                    ? 'bg-sky-600 text-white'
+                                    : 'bg-slate-100 text-slate-700'
+                            "
+                        >
+                            {{ p.nama.charAt(0) }}
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <span class="text-sm font-black block truncate">{{ p.nama }}</span>
+                            <span class="text-[11px] text-slate-500 block truncate">
+                                {{ formatPetugasJabatan(p.jabatan || "Petugas Keamanan") }}
+                            </span>
+                        </div>
+                        <CheckCircle2
+                            v-if="Number(selectedPetugasId) === Number(p.id)"
+                            class="h-5 w-5 text-sky-600 shrink-0"
+                        />
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL 2A: PERSETUJUAN AWAL SEBELUM POPUP BROWSER (ANTI SALAH KLIK) -->
+        <div
+            v-if="showPrePermissionIntroModal"
+            class="fixed inset-0 z-[100025] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in"
+        >
+            <div
+                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto"
+            >
+                <div class="text-center space-y-1.5">
+                    <div
+                        class="h-12 w-12 rounded-2xl mx-auto flex items-center justify-center border shadow-xs bg-sky-50 text-sky-600 border-sky-200"
+                    >
+                        <ShieldCheck class="h-6 w-6" />
+                    </div>
+                    <h3 class="text-base font-black text-slate-900 tracking-tight">
+                        Persetujuan Izin Lokasi &amp; Kamera
+                    </h3>
+                    <p class="text-xs text-slate-500 leading-relaxed">
+                        Sebelum mulai melapor, sistem memerlukan izin akses perangkat Anda agar laporan tercatat valid.
+                    </p>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50/80 flex items-start gap-2.5 text-xs">
+                        <div class="h-8 w-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                            <MapPin class="h-4 w-4" />
+                        </div>
+                        <div class="min-w-0">
+                            <span class="block font-black text-slate-900">1. Izin Lokasi (GPS Realtime)</span>
+                            <span class="block text-[11px] text-slate-600 leading-snug">
+                                Mencatat koordinat lokasi petugas secara otomatis saat berada di pos atau luar pos.
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="p-3 rounded-2xl border border-slate-200 bg-slate-50/80 flex items-start gap-2.5 text-xs">
+                        <div class="h-8 w-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                            <Camera class="h-4 w-4" />
+                        </div>
+                        <div class="min-w-0">
+                            <span class="block font-black text-slate-900">2. Izin Kamera</span>
+                            <span class="block text-[11px] text-slate-600 leading-snug">
+                                Mengambil foto dokumentasi langsung sebagai bukti pelaporan keamanan.
+                            </span>
+                        </div>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
-                    <button
-                        type="button"
-                        @click="showLocationPermissionModal = false"
-                        class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                    >
-                        Batal
-                    </button>
-                    <button
-                        type="button"
-                        @click="handleAgreeLocationPermission"
-                        class="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                        <Check class="h-3.5 w-3.5" />
-                        <span>Setuju &amp; Izinkan</span>
-                    </button>
+                <div class="p-3 rounded-2xl border border-amber-200 bg-amber-50/80 text-[11.5px] text-amber-950 flex items-start gap-2 leading-snug">
+                    <Info class="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                    <span>
+                        Setelah menekan <strong>"Mengerti &amp; Lanjutkan"</strong>, pilih <strong>"Izinkan saat mengunjungi situs"</strong> pada permintaan Lokasi maupun Kamera agar tersimpan permanen dan tidak perlu mengklik lagi saat dibuka berikutnya.
+                    </span>
                 </div>
+
+                <button
+                    type="button"
+                    @click="handleAcceptPrePermissionIntro"
+                    class="w-full px-4 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-xs font-black text-white shadow-sm transition-colors cursor-pointer flex items-center justify-center gap-2"
+                >
+                    <Check class="h-4 w-4" />
+                    <span>Mengerti &amp; Lanjutkan</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- MODAL 2: WAJIB IZIN AKSES LOKASI (GPS) & KAMERA PETUGAS -->
+        <div
+            v-if="showLocationPermissionModal"
+            class="fixed inset-0 z-[100020] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in"
+        >
+            <div
+                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto"
+            >
+                <div class="text-center space-y-1.5">
+                    <div
+                        class="h-12 w-12 rounded-2xl mx-auto flex items-center justify-center border shadow-xs bg-rose-50 text-rose-600 border-rose-200"
+                    >
+                        <ShieldAlert class="h-6 w-6" />
+                    </div>
+                    <h3 class="text-base font-black text-slate-900 tracking-tight">
+                        Izin Lokasi &amp; Kamera Diperlukan
+                    </h3>
+                    <p class="text-xs text-slate-500 leading-relaxed">
+                        Aktifkan izin <strong>Lokasi (GPS)</strong> dan <strong>Kamera</strong> di browser agar dapat mengisi laporan keamanan.
+                    </p>
+                </div>
+
+                <!-- Status Ringkas Izin -->
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div
+                        class="p-2.5 rounded-2xl border text-xs flex items-center gap-2"
+                        :class="
+                            liveLocation.status === 'active'
+                                ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
+                                : 'bg-rose-50/80 border-rose-200 text-rose-900'
+                        "
+                    >
+                        <MapPin
+                            class="h-4 w-4 shrink-0"
+                            :class="liveLocation.status === 'active' ? 'text-emerald-600' : 'text-rose-600'"
+                        />
+                        <div class="min-w-0">
+                            <span class="block font-black leading-tight">Lokasi (GPS)</span>
+                            <span class="block text-[10.5px] font-bold truncate">
+                                {{
+                                    liveLocation.status === "active"
+                                        ? "✓ Aktif"
+                                        : liveLocation.status === "denied"
+                                          ? "✕ Terblokir"
+                                          : "Menunggu..."
+                                }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div
+                        class="p-2.5 rounded-2xl border text-xs flex items-center gap-2"
+                        :class="
+                            cameraPermission.status === 'active'
+                                ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
+                                : cameraPermission.status === 'unavailable'
+                                  ? 'bg-slate-50 border-slate-200 text-slate-700'
+                                  : 'bg-rose-50/80 border-rose-200 text-rose-900'
+                        "
+                    >
+                        <Camera
+                            class="h-4 w-4 shrink-0"
+                            :class="
+                                cameraPermission.status === 'active'
+                                    ? 'text-emerald-600'
+                                    : cameraPermission.status === 'unavailable'
+                                      ? 'text-slate-500'
+                                      : 'text-rose-600'
+                            "
+                        />
+                        <div class="min-w-0">
+                            <span class="block font-black leading-tight">Kamera</span>
+                            <span class="block text-[10.5px] font-bold truncate">
+                                {{
+                                    cameraPermission.status === "active"
+                                        ? "✓ Aktif"
+                                        : cameraPermission.status === "denied"
+                                          ? "✕ Terblokir"
+                                          : cameraPermission.status === "unavailable"
+                                            ? "Tidak Ada"
+                                            : "Menunggu..."
+                                }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panduan Singkat & Jelas -->
+                <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 text-[11.5px] text-slate-700 space-y-2">
+                    <p
+                        v-if="isAnyPermissionBlockedByBrowser"
+                        class="font-bold text-rose-700 leading-snug"
+                    >
+                        Izin sedang diblokir oleh browser sehingga popup otomatis tidak muncul lagi.
+                    </p>
+                    <p class="font-black text-slate-900 flex items-center gap-1.5">
+                        <Info class="h-4 w-4 text-sky-600 shrink-0" />
+                        <span>Cara Mengaktifkan Izin di Browser:</span>
+                    </p>
+                    <ul class="space-y-1.5 leading-snug">
+                        <li>
+                            <strong>Chrome (HP / PC):</strong> Ketuk ikon <strong>⚙️ / 🔒 / ⓘ</strong> di kiri alamat web → buka <strong>Izin</strong> → pilih <strong>"Izinkan" / "Izinkan saat mengunjungi situs"</strong> untuk <strong>Lokasi</strong> &amp; <strong>Kamera</strong> (atau tekan <strong>Setel Ulang Izin</strong>).
+                        </li>
+                        <li>
+                            <strong>Safari (iPhone):</strong> Ketuk <strong>AA / Pengaturan</strong> di bilah alamat → <strong>Pengaturan Situs Web</strong> → ubah <strong>Lokasi</strong> &amp; <strong>Kamera</strong> ke <strong>Izinkan</strong>.
+                        </li>
+                    </ul>
+                </div>
+
+                <button
+                    type="button"
+                    @click="handleRefreshPermissions"
+                    :disabled="isPermissionModalBusy"
+                    class="w-full px-4 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-xs font-black text-white shadow-sm transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                    <RefreshCw class="h-4 w-4" :class="isPermissionModalBusy ? 'animate-spin' : ''" />
+                    <span>{{ isPermissionModalBusy ? "Memeriksa Izin..." : "Cek Izin & Muat Ulang" }}</span>
+                </button>
             </div>
         </div>
 
@@ -5447,8 +6888,8 @@ const formattedTanggalHariIni = computed(() => {
                         <span
                             class="font-mono font-bold text-blue-700 text-[11px]"
                         >
-                            {{ formPengecekan.latitude }},
-                            {{ formPengecekan.longitude }}
+                            {{ liveLocation.latitude ?? formPengecekan.latitude }},
+                            {{ liveLocation.longitude ?? formPengecekan.longitude }}
                         </span>
                     </div>
                 </div>
@@ -5469,7 +6910,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="executeSubmitPengecekan"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                         <Send
@@ -5552,8 +6993,8 @@ const formattedTanggalHariIni = computed(() => {
                         <span
                             class="font-mono font-bold text-amber-700 text-[11px]"
                         >
-                            {{ formKeluarJaga.latitude }},
-                            {{ formKeluarJaga.longitude }}
+                            {{ liveLocation.latitude ?? formKeluarJaga.latitude }},
+                            {{ liveLocation.longitude ?? formKeluarJaga.longitude }}
                         </span>
                     </div>
                 </div>
@@ -5574,7 +7015,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="executeSubmitKeluarJaga"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="px-3.5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                         <LogOut
@@ -5659,8 +7100,8 @@ const formattedTanggalHariIni = computed(() => {
                         <span
                             class="font-mono font-bold text-sky-700 text-[11px]"
                         >
-                            {{ formSedangDiluar.latitude }},
-                            {{ formSedangDiluar.longitude }}
+                            {{ liveLocation.latitude ?? formSedangDiluar.latitude }},
+                            {{ liveLocation.longitude ?? formSedangDiluar.longitude }}
                         </span>
                     </div>
                 </div>
@@ -5676,7 +7117,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="executeSubmitSedangDiluar"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                         <MapPin
@@ -5757,8 +7198,8 @@ const formattedTanggalHariIni = computed(() => {
                         <span
                             class="font-mono font-bold text-emerald-700 text-[11px]"
                         >
-                            {{ formKembaliJaga.latitude }},
-                            {{ formKembaliJaga.longitude }}
+                            {{ liveLocation.latitude ?? formKembaliJaga.latitude }},
+                            {{ liveLocation.longitude ?? formKembaliJaga.longitude }}
                         </span>
                     </div>
                 </div>
@@ -5774,7 +7215,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="executeSubmitKembaliJaga"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                         <LogIn
@@ -5842,7 +7283,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="executeSubmitKembali"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                         <Check
@@ -5949,8 +7390,8 @@ const formattedTanggalHariIni = computed(() => {
                     </div>
                     <div
                         v-if="
-                            formSerahTerima.latitude &&
-                            formSerahTerima.longitude
+                            (liveLocation.latitude ?? formSerahTerima.latitude) &&
+                            (liveLocation.longitude ?? formSerahTerima.longitude)
                         "
                         class="flex items-center justify-between"
                     >
@@ -5960,8 +7401,8 @@ const formattedTanggalHariIni = computed(() => {
                         <span
                             class="font-mono font-bold text-indigo-700 text-[11px]"
                         >
-                            {{ formSerahTerima.latitude }},
-                            {{ formSerahTerima.longitude }}
+                            {{ liveLocation.latitude ?? formSerahTerima.latitude }},
+                            {{ liveLocation.longitude ?? formSerahTerima.longitude }}
                         </span>
                     </div>
                 </div>
@@ -5982,7 +7423,7 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="executeSubmitSerahTerima"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !arePermissionsReady"
                         class="px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                         <Send
@@ -5992,6 +7433,80 @@ const formattedTanggalHariIni = computed(() => {
                         <span>{{
                             isSubmitting ? "Menyimpan..." : "Ya, Kirim Laporan"
                         }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL KONFIRMASI KLARIFIKASI JAM TERLEWAT -->
+        <div
+            v-if="showConfirmKlarifikasiModal"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+        >
+            <div class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+                <div class="flex items-center gap-3">
+                    <div class="h-11 w-11 rounded-2xl bg-orange-100 text-orange-700 flex items-center justify-center shrink-0 border border-orange-200">
+                        <AlertCircle class="h-6 w-6" />
+                    </div>
+                    <div>
+                        <h3 class="text-sm sm:text-base font-black text-slate-900">Konfirmasi Kirim Klarifikasi</h3>
+                        <p class="text-xs text-slate-500">Pastikan jam terlewat & alasan sudah benar.</p>
+                    </div>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Jenis Laporan:</span>
+                        <span class="font-bold text-slate-900">{{ activeKlarifikasiTypeMeta.label }}</span>
+                    </div>
+                    <div v-if="formKlarifikasi.jenis_laporan === 'pengecekan'" class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Jam Target:</span>
+                        <span class="font-mono font-black text-orange-700">{{ formKlarifikasi.jam }}</span>
+                    </div>
+                    <div v-else-if="selectedNonJamMissedItem" class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Item Terlewat:</span>
+                        <span class="font-bold text-orange-700 text-right">{{ selectedNonJamMissedItem.title }}</span>
+                    </div>
+                    <div v-if="formKlarifikasi.jenis_laporan === 'pengecekan'" class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Tanggal Sesi:</span>
+                        <span class="font-bold text-slate-800">{{ selectedKlarifikasiSlotObj?.hari_tanggal || formKlarifikasi.session_date }}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Waktu Kirim Asli:</span>
+                        <span class="font-mono font-bold text-slate-800">{{ liveDateWita }} • {{ liveTimeWita }}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Petugas:</span>
+                        <span class="font-bold text-slate-900">{{ selectedPetugasKlarifikasiNama }}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Alasan:</span>
+                        <span class="font-bold text-slate-800">{{ formKlarifikasi.klarifikasi_alasan }}</span>
+                    </div>
+                    <div v-if="formKlarifikasi.jenis_laporan === 'pengecekan'" class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500">Kondisi:</span>
+                        <span class="font-black" :class="formKlarifikasi.kondisi === 'Tidak Aman' ? 'text-rose-700' : 'text-emerald-700'">
+                            {{ formKlarifikasi.kondisi }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                        type="button"
+                        @click="showConfirmKlarifikasiModal = false"
+                        class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                        Periksa Lagi
+                    </button>
+                    <button
+                        type="button"
+                        @click="executeSubmitKlarifikasi"
+                        :disabled="isSubmitting || !arePermissionsReady"
+                        class="px-3.5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-xs font-bold text-white shadow-xs cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                        <Send class="h-3.5 w-3.5" />
+                        <span>Ya, Kirim Klarifikasi</span>
                     </button>
                 </div>
             </div>

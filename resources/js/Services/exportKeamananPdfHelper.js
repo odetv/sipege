@@ -90,8 +90,11 @@ export function normalizeDetailsTo24Hours(existingDetails = []) {
                 waktu_cek: item.waktu_cek || "",
                 petugas_id: item.petugas_id || null,
                 petugas_nama: item.petugas_nama || item.petugas?.nama || "",
-                tipe_laporan: item.tipe_laporan || null,
+                tipe_laporan: item.tipe_laporan || (item.is_klarifikasi ? "klarifikasi" : null),
                 kategori_label: item.kategori_label || null,
+                is_klarifikasi: Boolean(item.is_klarifikasi),
+                klarifikasi_alasan: item.klarifikasi_alasan || "",
+                waktu_klarifikasi_label: item.waktu_klarifikasi_label || "",
                 kondisi: item.kondisi || (isRep ? "Aman" : ""),
                 uraian_kejadian: item.uraian_kejadian || "",
                 data_pengecekan: item.data_pengecekan || null,
@@ -105,6 +108,10 @@ export function normalizeDetailsTo24Hours(existingDetails = []) {
         });
 
         const isReported = reports.length > 0;
+        const hasRegularReport = reports.some(
+            (r) => !r.is_klarifikasi && r.tipe_laporan !== "klarifikasi",
+        );
+        const isKlarifikasiOnly = isReported && !hasRegularReport;
         const primary = reports[reports.length - 1] || null;
 
         return {
@@ -112,13 +119,19 @@ export function normalizeDetailsTo24Hours(existingDetails = []) {
             is_next_day: intObj.is_next_day,
             hour: intObj.hour,
             is_reported: isReported,
+            has_regular_report: hasRegularReport,
+            is_klarifikasi_only: isKlarifikasiOnly,
             report_count: reports.length,
             reports,
             id: primary?.id || null,
             waktu_cek: primary?.waktu_cek || "",
             petugas_id: primary?.petugas_id || null,
             petugas_nama: primary?.petugas_nama || "",
+            tipe_laporan: primary?.tipe_laporan || null,
             kategori_label: primary?.kategori_label || null,
+            is_klarifikasi: Boolean(primary?.is_klarifikasi),
+            klarifikasi_alasan: primary?.klarifikasi_alasan || "",
+            waktu_klarifikasi_label: primary?.waktu_klarifikasi_label || "",
             kondisi: reports.some((r) => r.kondisi === "Tidak Aman")
                 ? "Tidak Aman"
                 : primary?.kondisi || (isReported ? "Aman" : ""),
@@ -408,13 +421,19 @@ function buildPetugasRosterForPdf(petugasKeamanan, daysList) {
 
 function summarizeDayStats(day, petugasRoster = [], nowWitaMs = getCurrentWitaEpochMsPdf()) {
     const details = day.details24Jam || [];
-    const totalReported = details.filter((d) => d.is_reported).length;
+    const slotHasRegular = (d) =>
+        Boolean(d.has_regular_report ?? (d.is_reported && !d.is_klarifikasi && d.tipe_laporan !== "klarifikasi"));
+    const totalReported = details.filter((d) => slotHasRegular(d)).length;
     let totalTerlewat = 0;
+    let totalDiklarifikasi = 0;
     let totalSisaBelum = 0;
     for (const d of details) {
-        if (d.is_reported) continue;
+        if (slotHasRegular(d)) continue;
         if (isDaySlotPastPdf(day, d, nowWitaMs)) {
             totalTerlewat++;
+            if (d.is_klarifikasi_only || d.is_klarifikasi || d.tipe_laporan === "klarifikasi") {
+                totalDiklarifikasi++;
+            }
         } else {
             totalSisaBelum++;
         }
@@ -463,6 +482,9 @@ function summarizeDayStats(day, petugasRoster = [], nowWitaMs = getCurrentWitaEp
                     (petId && repId && repId === petId) ||
                     (repNama && repNama === petNamaLower);
                 if (!matchesPet) return false;
+                if (r?.is_klarifikasi || r?.tipe_laporan === "klarifikasi") {
+                    return false;
+                }
                 if (r?.tipe_laporan === "serah_terima") {
                     return String(r?.kategori_label || "").toLowerCase().includes("masuk jaga");
                 }
@@ -509,6 +531,7 @@ function summarizeDayStats(day, petugasRoster = [], nowWitaMs = getCurrentWitaEp
         totalReported,
         totalBelum,
         totalTerlewat,
+        totalDiklarifikasi,
         totalSisaBelum,
         totalReportsCount,
         totalAman,
@@ -520,7 +543,7 @@ function summarizeDayStats(day, petugasRoster = [], nowWitaMs = getCurrentWitaEp
         targetJamPerOrang,
         petugasKerjaStats,
         fotoCount: fotoDayUrls.size,
-        hasAnyData: totalReported > 0 || stCount > 0 || izCount > 0,
+        hasAnyData: details.some((d) => d.is_reported) || stCount > 0 || izCount > 0,
     };
 }
 
@@ -578,15 +601,24 @@ function renderJurnal24JamTable(doc, ctx, day, y, headingText) {
         } else {
             reps.forEach((rep, rIdx) => {
                 const prefix = reps.length > 1 ? `#${rIdx + 1} ` : "";
+                const isKlarifikasiRep = Boolean(rep.is_klarifikasi || rep.tipe_laporan === "klarifikasi");
                 const pNama = cleanTextForPdf(rep.petugas_nama || "Petugas Keamanan");
-                const kat = rep.kategori_label ? ` [${cleanTextForPdf(rep.kategori_label)}]` : "";
+                const kat = isKlarifikasiRep
+                    ? " [Klarifikasi Terlambat]"
+                    : rep.kategori_label
+                      ? ` [${cleanTextForPdf(rep.kategori_label)}]`
+                      : "";
                 const jamCekStr =
                     reps.length > 1 && rep.waktu_cek ? ` (${formatWaktuWita(rep.waktu_cek)})` : "";
                 petugasLines.push(`${prefix}${pNama}${kat}${jamCekStr}`);
 
                 const cuaca = cleanTextForPdf(rep.data_pengecekan?.cuaca || "");
                 const kond = cleanTextForPdf(rep.kondisi || "Aman");
-                cuacaStatusLines.push(`${prefix}${kond}${cuaca ? `\nCuaca: ${cuaca}` : ""}`);
+                cuacaStatusLines.push(
+                    isKlarifikasiRep
+                        ? `${prefix}${kond}\n(Klarifikasi Terlambat)`
+                        : `${prefix}${kond}${cuaca ? `\nCuaca: ${cuaca}` : ""}`,
+                );
 
                 const narr = buildChecklistNarrativeLines(rep);
                 if (reps.length > 1) {
@@ -1348,7 +1380,7 @@ export async function exportKeamananPdf({
             ]],
             body: [[
                 tglIndo,
-                `${stats.totalReported}/24 Jam (${stats.pct}%) • ${stats.totalReportsCount} Laporan\nBelum: ${stats.totalSisaBelum} Jam | Terlewat: ${stats.totalTerlewat} Jam\nTarget: ${formatJamPdfLabel(stats.targetJamPerOrang)} Jam/Org (24 ÷ ${stats.jumlahPetugas})`,
+                `${stats.totalReported}/24 Jam (${stats.pct}%) • ${stats.totalReportsCount} Laporan\nBelum: ${stats.totalSisaBelum} Jam | Terlewat: ${stats.totalTerlewat} Jam${stats.totalDiklarifikasi > 0 ? ` (${stats.totalDiklarifikasi} Diklarifikasi)` : ""}\nTarget: ${formatJamPdfLabel(stats.targetJamPerOrang)} Jam/Org (24 ÷ ${stats.jumlahPetugas})`,
                 stats.totalInsiden > 0
                     ? `${stats.totalInsiden} Insiden\n(${stats.totalAman} Aman)`
                     : stats.totalReported > 0

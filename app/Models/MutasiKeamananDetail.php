@@ -21,6 +21,8 @@ class MutasiKeamananDetail extends Model
             'longitude' => 'float',
             'data_pengecekan' => 'array',
             'snapshot_petugas' => 'array',
+            'is_klarifikasi' => 'boolean',
+            'waktu_klarifikasi' => 'datetime',
         ];
     }
 

@@ -291,12 +291,17 @@ function init24JamDetails() {
                 lokasi_nama: item.lokasi_nama || 'Pos Penjagaan SPPG',
                 foto_uuid: item.foto_uuid || null,
                 foto_url: item.foto_url || null,
-                tipe_laporan: item.tipe_laporan || '',
+                tipe_laporan: item.tipe_laporan || (item.is_klarifikasi ? 'klarifikasi' : ''),
                 kategori_label: item.kategori_label || '',
+                is_klarifikasi: Boolean(item.is_klarifikasi),
+                klarifikasi_alasan: item.klarifikasi_alasan || '',
+                waktu_klarifikasi_label: item.waktu_klarifikasi_label || '',
             };
         });
 
         const isReported = reports.length > 0;
+        const hasRegularReport = reports.some((r) => !r.is_klarifikasi && r.tipe_laporan !== 'klarifikasi');
+        const isKlarifikasiOnly = isReported && !hasRegularReport;
         const primary = reports[reports.length - 1] || null;
 
         return {
@@ -304,6 +309,8 @@ function init24JamDetails() {
             is_next_day: intObj.is_next_day,
             hour: intObj.hour,
             is_reported: isReported,
+            has_regular_report: hasRegularReport,
+            is_klarifikasi_only: isKlarifikasiOnly,
             report_count: reports.length,
             reports: reports,
             // Fallback fields jika dipanggil langsung:
@@ -321,6 +328,9 @@ function init24JamDetails() {
             foto_url: primary?.foto_url || null,
             tipe_laporan: primary?.tipe_laporan || '',
             kategori_label: primary?.kategori_label || '',
+            is_klarifikasi: Boolean(primary?.is_klarifikasi),
+            klarifikasi_alasan: primary?.klarifikasi_alasan || '',
+            waktu_klarifikasi_label: primary?.waktu_klarifikasi_label || '',
         };
     });
 }
@@ -899,7 +909,7 @@ function deleteMutasi(id) {
 
 // Computed Realtime Sinkron Form Mandiri
 const totalJamCount = computed(() => form.value.details.length);
-const totalReportedCount = computed(() => form.value.details.filter((d) => d.is_reported).length);
+const totalReportedCount = computed(() => form.value.details.filter((d) => d.has_regular_report ?? (d.is_reported && !d.is_klarifikasi)).length);
 const totalAllReports = computed(() => {
     return form.value.details.reduce((acc, d) => acc + (d.reports?.length || (d.is_reported ? 1 : 0)), 0);
 });
@@ -981,13 +991,18 @@ const siklusStatsSummary = computed(() => {
 
     let terisi = 0;
     let terlewat = 0;
+    let diklarifikasi = 0;
     let sisaBelum = 0;
 
     for (const s of slots) {
-        if (s.is_reported) {
+        const hasRegular = Boolean(s.has_regular_report ?? (s.is_reported && !s.is_klarifikasi));
+        if (hasRegular) {
             terisi++;
         } else if (isDetailSlotPast(s)) {
             terlewat++;
+            if (s.is_klarifikasi_only || s.is_klarifikasi) {
+                diklarifikasi++;
+            }
         } else {
             sisaBelum++;
         }
@@ -996,6 +1011,7 @@ const siklusStatsSummary = computed(() => {
     return {
         terisi,
         terlewat,
+        diklarifikasi,
         sisaBelum,
         jumlahPetugas,
         targetJam,
@@ -1011,6 +1027,7 @@ const petugasKerjaStats = computed(() => {
     return list.map((pet) => {
         const petId = Number(pet.id);
         let jamSudah = 0;
+        let jamDiklarifikasi = 0;
         let sisaSesiSiklus = 0;
 
         for (const slot of slots) {
@@ -1020,16 +1037,25 @@ const petugasKerjaStats = computed(() => {
 
             const worked = reps.some((r) => {
                 if (Number(r.petugas_id) !== petId) return false;
+                if (r.is_klarifikasi || r.tipe_laporan === 'klarifikasi') return false;
                 if (r.tipe_laporan === 'serah_terima') {
                     return String(r.kategori_label || '').toLowerCase().includes('masuk jaga');
                 }
                 return true;
             });
 
+            const clarified = reps.some(
+                (r) => Number(r.petugas_id) === petId && (r.is_klarifikasi || r.tipe_laporan === 'klarifikasi'),
+            );
+
             if (worked) {
                 jamSudah++;
             } else if (!isDetailSlotPast(slot)) {
                 sisaSesiSiklus++;
+            }
+
+            if (clarified) {
+                jamDiklarifikasi++;
             }
         }
 
@@ -1046,6 +1072,7 @@ const petugasKerjaStats = computed(() => {
             jamSudah,
             jamBelum,
             jamTerlewat,
+            jamDiklarifikasi,
             sisaSesiSiklus,
             persen,
         };
@@ -1614,6 +1641,12 @@ onBeforeUnmount(() => {
                             >
                                 Terlewat: {{ siklusStatsSummary.terlewat }} Jam
                             </span>
+                            <span
+                                v-if="siklusStatsSummary.diklarifikasi > 0"
+                                class="inline-flex items-center px-2 py-0.5 rounded-md bg-orange-50 text-orange-800 border border-orange-200"
+                            >
+                                {{ siklusStatsSummary.diklarifikasi }} Diklarifikasi
+                            </span>
                             <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200">
                                 Target: {{ formatJamLabel(siklusStatsSummary.targetJam) }} Jam/Org (24 ÷ {{ siklusStatsSummary.jumlahPetugas }})
                             </span>
@@ -2075,6 +2108,8 @@ onBeforeUnmount(() => {
                                                         <span v-else-if="it.tipe_laporan === 'sedang_diluar'" class="px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-sky-50 text-sky-800 border border-sky-300">Sedang di Luar</span>
                                                         <span v-else-if="it.tipe_laporan === 'kembali_jaga'" class="px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">Kembali Jaga</span>
                                                         <span v-else-if="it.tipe_laporan === 'serah_terima'" class="px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-300">{{ it.kategori_label || 'Serah Terima' }}</span>
+                                                        <span v-else-if="it.tipe_laporan === 'klarifikasi' || it.is_klarifikasi" class="px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-orange-100 text-orange-800 border border-orange-300">Klarifikasi Terlambat</span>
+                                                        <span v-if="it.is_klarifikasi && it.tipe_laporan !== 'klarifikasi'" class="px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-orange-100 text-orange-800 border border-orange-300">Klarifikasi Terlambat</span>
                                                     </div>
                                                     <span class="text-[10px] text-slate-400 block truncate">Divisi Keamanan</span>
                                                 </div>
@@ -2097,6 +2132,8 @@ onBeforeUnmount(() => {
                                                             <span v-else-if="rep.tipe_laporan === 'sedang_diluar'" class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-sky-50 text-sky-800 border border-sky-300">Sedang di Luar</span>
                                                             <span v-else-if="rep.tipe_laporan === 'kembali_jaga'" class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">Kembali Jaga</span>
                                                             <span v-else-if="rep.tipe_laporan === 'serah_terima'" class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-300">{{ rep.kategori_label || 'Serah Terima' }}</span>
+                                                            <span v-else-if="rep.tipe_laporan === 'klarifikasi' || rep.is_klarifikasi" class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-orange-100 text-orange-800 border border-orange-300">Klarifikasi Terlambat</span>
+                                                            <span v-if="rep.is_klarifikasi && rep.tipe_laporan !== 'klarifikasi'" class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-orange-100 text-orange-800 border border-orange-300">Klarifikasi Terlambat</span>
                                                         </div>
                                                         <span class="text-[9.5px] text-slate-500 font-mono block">Pukul {{ formatWaktuWita(rep.waktu_cek) }}</span>
                                                     </div>
@@ -2245,6 +2282,22 @@ onBeforeUnmount(() => {
                                                             <span>Rincian Checklist Form</span>
                                                         </button>
                                                     </div>
+                                                </div>
+
+                                                <!-- Tampilan Klarifikasi Terlambat -->
+                                                <div
+                                                    v-else-if="it.tipe_laporan === 'klarifikasi' || it.is_klarifikasi"
+                                                    class="p-2.5 rounded-xl bg-orange-50/80 border border-orange-200 space-y-1 text-xs"
+                                                >
+                                                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                                                        <span class="font-black text-orange-900">
+                                                            Klarifikasi Terlambat • {{ it.klarifikasi_alasan || 'Terlambat Melapor' }}
+                                                        </span>
+                                                        <span v-if="it.waktu_klarifikasi_label" class="text-[10px] font-mono font-bold text-orange-800 bg-white px-2 py-0.5 rounded border border-orange-200">
+                                                            Dikirim: {{ it.waktu_klarifikasi_label }}
+                                                        </span>
+                                                    </div>
+                                                    <p class="text-slate-800 leading-relaxed">{{ it.uraian_kejadian }}</p>
                                                 </div>
 
                                                 <!-- Fallback jika hanya teks uraian -->

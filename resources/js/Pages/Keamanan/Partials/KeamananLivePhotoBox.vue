@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from "vue";
-import { Camera, CheckCircle2, AlertCircle, Loader2, RefreshCw, Eye, X, Check } from "lucide-vue-next";
+import { Camera, CheckCircle2, AlertCircle, Loader2, RefreshCw, Eye, X, Check, Image as ImageIcon } from "lucide-vue-next";
 import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
 import {
     ASSET_MAX_IMAGE_BYTES,
@@ -66,6 +66,10 @@ const props = defineProps({
         type: Boolean,
         default: true,
     },
+    allowGallery: {
+        type: Boolean,
+        default: false,
+    },
     error: {
         type: String,
         default: "",
@@ -81,9 +85,12 @@ const emit = defineEmits(["update:modelValue"]);
 const isCameraOpen = ref(false);
 const isExampleOpen = ref(false);
 const isProcessing = ref(false);
+const processingMessage = ref("Mengambil Alamat GPS & Timestamp (≤ 100 KB)...");
 const localError = ref("");
 const localPreviewUrl = ref("");
 const lastStampText = ref("");
+const photoSource = ref("camera"); // 'camera' | 'gallery'
+const galleryInputRef = ref(null);
 const liveGeoMeta = ref({
     address: "",
     latitude: null,
@@ -169,6 +176,7 @@ function resolveReverseGeocodeEndpoint() {
 async function handleCameraCaptured(rawFile) {
     if (!rawFile) return;
     localError.value = "";
+    processingMessage.value = "Mengambil Alamat GPS & Timestamp (≤ 100 KB)...";
     isProcessing.value = true;
 
     try {
@@ -206,10 +214,95 @@ async function handleCameraCaptured(rawFile) {
         }
 
         lastStampText.value = stampText;
+        photoSource.value = "camera";
         emit("update:modelValue", finalFile);
     } catch (e) {
         localError.value =
             e?.message || "Gagal memproses foto dari kamera. Silakan foto ulang.";
+    } finally {
+        isProcessing.value = false;
+    }
+}
+
+function openGalleryPicker() {
+    if (isProcessing.value || !props.allowGallery) return;
+    localError.value = "";
+    galleryInputRef.value?.click();
+}
+
+async function normalizeImageToJpegIfNeeded(file) {
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    if (allowedTypes.includes(String(file.type || "").toLowerCase()) && file.size <= ASSET_MAX_IMAGE_BYTES) {
+        return file;
+    }
+    const res = await compressImageToMaxBytes(file, ASSET_MAX_IMAGE_BYTES);
+    const out = res?.file instanceof File
+        ? res.file
+        : new File([res?.file || res], `klarifikasi_${Date.now()}.jpg`, {
+              type: "image/jpeg",
+              lastModified: Date.now(),
+          });
+    if (!allowedTypes.includes(String(out.type || "").toLowerCase())) {
+        const bitmapUrl = URL.createObjectURL(out);
+        try {
+            const img = await new Promise((resolve, reject) => {
+                const el = new Image();
+                el.onload = () => resolve(el);
+                el.onerror = reject;
+                el.src = bitmapUrl;
+            });
+            const canvas = document.createElement("canvas");
+            const maxDim = 1024;
+            const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+            canvas.width = Math.max(1, Math.round((img.naturalWidth || 800) * scale));
+            canvas.height = Math.max(1, Math.round((img.naturalHeight || 600) * scale));
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+            const converted = new File([blob], `klarifikasi_${Date.now()}.jpg`, {
+                type: "image/jpeg",
+                lastModified: Date.now(),
+            });
+            const compressed = await compressImageToMaxBytes(converted, ASSET_MAX_IMAGE_BYTES);
+            return compressed?.file instanceof File ? compressed.file : converted;
+        } finally {
+            URL.revokeObjectURL(bitmapUrl);
+        }
+    }
+    return out;
+}
+
+async function handleGalleryFileChange(event) {
+    const rawFile = event?.target?.files?.[0];
+    if (event?.target) {
+        event.target.value = "";
+    }
+    if (!rawFile) return;
+
+    if (!String(rawFile.type || "").startsWith("image/") && !/\.(jpe?g|png|webp|heic|heif|bmp)$/i.test(rawFile.name || "")) {
+        localError.value = "File yang dipilih harus berupa gambar (JPG, PNG, atau WEBP).";
+        return;
+    }
+
+    localError.value = "";
+    processingMessage.value = "Memproses foto dari galeri (≤ 100 KB, tanpa timemark)...";
+    isProcessing.value = true;
+
+    try {
+        // Ambil foto dari galeri TANPA menempelkan timemark apa pun
+        const finalFile = await normalizeImageToJpegIfNeeded(rawFile);
+
+        if (finalFile.size > ASSET_MAX_IMAGE_BYTES) {
+            localError.value =
+                "Ukuran foto galeri masih melebihi batas maksimal 100 KB. Silakan pilih gambar lain.";
+            return;
+        }
+
+        lastStampText.value = "";
+        photoSource.value = "gallery";
+        emit("update:modelValue", finalFile);
+    } catch (e) {
+        localError.value =
+            e?.message || "Gagal memproses foto dari galeri. Silakan pilih file lain.";
     } finally {
         isProcessing.value = false;
     }
@@ -236,19 +329,35 @@ onBeforeUnmount(() => {
                 <span v-if="required" class="text-rose-600">*</span>
             </label>
             <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                    Wajib Selfie Keadaan Sekitar
-                </span>
-                <button
-                    type="button"
-                    @click="isExampleOpen = true"
-                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 hover:bg-sky-200 text-sky-800 border border-sky-300 transition-colors cursor-pointer"
-                >
-                    <Eye class="h-3 w-3 shrink-0" />
-                    <span>Contoh</span>
-                </button>
+                <template v-if="allowGallery">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
+                        Kamera / Galeri (Galeri Tanpa Timemark)
+                    </span>
+                </template>
+                <template v-else>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                        Wajib Selfie Keadaan Sekitar
+                    </span>
+                    <button
+                        type="button"
+                        @click="isExampleOpen = true"
+                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 hover:bg-sky-200 text-sky-800 border border-sky-300 transition-colors cursor-pointer"
+                    >
+                        <Eye class="h-3 w-3 shrink-0" />
+                        <span>Contoh</span>
+                    </button>
+                </template>
             </div>
         </div>
+
+        <input
+            v-if="allowGallery"
+            ref="galleryInputRef"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/*"
+            class="hidden"
+            @change="handleGalleryFileChange"
+        />
 
         <!-- Pratinjau Foto -->
         <div
@@ -263,24 +372,61 @@ onBeforeUnmount(() => {
             <div class="flex items-center justify-between gap-2 px-3 py-2 bg-white border-t border-slate-200 text-[11px] flex-wrap">
                 <span class="inline-flex items-center gap-1 font-bold text-emerald-700">
                     <CheckCircle2 class="h-3.5 w-3.5 shrink-0" />
-                    <span v-if="modelValue">
+                    <span v-if="modelValue && photoSource === 'gallery'">
+                        Foto Galeri Tanpa Timemark ({{ sizeLabel }})
+                    </span>
+                    <span v-else-if="modelValue">
                         Foto + Timestamp ({{ sizeLabel }}){{ lastStampText ? ` • ${lastStampText}` : "" }}
                     </span>
                     <span v-else>Foto Tersimpan Sebelumnya</span>
                 </span>
-                <button
-                    type="button"
-                    @click="openCameraModal"
-                    :disabled="isProcessing"
-                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10.5px] cursor-pointer disabled:opacity-50"
-                >
-                    <RefreshCw class="h-3 w-3" />
-                    <span>Foto Ulang</span>
-                </button>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <button
+                        v-if="allowGallery"
+                        type="button"
+                        @click="openGalleryPicker"
+                        :disabled="isProcessing"
+                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[10.5px] cursor-pointer disabled:opacity-50"
+                    >
+                        <ImageIcon class="h-3 w-3" />
+                        <span>Ganti Galeri</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="openCameraModal"
+                        :disabled="isProcessing"
+                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10.5px] cursor-pointer disabled:opacity-50"
+                    >
+                        <RefreshCw class="h-3 w-3" />
+                        <span>Foto Ulang</span>
+                    </button>
+                </div>
             </div>
         </div>
 
-        <!-- Tombol Buka Kamera Jika Belum Ada Foto -->
+        <!-- Tombol Ambil Foto / Galeri Jika Belum Ada Foto -->
+        <div v-else-if="allowGallery" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+                type="button"
+                @click="openCameraModal"
+                :disabled="isProcessing"
+                class="w-full py-3 px-4 rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/70 hover:bg-emerald-100/70 text-emerald-900 font-extrabold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+            >
+                <Loader2 v-if="isProcessing" class="h-4 w-4 animate-spin text-emerald-700" />
+                <Camera v-else class="h-4 w-4 text-emerald-700" />
+                <span>{{ isProcessing ? processingMessage : "Ambil Foto (Kamera)" }}</span>
+            </button>
+            <button
+                type="button"
+                @click="openGalleryPicker"
+                :disabled="isProcessing"
+                class="w-full py-3 px-4 rounded-xl border-2 border-dashed border-sky-400 bg-sky-50/70 hover:bg-sky-100/70 text-sky-900 font-extrabold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
+            >
+                <ImageIcon class="h-4 w-4 text-sky-700 shrink-0" />
+                <span>Pilih dari Galeri</span>
+            </button>
+        </div>
+
         <button
             v-else
             type="button"
@@ -290,7 +436,7 @@ onBeforeUnmount(() => {
         >
             <Loader2 v-if="isProcessing" class="h-4 w-4 animate-spin text-emerald-700" />
             <Camera v-else class="h-4 w-4 text-emerald-700" />
-            <span>{{ isProcessing ? "Mengambil Alamat GPS & Timestamp (≤ 100 KB)..." : "Ambil Foto" }}</span>
+            <span>{{ isProcessing ? processingMessage : "Ambil Foto" }}</span>
         </button>
 
         <p v-if="localError || error" class="text-[11px] font-bold text-rose-600 flex items-center gap-1">
@@ -302,13 +448,14 @@ onBeforeUnmount(() => {
             :show="isCameraOpen"
             :title="cameraTitle || 'Dokumentasi Kegiatan'"
             :z-index-class="zIndexClass"
-            :allow-gallery-fallback="false"
-            :allow-camera-switch="false"
-            default-facing-mode="user"
+            :allow-gallery-fallback="allowGallery"
+            :allow-camera-switch="allowGallery"
+            :default-facing-mode="allowGallery ? 'environment' : 'user'"
             :show-timemark-overlay="true"
             :timemark-meta="timemarkMeta"
             @close="isCameraOpen = false"
             @capture="handleCameraCaptured"
+            @fallback-file="openGalleryPicker"
         />
 
         <!-- Modal Contoh Foto Selfie Keadaan Sekitar -->

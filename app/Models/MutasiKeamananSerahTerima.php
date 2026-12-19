@@ -22,6 +22,8 @@ class MutasiKeamananSerahTerima extends Model
             'latitude' => 'float',
             'longitude' => 'float',
             'snapshot_petugas' => 'array',
+            'is_klarifikasi' => 'boolean',
+            'waktu_klarifikasi' => 'datetime',
         ];
     }
 

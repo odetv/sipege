@@ -60,6 +60,7 @@ Route::prefix('api/wilayah')->middleware('throttle:60,1')->group(function () {
 Route::prefix('lapor-keamanan')->middleware('throttle:60,1')->name('keamanan.public-')->group(function () {
     Route::get('/{token}', [KeamananController::class, 'publicForm'])->name('form');
     Route::post('/{token}/jam', [KeamananController::class, 'publicStoreJam'])->name('store-jam');
+    Route::post('/{token}/klarifikasi', [KeamananController::class, 'publicStoreKlarifikasi'])->name('store-klarifikasi');
     Route::post('/{token}/izin', [KeamananController::class, 'publicStoreIzin'])->name('store-izin');
     Route::put('/{token}/izin/{id}/kembali', [KeamananController::class, 'publicKembaliIzin'])->name('kembali-izin');
     Route::post('/{token}/sedang-diluar', [KeamananController::class, 'publicStoreSedangDiluar'])->name('store-sedang-diluar');

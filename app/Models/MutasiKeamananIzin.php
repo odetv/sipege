@@ -31,6 +31,10 @@ class MutasiKeamananIzin extends Model
             'durasi_keluar_menit' => 'integer',
             'durasi_total_menit' => 'integer',
             'snapshot_petugas' => 'array',
+            'is_klarifikasi_keluar' => 'boolean',
+            'is_klarifikasi_diluar' => 'boolean',
+            'is_klarifikasi_kembali' => 'boolean',
+            'waktu_klarifikasi' => 'datetime',
         ];
     }
 
