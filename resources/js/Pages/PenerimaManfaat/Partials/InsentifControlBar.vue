@@ -14,7 +14,6 @@ import {
     RefreshCw,
     Building2,
     Info,
-    Sparkles,
     CheckCircle2,
     HeartPulse,
     ChevronDown,
@@ -146,7 +145,7 @@ function getKomponenLabel(val) {
                         class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold shadow-2xs cursor-default w-full sm:w-auto min-w-0"
                         title="Pembayaran insentif untuk periode ini telah diajukan ke Menu Transaksi (Status: Ditunda) dan sedang menunggu verifikasi"
                     >
-                        <Clock class="h-4 w-4 shrink-0 text-amber-600 animate-pulse" />
+                        <Clock class="h-4 w-4 shrink-0 text-amber-600" />
                         <span class="truncate">Telah Diajukan</span>
                     </button>
                 </template>
@@ -157,7 +156,7 @@ function getKomponenLabel(val) {
                         type="button"
                         @click="$emit('ajukanPembayaran')"
                         :disabled="isSubmittingTrx"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer w-full sm:w-auto min-w-0"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer w-full sm:w-auto min-w-0"
                         :title="statusPengajuan === 'Ditolak' ? 'Pengajuan sebelumnya Ditolak di Menu Transaksi. Klik untuk mengajukan ulang.' : 'Ajukan pembayaran insentif PIC KPM ke Menu Transaksi Keuangan dengan status Ditunda'"
                     >
                         <RefreshCw v-if="isSubmittingTrx" class="h-4 w-4 shrink-0 animate-spin" />
@@ -190,11 +189,14 @@ function getKomponenLabel(val) {
                     </button>
 
                     <!-- Backdrop Click Outside -->
-                    <div
+                    <button
                         v-if="isDownloadDropdownOpen"
-                        class="fixed inset-0 z-40"
+                        type="button"
+                        aria-label="Tutup menu unduhan"
+                        tabindex="-1"
+                        class="fixed inset-0 z-40 cursor-default"
                         @click="isDownloadDropdownOpen = false"
-                    ></div>
+                    ></button>
 
                     <!-- Dropdown Menu -->
                     <div
@@ -381,7 +383,7 @@ function getKomponenLabel(val) {
                 <div class="flex items-center gap-2 flex-wrap">
                     <span class="font-extrabold text-slate-800 flex items-center gap-1.5">
                         <span
-                            class="w-2.5 h-2.5 rounded-full"
+                            class="w-2.5 h-2.5 rounded-sm"
                             :class="selectedAturan === 'aturan_2' ? 'bg-emerald-600 ring-2 ring-emerald-200' : 'bg-blue-600 ring-2 ring-blue-200'"
                         ></span>
                         <span>Rumus Aktif:</span>
@@ -390,9 +392,9 @@ function getKomponenLabel(val) {
                     <!-- Penjelasan Aturan 2 -->
                     <template v-if="selectedAturan === 'aturan_2'">
                         <span class="px-2 py-0.5 rounded-lg bg-emerald-100/80 border border-emerald-300 font-bold text-emerald-900 flex items-center gap-1.5">
-                            <Sparkles class="w-3 h-3 text-emerald-700 shrink-0" />
+                            <CheckCircle2 class="w-3 h-3 text-emerald-700 shrink-0" />
                             <span>Aturan 2: SK No. 63551 Tahun 2026</span>
-                            <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-600 text-white">AKTIF</span>
+                            <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-700 text-white">AKTIF</span>
                         </span>
                         <span class="px-2 py-0.5 rounded-lg bg-indigo-100/90 border border-indigo-300 font-bold text-indigo-950 flex items-center gap-1.5">
                             <Users class="w-3 h-3 text-indigo-700 shrink-0" />

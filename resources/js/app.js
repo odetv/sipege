@@ -16,17 +16,54 @@ import {
 } from "@/Services/navigationSkeletonState";
 import { initFormNavigationGuard } from "@/Services/formNavigationGuard";
 import PageRouteSkeleton from "@/Components/Skeletons/PageRouteSkeleton.vue";
+import { resolvePageMeta } from "@/Services/pageMeta";
 
 const appName = import.meta.env.VITE_APP_NAME || "SIPEGE";
+
+function syncDocumentLinkMeta(inertiaPage) {
+    if (typeof document === "undefined") return;
+    const resolved = resolvePageMeta(inertiaPage);
+    const unitName = inertiaPage?.props?.unitSppg?.nama;
+    const currentUrl = typeof window !== "undefined" ? window.location.href : "";
+
+    const rawTitle = document.title || appName;
+    const effectiveTitle =
+        resolved?.fullTitle
+            ? `${resolved.fullTitle} - ${appName}`
+            : rawTitle;
+    const effectiveDescription =
+        resolved?.description
+            ? unitName
+                ? `${resolved.description} (${unitName})`
+                : resolved.description
+            : null;
+
+    const setMetaContent = (selector, value) => {
+        if (!value) return;
+        const el = document.querySelector(selector);
+        if (el) el.setAttribute("content", value);
+    };
+
+    setMetaContent('meta[property="og:title"]', effectiveTitle);
+    setMetaContent('meta[name="twitter:title"]', effectiveTitle);
+    setMetaContent('meta[property="og:url"]', currentUrl);
+    if (effectiveDescription) {
+        setMetaContent('meta[name="description"]', effectiveDescription);
+        setMetaContent('meta[property="og:description"]', effectiveDescription);
+        setMetaContent('meta[name="twitter:description"]', effectiveDescription);
+    }
+}
 
 initFormNavigationGuard();
 initNavigationSkeletonListeners();
 
 router.on("success", (event) => {
-    const logos = event.detail?.page?.props?.resolvedLogos;
+    const pageObj = event.detail?.page;
+    const logos = pageObj?.props?.resolvedLogos;
     if (logos && typeof logos === "object") {
         syncResolvedLogos(logos);
     }
+    requestAnimationFrame(() => syncDocumentLinkMeta(pageObj));
 });
 
 createInertiaApp({

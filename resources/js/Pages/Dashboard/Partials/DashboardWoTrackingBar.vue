@@ -12,7 +12,6 @@ import {
     Clock,
     AlertCircle,
     ArrowRight,
-    Sparkles,
     Calendar,
     Users,
     ChevronRight,
@@ -136,11 +135,11 @@ const dateStatus = computed(() => {
     if (!activeWorkOrder.value || !activeWorkOrder.value.tanggal) return null;
     const tgl = (activeWorkOrder.value.tanggal || '').substring(0, 10);
     if (tgl === todayStr) {
-        return { label: "⭐ Menu Hari Ini", type: "today", badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-300 font-black shadow-2xs" };
+        return { label: "Menu Hari Ini", type: "today", badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-300 font-bold" };
     } else if (tgl > todayStr) {
-        return { label: "📅 Menu Rencana Mendatang", type: "upcoming", badgeClass: "bg-blue-50 text-blue-800 border-blue-300 font-bold" };
+        return { label: "Menu Rencana Mendatang", type: "upcoming", badgeClass: "bg-blue-50 text-blue-800 border-blue-300 font-bold" };
     } else {
-        return { label: "🕒 Riwayat Menu Terdahulu", type: "past", badgeClass: "bg-slate-100 text-slate-700 border-slate-300 font-medium" };
+        return { label: "Riwayat Menu Terdahulu", type: "past", badgeClass: "bg-slate-100 text-slate-700 border-slate-300 font-medium" };
     }
 });
 
@@ -359,37 +358,30 @@ function formatTanggalIndo(tgl) {
 <template>
     <div class="mb-6">
         <Card class="border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden bg-white max-w-full">
-            <!-- Header Bar -->
-            <div class="p-4 sm:p-5 border-b border-slate-100 bg-gradient-to-r from-slate-50 via-white to-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-4 overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-4 overflow-hidden">
                 <div class="flex items-start sm:items-center gap-3 min-w-0">
-                    <div class="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 shadow-2xs mt-0.5 sm:mt-0">
-                        <Activity class="h-5 w-5" />
+                    <div class="h-10 w-10 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                        <Activity class="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2 flex-wrap">
                             <h3 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
-                                Tracking Progres Work Order & Produksi MBG
+                                Tracking Progres Work Order &amp; Produksi MBG
                             </h3>
                             <span
                                 v-if="activeWorkOrder"
                                 :class="[
-                                    'px-2 py-0.5 text-[10.5px] font-bold rounded-md border inline-flex items-center gap-1 shadow-2xs',
-                                    trackingState.statusColor === 'emerald' ? 'bg-emerald-50 text-emerald-700 border-emerald-300' :
-                                    trackingState.statusColor === 'blue' ? 'bg-blue-50 text-blue-700 border-blue-300' :
-                                    trackingState.statusColor === 'rose' ? 'bg-rose-50 text-rose-700 border-rose-300' :
-                                    'bg-amber-50 text-amber-700 border-amber-300'
+                                    'px-2 py-0.5 text-[11px] font-bold rounded-md border inline-flex items-center gap-1',
+                                    trackingState.statusColor === 'emerald' ? 'bg-emerald-50 text-emerald-800 border-emerald-300' :
+                                    trackingState.statusColor === 'blue' ? 'bg-blue-50 text-blue-800 border-blue-300' :
+                                    trackingState.statusColor === 'rose' ? 'bg-rose-50 text-rose-800 border-rose-300' :
+                                    'bg-amber-50 text-amber-900 border-amber-300'
                                 ]"
                             >
-                                <span class="h-1.5 w-1.5 rounded-full" :class="[
-                                    trackingState.statusColor === 'emerald' ? 'bg-emerald-500' :
-                                    trackingState.statusColor === 'blue' ? 'bg-blue-500 animate-pulse' :
-                                    trackingState.statusColor === 'rose' ? 'bg-rose-500' :
-                                    'bg-amber-500 animate-pulse'
-                                ]"></span>
                                 {{ trackingState.statusLabel }}
                             </span>
                         </div>
-                        <p class="text-xs text-slate-500 mt-0.5">
+                        <p class="text-xs text-slate-600 mt-0.5">
                             Pantau tahapan perencanaan gizi, verifikasi belanja bahan baku, hingga status siap produksi makanan bergizi.
                         </p>
                     </div>
@@ -399,72 +391,71 @@ function formatTanggalIndo(tgl) {
                 <div class="flex items-center gap-2 w-full md:w-auto flex-wrap sm:flex-nowrap min-w-0">
                     <div v-if="workOrders.length > 1" class="relative flex-1 sm:flex-none min-w-0 w-full sm:w-auto">
                         <select
+                            aria-label="Pilih Work Order untuk dipantau"
                             :value="activeWorkOrder?.id"
                             @change="onSelectWo($event.target.value)"
-                            class="w-full sm:w-auto max-w-full text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-2 pr-8 text-slate-700 hover:border-slate-300 focus:ring-2 focus:ring-primary/20 focus:border-primary shadow-2xs transition-colors cursor-pointer truncate"
+                            class="w-full sm:w-auto max-w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl px-3 py-2 pr-8 text-slate-800 hover:border-slate-400 focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors cursor-pointer truncate"
                         >
-                            <optgroup v-if="categorizedWorkOrders.today.length > 0" label="⭐ Menu Hari Ini">
+                            <optgroup v-if="categorizedWorkOrders.today.length > 0" label="Menu Hari Ini">
                                 <option
                                     v-for="w in categorizedWorkOrders.today"
                                     :key="w.id"
                                     :value="w.id"
                                 >
-                                    ⭐ Hari Ini • {{ w.id }} • {{ w.metode_wo === 'manual' ? '[Manual] ' : '[Otomatis] ' }}{{ w.nama }} ({{ formatTanggalIndo(w.tanggal) }})
+                                    Hari Ini • {{ w.id }} • {{ w.metode_wo === 'manual' ? '[Manual] ' : '[Otomatis] ' }}{{ w.nama }} ({{ formatTanggalIndo(w.tanggal) }})
                                 </option>
                             </optgroup>
 
-                            <optgroup v-if="categorizedWorkOrders.upcoming.length > 0" label="📅 Menu Rencana Mendatang">
+                            <optgroup v-if="categorizedWorkOrders.upcoming.length > 0" label="Menu Rencana Mendatang">
                                 <option
                                     v-for="w in categorizedWorkOrders.upcoming"
                                     :key="w.id"
                                     :value="w.id"
                                 >
-                                    📅 {{ w.id }} • {{ w.metode_wo === 'manual' ? '[Manual] ' : '[Otomatis] ' }}{{ w.nama }} ({{ formatTanggalIndo(w.tanggal) }})
+                                    {{ w.id }} • {{ w.metode_wo === 'manual' ? '[Manual] ' : '[Otomatis] ' }}{{ w.nama }} ({{ formatTanggalIndo(w.tanggal) }})
                                 </option>
                             </optgroup>
 
-                            <optgroup v-if="categorizedWorkOrders.past.length > 0" label="🕒 Riwayat Menu Terdahulu">
+                            <optgroup v-if="categorizedWorkOrders.past.length > 0" label="Riwayat Menu Terdahulu">
                                 <option
                                     v-for="w in categorizedWorkOrders.past"
                                     :key="w.id"
                                     :value="w.id"
                                 >
-                                    🕒 {{ w.id }} • {{ w.metode_wo === 'manual' ? '[Manual] ' : '[Otomatis] ' }}{{ w.nama }} ({{ formatTanggalIndo(w.tanggal) }})
+                                    {{ w.id }} • {{ w.metode_wo === 'manual' ? '[Manual] ' : '[Otomatis] ' }}{{ w.nama }} ({{ formatTanggalIndo(w.tanggal) }})
                                 </option>
                             </optgroup>
                         </select>
                     </div>
 
-                    <!-- Tombol Cepat Kembali ke Menu Hari Ini jika sedang melihat menu terdahulu/mendatang -->
                     <button
                         v-if="todayWorkOrder && activeWorkOrder && activeWorkOrder.id !== todayWorkOrder.id"
                         type="button"
                         @click="selectTodayWo"
-                        class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer shrink-0"
+                        class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                         title="Kembali ke Work Order Hari Ini"
                     >
-                        <Sparkles class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                        <Calendar class="h-3.5 w-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
                         <span>Menu Hari Ini</span>
                     </button>
 
-                    <!-- Tombol Navigasi Cepat Sesuai Jenis WO -->
                     <Link
                         v-if="isManualWo"
                         :href="route('work-order.daftar')"
-                        class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer shrink-0"
+                        class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                         title="Buka Halaman Daftar Work Order Manual"
                     >
                         <span>Daftar WO</span>
-                        <ChevronRight class="h-3.5 w-3.5 text-amber-600" />
+                        <ChevronRight class="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
                     </Link>
                     <Link
                         v-else
                         :href="route('gizi.daftar-menu')"
-                        class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer shrink-0"
+                        class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                         title="Buka Halaman Tabel Daftar Menu"
                     >
                         <span>Daftar Menu</span>
-                        <ChevronRight class="h-3.5 w-3.5 text-slate-400" />
+                        <ChevronRight class="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
                     </Link>
                 </div>
             </div>
@@ -472,49 +463,48 @@ function formatTanggalIndo(tgl) {
             <!-- Content Area -->
             <div v-if="activeWorkOrder" class="p-5 sm:p-6 space-y-6">
                 <!-- Info Banner Menu Aktif -->
-                <div class="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <div class="space-y-1">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <span class="font-mono font-bold text-primary bg-primary/10 px-2 py-0.5 rounded text-[11px]">
+                            <span class="font-mono font-bold text-blue-800 bg-blue-100 px-2 py-0.5 rounded text-[11px]">
                                 {{ activeWorkOrder.id }}
                             </span>
                             <span class="font-bold text-slate-900 text-sm">
                                 {{ activeWorkOrder.nama }}
                             </span>
-                            <!-- Badge Jenis WO -->
                             <span
                                 v-if="isManualWo"
-                                class="px-2 py-0.5 text-[10px] font-extrabold rounded-md border bg-amber-100 text-amber-900 border-amber-300 flex items-center gap-1 shadow-2xs"
+                                class="px-2 py-0.5 text-[10.5px] font-bold rounded-md border bg-amber-100 text-amber-900 border-amber-300"
                             >
-                                ✍️ WO MANUAL
+                                WO MANUAL
                             </span>
                             <span
                                 v-else
-                                class="px-2 py-0.5 text-[10px] font-extrabold rounded-md border bg-blue-100 text-blue-900 border-blue-300 flex items-center gap-1 shadow-2xs"
+                                class="px-2 py-0.5 text-[10.5px] font-bold rounded-md border bg-blue-100 text-blue-900 border-blue-300"
                             >
-                                ⚡ WO OTOMATIS
+                                WO OTOMATIS
                             </span>
                             <span
                                 v-if="dateStatus"
-                                :class="['px-2 py-0.5 text-[10px] font-bold rounded-md border', dateStatus.badgeClass]"
+                                :class="['px-2 py-0.5 text-[10.5px] font-bold rounded-md border', dateStatus.badgeClass]"
                             >
                                 {{ dateStatus.label }}
                             </span>
                         </div>
-                        <div class="flex items-center gap-3 text-slate-500 font-medium text-[11.5px] flex-wrap">
+                        <div class="flex items-center gap-3 text-slate-600 font-medium text-xs flex-wrap">
                             <span class="flex items-center gap-1">
-                                <Calendar class="h-3.5 w-3.5 text-slate-400" />
+                                <Calendar class="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
                                 Distribusi: <strong>{{ formatTanggalIndo(activeWorkOrder.tanggal) }}</strong>
                             </span>
-                            <span>•</span>
+                            <span>&bull;</span>
                             <span class="flex items-center gap-1">
-                                <Users class="h-3.5 w-3.5 text-slate-400" />
+                                <Users class="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
                                 Sasaran: <strong>{{ Number(activeWorkOrder.total_porsi || 0).toLocaleString('id-ID') }} Porsi</strong> ({{ activeWorkOrder.porsi_pk || 0 }} PK / {{ activeWorkOrder.porsi_pb || 0 }} PB)
                             </span>
                             <template v-if="activeWorkOrder.sub_menus && activeWorkOrder.sub_menus.length > 0">
-                                <span>•</span>
-                                <span class="flex items-center gap-1 text-slate-600">
-                                    <Utensils class="h-3.5 w-3.5 text-slate-400" />
+                                <span>&bull;</span>
+                                <span class="flex items-center gap-1 text-slate-700">
+                                    <Utensils class="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
                                     Komponen: <strong>{{ activeWorkOrder.sub_menus.join(', ') }}</strong>
                                 </span>
                             </template>
@@ -583,19 +573,19 @@ function formatTanggalIndo(tgl) {
                         <div class="relative flex flex-col items-center self-stretch shrink-0">
                             <!-- Node Circle -->
                             <div
-                                class="h-10 w-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 transition-all border-2 shadow-xs z-10"
+                                class="h-10 w-10 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border-2 z-10"
                                 :class="[
                                     step.isWarning
-                                        ? 'border-rose-600 bg-rose-600 text-white ring-4 ring-rose-100 animate-pulse'
+                                        ? 'border-rose-700 bg-rose-700 text-white ring-4 ring-rose-100'
                                         : step.isCompleted
                                           ? (trackingState.percent === 100
-                                              ? 'border-emerald-600 bg-emerald-600 text-white ring-4 ring-emerald-100 shadow-emerald-200'
+                                              ? 'border-emerald-700 bg-emerald-700 text-white ring-4 ring-emerald-100'
                                               : (step.id === steps.length 
-                                                  ? 'border-emerald-600 bg-emerald-600 text-white ring-4 ring-emerald-100 shadow-emerald-200' 
+                                                  ? 'border-emerald-700 bg-emerald-700 text-white ring-4 ring-emerald-100' 
                                                   : 'border-primary bg-primary text-white ring-4 ring-primary/20'))
                                           : step.isActive
-                                            ? 'border-amber-500 bg-amber-500 text-white ring-4 ring-amber-100 animate-pulse'
-                                            : 'border-slate-300 bg-slate-100 text-slate-400'
+                                            ? 'border-amber-700 bg-amber-700 text-white ring-4 ring-amber-100'
+                                            : 'border-slate-300 bg-slate-100 text-slate-600'
                                 ]"
                             >
                                 <Check v-if="step.isCompleted && !step.isWarning" class="h-5 w-5 stroke-[3] text-white" />
@@ -687,19 +677,19 @@ function formatTanggalIndo(tgl) {
                             class="relative z-10 flex flex-col items-center"
                         >
                             <div
-                                class="h-11 w-11 rounded-full flex items-center justify-center font-bold text-xs shrink-0 transition-all border-2 shadow-xs"
+                                class="h-11 w-11 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border-2"
                                 :class="[
                                     step.isWarning
-                                        ? 'border-rose-600 bg-rose-600 text-white ring-4 ring-rose-100 animate-pulse'
+                                        ? 'border-rose-700 bg-rose-700 text-white ring-4 ring-rose-100'
                                         : step.isCompleted
                                           ? (trackingState.percent === 100
-                                              ? 'border-emerald-600 bg-emerald-600 text-white ring-4 ring-emerald-100 shadow-emerald-200'
+                                              ? 'border-emerald-700 bg-emerald-700 text-white ring-4 ring-emerald-100'
                                               : (step.id === steps.length 
-                                                  ? 'border-emerald-600 bg-emerald-600 text-white ring-4 ring-emerald-100 shadow-emerald-200' 
+                                                  ? 'border-emerald-700 bg-emerald-700 text-white ring-4 ring-emerald-100' 
                                                   : 'border-primary bg-primary text-white ring-4 ring-primary/20'))
                                           : step.isActive
-                                            ? 'border-amber-500 bg-amber-500 text-white ring-4 ring-amber-100 animate-pulse'
-                                            : 'border-slate-300 bg-slate-100 text-slate-400'
+                                            ? 'border-amber-700 bg-amber-700 text-white ring-4 ring-amber-100'
+                                            : 'border-slate-300 bg-slate-100 text-slate-600'
                                 ]"
                             >
                                 <Check v-if="step.isCompleted && !step.isWarning" class="h-5 w-5 stroke-[3] text-white" />
@@ -760,8 +750,8 @@ function formatTanggalIndo(tgl) {
 
                 <!-- Footer Quick Action CTA -->
                 <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-                    <div class="flex items-start gap-2 text-slate-600 font-medium">
-                        <Sparkles class="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                    <div class="flex items-start gap-2 text-slate-700 font-medium">
+                        <CheckCircle2 class="h-4 w-4 text-blue-700 shrink-0 mt-0.5" aria-hidden="true" />
                         
                         <!-- Helper Text Khusus WO Manual -->
                         <template v-if="isManualWo">

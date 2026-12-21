@@ -214,9 +214,8 @@ function getCurrentLocation() {
       isLocating.value = false;
     },
     (err) => {
-      console.warn('Geolocation error:', err);
       isLocating.value = false;
-      locationError.value = 'Gagal mengakses GPS. Pastikan izin lokasi aktif.';
+      locationError.value = err?.message ? `Gagal mengakses GPS (${err.message}). Pastikan izin lokasi aktif.` : 'Gagal mengakses GPS. Pastikan izin lokasi aktif.';
     },
     { enableHighAccuracy: true, timeout: 10000 }
   );
@@ -314,7 +313,7 @@ onBeforeUnmount(() => {
           :disabled="isLocating"
           className="h-7 px-2 text-xs flex items-center gap-1 bg-white hover:bg-slate-50"
         >
-          <Crosshair class="h-3.5 w-3.5 text-primary animate-pulse" v-if="isLocating" />
+          <Loader2 class="h-3.5 w-3.5 text-primary animate-spin" v-if="isLocating" />
           <Navigation class="h-3.5 w-3.5 text-primary" v-else />
           <span>{{ isLocating ? 'Mencari...' : 'Lokasi Saya' }}</span>
         </Button>
@@ -340,10 +339,10 @@ onBeforeUnmount(() => {
 
       <div
         v-if="isMapLoading"
-        class="absolute inset-0 bg-slate-100 animate-pulse flex flex-col items-center justify-center gap-2 z-10 pointer-events-none"
+        class="absolute inset-0 bg-slate-100 flex flex-col items-center justify-center gap-2 z-10 pointer-events-none"
       >
-        <MapPin class="w-7 h-7 text-slate-300" />
-        <span class="text-[11px] font-semibold text-slate-400">Memuat peta lokasi...</span>
+        <MapPin class="w-7 h-7 text-slate-500" />
+        <span class="text-[11px] font-semibold text-slate-600">Memuat peta lokasi...</span>
       </div>
 
       <div
@@ -357,7 +356,7 @@ onBeforeUnmount(() => {
       {{ locationError }}
     </p>
 
-    <p v-if="!readonly" class="text-[11px] text-slate-500 flex items-center gap-1">
+    <p v-if="!readonly" class="text-[11px] text-slate-600 flex items-center gap-1">
       <span>* Klik pada area peta atau gunakan tombol "Lokasi Saya" untuk menentukan pin poin koordinat Anda.</span>
     </p>
   </div>

@@ -20,7 +20,7 @@ import {
     Loader2,
     CheckCircle2,
     BookOpen,
-    Sparkles,
+    Minimize2,
     PlusCircle,
     X,
 } from "lucide-vue-next";
@@ -611,7 +611,7 @@ async function handleCompressAllStoredPhotos() {
             };
         }
         storedCompressionModal.value = false;
-        uploadSuccess.value = `${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} → ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`;
+        uploadSuccess.value = `${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} menjadi ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`;
     } catch (err) {
         uploadError.value =
             err?.response?.data?.message ||
@@ -774,11 +774,11 @@ async function handleDownloadPdf() {
             <div v-else class="space-y-6">
             <!-- HERO HEADER CARD -->
             <div
-                class="rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 p-5 sm:p-6 text-white shadow-lg border border-slate-800/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+                class="rounded-2xl bg-slate-900 p-5 sm:p-6 text-white shadow-sm border border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
             >
                 <div class="space-y-1.5 min-w-0">
                     <div
-                        class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-bold"
+                        class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-800 border border-slate-700 text-blue-200 text-xs font-bold"
                     >
                         <CalendarRange class="h-3.5 w-3.5" />
                         <span>Periode {{ periodeText }}</span>
@@ -809,7 +809,7 @@ async function handleDownloadPdf() {
                                 ? 'Belum ada Work Order pada rentang tanggal ini'
                                 : 'Pratinjau PDF'
                         "
-                        class="h-10 px-4 rounded-xl font-bold bg-white/10 hover:bg-white/15 disabled:opacity-50 disabled:cursor-not-allowed text-white border-white/25 cursor-pointer gap-2 backdrop-blur-xs text-xs sm:text-sm"
+                        class="h-10 px-4 rounded-xl font-bold bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-white border-slate-700 cursor-pointer gap-2 text-xs sm:text-sm"
                     >
                         <Loader2
                             v-if="isGeneratingPdf"
@@ -828,7 +828,7 @@ async function handleDownloadPdf() {
                                 ? 'Wajib minimal 4 foto dokumentasi pada setiap Work Order'
                                 : 'Download PDF'
                         "
-                        class="h-10 px-4 rounded-xl font-bold bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-400 hover:to-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white border-0 shadow-md shadow-blue-600/30 cursor-pointer gap-2 text-xs sm:text-sm"
+                        class="h-10 px-4 rounded-xl font-bold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white border-0 shadow-sm cursor-pointer gap-2 text-xs sm:text-sm"
                     >
                         <Loader2
                             v-if="isGeneratingPdf"
@@ -963,7 +963,7 @@ async function handleDownloadPdf() {
                                 </span>
                             </div>
                             <p
-                                class="text-[10px] text-slate-400 mt-0.5 truncate"
+                                class="text-[10.5px] text-slate-600 mt-0.5 truncate"
                             >
                                 PK
                                 {{
@@ -982,7 +982,7 @@ async function handleDownloadPdf() {
                     </div>
 
                     <div
-                        class="rounded-xl bg-gradient-to-br from-blue-50/90 via-white to-indigo-50/70 border border-blue-200/90 p-3.5 shadow-2xs flex items-center gap-3"
+                        class="rounded-xl bg-white border border-blue-200 p-3.5 shadow-2xs flex items-center gap-3"
                         :title="`Organoleptik: ${porsiRangeSummary.organoleptik.toLocaleString('id-ID')} | Sampel: ${porsiRangeSummary.sampel.toLocaleString('id-ID')} | Buffer: ${porsiRangeSummary.buffer.toLocaleString('id-ID')}`"
                     >
                         <div
@@ -1064,7 +1064,8 @@ async function handleDownloadPdf() {
                 <button
                     type="button"
                     @click="uploadSuccess = ''"
-                    class="text-emerald-600 hover:text-emerald-800 cursor-pointer shrink-0"
+                    aria-label="Tutup pesan berhasil unggah"
+                    class="text-emerald-700 hover:text-emerald-900 cursor-pointer shrink-0"
                 >
                     <X class="h-3.5 w-3.5" />
                 </button>
@@ -1091,14 +1092,14 @@ async function handleDownloadPdf() {
                 class="rounded-xl bg-sky-50 border border-sky-200/90 p-3.5 text-xs text-sky-950 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
             >
                 <div class="flex items-start gap-2.5">
-                    <Sparkles class="h-4 w-4 text-sky-600 shrink-0 mt-0.5" />
+                    <Minimize2 class="h-4 w-4 text-sky-700 shrink-0 mt-0.5" />
                     <div class="space-y-0.5">
                         <p class="font-bold">
                             Terdapat {{ oversizedStoredPhotos.length }} foto
                             tersimpan yang masih berukuran di atas 100 KB
                         </p>
                         <p class="text-[11px] text-sky-800">
-                            Anda dapat mengompresinya ke ≤ 100 KB per foto agar
+                            Anda dapat mengompresinya ke &le; 100 KB per foto agar
                             penyimpanan cloud/lokal lebih hemat tanpa perlu
                             mengunggah ulang secara manual.
                         </p>
@@ -1108,13 +1109,13 @@ async function handleDownloadPdf() {
                     type="button"
                     @click="storedCompressionModal = true"
                     :disabled="isCompressingAllStored"
-                    class="h-8 px-3.5 rounded-xl text-xs font-bold gap-1.5 shrink-0 cursor-pointer bg-sky-600 hover:bg-sky-700 text-white"
+                    class="h-8 px-3.5 rounded-xl text-xs font-bold gap-1.5 shrink-0 cursor-pointer bg-sky-700 hover:bg-sky-800 text-white"
                 >
                     <Loader2
                         v-if="isCompressingAllStored"
                         class="h-3.5 w-3.5 animate-spin"
                     />
-                    <Sparkles v-else class="h-3.5 w-3.5" />
+                    <Minimize2 v-else class="h-3.5 w-3.5" />
                     <span
                         >Tinjau &amp; Kompres ({{
                             oversizedStoredPhotos.length
@@ -1773,9 +1774,9 @@ async function handleDownloadPdf() {
                 >
                     <div>
                         <h3 class="text-sm font-bold text-slate-900">
-                            BAB III — Permasalahan, Kendala, dan Penanganan
+                            BAB III - Permasalahan, Kendala, dan Penanganan
                         </h3>
-                        <p class="text-xs text-slate-500">
+                        <p class="text-xs text-slate-600">
                             Status Kegiatan otomatis mendeteksi hari operasional
                             dari Work Order dan dapat diubah menjadi Operasional
                             atau Tidak Operasional beserta alasannya.
@@ -1820,7 +1821,7 @@ async function handleDownloadPdf() {
                                     </div>
                                     <div
                                         v-else
-                                        class="text-[10px] font-medium text-slate-400 mt-0.5"
+                                        class="text-[10.5px] font-medium text-slate-600 mt-0.5"
                                     >
                                         Tidak ada WO
                                     </div>
@@ -1829,9 +1830,10 @@ async function handleDownloadPdf() {
                                     <div class="space-y-1.5">
                                         <select
                                             :value="row.status"
+                                            aria-label="Status kegiatan hari ini"
                                             @change="handleKendalaStatusChange(row, $event)"
                                             :class="[
-                                                'w-full h-8 px-2.5 text-xs font-bold rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer',
+                                                'w-full h-8 px-2.5 text-xs font-bold rounded-lg border focus-visible:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer',
                                                 row.isOperasional
                                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                     : row.hasWo
@@ -1848,7 +1850,7 @@ async function handleDownloadPdf() {
                                         </select>
                                         <p
                                             v-if="!row.isOperasional && row.hasWo"
-                                            class="text-[10px] font-semibold text-amber-700"
+                                            class="text-[10.5px] font-semibold text-amber-700"
                                         >
                                             Diubah manual (terdapat WO aktif)
                                         </p>
@@ -1859,11 +1861,12 @@ async function handleDownloadPdf() {
                                             <input
                                                 v-model="row.alasan"
                                                 type="text"
+                                                aria-label="Alasan tidak operasional"
                                                 placeholder="Alasan tidak operasional (mis. Libur)"
-                                                class="w-full h-7 px-2 text-[11px] bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                                class="w-full h-7 px-2 text-[11px] bg-white border border-slate-200 rounded-md focus-visible:outline-none focus:ring-2 focus:ring-primary/30"
                                             />
                                             <p
-                                                class="text-[10px] text-slate-500 truncate"
+                                                class="text-[10.5px] text-slate-600 truncate"
                                             >
                                                 Tampil:
                                                 <strong
@@ -1878,14 +1881,16 @@ async function handleDownloadPdf() {
                                     <input
                                         v-model="row.permasalahan"
                                         type="text"
-                                        class="w-full h-8 px-2.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                        aria-label="Permasalahan"
+                                        class="w-full h-8 px-2.5 text-xs bg-white border border-slate-200 rounded-lg focus-visible:outline-none focus:ring-2 focus:ring-primary/30"
                                     />
                                 </td>
                                 <td class="px-3 py-2">
                                     <input
                                         v-model="row.penanganan"
                                         type="text"
-                                        class="w-full h-8 px-2.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                        aria-label="Penanganan"
+                                        class="w-full h-8 px-2.5 text-xs bg-white border border-slate-200 rounded-lg focus-visible:outline-none focus:ring-2 focus:ring-primary/30"
                                     />
                                 </td>
                             </tr>
@@ -1924,71 +1929,77 @@ async function handleDownloadPdf() {
 
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div class="space-y-1.5 lg:col-span-2">
-                        <label class="text-xs font-bold text-slate-700">
+                        <label for="mingguan-latar-belakang" class="text-xs font-bold text-slate-700">
                             BAB I a. Latar Belakang (pisahkan paragraf dengan
                             baris kosong)
                         </label>
                         <textarea
+                            id="mingguan-latar-belakang"
                             v-model="latarBelakangInput"
                             rows="7"
-                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus:ring-2 focus:ring-primary/30"
                         ></textarea>
                     </div>
 
                     <div class="space-y-1.5">
-                        <label class="text-xs font-bold text-slate-700">
+                        <label for="mingguan-tujuan" class="text-xs font-bold text-slate-700">
                             BAB I b. Tujuan (1 poin per baris)
                         </label>
                         <textarea
+                            id="mingguan-tujuan"
                             v-model="tujuanInput"
                             rows="4"
-                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus:ring-2 focus:ring-primary/30"
                         ></textarea>
                     </div>
 
                     <div class="space-y-1.5">
-                        <label class="text-xs font-bold text-slate-700">
+                        <label for="mingguan-sasaran-intro" class="text-xs font-bold text-slate-700">
                             BAB I c. Pengantar Sasaran
                         </label>
                         <textarea
+                            id="mingguan-sasaran-intro"
                             v-model="sasaranIntroInput"
                             @input="sasaranIntroDirty = true"
                             rows="4"
-                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus:ring-2 focus:ring-primary/30"
                         ></textarea>
                     </div>
 
                     <div class="space-y-1.5">
-                        <label class="text-xs font-bold text-slate-700">
+                        <label for="mingguan-persiapan-intro" class="text-xs font-bold text-slate-700">
                             BAB II a. Pengantar Persiapan
                         </label>
                         <textarea
+                            id="mingguan-persiapan-intro"
                             v-model="persiapanIntroInput"
                             @input="persiapanIntroDirty = true"
                             rows="3"
-                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus:ring-2 focus:ring-primary/30"
                         ></textarea>
                     </div>
 
                     <div class="space-y-1.5">
-                        <label class="text-xs font-bold text-slate-700">
+                        <label for="mingguan-persiapan-list" class="text-xs font-bold text-slate-700">
                             BAB II a. Rangkaian Persiapan (1 poin per baris)
                         </label>
                         <textarea
+                            id="mingguan-persiapan-list"
                             v-model="persiapanListInput"
                             rows="5"
-                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus:ring-2 focus:ring-primary/30"
                         ></textarea>
                     </div>
 
                     <div class="space-y-1.5 lg:col-span-2">
-                        <label class="text-xs font-bold text-slate-700">
+                        <label for="mingguan-penutup" class="text-xs font-bold text-slate-700">
                             BAB IV. Penutup
                         </label>
                         <textarea
+                            id="mingguan-penutup"
                             v-model="penutupInput"
                             rows="3"
-                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            class="w-full p-3 text-xs leading-relaxed bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus:ring-2 focus:ring-primary/30"
                         ></textarea>
                     </div>
                 </div>
@@ -2003,15 +2014,15 @@ async function handleDownloadPdf() {
                     <div
                         class="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700"
                     >
-                        <Sparkles class="h-4 w-4 text-primary" />
+                        <FileText class="h-4 w-4 text-primary" />
                         <span>{{
                             pdfFilename || "Pratinjau Dokumen PDF"
                         }}</span>
                         <span
                             v-if="!isAllPhotosFulfilled"
-                            class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-700"
+                            class="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-bold text-amber-800"
                         >
-                            Mode Pratinjau • Dokumentasi foto belum lengkap
+                            Mode Pratinjau &bull; Dokumentasi foto belum lengkap
                         </span>
                     </div>
                     <Button
@@ -2032,7 +2043,7 @@ async function handleDownloadPdf() {
 
                 <div
                     v-if="isGeneratingPdf"
-                    class="h-[680px] rounded-2xl bg-slate-100 border border-slate-200 p-6 flex flex-col justify-between animate-pulse"
+                    class="h-[680px] rounded-2xl bg-slate-100 border border-slate-200 p-6 flex flex-col justify-between"
                 >
                     <div class="space-y-3 max-w-2xl mx-auto w-full">
                         <div class="h-6 w-64 rounded bg-slate-200 mx-auto"></div>
@@ -2041,7 +2052,7 @@ async function handleDownloadPdf() {
                         <div class="h-40 rounded-xl bg-white border border-slate-200"></div>
                         <div class="h-32 rounded-xl bg-white border border-slate-200"></div>
                     </div>
-                    <div class="flex items-center justify-center gap-2 text-slate-500">
+                    <div class="flex items-center justify-center gap-2 text-slate-600">
                         <Loader2 class="h-5 w-5 animate-spin text-primary" />
                         <span class="text-xs font-semibold">Menyusun dokumen PDF Laporan Mingguan...</span>
                     </div>
@@ -2063,13 +2074,17 @@ async function handleDownloadPdf() {
                 v-if="
                     storedCompressionModal && oversizedStoredPhotos.length > 0
                 "
-                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="mingguan-compress-modal-title"
+                @keydown.esc="!isCompressingAllStored && (storedCompressionModal = false)"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
                 @click.self="
                     !isCompressingAllStored && (storedCompressionModal = false)
                 "
             >
                 <div
-                    class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+                    class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden"
                 >
                     <div
                         class="px-5 py-4 bg-sky-50/90 border-b border-sky-200/80 flex items-start justify-between gap-3"
@@ -2078,10 +2093,11 @@ async function handleDownloadPdf() {
                             <div
                                 class="h-9 w-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0"
                             >
-                                <Sparkles class="h-5 w-5" />
+                                <Minimize2 class="h-5 w-5" />
                             </div>
                             <div>
                                 <h3
+                                    id="mingguan-compress-modal-title"
                                     class="text-sm font-extrabold text-slate-900"
                                 >
                                     Kompres Foto Tersimpan (&gt; 100 KB)
@@ -2096,15 +2112,16 @@ async function handleDownloadPdf() {
                                     >
                                     yang sudah tersimpan namun ukurannya masih
                                     melebihi 100 KB. Kompres dan ganti ke versi
-                                    ≤ 100 KB?
+                                    &le; 100 KB?
                                 </p>
                             </div>
                         </div>
                         <button
                             type="button"
                             @click="storedCompressionModal = false"
+                            aria-label="Tutup modal kompresi foto mingguan"
                             :disabled="isCompressingAllStored"
-                            class="text-slate-400 hover:text-slate-700 cursor-pointer disabled:opacity-50"
+                            class="text-slate-600 hover:text-slate-900 cursor-pointer disabled:opacity-50"
                         >
                             <X class="h-4 w-4" />
                         </button>
@@ -2123,7 +2140,7 @@ async function handleDownloadPdf() {
                                     >
                                         {{ foto.original_name }}
                                     </p>
-                                    <p class="text-[10px] text-slate-500">
+                                    <p class="text-[10.5px] text-slate-600">
                                         {{
                                             formatTanggalIndo(
                                                 wo.tanggal_distribusi,
@@ -2132,15 +2149,15 @@ async function handleDownloadPdf() {
                                     </p>
                                 </div>
                                 <span
-                                    class="shrink-0 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold"
+                                    class="shrink-0 rounded-md bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold"
                                 >
                                     {{ formatFileSize(foto.size_bytes) }}
                                 </span>
                             </div>
                         </div>
 
-                        <p class="text-[11px] text-slate-500 leading-relaxed">
-                            Sistem akan mengompresi masing-masing foto ke ≤ 100
+                        <p class="text-[11px] text-slate-600 leading-relaxed">
+                            Sistem akan mengompresi masing-masing foto ke &le; 100
                             KB dan otomatis mengganti berkas lama di penyimpanan
                             sehingga kuota ruang tetap hemat.
                         </p>
@@ -2208,7 +2225,7 @@ async function handleDownloadPdf() {
                                 v-if="isCompressingAllStored"
                                 class="h-3.5 w-3.5 animate-spin"
                             />
-                            <Sparkles v-else class="h-3.5 w-3.5" />
+                            <Minimize2 v-else class="h-3.5 w-3.5" />
                             <span>{{
                                 isCompressingAllStored
                                     ? "Mengompres & Menyimpan..."
@@ -2224,11 +2241,15 @@ async function handleDownloadPdf() {
         <Teleport to="body">
             <div
                 v-if="confirmNonOpModal"
-                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="mingguan-nonop-modal-title"
+                @keydown.esc="cancelSwitchToNonOperasional"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
                 @click.self="cancelSwitchToNonOperasional"
             >
                 <div
-                    class="w-full max-w-md rounded-2xl bg-white border border-amber-200 shadow-2xl overflow-hidden"
+                    class="w-full max-w-md rounded-2xl bg-white border border-amber-200 shadow-lg overflow-hidden"
                 >
                     <div
                         class="px-5 py-4 bg-amber-50/90 border-b border-amber-200/80 flex items-start justify-between gap-3"
@@ -2240,7 +2261,7 @@ async function handleDownloadPdf() {
                                 <AlertTriangle class="h-5 w-5" />
                             </div>
                             <div>
-                                <h3 class="text-sm font-extrabold text-slate-900">
+                                <h3 id="mingguan-nonop-modal-title" class="text-sm font-extrabold text-slate-900">
                                     Konfirmasi Status Tidak Operasional
                                 </h3>
                                 <p class="text-[11px] font-semibold text-amber-800 mt-0.5">
@@ -2251,7 +2272,8 @@ async function handleDownloadPdf() {
                         <button
                             type="button"
                             @click="cancelSwitchToNonOperasional"
-                            class="text-slate-400 hover:text-slate-700 cursor-pointer"
+                            aria-label="Tutup dialog konfirmasi status"
+                            class="text-slate-600 hover:text-slate-900 cursor-pointer"
                         >
                             <X class="h-4 w-4" />
                         </button>
@@ -2271,7 +2293,7 @@ async function handleDownloadPdf() {
                                 :key="wo.id"
                                 class="font-semibold text-slate-800"
                             >
-                                • {{ wo.nomor_wo || "WO" }} — {{ wo.nama_menu || "Menu Harian" }}
+                                &bull; {{ wo.nomor_wo || "WO" }} - {{ wo.nama_menu || "Menu Harian" }}
                             </li>
                         </ul>
                         <p class="text-slate-600">

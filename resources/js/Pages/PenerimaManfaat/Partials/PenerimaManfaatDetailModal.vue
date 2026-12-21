@@ -135,9 +135,10 @@ function formatDateTimeWita(dateString) {
                 <button
                     type="button"
                     @click="emit('close')"
-                    class="text-slate-400 hover:text-slate-600 p-2 rounded-lg hover:bg-slate-100 cursor-pointer transition duration-150 ease-in-out"
+                    aria-label="Tutup modal detail kelompok"
+                    class="text-slate-500 hover:text-slate-700 p-2 rounded-lg hover:bg-slate-100 cursor-pointer transition duration-150 ease-in-out"
                 >
-                    ✕
+                    <X class="h-4 w-4" />
                 </button>
             </div>
 
@@ -398,7 +399,7 @@ function formatDateTimeWita(dateString) {
                                     activeKelompok.kategori,
                                 )"
                                 :key="rincian.id || idx"
-                                class="hover:bg-slate-50/60/50"
+                                class="hover:bg-slate-50/60"
                             >
                                 <td
                                     class="py-2.5 px-4 text-center text-slate-400 font-medium"

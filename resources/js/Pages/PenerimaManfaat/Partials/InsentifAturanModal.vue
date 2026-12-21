@@ -9,7 +9,7 @@ import {
     HeartPulse,
     Info,
     ArrowRight,
-    Sparkles,
+    CheckSquare,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -41,33 +41,36 @@ function formatRupiah(val) {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-[9999] overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+            @keydown.esc="$emit('close')"
+            class="fixed inset-0 z-[9999] overflow-y-auto bg-slate-900/60 flex items-center justify-center p-3 sm:p-4"
             @click.self="$emit('close')"
         >
             <div
-                class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
+                class="bg-white rounded-2xl max-w-3xl w-full shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
                 role="dialog"
                 aria-modal="true"
+                aria-labelledby="insentif-aturan-modal-title"
             >
                 <!-- Header Modal -->
-                <div class="px-5 py-4 bg-gradient-to-r from-emerald-700 via-teal-700 to-slate-800 text-white flex items-center justify-between shrink-0">
+                <div class="px-5 py-4 bg-emerald-800 text-white flex items-center justify-between shrink-0">
                     <div class="flex items-center gap-3">
-                        <div class="p-2 bg-white/10 rounded-xl backdrop-blur-xs">
-                            <BookOpen class="w-5 h-5 text-emerald-300" />
+                        <div class="p-2 bg-emerald-700 rounded-xl">
+                            <BookOpen class="w-5 h-5 text-emerald-200" />
                         </div>
                         <div>
-                            <h2 class="text-base sm:text-lg font-extrabold tracking-tight">
-                                Petunjuk & Pedoman Rumus Perhitungan Insentif
+                            <h2 id="insentif-aturan-modal-title" class="text-base sm:text-lg font-extrabold tracking-tight">
+                                Petunjuk &amp; Pedoman Rumus Perhitungan Insentif
                             </h2>
-                            <p class="text-xs text-emerald-100/90 mt-0.5">
-                                Fleksibilitas pilihan regulasi resmi BGN untuk Satuan Pendidikan & Posyandu
+                            <p class="text-xs text-emerald-100 mt-0.5">
+                                Pilihan regulasi resmi BGN untuk Satuan Pendidikan &amp; Posyandu
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
                         @click="$emit('close')"
-                        class="p-1.5 rounded-lg text-emerald-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                        aria-label="Tutup modal pedoman insentif"
+                        class="p-1.5 rounded-lg text-emerald-100 hover:text-white hover:bg-emerald-700 transition-colors cursor-pointer"
                     >
                         <X class="w-5 h-5" />
                     </button>
@@ -83,12 +86,12 @@ function formatRupiah(val) {
                                 'px-4 py-2 text-xs font-bold rounded-t-xl transition-all border-t border-x cursor-pointer flex items-center gap-2',
                                 activeTab === 'aturan_2'
                                     ? 'bg-white text-emerald-800 border-slate-200 border-b-white -mb-px shadow-2xs font-extrabold'
-                                    : 'bg-slate-100/70 text-slate-500 hover:text-slate-800 border-transparent hover:bg-slate-200/50'
+                                    : 'bg-slate-100/70 text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-200/50'
                             ]"
                         >
-                            <Sparkles class="w-3.5 h-3.5 text-emerald-600" />
+                            <CheckSquare class="w-3.5 h-3.5 text-emerald-600" />
                             <span>Aturan 2: SK No. 63551 Tahun 2026</span>
-                            <span v-if="currentAturan === 'aturan_2'" class="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-600 text-white">
+                            <span v-if="currentAturan === 'aturan_2'" class="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-700 text-white">
                                 AKTIF
                             </span>
                         </button>
@@ -100,12 +103,12 @@ function formatRupiah(val) {
                                 'px-4 py-2 text-xs font-bold rounded-t-xl transition-all border-t border-x cursor-pointer flex items-center gap-2',
                                 activeTab === 'aturan_1'
                                     ? 'bg-white text-emerald-800 border-slate-200 border-b-white -mb-px shadow-2xs font-extrabold'
-                                    : 'bg-slate-100/70 text-slate-500 hover:text-slate-800 border-transparent hover:bg-slate-200/50'
+                                    : 'bg-slate-100/70 text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-200/50'
                             ]"
                         >
-                            <Info class="w-3.5 h-3.5 text-slate-500" />
+                            <Info class="w-3.5 h-3.5 text-slate-600" />
                             <span>Aturan 1: SK No. 401.1 Tahun 2025</span>
-                            <span v-if="currentAturan === 'aturan_1'" class="px-1.5 py-0.2 rounded text-[9px] font-black bg-blue-600 text-white">
+                            <span v-if="currentAturan === 'aturan_1'" class="px-1.5 py-0.2 rounded text-[9px] font-black bg-blue-700 text-white">
                                 AKTIF
                             </span>
                         </button>
@@ -221,12 +224,12 @@ function formatRupiah(val) {
                                                 <td class="py-1.5 px-3 text-slate-600 italic">(Seratus lima puluh ribu rupiah)</td>
                                             </tr>
                                             <tr class="bg-emerald-50/60 font-bold border-y-2 border-emerald-300">
-                                                <td class="py-2 px-3 text-center border-r font-bold text-emerald-900 bg-emerald-100/60">3 ★</td>
+                                                <td class="py-2 px-3 text-center border-r font-bold text-emerald-900 bg-emerald-100/60">3</td>
                                                 <td class="py-2 px-2.5 text-center border-r font-black text-emerald-950">301</td>
                                                 <td class="py-2 px-2.5 text-center border-r font-black text-emerald-950">500</td>
                                                 <td class="py-2 px-3 border-r text-emerald-950">
                                                     301 s.d. 500 penerima manfaat
-                                                    <span class="block text-[10px] text-emerald-700 font-normal mt-0.5">(SPPG Tegallinggah: 326 PM)</span>
+                                                    <span class="block text-[10px] text-emerald-700 font-normal mt-0.5">(Contoh: total 326 PM gabungan)</span>
                                                 </td>
                                                 <td class="py-2 px-3 text-right font-black text-emerald-900 border-r">Rp 250,000</td>
                                                 <td class="py-2 px-3 text-emerald-950 italic">(Dua ratus lima puluh ribu rupiah)</td>
@@ -259,7 +262,7 @@ function formatRupiah(val) {
                                     </table>
                                 </div>
                                 <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 mt-2">
-                                    💡 <b>Tampilan Tabel:</b> Ditampilkan sebagai 1 baris utama <b>3B Posyandu</b> (Rp 250.000/hari) dengan fitur <i>Expand</i> rincian untuk melihat dan mencetak kwitansi proporsional masing-masing 4 Posyandu.
+                                    <b>Tampilan Tabel:</b> Ditampilkan sebagai 1 baris utama <b>3B Posyandu</b> (Rp 250.000/hari) dengan fitur <i>Expand</i> rincian untuk melihat dan mencetak kuitansi proporsional masing-masing Posyandu.
                                 </div>
                             </div>
                         </div>
@@ -327,12 +330,12 @@ function formatRupiah(val) {
                                     "h) Insentif kader Posyandu dan kader lainnya untuk distribusi MBG kepada ibu hamil, ibu menyusui dan anak balita... besarannya dengan <b>rata-rata Rp1.000/penerima manfaat per hari operasional</b>."
                                 </p>
                                 <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                                    <div class="font-bold text-slate-800 mb-1">Simulasi Perhitungan Riil (Aturan 1):</div>
+                                    <div class="font-bold text-slate-800 mb-1">Contoh Simulasi Perhitungan (Aturan 1):</div>
                                     <ul class="list-disc list-inside space-y-1 text-[11px] text-slate-600">
-                                        <li>Posyandu Melati Mundukkunci: 128 PM &times; Rp 1.000 = <b>Rp 128.000 / hari</b></li>
-                                        <li>Posyandu Ratna Tegallinggah Atas: 79 PM &times; Rp 1.000 = <b>Rp 79.000 / hari</b></li>
-                                        <li>Posyandu Mawar Tegallinggah Bawah: 65 PM &times; Rp 1.000 = <b>Rp 65.000 / hari</b></li>
-                                        <li>Posyandu Sandat Lebah Pupuan: 54 PM &times; Rp 1.000 = <b>Rp 54.000 / hari</b></li>
+                                        <li>Posyandu A: 128 PM &times; Rp 1.000 = <b>Rp 128.000 / hari</b></li>
+                                        <li>Posyandu B: 79 PM &times; Rp 1.000 = <b>Rp 79.000 / hari</b></li>
+                                        <li>Posyandu C: 65 PM &times; Rp 1.000 = <b>Rp 65.000 / hari</b></li>
+                                        <li>Posyandu D: 54 PM &times; Rp 1.000 = <b>Rp 54.000 / hari</b></li>
                                     </ul>
                                     <div class="mt-2 pt-2 border-t border-slate-200 font-extrabold text-slate-800 flex justify-between">
                                         <span>Total Insentif 4 Posyandu (Aturan 1):</span>
@@ -340,7 +343,7 @@ function formatRupiah(val) {
                                     </div>
                                 </div>
                                 <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
-                                    💡 <b>Tampilan Tabel:</b> Muncul sebagai 4 baris individual terpisah masing-masing posyandu (total 18 baris di tabel).
+                                    <b>Tampilan Tabel:</b> Muncul sebagai 4 baris individual terpisah untuk masing-masing posyandu.
                                 </div>
                             </div>
                         </div>
@@ -354,21 +357,21 @@ function formatRupiah(val) {
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                             <div class="p-2.5 rounded-lg bg-white border border-slate-200 space-y-1">
                                 <div class="font-bold text-blue-900 flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+                                    <span class="w-2 h-2 rounded-sm bg-blue-600"></span>
                                     <span>Aturan 1: SK No. 401.1 Tahun 2025:</span>
                                 </div>
-                                <p class="text-slate-600">• Sekolah: Sesuai Tabel 2/3 (Tier 1-6)</p>
-                                <p class="text-slate-600">• Posyandu: Flat Rp 1.000 / PM per posyandu</p>
-                                <p class="text-slate-600">• Tampilan: 4 Posyandu muncul individual</p>
+                                <p class="text-slate-600">&bull; Sekolah: Sesuai Tabel 2/3 (Tier 1-6)</p>
+                                <p class="text-slate-600">&bull; Posyandu: Flat Rp 1.000 / PM per posyandu</p>
+                                <p class="text-slate-600">&bull; Tampilan: Posyandu muncul per titik</p>
                             </div>
                             <div class="p-2.5 rounded-lg bg-white border border-emerald-300 space-y-1 bg-emerald-50/20">
                                 <div class="font-bold text-emerald-900 flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                                    <span class="w-2 h-2 rounded-sm bg-emerald-600"></span>
                                     <span>Aturan 2: SK No. 63551 Tahun 2026:</span>
                                 </div>
-                                <p class="text-slate-600">• Sekolah: Sesuai Tabel 2/3 (Tier 1-6)</p>
-                                <p class="text-slate-600">• Posyandu: Kompulir SPPG Tabel SK 63551 (Khusus & Tingkat 1–6)</p>
-                                <p class="text-slate-600">• Tampilan: 1 baris utama 3B Posyandu (Expandable)</p>
+                                <p class="text-slate-600">&bull; Sekolah: Sesuai Tabel 2/3 (Tier 1-6)</p>
+                                <p class="text-slate-600">&bull; Posyandu: Kompulir SPPG Tabel SK 63551 (Khusus &amp; Tingkat 1-6)</p>
+                                <p class="text-slate-600">&bull; Tampilan: 1 baris utama 3B Posyandu (Expandable)</p>
                             </div>
                         </div>
                     </div>
@@ -376,7 +379,7 @@ function formatRupiah(val) {
 
                 <!-- Footer Modal Action -->
                 <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
-                    <div class="text-[11px] text-slate-500">
+                    <div class="text-[11px] text-slate-600">
                         Status saat ini:
                         <b class="text-slate-900 font-extrabold">
                             {{ currentAturan === 'aturan_2' ? 'Aturan 2: SK No. 63551 Tahun 2026' : 'Aturan 1: SK No. 401.1 Tahun 2025' }}
@@ -395,9 +398,9 @@ function formatRupiah(val) {
                             v-if="currentAturan !== 'aturan_2'"
                             type="button"
                             @click="selectAndApply('aturan_2')"
-                            class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+                            class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
                         >
-                            <Sparkles class="w-3.5 h-3.5" />
+                            <Check class="w-3.5 h-3.5" />
                             <span>Gunakan Aturan 2</span>
                         </button>
                         <button

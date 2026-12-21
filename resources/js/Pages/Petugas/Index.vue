@@ -565,7 +565,7 @@ function toggleJabatan(jab) {
     if (!jab) return;
     if (selectedJabatans.value.includes(jab)) {
         if (isEditing.value && isOriginalKepalaSppg.value && jab.toLowerCase().includes("kepala sppg")) {
-            alert("Jabatan Kepala SPPG tidak bisa dihapus karena merupakan pemilik utama.");
+            petugasActionError.value = "Jabatan Kepala SPPG tidak bisa dihapus karena merupakan pemilik utama.";
             return;
         }
         selectedJabatans.value = selectedJabatans.value.filter((j) => j !== jab);
@@ -585,7 +585,7 @@ function addJabatan(jab) {
 
 function removeJabatan(jab) {
     if (isEditing.value && isOriginalKepalaSppg.value && jab.toLowerCase().includes("kepala sppg")) {
-        alert("Jabatan Kepala SPPG tidak bisa dihapus karena merupakan pemilik utama.");
+        petugasActionError.value = "Jabatan Kepala SPPG tidak bisa dihapus karena merupakan pemilik utama.";
         return;
     }
     selectedJabatans.value = selectedJabatans.value.filter((j) => j !== jab);
@@ -940,12 +940,14 @@ function copyRekening(text) {
 const isDeleteModalOpen = ref(false);
 const deletePetugas = ref(null);
 const isDeleting = ref(false);
+const petugasActionError = ref("");
 
 function confirmDelete(p) {
     if (isKepalaSppgPetugas(p)) {
-        alert("Petugas dengan jabatan Kepala SPPG tidak dapat dihapus karena merupakan pemilik utama.");
+        petugasActionError.value = "Petugas dengan jabatan Kepala SPPG tidak dapat dihapus karena merupakan pemilik utama.";
         return;
     }
+    petugasActionError.value = "";
     deletePetugas.value = p;
     isDeleteModalOpen.value = true;
 }
@@ -1028,10 +1030,25 @@ watch(
                 @reset="handleAsOfDateChange('')"
             />
 
-            <!-- ─── Flash Alert Notification ──────────────────────────────── -->
+            <!-- Flash Alert Notification -->
+            <div
+                v-if="petugasActionError"
+                role="alert"
+                class="flex items-center justify-between p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs shadow-2xs"
+            >
+                <span class="font-medium">{{ petugasActionError }}</span>
+                <button
+                    type="button"
+                    aria-label="Tutup pesan peringatan petugas"
+                    @click="petugasActionError = ''"
+                    class="text-rose-700 hover:text-rose-900 cursor-pointer"
+                >
+                    <X class="h-4 w-4" />
+                </button>
+            </div>
             <div
                 v-if="flash.success"
-                class="flex items-center justify-between p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs shadow-2xs animate-in fade-in duration-200"
+                class="flex items-center justify-between p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs shadow-2xs"
             >
                 <div class="flex items-center gap-2.5">
                     <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
@@ -1039,8 +1056,9 @@ watch(
                 </div>
                 <button
                     type="button"
+                    aria-label="Tutup pesan sukses"
                     @click="flash.success = null"
-                    class="text-emerald-600 hover:text-emerald-800 cursor-pointer"
+                    class="text-emerald-700 hover:text-emerald-900 cursor-pointer"
                 >
                     <X class="h-4 w-4" />
                 </button>
@@ -1057,6 +1075,7 @@ watch(
                 <button
                     type="button"
                     @click="flash.error = null"
+                    aria-label="Tutup notifikasi error"
                     class="text-rose-600 hover:text-rose-800 cursor-pointer"
                 >
                     <X class="h-4 w-4" />
@@ -1232,8 +1251,9 @@ watch(
                             v-if="searchQuery || selectedJabatanFilter !== 'all' || selectedJkFilter !== 'all' || selectedStatusFilter !== 'all'"
                             type="button"
                             @click="resetFilter"
+                            aria-label="Reset filter petugas"
                             title="Reset Filter"
-                            class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer shrink-0"
+                            class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-slate-800 transition-colors cursor-pointer shrink-0"
                         >
                             <RefreshCw class="h-3.5 w-3.5" />
                         </button>
@@ -1254,7 +1274,7 @@ watch(
             <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
-                        <thead class="bg-slate-50/75 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
+                        <thead class="bg-slate-50/75 border-b border-slate-200 text-slate-600 font-semibold text-xs">
                             <tr>
                                 <th class="px-3.5 py-3 w-12 text-center">No</th>
                                 <th class="px-4 py-3 min-w-[200px]">Personil & NIK</th>
@@ -1427,6 +1447,7 @@ watch(
                                             v-if="!asOfDate"
                                             type="button"
                                             @click="openHistoryModal(p)"
+                                            aria-label="Riwayat perubahan petugas"
                                             title="Riwayat Perubahan"
                                             class="p-1.5 rounded-md hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer"
                                         >
@@ -1435,8 +1456,9 @@ watch(
                                         <button
                                             type="button"
                                             @click="openDetailModal(p)"
+                                            aria-label="Lihat detail profil petugas"
                                             title="Lihat Detail Profil"
-                                            class="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                                            class="p-1.5 rounded-md hover:bg-slate-100 text-slate-600 hover:text-slate-800 transition-colors cursor-pointer"
                                         >
                                             <Eye class="h-3.5 w-3.5" />
                                         </button>
@@ -1444,6 +1466,7 @@ watch(
                                             v-if="!asOfDate"
                                             type="button"
                                             @click="openEditModal(p)"
+                                            aria-label="Edit data petugas"
                                             title="Edit Data Petugas"
                                             class="p-1.5 rounded-md hover:bg-blue-50 text-blue-600 transition-colors cursor-pointer"
                                         >
@@ -1453,6 +1476,7 @@ watch(
                                             v-if="!asOfDate && !isKepalaSppgPetugas(p)"
                                             type="button"
                                             @click="confirmDelete(p)"
+                                            aria-label="Arsipkan petugas"
                                             title="Arsipkan Petugas"
                                             class="p-1.5 rounded-md hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
                                         >
@@ -1500,16 +1524,22 @@ watch(
         <Teleport to="body">
             <div
                 v-if="isFormModalOpen"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeFormModal"
                 class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
             >
-                <!-- Backdrop Gelap Pekat (Dim Seluruh Layar Termasuk Sidebar) -->
-                <div
-                    class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity cursor-pointer"
+                <button
+                    type="button"
+                    aria-label="Tutup modal form petugas"
+                    tabindex="-1"
+                    class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-default"
                     @click="closeFormModal"
-                ></div>
+                ></button>
 
                 <div
-                    class="relative z-10 w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 my-8 overflow-hidden animate-in zoom-in-95 duration-200"
+                    class="relative z-10 w-full max-w-2xl bg-white rounded-2xl shadow-lg border border-slate-200 my-8 overflow-hidden animate-in zoom-in-95 duration-200"
                 >
                     <!-- Modal Header -->
                     <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
@@ -1521,7 +1551,7 @@ watch(
                                 <h2 class="text-base font-bold text-slate-900">
                                     {{ isEditing ? "Edit Data Petugas" : "Tambah Petugas Baru" }}
                                 </h2>
-                                <p class="text-xs text-slate-500">
+                                <p class="text-xs text-slate-600">
                                     Semua field wajib diisi lengkap sesuai format resmi
                                 </p>
                             </div>
@@ -1529,7 +1559,8 @@ watch(
                         <button
                             type="button"
                             @click="closeFormModal"
-                            class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+                            aria-label="Tutup modal petugas"
+                            class="p-1 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
                         >
                             <X class="h-5 w-5" />
                         </button>
@@ -1770,7 +1801,7 @@ watch(
                                                 :value="opt"
                                                 :disabled="selectedJabatans.includes(opt)"
                                             >
-                                                {{ selectedJabatans.includes(opt) ? '✓ ' + opt + ' (Sudah dipilih)' : '+ ' + opt }}
+                                                {{ selectedJabatans.includes(opt) ? opt + ' (Sudah dipilih)' : '+ ' + opt }}
                                             </option>
                                         </select>
                                     </div>
@@ -1787,7 +1818,8 @@ watch(
                                                 v-if="!(isEditing && isOriginalKepalaSppg && j.toLowerCase().includes('kepala sppg'))"
                                                 type="button"
                                                 @click="removeJabatan(j)"
-                                                class="h-3.5 w-3.5 rounded-full hover:bg-emerald-200 text-emerald-700 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
+                                                aria-label="Hapus jabatan"
+                                                class="h-3.5 w-3.5 rounded-md hover:bg-emerald-200 text-emerald-700 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
                                                 title="Hapus jabatan ini"
                                             >
                                                 <X class="h-3 w-3" />
@@ -1824,7 +1856,7 @@ watch(
                                                 ]"
                                             >
                                                 <Lock v-if="isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt)" class="h-2.5 w-2.5 inline" />
-                                                <span v-else-if="selectedJabatans.includes(opt)">✓</span>
+                                                <Check v-else-if="selectedJabatans.includes(opt)" class="h-2.5 w-2.5 inline" />
                                                 <span>{{ opt }}</span>
                                             </button>
                                         </div>
@@ -2236,16 +2268,22 @@ watch(
         <Teleport to="body">
             <div
                 v-if="isDetailModalOpen && detailPetugas"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeDetailModal"
                 class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
             >
-                <!-- Backdrop Gelap Pekat (Dim Seluruh Layar Termasuk Sidebar) -->
-                <div
-                    class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity cursor-pointer"
+                <button
+                    type="button"
+                    aria-label="Tutup modal detail petugas"
+                    tabindex="-1"
+                    class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-default"
                     @click="closeDetailModal"
-                ></div>
+                ></button>
 
                 <div
-                    class="relative z-10 w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 my-8 overflow-hidden animate-in zoom-in-95 duration-200"
+                    class="relative z-10 w-full max-w-xl bg-white rounded-2xl shadow-lg border border-slate-200 my-8 overflow-hidden animate-in zoom-in-95 duration-200"
                 >
                     <!-- Header Card Detail (Solid Emerald Background & High Contrast) -->
                     <div
@@ -2255,6 +2293,7 @@ watch(
                         <button
                             type="button"
                             @click="closeDetailModal"
+                            aria-label="Tutup modal detail profil"
                             class="absolute top-4 right-4 p-1.5 rounded-lg text-white hover:bg-black/20 transition-colors cursor-pointer"
                         >
                             <X class="h-5 w-5" />
@@ -2449,24 +2488,30 @@ watch(
         <Teleport to="body">
             <div
                 v-if="isDeleteModalOpen && deletePetugas"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeDeleteModal"
                 class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
             >
-                <!-- Backdrop Gelap Pekat (Dim Seluruh Layar Termasuk Sidebar) -->
-                <div
-                    class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity cursor-pointer"
+                <button
+                    type="button"
+                    aria-label="Tutup modal arsip petugas"
+                    tabindex="-1"
+                    class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-default"
                     @click="closeDeleteModal"
-                ></div>
+                ></button>
 
-                <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4 animate-in zoom-in-95 duration-200">
+                <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 space-y-4 animate-in zoom-in-95 duration-200">
                     <div class="flex items-center gap-3">
-                        <div class="p-2.5 rounded-full bg-rose-100 text-rose-700 shrink-0">
+                        <div class="p-2.5 rounded-xl bg-rose-100 text-rose-700 shrink-0">
                             <AlertTriangle class="h-6 w-6" />
                         </div>
                         <div>
                             <h3 class="text-sm font-bold text-slate-900">
                                 Arsipkan Data Petugas?
                             </h3>
-                            <p class="text-xs text-slate-500 mt-0.5">
+                            <p class="text-xs text-slate-600 mt-0.5">
                                 Petugas akan dinonaktifkan &amp; diarsipkan. Jejak presensi, gaji, dan dokumen terdahulu tetap utuh.
                             </p>
                         </div>

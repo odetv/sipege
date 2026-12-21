@@ -7,7 +7,7 @@ import {
     Users,
     ShoppingBag,
     BarChart3,
-    Cpu,
+    Building2,
     UtensilsCrossed,
     Wallet,
     Activity,
@@ -20,7 +20,7 @@ import {
     X,
 } from "lucide-vue-next";
 
-// Data web links utama (Survei Harga disatukan menjadi 1 kartu, cukup Nama dan Link saja)
+// Data portal web eksternal SPPG & BGN
 const webLinks = [
     {
         id: "bgn",
@@ -29,7 +29,7 @@ const webLinks = [
         url: "https://www.bgn.go.id/",
         icon: Landmark,
         iconBg: "bg-blue-600 text-white",
-        cardBorder: "hover:border-blue-400 hover:shadow-blue-500/10",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "sipgn",
@@ -37,8 +37,8 @@ const webLinks = [
         domain: "sipgn.bgn.go.id",
         url: "https://sipgn.bgn.go.id/",
         icon: Layers,
-        iconBg: "bg-indigo-600 text-white",
-        cardBorder: "hover:border-indigo-400 hover:shadow-indigo-500/10",
+        iconBg: "bg-slate-900 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "siphr",
@@ -46,8 +46,8 @@ const webLinks = [
         domain: "sipgn-siphr.bgn.go.id",
         url: "https://sipgn-siphr.bgn.go.id/",
         icon: Users,
-        iconBg: "bg-teal-600 text-white",
-        cardBorder: "hover:border-teal-400 hover:shadow-teal-500/10",
+        iconBg: "bg-slate-800 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "pop",
@@ -55,8 +55,8 @@ const webLinks = [
         domain: "pop-sipgn.bgn.go.id",
         url: "https://pop-sipgn.bgn.go.id/",
         icon: ShoppingBag,
-        iconBg: "bg-emerald-600 text-white",
-        cardBorder: "hover:border-emerald-400 hover:shadow-emerald-500/10",
+        iconBg: "bg-blue-700 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "mpm",
@@ -64,17 +64,17 @@ const webLinks = [
         domain: "mpm-sipgn.bgn.go.id",
         url: "https://mpm-sipgn.bgn.go.id/",
         icon: BarChart3,
-        iconBg: "bg-cyan-600 text-white",
-        cardBorder: "hover:border-cyan-400 hover:shadow-cyan-500/10",
+        iconBg: "bg-slate-900 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "erp",
         title: "ERP BGN",
         domain: "erp-sipgn.bgn.go.id",
         url: "https://erp-sipgn.bgn.go.id/",
-        icon: Cpu,
-        iconBg: "bg-purple-600 text-white",
-        cardBorder: "hover:border-purple-400 hover:shadow-purple-500/10",
+        icon: Building2,
+        iconBg: "bg-blue-600 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "menu-planner",
@@ -82,8 +82,8 @@ const webLinks = [
         domain: "sipgn-aimenu.bgn.go.id",
         url: "https://sipgn-aimenu.bgn.go.id/",
         icon: UtensilsCrossed,
-        iconBg: "bg-amber-600 text-white",
-        cardBorder: "hover:border-amber-400 hover:shadow-amber-500/10",
+        iconBg: "bg-slate-800 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "bni-direct",
@@ -91,8 +91,8 @@ const webLinks = [
         domain: "bnidirect.bni.co.id",
         url: "https://bnidirect.bni.co.id/",
         icon: Wallet,
-        iconBg: "bg-sky-600 text-white",
-        cardBorder: "hover:border-sky-400 hover:shadow-sky-500/10",
+        iconBg: "bg-blue-700 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "dashboard-bni",
@@ -100,8 +100,8 @@ const webLinks = [
         domain: "dashboardbgn.bni.co.id",
         url: "https://dashboardbgn.bni.co.id/",
         icon: Activity,
-        iconBg: "bg-blue-700 text-white",
-        cardBorder: "hover:border-blue-400 hover:shadow-blue-500/10",
+        iconBg: "bg-slate-900 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "bpjs-tk",
@@ -109,8 +109,8 @@ const webLinks = [
         domain: "sipp.bpjsketenagakerjaan.go.id",
         url: "https://sipp.bpjsketenagakerjaan.go.id/",
         icon: ShieldCheck,
-        iconBg: "bg-emerald-700 text-white",
-        cardBorder: "hover:border-emerald-400 hover:shadow-emerald-500/10",
+        iconBg: "bg-slate-800 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "biro-sdmo",
@@ -118,8 +118,8 @@ const webLinks = [
         domain: "birosdmo.bgn.go.id",
         url: "https://birosdmo.bgn.go.id/",
         icon: Briefcase,
-        iconBg: "bg-violet-600 text-white",
-        cardBorder: "hover:border-violet-400 hover:shadow-violet-500/10",
+        iconBg: "bg-blue-600 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "tauwas-care",
@@ -127,17 +127,17 @@ const webLinks = [
         domain: "tauwascare.bgn.go.id",
         url: "https://tauwascare.bgn.go.id/",
         icon: HeartPulse,
-        iconBg: "bg-rose-600 text-white",
-        cardBorder: "hover:border-rose-400 hover:shadow-rose-500/10",
+        iconBg: "bg-slate-900 text-white",
+        cardBorder: "hover:border-blue-500",
     },
     {
         id: "survei-harga",
         title: "Survei Harga Pasar",
-        domain: "buleleng • kemendag • bi",
+        domain: "buleleng / kemendag / bi",
         isSurveiGroup: true,
         icon: TrendingUp,
-        iconBg: "bg-teal-600 text-white",
-        cardBorder: "hover:border-teal-400 hover:shadow-teal-500/10",
+        iconBg: "bg-blue-700 text-white",
+        cardBorder: "hover:border-blue-500",
         sources: [
             {
                 nama: "Disdagperinkopukm Kab. Buleleng",
@@ -181,6 +181,7 @@ let animationFrameId = null;
 let lastFrameTime = 0;
 let resumeTimer = null;
 let isPausedByInteraction = false;
+let prefersReducedMotion = false;
 
 // Animasi halus tombol panah kiri/kanan
 let stepAnim = null;
@@ -215,6 +216,7 @@ function animate(now) {
             stepAnim = null;
         }
     } else if (
+        !prefersReducedMotion &&
         !isHovered.value &&
         !isDragging.value &&
         !isPausedByInteraction &&
@@ -363,13 +365,25 @@ function handleResize() {
     translateX.value = wrapOffset(translateX.value);
 }
 
+function handleEscape(e) {
+    if (showSurveiModal.value && e.key === "Escape") {
+        e.preventDefault();
+        showSurveiModal.value = false;
+    }
+}
+
 onMounted(() => {
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+        prefersReducedMotion = true;
+    }
     window.addEventListener("resize", handleResize);
+    document.addEventListener("keydown", handleEscape);
     animationFrameId = requestAnimationFrame(animate);
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener("resize", handleResize);
+    document.removeEventListener("keydown", handleEscape);
     if (animationFrameId) {
         cancelAnimationFrame(animationFrameId);
     }
@@ -378,18 +392,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+    <div class="w-full">
     <div class="relative flex items-center w-full gap-2 sm:gap-3 py-1">
-        <!-- Tombol Panah Kiri di ujung kiri kartu -->
+        <!-- Tombol Panah Kiri -->
         <button
             type="button"
             @click="scrollLeftManual"
             @pointerenter="onPointerEnter"
             @pointerleave="onPointerLeave"
-            class="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 border border-slate-200/90 shadow-2xs sm:shadow-xs flex items-center justify-center transition-all cursor-pointer hover:border-blue-500 hover:text-blue-600 hover:scale-105 shrink-0 z-20"
-            title="Geser ke Kiri"
-            aria-label="Geser ke Kiri"
+            class="h-11 w-11 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 border border-slate-300 shadow-2xs flex items-center justify-center transition-colors cursor-pointer hover:border-blue-600 hover:text-blue-700 shrink-0 z-20"
+            title="Geser ke kiri"
+            aria-label="Geser daftar tautan ke kiri"
         >
-            <ChevronLeft class="h-5 w-5" />
+            <ChevronLeft class="h-5 w-5" aria-hidden="true" />
         </button>
 
         <!-- Track Viewport -->
@@ -398,15 +413,13 @@ onBeforeUnmount(() => {
             @pointerenter="onPointerEnter"
             @pointerleave="onPointerLeave"
         >
-            <!-- Subtle Left Gradient -->
             <div
                 class="pointer-events-none absolute left-0 top-0 bottom-0 w-4 sm:w-6 bg-gradient-to-r from-slate-50 to-transparent z-10"
             ></div>
 
-            <!-- Sliding GPU Track (tanpa mutasi scrollLeft agar tap di HP selalu tepat ke kartu yang ditekan) -->
             <div
                 ref="trackRef"
-                class="w-full flex gap-3 sm:gap-4 py-2.5 select-none cursor-grab active:cursor-grabbing will-change-transform touch-pan-y"
+                class="w-full flex gap-3 sm:gap-4 py-2.5 cursor-grab active:cursor-grabbing will-change-transform touch-pan-y"
                 :style="{ transform: `translate3d(-${translateX}px, 0, 0)` }"
                 @mousedown="onMouseDown"
                 @mousemove="onMouseMove"
@@ -428,82 +441,83 @@ onBeforeUnmount(() => {
                     draggable="false"
                     data-card
                     @click="onCardClick($event, item)"
-                    class="w-[78%] sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2*0.75rem)/3)] lg:w-[calc((100%-3*1rem)/4)] shrink-0 bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs hover:shadow-md transition-shadow duration-200 flex flex-col justify-between group relative cursor-pointer text-left min-h-[120px] sm:min-h-[130px]"
+                    class="w-[78%] sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2*0.75rem)/3)] lg:w-[calc((100%-3*1rem)/4)] shrink-0 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-2xs transition-colors duration-150 flex flex-col justify-between group relative cursor-pointer text-left min-h-[120px] sm:min-h-[130px]"
                     :class="item.cardBorder"
                 >
-                    <!-- Baris Atas: Icon di Kiri & Tombol Buka Putih di Pojok Kanan Atas -->
                     <div class="flex items-center justify-between gap-2 mb-3">
                         <div
-                            class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl flex items-center justify-center shrink-0 shadow-2xs transition-transform duration-200 group-hover:scale-105"
+                            class="h-9 w-9 sm:h-10 sm:w-10 rounded-lg flex items-center justify-center shrink-0"
                             :class="item.iconBg"
                         >
-                            <component :is="item.icon" class="h-4.5 w-4.5 sm:h-5 sm:w-5" />
+                            <component :is="item.icon" class="h-4.5 w-4.5 sm:h-5 sm:w-5" aria-hidden="true" />
                         </div>
 
-                        <!-- Tombol Buka Putih di Pojok Kanan Atas -->
                         <div
-                            class="h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-white border border-slate-200/90 text-slate-500 flex items-center justify-center shadow-2xs transition-all duration-200 group-hover:border-blue-400 group-hover:text-blue-600 group-hover:scale-105 shrink-0"
-                            :title="item.isSurveiGroup ? 'Pilih survei pasar' : 'Buka link web'"
+                            class="h-8 w-8 rounded-lg bg-white border border-slate-200 text-slate-600 flex items-center justify-center transition-colors group-hover:border-blue-500 group-hover:text-blue-700 shrink-0"
+                            aria-hidden="true"
                         >
-                            <ExternalLink class="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                            <ExternalLink class="h-4 w-4" />
                         </div>
                     </div>
 
-                    <!-- Baris Bawah: Cukup Nama & Link Saja -->
                     <div class="min-w-0 mt-auto">
-                        <h3 class="font-extrabold text-slate-900 text-sm sm:text-base group-hover:text-blue-600 transition-colors leading-snug break-words">
+                        <h3 class="font-bold text-slate-900 text-sm sm:text-base group-hover:text-blue-700 transition-colors leading-snug break-words">
                             {{ item.title }}
                         </h3>
-                        <p class="text-[11px] sm:text-xs font-mono text-slate-400 group-hover:text-blue-500 transition-colors break-all mt-1">
+                        <p class="text-xs font-mono text-slate-600 group-hover:text-blue-700 transition-colors break-all mt-1">
                             {{ item.domain }}
                         </p>
                     </div>
                 </component>
             </div>
 
-            <!-- Subtle Right Gradient -->
             <div
                 class="pointer-events-none absolute right-0 top-0 bottom-0 w-4 sm:w-6 bg-gradient-to-l from-slate-50 to-transparent z-10"
             ></div>
         </div>
 
-        <!-- Tombol Panah Kanan di ujung kanan kartu -->
+        <!-- Tombol Panah Kanan -->
         <button
             type="button"
             @click="scrollRightManual"
             @pointerenter="onPointerEnter"
             @pointerleave="onPointerLeave"
-            class="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 border border-slate-200/90 shadow-2xs sm:shadow-xs flex items-center justify-center transition-all cursor-pointer hover:border-blue-500 hover:text-blue-600 hover:scale-105 shrink-0 z-20"
-            title="Geser ke Kanan"
-            aria-label="Geser ke Kanan"
+            class="h-11 w-11 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 border border-slate-300 shadow-2xs flex items-center justify-center transition-colors cursor-pointer hover:border-blue-600 hover:text-blue-700 shrink-0 z-20"
+            title="Geser ke kanan"
+            aria-label="Geser daftar tautan ke kanan"
         >
-            <ChevronRight class="h-5 w-5" />
+            <ChevronRight class="h-5 w-5" aria-hidden="true" />
         </button>
+    </div>
 
-        <!-- Modal Pilihan Survei Harga Pasar (Disdagperinkopukm Buleleng, Kemendag RI, Bank Indonesia) -->
+        <!-- Modal Pilihan Survei Harga Pasar -->
         <Teleport to="body">
             <div
                 v-if="showSurveiModal"
-                class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="survei-modal-title"
+                class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 p-4"
                 @click.self="showSurveiModal = false"
             >
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-5 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-lg max-w-md w-full p-5 space-y-4">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                         <div class="flex items-center gap-2.5">
-                            <div class="h-9 w-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-2xs">
-                                <TrendingUp class="h-4.5 w-4.5" />
+                            <div class="h-9 w-9 rounded-lg bg-blue-600 text-white flex items-center justify-center">
+                                <TrendingUp class="h-4.5 w-4.5" aria-hidden="true" />
                             </div>
                             <div>
-                                <h4 class="font-extrabold text-slate-900 text-base">Survei Harga Pasar</h4>
-                                <p class="text-xs text-slate-500">Pilih portal harga pangan yang ingin dibuka:</p>
+                                <h4 id="survei-modal-title" class="font-extrabold text-slate-900 text-base">Survei Harga Pasar</h4>
+                                <p class="text-xs text-slate-600">Pilih portal harga pangan yang ingin dibuka:</p>
                             </div>
                         </div>
                         <button
                             type="button"
                             @click="showSurveiModal = false"
-                            class="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+                            aria-label="Tutup dialog survei harga pasar"
+                            class="h-10 w-10 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
                         >
-                            <X class="h-4 w-4" />
+                            <X class="h-4 w-4" aria-hidden="true" />
                         </button>
                     </div>
 
@@ -515,18 +529,18 @@ onBeforeUnmount(() => {
                             target="_blank"
                             rel="noopener noreferrer"
                             @click="showSurveiModal = false"
-                            class="w-full text-left p-3.5 rounded-xl border border-slate-200/90 hover:border-teal-400 hover:bg-teal-50/40 transition-all flex items-center justify-between gap-3 group cursor-pointer"
+                            class="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/40 transition-colors flex items-center justify-between gap-3 group cursor-pointer"
                         >
                             <div class="min-w-0">
-                                <span class="font-bold text-slate-900 text-xs sm:text-sm group-hover:text-teal-700 transition-colors block">
+                                <span class="font-bold text-slate-900 text-xs sm:text-sm group-hover:text-blue-700 transition-colors block">
                                     {{ src.nama }}
                                 </span>
-                                <span class="text-[11px] font-mono text-slate-400 block mt-0.5 break-all">
+                                <span class="text-xs font-mono text-slate-600 block mt-0.5 break-all">
                                     {{ src.domain }}
                                 </span>
                             </div>
-                            <div class="h-7 w-7 rounded-lg bg-slate-100 group-hover:bg-teal-600 text-slate-500 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                                <ExternalLink class="h-3.5 w-3.5" />
+                            <div class="h-8 w-8 rounded-lg bg-slate-100 group-hover:bg-blue-600 text-slate-600 group-hover:text-white flex items-center justify-center shrink-0 transition-colors" aria-hidden="true">
+                                <ExternalLink class="h-4 w-4" />
                             </div>
                         </a>
                     </div>
@@ -535,7 +549,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             @click="showSurveiModal = false"
-                            class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                            class="px-4 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
                         >
                             Tutup
                         </button>

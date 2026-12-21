@@ -487,7 +487,7 @@ const resolvedGizi = computed(() => {
             justify-content: flex-end;
         "
     >
-        <!-- ================= 0. AREA TEMPEL ISOLASI / PEREKAT (TINGGI DINAMIS SESUAI CM) ================= -->
+        <!-- Area Perekat Label -->
         <div
             :style="{
                 height: topIsolasiHeightPx + 'px',
@@ -521,7 +521,7 @@ const resolvedGizi = computed(() => {
             </div>
         </div>
 
-        <!-- ================= KARTU UTAMA RATA BAWAH DENGAN BORDER BIRU RESMI BGN / ORANYE ALERGI ================= -->
+        <!-- Kartu Utama -->
         <div
             :style="{
                 border: isColored ? (isAlergi ? '1.6px solid #ea580c' : '1.6px solid #164282') : '1.6px solid #000000',
@@ -535,7 +535,7 @@ const resolvedGizi = computed(() => {
                 justifyContent: 'space-between',
             }"
         >
-            <!-- ================= 1. HEADER LOGO & INSTANSI ================= -->
+            <!-- Header Logo & Instansi -->
             <div
                 :style="{
                     display: 'flex',
@@ -550,6 +550,8 @@ const resolvedGizi = computed(() => {
                     <img
                         :src="labelLogoSrc"
                         alt="Badan Gizi Nasional"
+                        width="180"
+                        height="48"
                         :style="{
                             height: dyn.logoHeight,
                             maxWidth: '220px',

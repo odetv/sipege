@@ -338,13 +338,13 @@ const menuTypeFontSizeClass = computed(() => {
             :style="{ backgroundColor: getBgColor('areaPerekat') }"
         >
             <span
-                class="text-[8px] font-mono italic tracking-wider text-slate-400 font-normal text-center select-none"
+                class="text-[8px] font-mono italic tracking-wider text-slate-600 font-normal text-center"
             >
                 - - - - - - - - - AREA PEREKAT LABEL - - - - - - - - -
             </span>
         </div>
 
-        <!-- 2. Row 2-3: LOGO BGN & HEADER SPPG (Excel Row 2-3, Height ~28.2pt / ~16%) -->
+        <!-- Logo BGN & Header SPPG -->
         <div
             class="h-[16%] border-b border-slate-900 flex items-center justify-between px-2 py-0.5 shrink-0 transition-colors"
             :style="{ backgroundColor: getBgColor('headerSppg') }"
@@ -353,6 +353,8 @@ const menuTypeFontSizeClass = computed(() => {
                 <img
                     :src="labelLogo2Src"
                     alt="Logo BGN"
+                    width="96"
+                    height="28"
                     class="h-7 w-auto object-contain"
                     @error="$event.target.src = labelLogo2Placeholder"
                 />

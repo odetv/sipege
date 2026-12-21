@@ -187,8 +187,9 @@ function onPetugasChange() {
 // Deteksi Lokasi (GPS)
 const locatingField = ref(null);
 function fetchLocation(target) {
+    errorMsg.value = '';
     if (!navigator.geolocation) {
-        alert('Browser Anda tidak mendukung deteksi lokasi.');
+        errorMsg.value = 'Browser Anda tidak mendukung deteksi lokasi.';
         return;
     }
     locatingField.value = target;
@@ -213,7 +214,7 @@ function fetchLocation(target) {
         },
         (err) => {
             locatingField.value = null;
-            alert(`Gagal mengambil lokasi: ${err.message || 'Izin akses lokasi ditolak.'}`);
+            errorMsg.value = `Gagal mengambil lokasi: ${err.message || 'Izin akses lokasi ditolak.'}`;
         },
         { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -486,46 +487,49 @@ function setKeperluan(text) {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/75 backdrop-blur-xs overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="keamanan-izin-modal-title"
+            @keydown.esc="emit('close')"
+            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 overflow-y-auto"
             style="z-index: 99999;"
         >
             <div
-                class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]"
+                class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]"
             >
-                <!-- Modal Header -->
                 <div
                     class="px-5 py-4 text-white flex items-center justify-between shrink-0"
-                    :class="mode === 'create' ? 'bg-gradient-to-r from-amber-600 via-amber-700 to-amber-800' : (mode === 'edit' ? 'bg-gradient-to-r from-indigo-700 via-blue-800 to-slate-900' : 'bg-gradient-to-r from-emerald-700 via-teal-800 to-emerald-900')"
+                    :class="mode === 'create' ? 'bg-amber-800' : (mode === 'edit' ? 'bg-blue-800' : 'bg-emerald-800')"
                 >
                     <div class="flex items-center gap-3">
                         <div
-                            class="h-10 w-10 rounded-xl bg-white/20 flex items-center justify-center text-white shrink-0"
+                            class="h-10 w-10 rounded-xl bg-white/15 flex items-center justify-center text-white shrink-0"
                         >
-                            <LogOut v-if="mode === 'create'" class="h-5 w-5" />
-                            <Edit3 v-else-if="mode === 'edit'" class="h-5 w-5" />
-                            <LogIn v-else class="h-5 w-5" />
+                            <LogOut v-if="mode === 'create'" class="h-5 w-5" aria-hidden="true" />
+                            <Edit3 v-else-if="mode === 'edit'" class="h-5 w-5" aria-hidden="true" />
+                            <LogIn v-else class="h-5 w-5" aria-hidden="true" />
                         </div>
                         <div>
-                            <h3 class="text-sm sm:text-base font-bold">
+                            <h3 id="keamanan-izin-modal-title" class="text-sm sm:text-base font-bold">
                                 {{ mode === 'create' ? 'Catat Izin Keluar Penjagaan (Fase Izin & Titik Lokasi)' : (mode === 'edit' ? 'Edit Laporan Izin Keluar Penjagaan' : 'Konfirmasi Kembali ke Penjagaan & Pelaporan Petugas') }}
                             </h3>
-                            <p class="text-[11px] text-white/80">
+                            <p class="text-xs text-slate-200">
                                 {{ mode === 'create' ? 'Merekam waktu izin, waktu keluar, titik lokasi awal, dan tujuan' : (mode === 'edit' ? 'Perbarui data izin keluar, rincian keperluan, titik lokasi, dan status kembali' : 'Menghitung durasi waktu izin hingga kembali, posisi pos, dan laporan hasil') }}
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal izin keluar"
                         @click="emit('close')"
-                        class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+                        class="h-10 w-10 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- Pesan Error -->
-                <div v-if="errorMsg" class="mx-5 mt-4 p-3 bg-rose-50 border border-rose-300 rounded-xl text-xs text-rose-800 font-bold flex items-center gap-2">
-                    <span>⚠️ {{ errorMsg }}</span>
+                <div v-if="errorMsg" role="alert" class="mx-5 mt-4 p-3 bg-rose-50 border border-rose-300 rounded-xl text-xs text-rose-800 font-bold flex items-center gap-2">
+                    <span>{{ errorMsg }}</span>
                 </div>
 
                 <!-- Modal Body -->
@@ -613,8 +617,8 @@ function setKeperluan(text) {
                                     />
                                 </div>
                             </div>
-                            <div v-if="formKeluar.lat_izin && formKeluar.lng_izin" class="text-[10px] font-mono text-blue-700 flex items-center gap-1">
-                                <span>📍 Titik Izin:</span>
+                            <div v-if="formKeluar.lat_izin && formKeluar.lng_izin" class="text-xs font-mono text-blue-800 flex items-center gap-1">
+                                <span>Titik Izin:</span>
                                 <span class="font-bold">{{ formKeluar.lat_izin }}, {{ formKeluar.lng_izin }}</span>
                             </div>
                         </div>
@@ -676,8 +680,8 @@ function setKeperluan(text) {
                                     />
                                 </div>
                             </div>
-                            <div v-if="formKeluar.lat_awal && formKeluar.lng_awal" class="text-[10px] font-mono text-amber-800 flex items-center gap-1">
-                                <span>🚪 Titik Keluar:</span>
+                            <div v-if="formKeluar.lat_awal && formKeluar.lng_awal" class="text-xs font-mono text-amber-900 flex items-center gap-1">
+                                <span>Titik Keluar:</span>
                                 <span class="font-bold">{{ formKeluar.lat_awal }}, {{ formKeluar.lng_awal }}</span>
                             </div>
                         </div>
@@ -720,8 +724,8 @@ function setKeperluan(text) {
                                     placeholder="Contoh: Toko Elektronik Sukasada / Perimeter Luar SPPG / Kantor Desa..."
                                     class="w-full text-xs rounded-xl border-slate-200 p-2 font-medium focus:ring-1 focus:ring-primary bg-white"
                                 />
-                                <div v-if="formKeluar.lat_tujuan && formKeluar.lng_tujuan" class="text-[10px] font-mono text-rose-700 mt-1 flex items-center gap-1">
-                                    <span>🎯 Titik Tujuan:</span>
+                                <div v-if="formKeluar.lat_tujuan && formKeluar.lng_tujuan" class="text-xs font-mono text-rose-800 mt-1 flex items-center gap-1">
+                                    <span>Titik Tujuan:</span>
                                     <span class="font-bold">{{ formKeluar.lat_tujuan }}, {{ formKeluar.lng_tujuan }}</span>
                                 </div>
                             </div>
@@ -851,16 +855,16 @@ function setKeperluan(text) {
                                 <span class="text-[11px] text-slate-500 font-medium">Petugas yang Izin:</span>
                                 <span class="font-bold text-slate-900">{{ izin.petugas_nama }}</span>
                             </div>
-                            <div class="grid grid-cols-2 gap-2 text-[11px] pt-1 border-t border-slate-200">
+                            <div class="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-200">
                                 <div>
-                                    <span class="text-slate-400 block">Waktu Izin &amp; Keluar:</span>
-                                    <span class="font-mono font-bold text-slate-800">
-                                        {{ izin.waktu_izin || izin.waktu_keluar }} ➔ Keluar: {{ izin.waktu_keluar }}
+                                    <span class="text-slate-600 block">Waktu Izin &amp; Keluar:</span>
+                                    <span class="font-mono font-bold text-slate-900">
+                                        {{ izin.waktu_izin || izin.waktu_keluar }} / Keluar: {{ izin.waktu_keluar }}
                                     </span>
                                 </div>
                                 <div>
-                                    <span class="text-slate-400 block">Tempat Tujuan:</span>
-                                    <span class="font-semibold text-slate-800">{{ izin.lokasi_tujuan }}</span>
+                                    <span class="text-slate-600 block">Tempat Tujuan:</span>
+                                    <span class="font-semibold text-slate-900">{{ izin.lokasi_tujuan }}</span>
                                 </div>
                             </div>
                         </div>
@@ -922,26 +926,25 @@ function setKeperluan(text) {
                                     />
                                 </div>
                             </div>
-                            <div v-if="formKembali.lat_kembali && formKembali.lng_kembali" class="text-[10px] font-mono text-emerald-800 flex items-center gap-1">
-                                <span>🏁 Titik Kembali:</span>
+                            <div v-if="formKembali.lat_kembali && formKembali.lng_kembali" class="text-xs font-mono text-emerald-800 flex items-center gap-1">
+                                <span>Titik Kembali:</span>
                                 <span class="font-bold">{{ formKembali.lat_kembali }}, {{ formKembali.lng_kembali }}</span>
                             </div>
                         </div>
 
-                        <!-- HASIL HITUNGAN DURASI WAKTU OTOMATIS -->
-                        <div v-if="kalkulasiDurasiRealtime" class="p-3 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200 flex items-center justify-between text-xs">
+                        <div v-if="kalkulasiDurasiRealtime" class="p-3 bg-blue-50 rounded-xl border border-blue-200 flex items-center justify-between text-xs">
                             <div class="flex items-center gap-2">
-                                <div class="h-8 w-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold">
-                                    <Hourglass class="h-4 w-4" />
+                                <div class="h-8 w-8 rounded-lg bg-blue-700 text-white flex items-center justify-center font-bold">
+                                    <Hourglass class="h-4 w-4" aria-hidden="true" />
                                 </div>
                                 <div>
-                                    <span class="text-slate-500 text-[10.5px] block">Perhitungan Total Waktu di Luar:</span>
-                                    <span class="font-extrabold text-blue-950 text-sm">
+                                    <span class="text-slate-600 text-xs block">Perhitungan Total Waktu di Luar:</span>
+                                    <span class="font-bold text-blue-950 text-sm">
                                         {{ kalkulasiDurasiRealtime.text }}
                                     </span>
                                 </div>
                             </div>
-                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-300">
+                            <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 border border-blue-300 tabular-nums">
                                 {{ kalkulasiDurasiRealtime.totalMenit }} Menit
                             </span>
                         </div>

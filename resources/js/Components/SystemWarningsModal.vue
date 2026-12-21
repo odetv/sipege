@@ -9,7 +9,6 @@ import {
     Camera,
     Store,
     Mail,
-    ArrowRight,
     BellRing,
     CheckCircle2,
 } from "lucide-vue-next";
@@ -204,8 +203,16 @@ function navigateToWarning(item) {
     }
 }
 
+function handleKeydown(e) {
+    if (showModal.value && e.key === "Escape") {
+        e.preventDefault();
+        closeModal();
+    }
+}
+
 onMounted(() => {
     if (typeof window === "undefined") return;
+    document.addEventListener("keydown", handleKeydown);
 
     if (!page.props?.auth?.user || warningItems.value.length === 0) {
         return;
@@ -228,6 +235,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    if (typeof window !== "undefined") {
+        document.removeEventListener("keydown", handleKeydown);
+    }
     if (openTimer) {
         clearTimeout(openTimer);
         openTimer = null;
@@ -247,10 +257,14 @@ onUnmounted(() => {
         >
             <div
                 v-if="showModal && warningItems.length > 0"
-                class="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs overflow-y-auto overscroll-contain"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="sys-warnings-title"
+                class="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 overflow-y-auto overscroll-contain"
+                @click.self="closeModal"
             >
                 <Transition
-                    enter-active-class="transition duration-250 ease-out transform"
+                    enter-active-class="transition duration-200 ease-out transform"
                     enter-from-class="opacity-0 scale-95 translate-y-2"
                     enter-to-class="opacity-100 scale-100 translate-y-0"
                     leave-active-class="transition duration-150 ease-in transform"
@@ -259,66 +273,62 @@ onUnmounted(() => {
                 >
                     <div
                         v-if="showModal"
-                        class="relative w-full max-w-xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden text-slate-800 flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[88dvh] my-auto"
+                        class="relative w-full max-w-xl bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden text-slate-800 flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[88dvh] my-auto"
                     >
-                        <!-- Header Modal -->
-                        <div class="relative px-4 py-4 sm:px-6 sm:py-5 bg-gradient-to-br from-amber-500 via-orange-500 to-rose-600 text-white shrink-0 overflow-hidden">
-                            <div class="absolute -top-10 -right-10 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
-
-                            <div class="flex items-start gap-3 sm:gap-4 relative z-10">
-                                <div class="h-11 w-11 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0 shadow-sm">
-                                    <BellRing class="h-5 w-5 sm:h-6 sm:w-6 text-white" />
+                        <div class="px-4 py-4 sm:px-6 sm:py-5 bg-slate-900 text-white shrink-0">
+                            <div class="flex items-start gap-3 sm:gap-4">
+                                <div class="h-11 w-11 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center shrink-0">
+                                    <BellRing class="h-5 w-5 text-amber-300" aria-hidden="true" />
                                 </div>
                                 <div class="min-w-0 flex-1">
-                                    <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-wider bg-white/20 border border-white/30 text-white mb-1">
-                                        <AlertTriangle class="h-3 w-3 shrink-0" />
+                                    <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-500/20 border border-amber-400/30 text-amber-200 mb-1">
+                                        <AlertTriangle class="h-3 w-3 shrink-0" aria-hidden="true" />
                                         <span>{{ warningItems.length }} Peringatan Aktif</span>
                                     </div>
-                                    <h3 class="text-base sm:text-lg font-black leading-tight text-white">
+                                    <h3 id="sys-warnings-title" class="text-base sm:text-lg font-extrabold leading-tight text-white">
                                         Pengingat Kelengkapan &amp; Status SPPG
                                     </h3>
-                                    <p class="text-[11px] sm:text-xs text-white/90 mt-1 leading-snug">
+                                    <p class="text-[11px] sm:text-xs text-slate-300 mt-1 leading-snug">
                                         Terdapat beberapa hal penting yang perlu diperhatikan atau segera dilengkapi pada unit SPPG Anda.
                                     </p>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Daftar Peringatan (Scrollable) -->
-                        <div class="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3 bg-slate-50/70">
+                        <div class="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3 bg-slate-50">
                             <div
                                 v-for="item in warningItems"
                                 :key="item.id"
                                 :class="[
-                                    'rounded-2xl border bg-white p-3.5 sm:p-4 shadow-2xs transition-all',
+                                    'rounded-xl border bg-white p-3.5 sm:p-4 transition-colors',
                                     item.tone === 'rose'
-                                        ? 'border-rose-200/90 hover:border-rose-300'
-                                        : 'border-amber-200/90 hover:border-amber-300',
+                                        ? 'border-rose-200'
+                                        : 'border-amber-200',
                                 ]"
                             >
                                 <div class="flex items-start gap-3">
                                     <div
                                         :class="[
-                                            'h-9 w-9 sm:h-10 sm:w-10 rounded-xl flex items-center justify-center shrink-0 border',
+                                            'h-9 w-9 rounded-lg flex items-center justify-center shrink-0 border',
                                             item.tone === 'rose'
-                                                ? 'bg-rose-50 text-rose-600 border-rose-200'
-                                                : 'bg-amber-50 text-amber-700 border-amber-200',
+                                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                : 'bg-amber-50 text-amber-800 border-amber-200',
                                         ]"
                                     >
-                                        <component :is="item.icon" class="h-4 w-4 sm:h-5 sm:w-5" />
+                                        <component :is="item.icon" class="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                                     </div>
 
                                     <div class="min-w-0 flex-1 space-y-1.5">
                                         <div class="flex items-start justify-between gap-2 flex-wrap">
-                                            <h4 class="text-xs sm:text-sm font-black text-slate-900 leading-snug">
+                                            <h4 class="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
                                                 {{ item.title }}
                                             </h4>
                                             <span
                                                 :class="[
-                                                    'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0',
+                                                    'inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold border shrink-0',
                                                     item.tone === 'rose'
-                                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                        : 'bg-amber-50 text-amber-800 border-amber-200',
+                                                        ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                                        : 'bg-amber-50 text-amber-900 border-amber-200',
                                                 ]"
                                             >
                                                 {{ item.badge }}
@@ -334,14 +344,13 @@ onUnmounted(() => {
                                                 type="button"
                                                 @click="navigateToWarning(item)"
                                                 :class="[
-                                                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition cursor-pointer shadow-2xs',
+                                                    'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer',
                                                     item.tone === 'rose'
-                                                        ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                                                        : 'bg-amber-500 hover:bg-amber-600 text-white',
+                                                        ? 'bg-rose-700 hover:bg-rose-800 text-white'
+                                                        : 'bg-amber-700 hover:bg-amber-800 text-white',
                                                 ]"
                                             >
                                                 <span>{{ item.actionLabel }}</span>
-                                                <ArrowRight class="h-3.5 w-3.5 shrink-0" />
                                             </button>
                                         </div>
                                     </div>
@@ -349,16 +358,15 @@ onUnmounted(() => {
                             </div>
                         </div>
 
-                        <!-- Footer -->
-                        <div class="shrink-0 px-4 py-3 sm:px-6 sm:py-4 border-t border-slate-200/80 bg-white flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
-                            <p class="text-[11px] text-slate-500 flex items-center gap-1.5">
-                                <CheckCircle2 class="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                        <div class="shrink-0 px-4 py-3 sm:px-6 sm:py-4 border-t border-slate-200 bg-white flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <p class="text-[11px] text-slate-600 flex items-center gap-1.5">
+                                <CheckCircle2 class="h-3.5 w-3.5 text-slate-600 shrink-0" aria-hidden="true" />
                                 <span>Pengingat ini muncul setiap kali web baru dibuka.</span>
                             </p>
                             <button
                                 type="button"
                                 @click="closeModal"
-                                class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200 transition cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-300 transition-colors cursor-pointer"
                             >
                                 Mengerti, Tutup
                             </button>

@@ -10,7 +10,6 @@ import {
     Utensils,
     Eye,
     Info,
-    Sparkles,
 } from "lucide-vue-next";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 
@@ -150,7 +149,7 @@ const totalHariAdaWo = computed(() => {
 
             <!-- Petunjuk Status & Interaktivitas Klik -->
             <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 text-[11px] text-slate-600 font-medium">
-                <span class="text-slate-400 hidden xs:inline">Klik sel untuk ubah:</span>
+                <span class="text-slate-600 hidden xs:inline">Klik sel untuk ubah:</span>
                 <span class="inline-flex items-center gap-1 font-bold text-emerald-700" title="Terkirim Lengkap">
                     <span class="w-2.5 h-2.5 rounded-sm bg-emerald-600"></span>T (Terkirim)
                 </span>
@@ -160,18 +159,18 @@ const totalHariAdaWo = computed(() => {
                 <span class="inline-flex items-center gap-1 font-bold text-slate-600" title="Libur Operasional">
                     <span class="w-2.5 h-2.5 rounded-sm bg-slate-300"></span>L (Libur)
                 </span>
-                <span class="inline-flex items-center gap-1 font-medium text-slate-400" title="Belum Dicatat (Kosong)">
-                    <span class="w-2.5 h-2.5 rounded-sm border border-dashed border-slate-300 bg-white"></span>(Kosong)
+                <span class="inline-flex items-center gap-1 font-medium text-slate-600" title="Belum Dicatat (Kosong)">
+                    <span class="w-2.5 h-2.5 rounded-sm border border-dashed border-slate-400 bg-white"></span>(Kosong)
                 </span>
                 <span class="inline-flex items-center gap-1 font-bold text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200" title="Kolom Tanggal Terhubung dengan Work Order (WO)">
-                    <span class="w-2 h-2 rounded-full bg-emerald-600"></span>Ada WO
+                    <span class="w-2 h-2 rounded-sm bg-emerald-600"></span>Ada WO
                 </span>
             </div>
         </div>
 
         <!-- Mobile Swipe Hint -->
         <div class="sm:hidden px-3.5 py-1.5 bg-emerald-50/70 border-b border-emerald-100 flex items-center justify-between text-[11px] text-emerald-800 font-medium">
-            <span>👉 Geser tabel ke kanan untuk melihat kalender tanggal & rekap porsi</span>
+            <span>Geser tabel ke kanan untuk melihat kalender tanggal & rekap porsi</span>
         </div>
 
         <!-- Kontainer Tabel dengan Horizontal Scroll Presisi -->
@@ -185,9 +184,9 @@ const totalHariAdaWo = computed(() => {
                         </th>
                         <th
                             :colspan="dateColumns.length"
-                            class="py-1 px-2 text-center bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800 text-[11px] font-black tracking-wider uppercase border-r border-emerald-600 shadow-inner"
+                            class="py-1 px-2 text-center bg-emerald-800 text-[11px] font-black tracking-wider uppercase border-r border-emerald-600 shadow-inner"
                         >
-                            Rentang Tanggal: {{ formatTanggalIndo(tanggalMulai) }} – {{ formatTanggalIndo(tanggalSelesai) }}
+                            Rentang Tanggal: {{ formatTanggalIndo(tanggalMulai) }} - {{ formatTanggalIndo(tanggalSelesai) }}
                         </th>
                         <th colspan="5" class="py-1 px-2 text-center bg-slate-800 text-slate-200 text-[10px] font-bold uppercase tracking-wider">
                             Rekapitulasi Akumulasi Porsi
@@ -195,7 +194,7 @@ const totalHariAdaWo = computed(() => {
                     </tr>
 
                     <!-- Table Head: Baris 2 Rincian Kolom & Hari -->
-                    <tr class="bg-slate-100/95 backdrop-blur-xs text-[11px] font-bold text-slate-700 border-b border-slate-200">
+                    <tr class="bg-slate-100 text-[11px] font-bold text-slate-700 border-b border-slate-200">
                         <!-- Sticky Kolom 1: No -->
                         <th class="py-2.5 px-2 text-center w-9 sticky left-0 z-20 bg-slate-100 border-r border-slate-200">
                             No
@@ -222,7 +221,7 @@ const totalHariAdaWo = computed(() => {
                             ]"
                             :title="woByDateMap && woByDateMap[col.dateStr] 
                                 ? `${col.dayName}, ${col.dateStr}\nWO: ${woByDateMap[col.dateStr].nomor_wo} (${woByDateMap[col.dateStr].nama_menu})\nTotal Sasaran: ${woByDateMap[col.dateStr].total_pm} PM\nStatus WO: ${woByDateMap[col.dateStr].status}\n(Klik tanggal untuk ubah status seluruh baris. Klik badge WO untuk rincian menu)`
-                                : `${col.dayName}, ${col.dateStr} (Klik tanggal untuk ganti status: T ➜ P ➜ L ➜ Kosong)`"
+                                : `${col.dayName}, ${col.dateStr} (Klik tanggal untuk ganti status: T -> P -> L -> Kosong)`"
                         >
                             <div class="text-[9px] leading-tight opacity-75 uppercase">{{ col.dayName }}</div>
                             <div class="text-[11px] leading-tight font-extrabold mt-0.5">{{ col.dayNum }}</div>
@@ -267,32 +266,34 @@ const totalHariAdaWo = computed(() => {
                         class="hover:bg-slate-50/80 transition-colors group"
                     >
                         <!-- Sticky 1: No -->
-                        <td class="py-2 px-2 text-center font-semibold text-slate-400 sticky left-0 z-10 bg-white group-hover:bg-slate-50 border-r border-slate-100">
+                        <td class="py-2 px-2 text-center font-semibold text-slate-600 sticky left-0 z-10 bg-white group-hover:bg-slate-50 border-r border-slate-100">
                             {{ idx + 1 }}
                         </td>
 
                         <!-- Sticky 2: Nama & Identitas -->
                         <td class="py-2 px-3 sticky left-9 z-10 bg-white group-hover:bg-slate-50 border-r border-slate-100">
                             <div class="flex items-center justify-between gap-1.5">
-                                <div
-                                    class="font-bold text-slate-900 line-clamp-1 cursor-pointer hover:text-emerald-700 transition-colors"
+                                <button
+                                    type="button"
+                                    class="text-left font-bold text-slate-900 line-clamp-1 cursor-pointer hover:text-emerald-700 transition-colors"
                                     :title="item.nama_kelompok + ' (Klik untuk lihat rekap riwayat WO & porsi)'"
                                     @click="$emit('openDetail', item)"
                                 >
                                     {{ item.nama_kelompok }}
-                                </div>
+                                </button>
                                 <button
                                     type="button"
+                                    aria-label="Lihat rekap riwayat KPM dan detail WO"
                                     @click.stop="$emit('openDetail', item)"
-                                    class="p-0.5 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded transition-colors shrink-0"
+                                    class="p-0.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded transition-colors shrink-0 cursor-pointer"
                                     title="Lihat Rekap Riwayat KPM & Detail WO"
                                 >
                                     <Eye class="w-3.5 h-3.5" />
                                 </button>
                             </div>
-                            <div class="text-[10px] text-slate-500 flex items-center gap-1.5 mt-0.5">
-                                <span class="font-medium text-slate-600">{{ item.tipe_identitas || 'NPSN' }}: {{ item.kode_identitas || '-' }}</span>
-                                <span class="text-slate-400">• {{ item.desa_kelurahan || '-' }}</span>
+                            <div class="text-[10px] text-slate-600 flex items-center gap-1.5 mt-0.5">
+                                <span class="font-medium text-slate-700">{{ item.tipe_identitas || 'NPSN' }}: {{ item.kode_identitas || '-' }}</span>
+                                <span class="text-slate-500">/ {{ item.desa_kelurahan || '-' }}</span>
                             </div>
                         </td>
 
@@ -306,7 +307,7 @@ const totalHariAdaWo = computed(() => {
                                     {{ formatNumber(item.total_penerima) }} PM
                                 </span>
                             </div>
-                            <div class="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+                            <div class="text-[10px] text-slate-600 flex items-center gap-1 mt-0.5 truncate">
                                 <span>PIC: {{ item.nama_pic || '-' }}</span>
                             </div>
                         </td>
@@ -367,7 +368,7 @@ const totalHariAdaWo = computed(() => {
                                     v-else
                                     type="button"
                                     @click="$emit('cycleStatus', item.id, col.dateStr)"
-                                    class="w-6 h-6 rounded-md border border-dashed border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 text-slate-300 hover:text-emerald-700 text-[11px] font-medium flex items-center justify-center transition-all cursor-pointer"
+                                    class="w-6 h-6 rounded-md border border-dashed border-slate-300 hover:border-emerald-400 hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 text-[11px] font-medium flex items-center justify-center transition-all cursor-pointer"
                                     :title="`${item.nama_kelompok} (${col.dateStr}): Belum ada pencatatan. Klik untuk set Terkirim (T).`"
                                 >
                                     -
@@ -377,8 +378,9 @@ const totalHariAdaWo = computed(() => {
                                 <button
                                     v-if="matrixDetailMap?.[item.id]?.[col.dateStr]?.has_wo"
                                     type="button"
+                                    aria-label="Lihat rincian WO titik ini"
                                     @click.stop="$emit('openCellDetail', item, col.dateStr)"
-                                    class="opacity-0 group-hover/cell:opacity-100 absolute -top-1 -right-1 z-10 w-3.5 h-3.5 rounded-full bg-slate-800 hover:bg-emerald-700 text-white flex items-center justify-center text-[8px] font-bold shadow-xs transition-opacity cursor-pointer"
+                                    class="opacity-0 group-hover/cell:opacity-100 absolute -top-1 -right-1 z-10 w-3.5 h-3.5 rounded-sm bg-slate-800 hover:bg-emerald-700 text-white flex items-center justify-center text-[8px] font-bold shadow-xs transition-opacity cursor-pointer"
                                     :title="'Lihat Rincian WO Titik Ini (' + matrixDetailMap[item.id][col.dateStr].nomor_wo + ')'"
                                 >
                                     i
@@ -414,11 +416,11 @@ const totalHariAdaWo = computed(() => {
 
                     <!-- Empty State -->
                     <tr v-if="!items || items.length === 0">
-                        <td :colspan="8 + dateColumns.length" class="py-12 text-center text-slate-400">
+                        <td :colspan="8 + dateColumns.length" class="py-12 text-center text-slate-600">
                             <div class="flex flex-col items-center justify-center gap-2">
-                                <Building2 class="h-10 w-10 text-slate-300" />
-                                <div class="text-sm font-semibold text-slate-600">Tidak ada data titik distribusi ditemukan</div>
-                                <div class="text-xs text-slate-400">Sesuaikan filter pencarian atau tanggal yang dipilih.</div>
+                                <Building2 class="h-10 w-10 text-slate-400" />
+                                <div class="text-sm font-semibold text-slate-700">Tidak ada data titik distribusi ditemukan</div>
+                                <div class="text-xs text-slate-600">Sesuaikan filter pencarian atau tanggal yang dipilih.</div>
                             </div>
                         </td>
                     </tr>

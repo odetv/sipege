@@ -476,9 +476,28 @@ function openManualEdit(it, idx) {
     showManualEditModal.value = true;
 }
 
+const exportPdfAlert = ref('');
+const keamananConfirmAction = ref({
+    show: false,
+    title: '',
+    message: '',
+    onConfirm: null,
+});
+
+function openKeamananConfirm(title, message, onConfirm) {
+    keamananConfirmAction.value = { show: true, title, message, onConfirm };
+}
+
+function executeKeamananConfirm() {
+    const fn = keamananConfirmAction.value.onConfirm;
+    keamananConfirmAction.value.show = false;
+    if (typeof fn === 'function') fn();
+}
+
 function fetchGpsForManual() {
+    manualFormError.value = '';
     if (!navigator.geolocation) {
-        alert('Browser Anda tidak mendukung deteksi GPS.');
+        manualFormError.value = 'Browser Anda tidak mendukung deteksi GPS.';
         return;
     }
     isLocatingModal.value = true;
@@ -490,7 +509,7 @@ function fetchGpsForManual() {
         },
         (err) => {
             isLocatingModal.value = false;
-            alert(`Gagal mengambil GPS: ${err.message || 'Izin akses lokasi ditolak.'}`);
+            manualFormError.value = `Gagal mengambil GPS: ${err.message || 'Izin akses lokasi ditolak.'}`;
         },
         { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -719,15 +738,16 @@ async function downloadPdfByMode(mode) {
             shift: filterShift.value || '24 Jam',
         });
 
+        exportPdfAlert.value = '';
         if (mode === 'periode') {
             if (!selectedDownloadPeriodeId.value) {
-                alert('Silakan pilih periode terlebih dahulu.');
+                exportPdfAlert.value = 'Silakan pilih periode terlebih dahulu.';
                 return;
             }
             params.set('periode_id', String(selectedDownloadPeriodeId.value));
         } else if (mode === 'rentang') {
             if (!downloadStartDate.value || !downloadEndDate.value) {
-                alert('Silakan pilih tanggal mulai dan tanggal selesai.');
+                exportPdfAlert.value = 'Silakan pilih tanggal mulai dan tanggal selesai.';
                 return;
             }
             params.set('start_date', downloadStartDate.value);
@@ -761,8 +781,7 @@ async function downloadPdfByMode(mode) {
             },
         });
     } catch (err) {
-        console.error('Gagal mengunduh PDF:', err);
-        alert('Terjadi kesalahan saat mengunduh PDF: ' + (err.message || ''));
+        exportPdfAlert.value = 'Terjadi kesalahan saat mengunduh PDF: ' + (err?.message || 'kesalahan sistem');
     } finally {
         isDownloadingPdf.value = false;
         pdfProgressLabel.value = '';
@@ -811,11 +830,11 @@ function openEditSerahTerima(st) {
 }
 
 function deleteSerahTerima(id) {
-    if (confirm('Apakah Anda yakin ingin menghapus catatan laporan serah terima ini?')) {
-        router.delete(route('keamanan.serah-terima.destroy', id), {
-            preserveScroll: true,
-        });
-    }
+    openKeamananConfirm(
+        'Hapus Laporan Serah Terima?',
+        'Apakah Anda yakin ingin menghapus catatan laporan serah terima ini?',
+        () => router.delete(route('keamanan.serah-terima.destroy', id), { preserveScroll: true })
+    );
 }
 
 function handleOpenMapFromIzin({ item, title, target }) {
@@ -823,11 +842,11 @@ function handleOpenMapFromIzin({ item, title, target }) {
 }
 
 function deleteIzin(id) {
-    if (confirm('Apakah Anda yakin ingin menghapus catatan izin keluar ini?')) {
-        router.delete(route('keamanan.izin.destroy', id), {
-            preserveScroll: true,
-        });
-    }
+    openKeamananConfirm(
+        'Hapus Catatan Izin Keluar?',
+        'Apakah Anda yakin ingin menghapus catatan izin keluar ini?',
+        () => router.delete(route('keamanan.izin.destroy', id), { preserveScroll: true })
+    );
 }
 
 // Perubahan Filter Tanggal / Shift
@@ -900,11 +919,11 @@ function submitForm() {
 
 // Hapus Dokumen Mutasi
 function deleteMutasi(id) {
-    if (confirm('Apakah Anda yakin ingin menghapus data laporan mutasi keamanan tanggal ini?')) {
-        router.delete(route('keamanan.destroy', id), {
-            preserveScroll: true,
-        });
-    }
+    openKeamananConfirm(
+        'Hapus Laporan Mutasi?',
+        'Apakah Anda yakin ingin menghapus data laporan mutasi keamanan tanggal ini?',
+        () => router.delete(route('keamanan.destroy', id), { preserveScroll: true })
+    );
 }
 
 // Computed Realtime Sinkron Form Mandiri
@@ -1190,19 +1209,19 @@ function refreshData() {
 }
 
 function regenerateToken() {
-    if (confirm('Apakah Anda yakin ingin membuat ulang link form keamanan? Link sebelumnya tidak akan dapat digunakan lagi.')) {
-        router.post(route('keamanan.regenerate-token'), {}, {
-            preserveScroll: true,
-        });
-    }
+    openKeamananConfirm(
+        'Buat Ulang Link Form Keamanan?',
+        'Link sebelumnya tidak akan dapat digunakan lagi setelah link baru diterbitkan.',
+        () => router.post(route('keamanan.regenerate-token'), {}, { preserveScroll: true })
+    );
 }
 
 function regenerateMonitoringToken() {
-    if (confirm('Apakah Anda yakin ingin membuat ulang link monitoring keamanan? Perangkat layar TV/pos atau pihak yang membuka link sebelumnya tidak akan menampilkan data lagi sampai link diperbarui.')) {
-        router.post(route('keamanan.regenerate-monitoring-token'), {}, {
-            preserveScroll: true,
-        });
-    }
+    openKeamananConfirm(
+        'Buat Ulang Link Monitoring?',
+        'Perangkat layar TV/pos atau pihak yang membuka link sebelumnya tidak akan menampilkan data lagi sampai link diperbarui.',
+        () => router.post(route('keamanan.regenerate-monitoring-token'), {}, { preserveScroll: true })
+    );
 }
 
 // Watch data mutasi aktif dari server (termasuk update dari link mandiri HP satpam)
@@ -1279,7 +1298,7 @@ onBeforeUnmount(() => {
                             class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                             title="Pilih opsi Download Laporan Mutasi Keamanan (PDF)"
                         >
-                            <Download class="h-4 w-4 shrink-0" :class="isDownloadingPdf ? 'animate-bounce' : ''" />
+                            <Download class="h-4 w-4 shrink-0" />
                             <span>{{ isDownloadingPdf ? (pdfProgressLabel || 'Menyiapkan...') : 'Download' }}</span>
                             <ChevronDown
                                 class="h-3.5 w-3.5 shrink-0 transition-transform duration-150"
@@ -1428,18 +1447,18 @@ onBeforeUnmount(() => {
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2.5">
                                 <div class="h-9 w-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center shrink-0">
-                                    <Radio class="h-4.5 w-4.5 animate-pulse" />
+                                    <Radio class="h-4.5 w-4.5" />
                                 </div>
                                 <div>
                                     <h3 class="text-xs sm:text-sm font-black text-slate-900 leading-tight">
                                         Monitoring Petugas Keamanan
                                     </h3>
-                                    <p class="text-[11px] text-slate-500">
+                                    <p class="text-[11px] text-slate-600">
                                         Laporan terkini tiap petugas &amp; peta posisi
                                     </p>
                                 </div>
                             </div>
-                            <span class="px-2.5 py-0.5 rounded-full text-[9.5px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                            <span class="px-2.5 py-0.5 rounded-md text-[9.5px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
                                 Live Display
                             </span>
                         </div>
@@ -1546,7 +1565,7 @@ onBeforeUnmount(() => {
                                 <span>Keluar Jaga ({{ keluarJagasHariIni.length }})</span>
                                 <span
                                     v-if="countIzinSedangKeluar > 0"
-                                    class="h-2 w-2 rounded-full bg-amber-500 animate-ping absolute top-0.5 right-0.5"
+                                    class="h-2 w-2 rounded-xs bg-amber-500 absolute top-0.5 right-0.5"
                                 ></span>
                             </button>
 
@@ -1808,19 +1827,19 @@ onBeforeUnmount(() => {
                                     <Clock class="h-4 w-4 text-emerald-600 shrink-0" />
                                     <span>Jurnal Tugas Jaga Siklus 24 Jam (06.00 - 06.00 WITA)</span>
                                 </h4>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap">
                                     {{ totalReportedCount }} / 24 Terisi
                                 </span>
                             </div>
-                            <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                            <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
                                 Siklus: <strong class="text-slate-800">{{ labelRentangOperasional || (formattedHariPertama + ' s/d ' + formattedHariKedua) }}</strong>. Menampilkan laporan yang dikirimkan petugas keamanan setiap jam.
                             </p>
                         </div>
 
                         <!-- Status Auto-Sync & Refresh -->
                         <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-                            <span class="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-slate-500 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
-                                <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+                            <span class="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-slate-600 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
+                                <span class="h-2 w-2 rounded-xs bg-emerald-500 shrink-0"></span>
                                 <span>Auto-Sync (20s)</span>
                             </span>
 
@@ -1941,6 +1960,8 @@ onBeforeUnmount(() => {
                                             <img
                                                 :src="it.foto_url"
                                                 :alt="`Foto ${it.jam}`"
+                                                width="320"
+                                                height="144"
                                                 class="w-full h-full object-cover"
                                             />
                                             <span class="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-950/75 text-white text-[10px] font-bold">
@@ -1991,6 +2012,8 @@ onBeforeUnmount(() => {
                                                 <img
                                                     :src="rep.foto_url"
                                                     :alt="`Foto ${rep.petugas_nama || 'Petugas'}`"
+                                                    width="320"
+                                                    height="128"
                                                     class="w-full h-full object-cover"
                                                 />
                                                 <span class="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-950/75 text-white text-[10px] font-bold">
@@ -2396,22 +2419,24 @@ onBeforeUnmount(() => {
                                                 >
                                                     <div
                                                         v-if="isMediaPending(it.foto_url)"
-                                                        class="absolute inset-0 bg-slate-200 animate-pulse"
+                                                        class="absolute inset-0 bg-slate-200"
                                                     ></div>
                                                     <img
                                                         :ref="(el) => syncCachedMediaEl(el, it.foto_url)"
                                                         :src="it.foto_url"
                                                         :alt="`Foto ${it.jam}`"
-                                                        class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                                        width="112"
+                                                        height="80"
+                                                        class="w-full h-full object-cover"
                                                         @load="markMediaLoaded(it.foto_url)"
                                                         @error="markMediaError(it.foto_url)"
                                                     />
                                                     <span class="absolute bottom-1 right-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-950/75 text-white text-[9px] font-bold">
-                                                        <Camera class="h-2.5 w-2.5 text-emerald-400" />
+                                                        <Camera class="h-2.5 w-2.5 text-emerald-400" aria-hidden="true" />
                                                         <span>Lihat</span>
                                                     </span>
                                                 </button>
-                                                <span v-else class="text-[10px] text-slate-400 italic">Tanpa foto</span>
+                                                <span v-else class="text-xs text-slate-600 italic">Tanpa foto</span>
                                             </div>
 
                                             <div v-else class="flex flex-col items-center gap-1.5">
@@ -2420,13 +2445,15 @@ onBeforeUnmount(() => {
                                                         v-if="rep.foto_url"
                                                         type="button"
                                                         @click="openFotoLightbox(rep.foto_url, `Dokumentasi Foto • ${rep.petugas_nama || 'Petugas'} (${formatWaktuWita(rep.waktu_cek)})`)"
-                                                        class="group relative w-28 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 hover:ring-2 hover:ring-emerald-400 transition-all cursor-pointer shadow-2xs"
+                                                        class="group relative w-28 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 hover:ring-2 hover:ring-emerald-400 transition-colors cursor-pointer shadow-2xs"
                                                         :title="`Laporan #${rIdx + 1} (${rep.petugas_nama || 'Petugas'})`"
                                                     >
                                                         <img
                                                             :src="rep.foto_url"
                                                             :alt="`Foto #${rIdx + 1}`"
-                                                            class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                                            width="112"
+                                                            height="64"
+                                                            class="w-full h-full object-cover"
                                                         />
                                                         <span class="absolute top-1 left-1 px-1 py-0.5 rounded bg-slate-950/75 text-white text-[9px] font-bold">
                                                             #{{ rIdx + 1 }}
@@ -3460,35 +3487,38 @@ onBeforeUnmount(() => {
             @close="showChecklistModal = false"
         />
 
-        <!-- MODAL KOREKSI / INPUT MANUAL JAM TERTENTU -->
         <Teleport to="body">
             <div
                 v-if="showManualEditModal"
-                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="keamanan-manual-modal-title"
+                @keydown.esc="showManualEditModal = false"
+                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
                 style="z-index: 99999;"
             >
-                <div class="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
-                    <!-- Header -->
+                <div class="relative w-full max-w-lg bg-white rounded-3xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
                     <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
                         <div class="flex items-center gap-2.5">
-                            <div class="h-9 w-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-400/30">
-                                <Clock class="h-5 w-5" />
+                            <div class="h-9 w-9 rounded-xl bg-emerald-900/60 text-emerald-300 flex items-center justify-center border border-emerald-400/30">
+                                <Clock class="h-5 w-5" aria-hidden="true" />
                             </div>
                             <div>
-                                <h3 class="text-sm font-black">
+                                <h3 id="keamanan-manual-modal-title" class="text-sm font-bold">
                                     Input / Koreksi Laporan Patroli
                                 </h3>
-                                <p class="text-[11px] text-slate-300 font-mono">
+                                <p class="text-xs text-slate-300 font-mono">
                                     Rentang: {{ manualForm.jam }}
                                 </p>
                             </div>
                         </div>
                         <button
                             type="button"
+                            aria-label="Tutup modal koreksi laporan patroli"
                             @click="showManualEditModal = false"
-                            class="h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+                            class="h-10 w-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center cursor-pointer transition-colors"
                         >
-                            <X class="h-4 w-4" />
+                            <X class="h-4 w-4" aria-hidden="true" />
                         </button>
                     </div>
 
@@ -3533,21 +3563,21 @@ onBeforeUnmount(() => {
                                         'py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all'
                                     ]"
                                 >
-                                    <Check class="h-3.5 w-3.5" />
-                                    <span>✓ Aman</span>
+                                    <Check class="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>Aman</span>
                                 </button>
                                 <button
                                     type="button"
                                     @click="manualForm.kondisi = 'Tidak Aman'"
                                     :class="[
                                         manualForm.kondisi === 'Tidak Aman'
-                                            ? 'bg-rose-600 text-white font-bold shadow-xs'
+                                            ? 'bg-rose-700 text-white font-bold shadow-2xs'
                                             : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
-                                        'py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all'
+                                        'py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors'
                                     ]"
                                 >
-                                    <AlertTriangle class="h-3.5 w-3.5" />
-                                    <span>⚠️ Tidak Aman</span>
+                                    <AlertTriangle class="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>Tidak Aman</span>
                                 </button>
                             </div>
                         </div>
@@ -3643,33 +3673,44 @@ onBeforeUnmount(() => {
             </div>
         </Teleport>
 
-        <!-- MODAL PILIH PERIODE / RENTANG TANGGAL DOWNLOAD PDF -->
         <Teleport to="body">
             <div
                 v-if="showDownloadModal"
-                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="keamanan-download-modal-title"
+                @keydown.esc="!isDownloadingPdf && (showDownloadModal = false)"
+                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/60"
                 style="z-index: 100005;"
                 @click.self="!isDownloadingPdf && (showDownloadModal = false)"
             >
-                <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+                <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
                     <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
                         <div class="flex items-center gap-2.5">
-                            <Download class="h-4 w-4 text-rose-400 shrink-0" />
+                            <Download class="h-4 w-4 text-rose-300 shrink-0" aria-hidden="true" />
                             <div>
-                                <h3 class="text-sm font-bold leading-tight">Download Laporan Keamanan</h3>
-                                <p class="text-[11px] text-slate-300">Format PDF A4 Landscape lengkap beserta foto &amp; TTD</p>
+                                <h3 id="keamanan-download-modal-title" class="text-sm font-bold leading-tight">Download Laporan Keamanan</h3>
+                                <p class="text-xs text-slate-300">Format PDF A4 Landscape lengkap beserta foto &amp; TTD</p>
                             </div>
                         </div>
                         <button
                             type="button"
+                            aria-label="Tutup modal unduh laporan keamanan"
                             @click="!isDownloadingPdf && (showDownloadModal = false)"
-                            class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                            class="h-9 w-9 flex items-center justify-center rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 cursor-pointer"
                         >
-                            <X class="h-4 w-4" />
+                            <X class="h-4 w-4" aria-hidden="true" />
                         </button>
                     </div>
 
                     <div class="p-5 space-y-4">
+                        <div
+                            v-if="exportPdfAlert"
+                            role="alert"
+                            class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
+                        >
+                            {{ exportPdfAlert }}
+                        </div>
                         <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
                             <button
                                 type="button"
@@ -3753,10 +3794,10 @@ onBeforeUnmount(() => {
                                 type="button"
                                 @click="downloadPdfByMode(downloadModalMode)"
                                 :disabled="isDownloadingPdf || (downloadModalMode === 'periode' && !selectedDownloadPeriodeId)"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer shadow-xs disabled:opacity-50"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 cursor-pointer shadow-2xs disabled:opacity-50"
                             >
-                                <Download class="h-3.5 w-3.5" :class="isDownloadingPdf ? 'animate-bounce' : ''" />
-                                <span>{{ isDownloadingPdf ? (pdfProgressLabel || 'Menyiapkan...') : 'Download PDF' }}</span>
+                                <Download class="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{{ isDownloadingPdf ? (pdfProgressLabel || 'Menyiapkan...') : 'Unduh PDF' }}</span>
                             </button>
                         </div>
                     </div>
@@ -3764,40 +3805,91 @@ onBeforeUnmount(() => {
             </div>
         </Teleport>
 
-        <!-- LIGHTBOX FOTO DOKUMENTASI KEAMANAN -->
+        <Teleport to="body">
+            <div
+                v-if="keamananConfirmAction.show"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="keamanan-confirm-action-title"
+                @keydown.esc="keamananConfirmAction.show = false"
+                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/60"
+                style="z-index: 100020;"
+                @click.self="keamananConfirmAction.show = false"
+            >
+                <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-lg p-5 space-y-4 text-xs">
+                    <div class="flex items-start gap-3">
+                        <div class="h-10 w-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                            <AlertTriangle class="h-5 w-5" aria-hidden="true" />
+                        </div>
+                        <div>
+                            <h3 id="keamanan-confirm-action-title" class="text-sm font-bold text-slate-900">
+                                {{ keamananConfirmAction.title }}
+                            </h3>
+                            <p class="text-slate-600 mt-1 leading-relaxed">
+                                {{ keamananConfirmAction.message }}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2 pt-2">
+                        <button
+                            type="button"
+                            @click="keamananConfirmAction.show = false"
+                            class="h-9 px-4 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            @click="executeKeamananConfirm"
+                            class="h-9 px-4 rounded-xl text-xs font-semibold bg-rose-700 hover:bg-rose-800 text-white cursor-pointer"
+                        >
+                            Ya, Lanjutkan
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
         <Teleport to="body">
             <div
                 v-if="activeFotoLightbox.show"
-                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="keamanan-lightbox-title"
+                @keydown.esc="activeFotoLightbox.show = false"
+                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/70"
                 style="z-index: 100010;"
                 @click.self="activeFotoLightbox.show = false"
             >
-                <div class="w-full max-w-xl bg-slate-900 text-white rounded-2xl border border-white/15 shadow-2xl overflow-hidden">
-                    <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
-                        <span class="text-xs font-bold flex items-center gap-2 truncate">
-                            <Camera class="h-4 w-4 text-emerald-400 shrink-0" />
+                <div class="w-full max-w-xl bg-slate-900 text-white rounded-2xl border border-slate-700 shadow-lg overflow-hidden">
+                    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+                        <span id="keamanan-lightbox-title" class="text-xs font-bold flex items-center gap-2 truncate">
+                            <Camera class="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
                             <span class="truncate">{{ activeFotoLightbox.title }}</span>
                         </span>
                         <button
                             type="button"
+                            aria-label="Tutup lightbox foto"
                             @click="activeFotoLightbox.show = false"
-                            class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                            class="h-9 w-9 flex items-center justify-center rounded-lg text-slate-200 hover:text-white hover:bg-slate-800 cursor-pointer"
                         >
-                            <X class="h-4 w-4" />
+                            <X class="h-4 w-4" aria-hidden="true" />
                         </button>
                     </div>
                     <div class="p-3 bg-black flex items-center justify-center relative min-h-[260px]">
                         <div
                             v-if="isMediaPending(activeFotoLightbox.url)"
-                            class="w-full max-w-md h-64 rounded-lg bg-slate-800 animate-pulse flex flex-col items-center justify-center gap-2 text-slate-400"
+                            class="w-full max-w-md h-64 rounded-lg bg-slate-800 flex flex-col items-center justify-center gap-2 text-slate-300"
                         >
-                            <Camera class="h-8 w-8 text-slate-500" />
+                            <Camera class="h-8 w-8 text-slate-400" aria-hidden="true" />
                             <span class="text-xs font-semibold">Memuat foto dokumentasi...</span>
                         </div>
                         <img
                             :ref="(el) => syncCachedMediaEl(el, activeFotoLightbox.url)"
                             :src="activeFotoLightbox.url"
                             :alt="activeFotoLightbox.title"
+                            width="640"
+                            height="480"
                             :class="[
                                 'max-h-[75vh] w-auto object-contain rounded-lg transition-opacity duration-200',
                                 isMediaPending(activeFotoLightbox.url) ? 'opacity-0 absolute' : 'opacity-100',

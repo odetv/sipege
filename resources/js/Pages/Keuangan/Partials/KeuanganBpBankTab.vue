@@ -31,12 +31,11 @@ defineProps({
                     <CardTitle
                         className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2"
                     >
-                        <Landmark class="h-5 w-5 text-primary" />
+                        <Landmark class="h-5 w-5 text-primary" aria-hidden="true" />
                         <span>Buku Pembantu (BP) Bank Unit SPPG</span>
                     </CardTitle>
                     <CardDescription class="text-xs sm:text-sm">
-                        Rekening koran & pencatatan transaksi giro resmi SPPG
-                        BGN.
+                        Pencatatan mutasi rekening bank/transfer unit SPPG BGN dari transaksi disetujui.
                     </CardDescription>
                 </div>
             </CardHeader>
@@ -45,7 +44,7 @@ defineProps({
                     class="w-full min-w-[750px] text-left text-xs border-collapse"
                 >
                     <thead
-                        class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10.5px]"
+                        class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200 text-xs"
                     >
                         <tr>
                             <th class="py-3.5 px-4">No. Referensi</th>
@@ -58,21 +57,21 @@ defineProps({
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-800">
                         <tr
-                            v-for="bk in bpBankList"
-                            :key="bk.no_ref"
-                            class="hover:bg-slate-50/60/70 transition-colors"
+                            v-for="(bk, idx) in bpBankList"
+                            :key="bk.no_ref || idx"
+                            class="hover:bg-slate-50 transition-colors"
                         >
                             <td class="p-3.5 font-mono font-bold text-primary">
                                 {{ bk.no_ref }}
                             </td>
-                            <td class="p-3.5 text-slate-600 whitespace-nowrap">
+                            <td class="p-3.5 text-slate-700 whitespace-nowrap">
                                 {{ formatTanggalIndo(bk.tanggal) }}
                             </td>
                             <td class="p-3.5 font-semibold text-slate-900">
                                 {{ bk.uraian }}
                             </td>
                             <td
-                                class="p-3.5 text-right font-bold text-emerald-700"
+                                class="p-3.5 text-right font-bold font-mono text-emerald-800"
                             >
                                 {{
                                     bk.penerimaan
@@ -81,7 +80,7 @@ defineProps({
                                 }}
                             </td>
                             <td
-                                class="p-3.5 text-right font-bold text-rose-700"
+                                class="p-3.5 text-right font-bold font-mono text-rose-800"
                             >
                                 {{
                                     bk.pengeluaran
@@ -90,9 +89,14 @@ defineProps({
                                 }}
                             </td>
                             <td
-                                class="p-3.5 text-right font-extrabold text-blue-900"
+                                class="p-3.5 text-right font-extrabold font-mono text-slate-900"
                             >
                                 {{ formatRupiah(bk.saldo) }}
+                            </td>
+                        </tr>
+                        <tr v-if="bpBankList.length === 0">
+                            <td colspan="6" class="p-8 text-center text-slate-600">
+                                Belum ada mutasi bank berstatus Disetujui. Catat atau setujui transaksi non-tunai pada sub-menu Transaksi untuk menampilkannya di sini.
                             </td>
                         </tr>
                     </tbody>

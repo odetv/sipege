@@ -24,7 +24,7 @@ import {
     Loader2,
     CheckCircle2,
     AlertTriangle,
-    Sparkles,
+    Layers,
     Clock,
     UserCheck,
     Store,
@@ -1032,8 +1032,8 @@ onBeforeUnmount(() => {
                                 <h2 class="text-xs sm:text-sm font-extrabold text-slate-900 leading-tight">
                                     Link Formulir Input Penerimaan Barang
                                 </h2>
-                                <span class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    Tanpa Login • Mobile Friendly
+                                <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                    Tanpa Login &bull; Mobile Friendly
                                 </span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
@@ -1102,7 +1102,12 @@ onBeforeUnmount(() => {
                     <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
                     <span>{{ pageNotice }}</span>
                 </div>
-                <button type="button" @click="pageNotice = ''" class="text-emerald-600 hover:text-emerald-800 cursor-pointer">
+                <button
+                    type="button"
+                    @click="pageNotice = ''"
+                    aria-label="Tutup pemberitahuan"
+                    class="text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                >
                     <X class="h-4 w-4" />
                 </button>
             </div>
@@ -1111,38 +1116,38 @@ onBeforeUnmount(() => {
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                 <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0">
                     <div class="flex items-center justify-between gap-1.5 min-w-0">
-                        <span class="text-[10.5px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Penerimaan</span>
+                        <span class="text-[11px] font-bold text-slate-600 truncate">Total Penerimaan</span>
                         <ClipboardCheck class="h-4 w-4 text-emerald-600 shrink-0" />
                     </div>
                     <p class="text-lg sm:text-xl font-black text-slate-900 mt-1">{{ summary.total_catatan || 0 }}</p>
-                    <p class="text-[10px] sm:text-[10.5px] text-slate-500 mt-0.5 truncate">{{ summary.total_foto || 0 }} foto tersimpan</p>
+                    <p class="text-[10.5px] sm:text-[11px] text-slate-600 mt-0.5 truncate">{{ summary.total_foto || 0 }} foto tersimpan</p>
                 </div>
 
                 <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0">
                     <div class="flex items-center justify-between gap-1.5 min-w-0">
-                        <span class="text-[10.5px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Bahan Baku</span>
+                        <span class="text-[11px] font-bold text-slate-600 truncate">Bahan Baku</span>
                         <Boxes class="h-4 w-4 text-blue-600 shrink-0" />
                     </div>
                     <p class="text-lg sm:text-xl font-black text-blue-700 mt-1">{{ summary.total_bahan_baku || 0 }}</p>
-                    <p class="text-[10px] sm:text-[10.5px] text-slate-500 mt-0.5 truncate">Penerimaan bahan pangan/dapur</p>
+                    <p class="text-[10.5px] sm:text-[11px] text-slate-600 mt-0.5 truncate">Penerimaan bahan pangan/dapur</p>
                 </div>
 
                 <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0">
                     <div class="flex items-center justify-between gap-1.5 min-w-0">
-                        <span class="text-[10.5px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Operasional</span>
+                        <span class="text-[11px] font-bold text-slate-600 truncate">Operasional</span>
                         <Wrench class="h-4 w-4 text-amber-600 shrink-0" />
                     </div>
                     <p class="text-lg sm:text-xl font-black text-amber-700 mt-1">{{ summary.total_operasional || 0 }}</p>
-                    <p class="text-[10px] sm:text-[10.5px] text-slate-500 mt-0.5 truncate">Barang &amp; perlengkapan operasional</p>
+                    <p class="text-[10.5px] sm:text-[11px] text-slate-600 mt-0.5 truncate">Barang &amp; perlengkapan operasional</p>
                 </div>
 
                 <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0">
                     <div class="flex items-center justify-between gap-1.5 min-w-0">
-                        <span class="text-[10.5px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Terkait Work Order</span>
+                        <span class="text-[11px] font-bold text-slate-600 truncate">Terkait Work Order</span>
                         <Link2 class="h-4 w-4 text-indigo-600 shrink-0" />
                     </div>
                     <p class="text-lg sm:text-xl font-black text-indigo-700 mt-1">{{ summary.total_terkait_wo || 0 }}</p>
-                    <p class="text-[10px] sm:text-[10.5px] text-slate-500 mt-0.5 truncate">Terhubung jadwal produksi WO</p>
+                    <p class="text-[10.5px] sm:text-[11px] text-slate-600 mt-0.5 truncate">Terhubung jadwal produksi WO</p>
                 </div>
             </div>
 
@@ -1162,13 +1167,14 @@ onBeforeUnmount(() => {
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2 border-t border-slate-100">
                     <div class="relative lg:col-span-2">
-                        <Search class="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <Search class="h-3.5 w-3.5 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                             v-model="searchInput"
                             @input="onSearchInput"
                             type="text"
+                            aria-label="Cari barang, supplier, penerima, atau nomor WO"
                             placeholder="Cari barang, supplier, penerima, atau nomor WO..."
-                            class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                            class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                         />
                     </div>
 
@@ -1208,6 +1214,7 @@ onBeforeUnmount(() => {
                             type="button"
                             @click="resetFilters"
                             title="Reset Filter"
+                            aria-label="Reset filter penerimaan"
                             class="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer shrink-0"
                         >
                             <RotateCcw class="h-3.5 w-3.5" />
@@ -1250,12 +1257,13 @@ onBeforeUnmount(() => {
                     <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
                         <!-- Unduh PDF A4 Per Hari (Tanggal Tunggal) -->
                         <div class="grid grid-cols-1 min-[380px]:grid-cols-[1fr_auto] sm:flex sm:items-center gap-1.5 w-full sm:w-auto">
-                            <span class="text-[11px] font-semibold text-slate-500 hidden sm:inline">Unduh PDF Per Hari:</span>
+                            <span class="text-[11px] font-semibold text-slate-600 hidden sm:inline">Unduh PDF Per Hari:</span>
                             <input
                                 v-model="selectedPdfDate"
                                 type="date"
+                                aria-label="Pilih tanggal laporan PDF harian"
                                 title="Pilih 1 tanggal tunggal untuk mengunduh laporan PDF harian"
-                                class="w-full sm:w-auto min-w-0 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 outline-none"
+                                class="w-full sm:w-auto min-w-0 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 focus-visible:outline-none"
                             />
                             <button
                                 type="button"
@@ -1277,11 +1285,11 @@ onBeforeUnmount(() => {
                     class="mx-4 mt-3 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between gap-2"
                 >
                     <span>{{ pdfError }}</span>
-                    <button type="button" @click="pdfError = ''" class="cursor-pointer"><X class="h-3.5 w-3.5" /></button>
+                    <button type="button" @click="pdfError = ''" aria-label="Tutup pesan galat PDF" class="cursor-pointer"><X class="h-3.5 w-3.5" /></button>
                 </div>
 
                 <div v-if="localItems.length === 0" class="p-10 text-center space-y-2">
-                    <PackageCheck class="h-10 w-10 text-slate-300 mx-auto" />
+                    <PackageCheck class="h-10 w-10 text-slate-400 mx-auto" />
                     <p class="text-sm font-bold text-slate-700">Belum ada catatan penerimaan pada rentang hari ini</p>
                     <p class="text-xs text-slate-500">Klik tombol "Catat Penerimaan" atau ubah filter tanggal untuk melihat data lain.</p>
                 </div>
@@ -1371,6 +1379,7 @@ onBeforeUnmount(() => {
                                     <button
                                         type="button"
                                         @click="deletingItem = item"
+                                        aria-label="Hapus catatan penerimaan"
                                         class="p-1.5 rounded-lg bg-rose-50 text-rose-700 cursor-pointer"
                                     >
                                         <Trash2 class="h-3.5 w-3.5" />
@@ -1388,7 +1397,7 @@ onBeforeUnmount(() => {
                 >
                     <table class="w-full text-left border-collapse text-xs">
                         <thead>
-                            <tr class="bg-slate-50 border-b border-slate-200 text-[10.5px] font-bold text-slate-500 uppercase tracking-wider">
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
                                 <th class="px-4 py-3">Tgl &amp; Waktu</th>
                                 <th class="px-4 py-3">Bahan / Barang &amp; Kategori</th>
                                 <th class="px-4 py-3">Jumlah</th>
@@ -1461,11 +1470,11 @@ onBeforeUnmount(() => {
                                 </td>
                                 <td class="px-4 py-3 max-w-[200px]">
                                     <p class="text-slate-800 font-semibold truncate flex items-center gap-1">
-                                        <Store class="h-3 w-3 text-slate-400 shrink-0" />
+                                        <Store class="h-3 w-3 text-slate-600 shrink-0" />
                                         <span class="truncate">{{ item.supplier_nama }}</span>
                                     </p>
-                                    <p class="text-[11px] text-slate-500 truncate flex items-center gap-1 mt-0.5">
-                                        <UserCheck class="h-3 w-3 text-emerald-500 shrink-0" />
+                                    <p class="text-[11px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                        <UserCheck class="h-3 w-3 text-emerald-600 shrink-0" />
                                         <span class="truncate">{{ item.penerima_nama }}</span>
                                     </p>
                                 </td>
@@ -1474,9 +1483,9 @@ onBeforeUnmount(() => {
                                         <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[10.5px] font-bold">
                                             {{ item.work_order.nomor_wo }}
                                         </span>
-                                        <p class="text-[10.5px] text-slate-500 truncate">{{ item.work_order.nama_menu }}</p>
+                                        <p class="text-[10.5px] text-slate-600 truncate">{{ item.work_order.nama_menu }}</p>
                                     </div>
-                                    <span v-else class="text-[11px] text-slate-400 italic">Tidak terkait WO</span>
+                                    <span v-else class="text-[11px] text-slate-600 italic">Tidak terkait WO</span>
                                 </td>
                                 <td class="px-4 py-3">
                                     <button
@@ -1493,11 +1502,13 @@ onBeforeUnmount(() => {
                                             >
                                                 <div
                                                     v-if="isMediaPending(foto.stream_url)"
-                                                    class="absolute inset-0 bg-slate-200 animate-pulse"
+                                                    class="absolute inset-0 bg-slate-200"
                                                 ></div>
                                                 <img
                                                     :ref="(el) => syncCachedMediaEl(el, foto.stream_url)"
                                                     :src="foto.stream_url"
+                                                    width="32"
+                                                    height="32"
                                                     :class="[
                                                         'h-full w-full object-cover transition-opacity duration-200',
                                                         isMediaPending(foto.stream_url) ? 'opacity-0' : 'opacity-100',
@@ -1526,6 +1537,7 @@ onBeforeUnmount(() => {
                                             type="button"
                                             @click="openDetailModal(item)"
                                             title="Lihat Detail &amp; Foto"
+                                            aria-label="Lihat detail dan foto penerimaan"
                                             class="p-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 cursor-pointer"
                                         >
                                             <Eye class="h-3.5 w-3.5" />
@@ -1534,6 +1546,7 @@ onBeforeUnmount(() => {
                                             type="button"
                                             @click="openEditModal(item)"
                                             title="Edit &amp; Kelola Foto"
+                                            aria-label="Edit dan kelola foto penerimaan"
                                             class="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer"
                                         >
                                             <Edit3 class="h-3.5 w-3.5" />
@@ -1542,6 +1555,7 @@ onBeforeUnmount(() => {
                                             type="button"
                                             @click="deletingItem = item"
                                             title="Hapus Penerimaan"
+                                            aria-label="Hapus catatan penerimaan"
                                             class="p-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer"
                                         >
                                             <Trash2 class="h-3.5 w-3.5" />
@@ -1561,21 +1575,25 @@ onBeforeUnmount(() => {
         <Teleport to="body">
             <div
                 v-if="formModalOpen"
-                class="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-xs overflow-y-auto"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="penerimaan-form-modal-title"
+                class="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/60 overflow-y-auto"
                 @click.self="requestCloseFormModal()"
+                @keydown.esc="requestCloseFormModal()"
             >
-                <div class="w-full max-w-3xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden my-auto max-h-[93vh] flex flex-col">
+                <div class="w-full max-w-3xl rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden my-auto max-h-[93vh] flex flex-col">
                     <!-- Header Modal -->
-                    <div class="px-4 sm:px-5 py-3 border-b border-slate-200/80 bg-gradient-to-r from-slate-50 to-emerald-50/40 flex items-center justify-between gap-2 shrink-0">
+                    <div class="px-4 sm:px-5 py-3 border-b border-slate-200/80 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <div class="p-2 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200/80 shrink-0">
                                 <PackageCheck class="h-4 w-4" />
                             </div>
                             <div class="min-w-0">
-                                <h2 class="text-sm font-extrabold text-slate-900 leading-tight truncate">
+                                <h2 id="penerimaan-form-modal-title" class="text-sm font-extrabold text-slate-900 leading-tight truncate">
                                     {{ editingItem ? "Edit Data Penerimaan" : "Catat Penerimaan Barang" }}
                                 </h2>
-                                <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                                <p class="text-[11px] text-slate-600 mt-0.5 leading-snug">
                                     {{
                                         editingItem
                                             ? "Perbarui rincian bahan atau barang masuk yang telah dicatat"
@@ -1587,7 +1605,8 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             @click="requestCloseFormModal()"
-                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 transition-colors cursor-pointer shrink-0"
+                            aria-label="Tutup formulir penerimaan"
+                            class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition-colors cursor-pointer shrink-0"
                         >
                             <X class="h-4 w-4" />
                         </button>
@@ -1606,10 +1625,10 @@ onBeforeUnmount(() => {
                             <!-- 1. INFORMASI UMUM PENERIMAAN -->
                             <div class="rounded-xl border border-slate-200/90 bg-slate-50/60 p-3 sm:p-3.5 space-y-3">
                                 <div class="flex flex-wrap items-center justify-between gap-1 border-b border-slate-200/70 pb-2">
-                                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                                    <span class="text-xs font-extrabold text-slate-700">
                                         1. Informasi Penerimaan
                                     </span>
-                                    <span class="text-[10.5px] text-slate-400 font-medium">
+                                    <span class="text-[11px] text-slate-600 font-medium">
                                         Berlaku untuk seluruh barang di bawah
                                     </span>
                                 </div>
@@ -1634,7 +1653,7 @@ onBeforeUnmount(() => {
                                             v-if="!useCustomSupplier && suppliersList.length > 0"
                                             v-model="formData.supplier_id"
                                             @change="onSupplierSelectChange"
-                                            class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none cursor-pointer"
+                                            class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none cursor-pointer"
                                         >
                                             <option value="">-- Pilih Supplier --</option>
                                             <option v-for="s in suppliersList" :key="s.id" :value="String(s.id)">
@@ -1646,7 +1665,7 @@ onBeforeUnmount(() => {
                                             v-model="formData.supplier_nama"
                                             type="text"
                                             placeholder="Ketik nama toko / supplier..."
-                                            class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                            class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                                         />
                                     </div>
 
@@ -1668,7 +1687,7 @@ onBeforeUnmount(() => {
                                             v-if="!useCustomPenerima && petugasList.length > 0"
                                             v-model="formData.penerima_petugas_id"
                                             @change="onPetugasSelectChange"
-                                            class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none cursor-pointer"
+                                            class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none cursor-pointer"
                                         >
                                             <option value="">-- Pilih Petugas Penerima --</option>
                                             <option v-for="p in petugasList" :key="p.id" :value="String(p.id)">
@@ -1680,7 +1699,7 @@ onBeforeUnmount(() => {
                                             v-model="formData.penerima_nama"
                                             type="text"
                                             placeholder="Ketik nama petugas penerima..."
-                                            class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                            class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                                         />
                                     </div>
                                 </div>
@@ -1694,7 +1713,7 @@ onBeforeUnmount(() => {
                                         <input
                                             v-model="formData.tanggal_terima"
                                             type="date"
-                                            class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                            class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                                         />
                                     </div>
                                     <div class="min-w-0 sm:col-span-3 space-y-1">
@@ -1704,20 +1723,20 @@ onBeforeUnmount(() => {
                                         <input
                                             v-model="formData.waktu_terima"
                                             type="time"
-                                            class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                            class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                                         />
                                     </div>
                                     <div class="min-w-0 min-[420px]:col-span-2 sm:col-span-5 space-y-1">
                                         <label class="block text-[11px] font-bold text-slate-700">
-                                            Kaitkan Work Order <span class="text-slate-400 font-normal">(Opsional)</span>
+                                            Kaitkan Work Order <span class="text-slate-600 font-normal">(Opsional)</span>
                                         </label>
                                         <select
                                             v-model="formData.work_order_id"
-                                            class="w-full min-w-0 h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none truncate cursor-pointer"
+                                            class="w-full min-w-0 h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none truncate cursor-pointer"
                                         >
                                             <option value="">-- Tidak Dikaitkan ke WO --</option>
                                             <option v-for="wo in workOrdersList" :key="wo.id" :value="String(wo.id)">
-                                                {{ wo.nomor_wo }} • {{ wo.tanggal_distribusi }} ({{ wo.nama_menu }})
+                                                {{ wo.nomor_wo }} &bull; {{ wo.tanggal_distribusi }} ({{ wo.nama_menu }})
                                             </option>
                                         </select>
                                     </div>
@@ -1728,10 +1747,10 @@ onBeforeUnmount(() => {
                             <div class="space-y-2.5">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                     <div class="flex items-center gap-2 min-w-0">
-                                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                                        <span class="text-xs font-extrabold text-slate-700">
                                             2. Daftar Bahan / Barang Masuk
                                         </span>
-                                        <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold shrink-0">
+                                        <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold shrink-0">
                                             {{ formData.items.length }} Item
                                         </span>
                                     </div>
@@ -1778,7 +1797,7 @@ onBeforeUnmount(() => {
                                                     v-model="row.nama_barang"
                                                     type="text"
                                                     placeholder="Contoh: Beras Premium, Daging Ayam, Sabun Cuci Ompreng..."
-                                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                                                 />
                                             </div>
 
@@ -1788,7 +1807,7 @@ onBeforeUnmount(() => {
                                                 </label>
                                                 <select
                                                     v-model="row.kategori"
-                                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none cursor-pointer"
+                                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none cursor-pointer"
                                                 >
                                                     <option value="Bahan Baku">Bahan Baku</option>
                                                     <option value="Operasional">Operasional</option>
@@ -1806,7 +1825,7 @@ onBeforeUnmount(() => {
                                                     step="0.01"
                                                     min="0.01"
                                                     placeholder="0"
-                                                    class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold font-mono text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                                    class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold font-mono text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                                                 />
                                             </div>
 
@@ -1827,7 +1846,7 @@ onBeforeUnmount(() => {
                                                     v-if="!row.useCustomSatuan"
                                                     :value="row.satuan"
                                                     @change="onRowSatuanChange(row, $event.target.value)"
-                                                    class="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none cursor-pointer"
+                                                    class="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none cursor-pointer"
                                                 >
                                                     <option v-for="s in SATUAN_LIST" :key="s.value" :value="s.value">
                                                         {{ s.value }}
@@ -1840,7 +1859,7 @@ onBeforeUnmount(() => {
                                                     type="text"
                                                     maxlength="40"
                                                     placeholder="Misal: Dus, Karung, Ikat..."
-                                                    class="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                                    class="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                                                 />
                                             </div>
 
@@ -1850,7 +1869,7 @@ onBeforeUnmount(() => {
                                                 </label>
                                                 <select
                                                     v-model="row.kondisi"
-                                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none cursor-pointer"
+                                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none cursor-pointer"
                                                 >
                                                     <option
                                                         v-if="row.kondisi && !kondisiPresets.includes(row.kondisi)"
@@ -1939,13 +1958,14 @@ onBeforeUnmount(() => {
                                                         :key="p.id"
                                                         class="relative aspect-[4/3] rounded-lg overflow-hidden border border-slate-200 bg-white group"
                                                     >
-                                                        <img :src="p.url" :alt="p.name" class="w-full h-full object-cover" />
+                                                        <img :src="p.url" :alt="p.name" width="120" height="90" class="w-full h-full object-cover" />
                                                         <span class="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold">
                                                             {{ formatFileSize(p.size) }}
                                                         </span>
                                                         <button
                                                             type="button"
                                                             @click="removeRowQueuedPhoto(row, p.id)"
+                                                            aria-label="Hapus foto dari antrean"
                                                             class="absolute top-1 right-1 h-5 w-5 rounded bg-rose-600 text-white flex items-center justify-center cursor-pointer"
                                                         >
                                                             <X class="h-3 w-3" />
@@ -1975,13 +1995,13 @@ onBeforeUnmount(() => {
                             <!-- Catatan / Keterangan -->
                             <div class="space-y-1">
                                 <label class="block text-[11px] font-bold text-slate-700">
-                                    Catatan / Keterangan <span class="text-slate-400 font-normal">(Opsional)</span>
+                                    Catatan / Keterangan <span class="text-slate-600 font-normal">(Opsional)</span>
                                 </label>
                                 <textarea
                                     v-model="formData.keterangan"
                                     rows="2"
                                     placeholder="Catatan tambahan kondisi barang, nomor surat jalan, dll..."
-                                    class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none resize-none"
+                                    class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none resize-none"
                                 />
                             </div>
 
@@ -2016,7 +2036,7 @@ onBeforeUnmount(() => {
                                     </span>
                                     <span>{{ queueProgress.percent }}%</span>
                                 </div>
-                                <div class="h-1.5 w-full rounded-full bg-white overflow-hidden">
+                            <div class="h-1.5 w-full rounded-md bg-white overflow-hidden">
                                     <div class="h-full bg-blue-600 transition-all" :style="{ width: `${queueProgress.percent}%` }" />
                                 </div>
                                 <div class="flex items-center justify-between text-[10px]">
@@ -2041,8 +2061,8 @@ onBeforeUnmount(() => {
                             <span v-if="!editingItem && formData.items.length > 1" class="text-[11px] font-semibold text-slate-500">
                                 <strong class="text-slate-800">{{ formData.items.length }} barang</strong> &bull; <strong class="text-slate-800">{{ totalCreatePhotos }} foto</strong> siap disimpan
                             </span>
-                            <span v-else class="text-[11px] text-slate-400">
-                                Kolom bertanda <span class="text-rose-500 font-bold">*</span> wajib diisi
+                            <span v-else class="text-[11px] text-slate-600">
+                                Kolom bertanda <span class="text-rose-600 font-bold">*</span> wajib diisi
                             </span>
 
                             <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
@@ -2084,15 +2104,19 @@ onBeforeUnmount(() => {
         <Teleport to="body">
             <div
                 v-if="confirmDiscardOpen"
-                class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="discard-penerimaan-title"
+                @keydown.esc="cancelDiscardModal"
+                class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/65"
             >
-                <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden text-xs">
+                <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden text-xs">
                     <div class="px-5 py-4 bg-amber-50 border-b border-amber-200 flex items-start gap-3">
                         <div class="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0">
                             <AlertTriangle class="h-5 w-5" />
                         </div>
                         <div>
-                            <h3 class="text-sm font-extrabold text-slate-900">
+                            <h3 id="discard-penerimaan-title" class="text-sm font-extrabold text-slate-900">
                                 {{ pendingNavigationVisit ? "Keluar dari Halaman Penerimaan?" : "Tutup Formulir Penerimaan?" }}
                             </h3>
                             <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
@@ -2128,15 +2152,19 @@ onBeforeUnmount(() => {
         <Teleport to="body">
             <div
                 v-if="queueCompressionPrompt"
-                class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="compress-queue-title"
+                @keydown.esc="queueCompressionPrompt = null"
+                class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60"
             >
-                <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden text-xs">
+                <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden text-xs">
                     <div class="px-5 py-4 bg-amber-50 border-b border-amber-200 flex items-start gap-3">
                         <div class="p-2 rounded-xl bg-amber-100 text-amber-700">
-                            <Sparkles class="h-5 w-5" />
+                            <Layers class="h-5 w-5" />
                         </div>
                         <div>
-                            <h3 class="text-sm font-extrabold text-slate-900">Ukuran Foto Melebihi 100 KB</h3>
+                            <h3 id="compress-queue-title" class="text-sm font-extrabold text-slate-900">Ukuran Foto Melebihi 100 KB</h3>
                             <p class="text-[11px] text-slate-600 mt-0.5">
                                 Terdapat {{ queueCompressionPrompt.oversizedFiles.length }} foto melebihi batas 100 KB. Kompres otomatis agar penyimpanan tetap hemat?
                             </p>
@@ -2176,18 +2204,22 @@ onBeforeUnmount(() => {
         <Teleport to="body">
             <div
                 v-if="detailItem"
-                class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs overflow-y-auto"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="detail-penerimaan-title"
+                class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 overflow-y-auto"
                 @click.self="detailItem = null"
+                @keydown.esc="detailItem = null"
             >
-                <div class="w-full max-w-3xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+                <div class="w-full max-w-3xl rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden my-auto max-h-[92vh] flex flex-col">
                     <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between gap-2">
                         <div class="min-w-0">
-                            <h2 class="text-sm font-extrabold text-slate-900 break-words">{{ detailItem.nama_barang }}</h2>
-                            <p class="text-[11px] text-slate-500">
+                            <h2 id="detail-penerimaan-title" class="text-sm font-extrabold text-slate-900 break-words">{{ detailItem.nama_barang }}</h2>
+                            <p class="text-[11px] text-slate-600">
                                 {{ formatTanggalIndo(detailItem.tanggal_terima) }} &bull; {{ formatWaktuWita(detailItem.waktu_terima) }} &bull; {{ detailItem.kategori }}
                             </p>
                         </div>
-                        <button type="button" @click="detailItem = null" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer shrink-0">
+                        <button type="button" @click="detailItem = null" aria-label="Tutup detail penerimaan" class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer shrink-0">
                             <X class="h-4 w-4" />
                         </button>
                     </div>
@@ -2195,19 +2227,19 @@ onBeforeUnmount(() => {
                     <div class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 text-xs">
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                             <div class="min-w-0">
-                                <span class="text-[10px] font-bold uppercase text-slate-400">Jumlah</span>
+                                <span class="text-[11px] font-bold text-slate-600">Jumlah</span>
                                 <p class="font-extrabold text-slate-900 mt-0.5 break-words">{{ detailItem.jumlah }} {{ detailItem.satuan }}</p>
                             </div>
                             <div class="min-w-0">
-                                <span class="text-[10px] font-bold uppercase text-slate-400">Kondisi</span>
+                                <span class="text-[11px] font-bold text-slate-600">Kondisi</span>
                                 <p class="font-bold text-slate-800 mt-0.5 break-words">{{ detailItem.kondisi }}</p>
                             </div>
                             <div class="min-w-0">
-                                <span class="text-[10px] font-bold uppercase text-slate-400">Supplier</span>
+                                <span class="text-[11px] font-bold text-slate-600">Supplier</span>
                                 <p class="font-bold text-slate-800 mt-0.5 break-words">{{ detailItem.supplier_nama }}</p>
                             </div>
                             <div class="min-w-0">
-                                <span class="text-[10px] font-bold uppercase text-slate-400">Penerima</span>
+                                <span class="text-[11px] font-bold text-slate-600">Penerima</span>
                                 <p class="font-bold text-slate-800 mt-0.5 break-words">{{ detailItem.penerima_nama }}</p>
                             </div>
                         </div>
@@ -2244,16 +2276,20 @@ onBeforeUnmount(() => {
         <Teleport to="body">
             <div
                 v-if="deletingItem"
-                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="delete-penerimaan-title"
+                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
                 @click.self="!isDeletingItem && (deletingItem = null)"
+                @keydown.esc="!isDeletingItem && (deletingItem = null)"
             >
-                <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden text-xs">
+                <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden text-xs">
                     <div class="p-5 flex items-start gap-3">
                         <div class="p-2.5 rounded-xl bg-rose-100 text-rose-700 shrink-0">
                             <Trash2 class="h-5 w-5" />
                         </div>
                         <div>
-                            <h3 class="text-sm font-extrabold text-slate-900">Hapus Catatan Penerimaan?</h3>
+                            <h3 id="delete-penerimaan-title" class="text-sm font-extrabold text-slate-900">Hapus Catatan Penerimaan?</h3>
                             <p class="text-slate-600 mt-1">
                                 Catatan penerimaan <strong>{{ deletingItem.nama_barang }}</strong> beserta seluruh foto bukti penerimaan akan dihapus permanen.
                             </p>
@@ -2305,16 +2341,20 @@ onBeforeUnmount(() => {
         <Teleport to="body">
             <div
                 v-if="confirmRegenerateModal"
-                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="regenerate-link-penerimaan-title"
+                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
                 @click.self="!isRegeneratingToken && (confirmRegenerateModal = false)"
+                @keydown.esc="!isRegeneratingToken && (confirmRegenerateModal = false)"
             >
-                <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden text-xs">
+                <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden text-xs">
                     <div class="px-5 py-4 bg-amber-50 border-b border-amber-200 flex items-start gap-3">
                         <div class="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0">
                             <AlertTriangle class="h-5 w-5" />
                         </div>
                         <div>
-                            <h3 class="text-sm font-extrabold text-slate-900">Buat Ulang Link Formulir?</h3>
+                            <h3 id="regenerate-link-penerimaan-title" class="text-sm font-extrabold text-slate-900">Buat Ulang Link Formulir?</h3>
                             <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
                                 Tautan sebelumnya akan langsung <strong>dinonaktifkan</strong> dan petugas harus menggunakan link atau QR Code baru untuk mengisi penerimaan barang.
                             </p>

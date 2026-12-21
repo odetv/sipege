@@ -8,27 +8,19 @@ export const STORAGE_KEY_KOP = 'sipege_active_kop_dokumen';
 
 /**
  * Konfigurasi Default Kop Dokumen Resmi SPPG
- * Sesuai format standar:
- * - Logo Kiri: BGN (Badan Gizi Nasional)
- * - Baris 1: SPPG BULELENG SUKASADA TEGALLINGGAH
- * - Baris 2: YAYASAN PESANTREN MIFTAHUL ULUM
- * - Baris 3: Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali
- * - Baris 4: E-mail: sppgsukasadategallinggah@gmail.com
- * - Logo Kanan: Logo Yayasan Pesantren Miftahul Ulum
- * - Garis Ganda Kedinasan
  */
 export function getDefaultKopConfig(unitSppg = null) {
     const setting = unitSppg?.setting_kop_dokumen || unitSppg?.settingKopDokumen || null;
     const nama1 = setting?.nama_instansi_1 
-        || (unitSppg?.nama ? String(unitSppg.nama).toUpperCase() : 'SPPG BULELENG SUKASADA TEGALLINGGAH');
+        || (unitSppg?.nama ? String(unitSppg.nama).toUpperCase() : '');
     const nama2 = setting?.nama_instansi_2 
-        || (unitSppg?.nama_yayasan ? String(unitSppg.nama_yayasan).toUpperCase() : 'YAYASAN PESANTREN MIFTAHUL ULUM');
+        || (unitSppg?.nama_yayasan ? String(unitSppg.nama_yayasan).toUpperCase() : '');
     const alamat = setting?.alamat_lengkap 
         || unitSppg?.alamat_lengkap 
-        || 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali';
+        || '';
     const email = setting?.email 
         || unitSppg?.email 
-        || 'sppgsukasadategallinggah@gmail.com';
+        || '';
     const telepon = setting?.telepon || unitSppg?.telepon || '';
     const whatsapp = setting?.whatsapp || unitSppg?.whatsapp || '';
     const website = setting?.website || unitSppg?.website || '';
@@ -38,14 +30,14 @@ export function getDefaultKopConfig(unitSppg = null) {
     return {
         nama_instansi_1: nama1,
         nama_instansi_2: nama2,
-        nama_unit: unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah',
-        kode_unit: unitSppg?.kode_sppg || '51.08.05.2013.03',
-        id_sppg: unitSppg?.id_sppg || 'QQCV0LUG',
+        nama_unit: unitSppg?.nama || '',
+        kode_unit: unitSppg?.kode_sppg || '',
+        id_sppg: unitSppg?.id_sppg || '',
         alamat_lengkap: alamat,
-        desa_kelurahan: unitSppg?.desa_kelurahan || 'Tegallinggah',
-        kecamatan: unitSppg?.kecamatan || 'Sukasada',
-        kabupaten: unitSppg?.kabupaten || 'Buleleng',
-        provinsi: unitSppg?.provinsi || 'Bali',
+        desa_kelurahan: unitSppg?.desa_kelurahan || '',
+        kecamatan: unitSppg?.kecamatan || '',
+        kabupaten: unitSppg?.kabupaten || '',
+        provinsi: unitSppg?.provinsi || '',
         kode_pos: unitSppg?.kode_pos || '',
         telepon: telepon,
         whatsapp: whatsapp,

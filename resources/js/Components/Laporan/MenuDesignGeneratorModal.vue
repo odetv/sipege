@@ -7,7 +7,6 @@ import {
     Crop,
     Trash2,
     Download,
-    Sparkles,
     CheckCircle2,
     AlertTriangle,
     Loader2,
@@ -15,7 +14,7 @@ import {
     Save,
     LayoutGrid,
     Check,
-    Wand2,
+    Scissors,
 } from "lucide-vue-next";
 import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
 import ImageCropModal4x3 from "@/Components/Common/ImageCropModal4x3.vue";
@@ -864,36 +863,40 @@ onBeforeUnmount(() => {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="menu-design-modal-title"
+            @keydown.esc="!isDownloading && !isSaving && emit('close')"
+            class="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/70 p-2 sm:p-4 overflow-y-auto"
             @click.self="!isDownloading && !isSaving && emit('close')"
         >
-            <div class="w-full max-w-6xl rounded-xl sm:rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden flex flex-col h-[95dvh] sm:h-[92vh] max-h-[95dvh] sm:max-h-[92vh] my-auto">
+            <div class="w-full max-w-6xl rounded-xl sm:rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden flex flex-col h-[95dvh] sm:h-[92vh] max-h-[95dvh] sm:max-h-[92vh] my-auto">
                 <!-- Header -->
-                <div class="px-3.5 sm:px-6 py-2.5 sm:py-3.5 bg-gradient-to-r from-amber-50 via-white to-sky-50 border-b border-slate-200 flex items-center justify-between gap-2.5 shrink-0">
+                <div class="px-3.5 sm:px-6 py-2.5 sm:py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2.5 shrink-0">
                     <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                        <div class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs shrink-0">
-                            <Sparkles class="w-4 h-4 sm:w-5 sm:h-5" />
+                        <div class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-amber-700 text-white flex items-center justify-center shadow-xs shrink-0">
+                            <ImageIcon class="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                                <h2 class="text-xs sm:text-base font-black text-slate-900 truncate">
+                                <h2 id="menu-design-modal-title" class="text-xs sm:text-base font-black text-slate-900 truncate">
                                     Desain Gambar Menu Harian
                                 </h2>
-                                <span class="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-extrabold">
+                                <span class="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-extrabold">
                                     Portrait 4:5 (1080 × 1350) • JPG
                                 </span>
-                                <span class="hidden md:inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
+                                <span class="hidden md:inline-flex px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
                                     Khusus Porsi Normal
                                 </span>
                                 <span
                                     v-if="hasSavedDesign"
-                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9.5px] sm:text-[10px] font-extrabold"
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9.5px] sm:text-[10px] font-extrabold"
                                 >
                                     <CheckCircle2 class="w-3 h-3 shrink-0" />
                                     <span class="truncate max-w-[140px] sm:max-w-none">Tersimpan</span>
                                 </span>
                             </div>
-                            <p class="text-[10.5px] sm:text-[11px] text-slate-600 truncate mt-0.5">
+                            <p class="text-[11px] text-slate-600 truncate mt-0.5">
                                 Otomatis dari WO ({{ workOrder?.nomor_wo || "-" }}) • Portrait 4:5 (1080 × 1350 px) JPG
                             </p>
                         </div>
@@ -902,8 +905,9 @@ onBeforeUnmount(() => {
                     <button
                         type="button"
                         @click="emit('close')"
+                        aria-label="Tutup modal desain menu harian"
                         :disabled="isDownloading || isSaving"
-                        class="p-1.5 sm:p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0 disabled:opacity-50"
+                        class="p-1.5 sm:p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition cursor-pointer shrink-0 disabled:opacity-50"
                     >
                         <X class="w-5 h-5" />
                     </button>
@@ -934,7 +938,7 @@ onBeforeUnmount(() => {
                                 : 'text-slate-600 hover:text-slate-900',
                         ]"
                     >
-                        <Sparkles class="w-3.5 h-3.5" />
+                        <LayoutGrid class="w-3.5 h-3.5" />
                         <span>2. Pratinjau Hasil</span>
                     </button>
                 </div>
@@ -967,7 +971,7 @@ onBeforeUnmount(() => {
                                     <LayoutGrid class="w-3.5 h-3.5 text-indigo-600" />
                                     <span>Pilih Template Desain ({{ MENU_POSTER_TEMPLATES.length }})</span>
                                 </span>
-                                <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 truncate max-w-[165px]">
+                                <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/80 truncate max-w-[165px]">
                                     {{ MENU_POSTER_TEMPLATES.find((t) => t.id === selectedTemplateId)?.name || "Ceria Nusantara" }}
                                 </span>
                             </div>
@@ -1006,13 +1010,13 @@ onBeforeUnmount(() => {
                                                     Default
                                                 </span>
                                             </div>
-                                            <p class="text-[10px] text-slate-500 truncate mt-0.5">
+                                            <p class="text-[10.5px] text-slate-600 truncate mt-0.5">
                                                 {{ tpl.category }}
                                             </p>
                                         </div>
                                         <span
                                             v-if="selectedTemplateId === tpl.id"
-                                            class="h-4 w-4 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5"
+                                            class="h-4 w-4 rounded-md bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5"
                                         >
                                             <Check class="w-2.5 h-2.5" />
                                         </span>
@@ -1069,22 +1073,22 @@ onBeforeUnmount(() => {
                             <div class="flex items-center justify-between gap-2">
                                 <div>
                                     <h3 :class="['text-xs font-black flex items-center gap-1.5', card.headingText]">
-                                        <span :class="['h-2.5 w-2.5 rounded-full', card.accentDot]"></span>
+                                        <span :class="['h-2.5 w-2.5 rounded-sm', card.accentDot]"></span>
                                         <span>{{ card.badgeText }}</span>
                                     </h3>
-                                    <p class="text-[10.5px] text-slate-500">Format 4:3 + opsional hapus background (remove BG)</p>
+                                    <p class="text-[11px] text-slate-600">Format 4:3 + opsional hapus background (remove BG)</p>
                                 </div>
                                 <div class="flex items-center gap-1 shrink-0">
                                     <span
                                         v-if="photoSlots[card.key].previewUrl && /\.(webp|png)$/i.test(photoSlots[card.key].fileName || '')"
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold"
                                     >
-                                        <Wand2 class="w-3 h-3" />
+                                        <Scissors class="w-3 h-3" />
                                         <span>Tanpa BG</span>
                                     </span>
                                     <span
                                         v-if="photoSlots[card.key].previewUrl"
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold"
                                     >
                                         <CheckCircle2 class="w-3 h-3" />
                                         <span>Siap</span>
@@ -1112,12 +1116,14 @@ onBeforeUnmount(() => {
                                     v-if="photoSlots[card.key].previewUrl"
                                     :src="photoSlots[card.key].previewUrl"
                                     :alt="`Preview ${card.title}`"
+                                    width="400"
+                                    height="300"
                                     class="w-full h-full object-cover"
                                 />
                                 <div v-else class="text-center p-4 space-y-1">
                                     <ImageIcon :class="['w-8 h-8 mx-auto', card.emptyIcon]" />
                                     <p :class="['text-[11px] font-bold', card.emptyTitle]">Belum ada foto {{ card.title }}</p>
-                                    <p class="text-[10px] text-slate-500">Pilih Kamera atau Galeri di bawah</p>
+                                    <p class="text-[10.5px] text-slate-600">Pilih Kamera atau Galeri di bawah</p>
                                 </div>
                             </div>
 
@@ -1146,7 +1152,7 @@ onBeforeUnmount(() => {
                                     @click="recropExistingPhoto(card.key, true)"
                                     class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
                                 >
-                                    <Wand2 class="w-3 h-3" />
+                                    <Scissors class="w-3 h-3" />
                                     <span>Hapus BG</span>
                                 </button>
                                 <button
@@ -1188,7 +1194,7 @@ onBeforeUnmount(() => {
                         <div class="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col items-center gap-2.5 flex-1 min-h-0">
                             <div class="w-full flex items-center justify-between text-[11px] sm:text-xs text-slate-600 shrink-0">
                                 <span class="font-bold">Pratinjau Hasil Desain (Portrait 4:5)</span>
-                                <span class="font-mono text-[10px] sm:text-[10.5px] text-slate-500">1080 × 1350 • .JPG</span>
+                                <span class="font-mono text-[10.5px] text-slate-600">1080 × 1350 • .JPG</span>
                             </div>
 
                             <div class="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden p-0.5">
@@ -1205,7 +1211,7 @@ onBeforeUnmount(() => {
 
                 <!-- Footer Responsif Desktop & HP -->
                 <div class="px-3.5 sm:px-6 py-2.5 sm:py-3 bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
-                    <p class="hidden xl:block text-[11px] text-slate-500">
+                    <p class="hidden xl:block text-[11px] text-slate-600">
                         2 Logo atas otomatis dari Aset Digital SPPG; menyimpan akan menyinkronkan gambar ke <strong>Dokumentasi Foto</strong> WO.
                     </p>
                     <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto sm:ml-auto">

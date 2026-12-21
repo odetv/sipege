@@ -25,19 +25,18 @@ const submit = () => {
     <GuestLayout>
         <Head title="Konfirmasi Kata Sandi" />
 
-        <div class="mb-4 text-sm text-gray-600">
-            This is a secure area of the application. Please confirm your
-            password before continuing.
+        <div class="mb-4 text-sm text-slate-700">
+            Area ini dilindungi. Konfirmasikan kata sandi Anda sebelum melanjutkan.
         </div>
 
         <form @submit.prevent="submit">
             <div>
-                <InputLabel for="password" value="Password" />
+                <InputLabel for="password" value="Kata Sandi" />
                 <div class="relative mt-1">
                     <TextInput
                         id="password"
                         :type="showPassword ? 'text' : 'password'"
-                        class="block w-full pr-10"
+                        class="block w-full pr-11"
                         v-model="form.password"
                         required
                         autocomplete="current-password"
@@ -46,11 +45,12 @@ const submit = () => {
                     <button
                         type="button"
                         @click="showPassword = !showPassword"
-                        class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer"
-                        tabindex="-1"
+                        :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+                        :aria-pressed="showPassword"
+                        class="absolute inset-y-0 right-0 w-10 flex items-center justify-center text-slate-600 hover:text-slate-900 cursor-pointer"
                     >
-                        <EyeOff v-if="showPassword" class="h-4 w-4" />
-                        <Eye v-else class="h-4 w-4" />
+                        <EyeOff v-if="showPassword" class="h-4 w-4" aria-hidden="true" />
+                        <Eye v-else class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
                 <InputError class="mt-2" :message="form.errors.password" />
@@ -62,7 +62,7 @@ const submit = () => {
                     :class="{ 'opacity-25': form.processing }"
                     :disabled="form.processing"
                 >
-                    Confirm
+                    Konfirmasi Kata Sandi
                 </PrimaryButton>
             </div>
         </form>

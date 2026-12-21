@@ -1,18 +1,12 @@
 <script setup>
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import {
     X,
-    FileText,
     Download,
-    Check,
-    Settings2,
     ChevronLeft,
     ChevronRight,
-    Building2,
-    DollarSign,
     RefreshCw,
     Receipt,
-    Printer,
 } from "lucide-vue-next";
 import jsPDF from "jspdf";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
@@ -26,7 +20,7 @@ const props = defineProps({
     item: { type: Object, default: null },
     allRows: { type: Array, default: () => [] },
     unitSppg: { type: Object, default: null },
-    defaultPengawasKeuangan: { type: String, default: "I Gusti Ayu Made Padmi Swari, S.Ak." },
+    defaultPengawasKeuangan: { type: String, default: "Staf Pengawas Keuangan" },
 });
 
 const emit = defineEmits(["close"]);
@@ -153,17 +147,26 @@ const currentItem = computed(() => {
     return receiptList.value[currentIndex.value] || receiptList.value[0];
 });
 
-// Konfigurasi & Nama Penandatangan
 const kopConfig = ref(getActiveKopConfig());
-const lokasiKuitansi = ref("Desa Tegallinggah");
-const namaPengawasKeuangan = ref(props.defaultPengawasKeuangan || "I Gusti Ayu Made Padmi Swari, S.Ak.");
+const lokasiKuitansi = ref("Lokasi Unit SPPG");
+const namaPengawasKeuangan = ref(props.defaultPengawasKeuangan || "Staf Pengawas Keuangan");
 const isGeneratingPdf = ref(false);
+const pdfErrorMessage = ref("");
+
+const handleKeydown = (e) => {
+    if (e.key === "Escape" && isModalVisible.value) {
+        emit("close");
+    }
+};
+
+onMounted(() => window.addEventListener("keydown", handleKeydown));
+onUnmounted(() => window.removeEventListener("keydown", handleKeydown));
 
 const fullSppgName = computed(() => {
     return (
         kopConfig.value?.nama_instansi_1 ||
         props.unitSppg?.nama_sppg ||
-        "SPPG Buleleng Sukasada Tegallinggah"
+        "Unit SPPG Aktif"
     );
 });
 
@@ -197,11 +200,11 @@ function getUraianPembayaran(row) {
     return parts.join(" ");
 }
 
-// Download PDF Kuitansi Menggunakan jsPDF
 async function downloadPdfKwitansi(singleOnly = false) {
+    pdfErrorMessage.value = "";
     const items = singleOnly && currentItem.value ? [currentItem.value] : receiptList.value;
     if (items.length === 0) {
-        alert("Tidak ada data transaksi untuk diunduh kuitansinya.");
+        pdfErrorMessage.value = "Tidak ada data transaksi untuk diunduh kuitansinya.";
         return;
     }
 
@@ -395,8 +398,7 @@ async function downloadPdfKwitansi(singleOnly = false) {
 
         doc.save(fileName);
     } catch (e) {
-        console.error("Gagal generate PDF kuitansi transaksi:", e);
-        alert("Gagal mengunduh PDF kuitansi: " + e.message);
+        pdfErrorMessage.value = "Gagal mengunduh PDF kuitansi: " + (e?.message || "kesalahan tidak diketahui");
     } finally {
         isGeneratingPdf.value = false;
     }
@@ -409,29 +411,33 @@ function printReceipt() {
 
 <template>
     <Teleport to="body">
-        <div v-if="isModalVisible" class="fixed inset-0 z-[99999] overflow-y-auto">
-            <!-- Full-Screen Backdrop Overlay -->
+        <div
+            v-if="isModalVisible"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="transaksi-receipt-modal-title"
+            class="fixed inset-0 z-[99999] overflow-y-auto"
+        >
             <div
-                class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity cursor-pointer"
+                class="fixed inset-0 bg-slate-950/60 transition-opacity cursor-pointer"
                 @click="$emit('close')"
             ></div>
 
             <div class="relative min-h-screen flex items-center justify-center p-3 sm:p-5">
                 <div
-                    class="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
+                    class="relative w-full max-w-4xl bg-white rounded-3xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
                     @click.stop
                 >
-                    <!-- Header Modal -->
-                    <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 bg-slate-50/80 shrink-0">
+                    <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 shrink-0">
                         <div class="flex items-center gap-3">
-                            <div class="p-2.5 rounded-2xl bg-emerald-100 text-emerald-800 shadow-xs">
-                                <Receipt class="h-6 w-6" />
+                            <div class="p-2.5 rounded-2xl bg-emerald-100 text-emerald-800 shadow-2xs">
+                                <Receipt class="h-6 w-6" aria-hidden="true" />
                             </div>
                             <div>
-                                <h3 class="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+                                <h1 id="transaksi-receipt-modal-title" class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
                                     Kuitansi Pembayaran Transaksi Keuangan
-                                </h3>
-                                <p class="text-xs text-slate-500 font-medium">
+                                </h1>
+                                <p class="text-xs text-slate-600 font-medium">
                                     Format resmi kuitansi tanda terima pengeluaran/pembiayaan SPPG
                                     <span v-if="receiptList.length > 1" class="font-bold text-emerald-700">
                                         ({{ receiptList.length }} Kuitansi)
@@ -441,67 +447,74 @@ function printReceipt() {
                         </div>
 
                         <div class="flex items-center gap-2">
-                            <!-- Navigasi Lembar Kuitansi jika ada banyak -->
                             <div v-if="receiptList.length > 1" class="flex items-center gap-1.5 mr-2 bg-white px-2 py-1 rounded-xl border border-slate-200 text-xs font-bold text-slate-700">
                                 <button
                                     type="button"
                                     :disabled="currentIndex === 0"
                                     @click="currentIndex--"
-                                    class="p-1 rounded-lg hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                                    aria-label="Lembar sebelumnya"
+                                    class="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
                                     title="Lembar Sebelumnya"
                                 >
-                                    <ChevronLeft class="h-4 w-4" />
+                                    <ChevronLeft class="h-4 w-4" aria-hidden="true" />
                                 </button>
-                                <span>{{ currentIndex + 1 }} / {{ receiptList.length }}</span>
+                                <span class="tabular-nums">{{ currentIndex + 1 }} / {{ receiptList.length }}</span>
                                 <button
                                     type="button"
                                     :disabled="currentIndex === receiptList.length - 1"
                                     @click="currentIndex++"
-                                    class="p-1 rounded-lg hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                                    aria-label="Lembar berikutnya"
+                                    class="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
                                     title="Lembar Berikutnya"
                                 >
-                                    <ChevronRight class="h-4 w-4" />
+                                    <ChevronRight class="h-4 w-4" aria-hidden="true" />
                                 </button>
                             </div>
 
                             <button
                                 type="button"
                                 @click="$emit('close')"
-                                class="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+                                aria-label="Tutup modal kuitansi"
+                                class="h-10 w-10 flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
                             >
-                                <X class="h-5 w-5" />
+                                <X class="h-5 w-5" aria-hidden="true" />
                             </button>
                         </div>
                     </div>
 
-                    <!-- Body Modal: Lembar Kuitansi Kertas A4 -->
                     <div class="p-4 sm:p-6 overflow-y-auto bg-slate-100 flex-1 space-y-4">
-                        <div v-if="currentItem" class="max-w-[760px] mx-auto bg-white p-6 sm:p-10 rounded-2xl shadow-md border border-slate-200 text-slate-900 font-serif relative">
-                            <!-- Kop Kuitansi -->
+                        <div
+                            v-if="pdfErrorMessage"
+                            role="alert"
+                            class="max-w-[760px] mx-auto px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
+                        >
+                            {{ pdfErrorMessage }}
+                        </div>
+
+                        <div v-if="currentItem" class="max-w-[760px] mx-auto bg-white p-6 sm:p-10 rounded-2xl shadow-sm border border-slate-200 text-slate-900 font-serif relative">
                             <div class="relative text-center border-b-2 border-black pb-2 mb-6">
                                 <div class="absolute left-0 top-0">
-                                    <img :src="getResolvedLogoUrl('kop_kiri')" alt="Logo Kiri" class="h-14 w-auto object-contain" @error="$event.target.src = kopKiriPlaceholder" />
+                                    <img :src="getResolvedLogoUrl('kop_kiri')" alt="Logo Kiri" width="56" height="56" class="h-14 w-14 object-contain" @error="$event.target.src = kopKiriPlaceholder" />
                                 </div>
                                 <div class="absolute right-0 top-0">
-                                    <img :src="getResolvedLogoUrl('kop_kanan')" alt="Logo Kanan" class="h-14 w-auto object-contain" @error="$event.target.src = kopKananPlaceholder" />
+                                    <img :src="getResolvedLogoUrl('kop_kanan')" alt="Logo Kanan" width="56" height="56" class="h-14 w-14 object-contain" @error="$event.target.src = kopKananPlaceholder" />
                                 </div>
-                                <h4 class="font-bold text-sm sm:text-base uppercase tracking-wider text-black">
+                                <h2 class="font-bold text-sm sm:text-base uppercase tracking-wider text-black">
                                     {{ kopConfig?.nama_instansi_1 || "SPPG BULELENG SUKASADA TEGALLINGGAH" }}
-                                </h4>
-                                <h5 class="font-bold text-xs sm:text-sm uppercase tracking-wide text-black mt-0.5">
+                                </h2>
+                                <h3 class="font-bold text-xs sm:text-sm uppercase tracking-wide text-black mt-0.5">
                                     {{ kopConfig?.nama_instansi_2 || "YAYASAN PESANTREN MIFTAHUL ULUM" }}
-                                </h5>
-                                <p class="text-[10px] sm:text-[11px] text-slate-700 mt-1 max-w-lg mx-auto font-sans">
+                                </h3>
+                                <p class="text-xs text-slate-700 mt-1 max-w-lg mx-auto font-sans">
                                     {{ kopConfig?.alamat_lengkap || "Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali" }}
                                     <span v-if="kopConfig?.email"> | E-mail: {{ kopConfig.email }}</span>
                                 </p>
                             </div>
 
-                            <!-- Judul & No Kuitansi -->
                             <div class="text-center mb-6">
-                                <h3 class="text-lg sm:text-xl font-bold tracking-[0.2em] underline uppercase">
-                                    K U I T A N S I
-                                </h3>
+                                <h2 class="text-lg sm:text-xl font-bold tracking-wider underline uppercase">
+                                    KUITANSI
+                                </h2>
                                 <p class="text-xs font-sans text-slate-600 mt-1 font-semibold">
                                     {{ getNomorKuitansi(currentItem, currentIndex) }}
                                 </p>
@@ -570,7 +583,7 @@ function printReceipt() {
                     <!-- Footer Modal Actions -->
                     <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 sm:px-6 py-4 border-t border-slate-200 bg-white shrink-0">
                         <div class="flex items-center gap-2 w-full sm:w-auto">
-                            <span class="text-xs text-slate-500 font-semibold">
+                            <span class="text-xs text-slate-600 font-semibold tabular-nums">
                                 Total: {{ receiptList.length }} Kuitansi | {{ formatRupiah(receiptList.reduce((sum, r) => sum + (Number(r.nominal) || 0), 0)) }}
                             </span>
                         </div>
@@ -579,7 +592,7 @@ function printReceipt() {
                             <button
                                 type="button"
                                 @click="$emit('close')"
-                                class="px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                class="h-10 px-4 text-xs font-semibold rounded-xl text-slate-700 hover:bg-slate-100 cursor-pointer"
                             >
                                 Tutup
                             </button>
@@ -588,21 +601,21 @@ function printReceipt() {
                                 type="button"
                                 @click="downloadPdfKwitansi(true)"
                                 :disabled="isGeneratingPdf"
-                                class="px-4 py-2 text-xs font-bold rounded-xl border border-emerald-300 text-emerald-800 hover:bg-emerald-50 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                class="h-10 px-4 text-xs font-semibold rounded-xl border border-emerald-300 text-emerald-800 hover:bg-emerald-50 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                                 title="Download hanya lembar yang sedang dilihat saat ini"
                             >
-                                <Download class="h-4 w-4" />
-                                <span>Download Lembar Ini (.pdf)</span>
+                                <Download class="h-4 w-4" aria-hidden="true" />
+                                <span>Unduh Lembar Ini (.pdf)</span>
                             </button>
                             <button
                                 type="button"
                                 @click="downloadPdfKwitansi(false)"
                                 :disabled="isGeneratingPdf"
-                                class="px-5 py-2.5 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                class="h-10 px-5 text-xs font-semibold rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs flex items-center gap-2 cursor-pointer disabled:opacity-50"
                             >
-                                <RefreshCw v-if="isGeneratingPdf" class="h-4 w-4 animate-spin" />
-                                <Download v-else class="h-4 w-4" />
-                                <span>{{ isGeneratingPdf ? 'Menyiapkan PDF...' : (receiptList.length > 1 ? `Download Semua Kuitansi (${receiptList.length} Hal PDF)` : 'Download Kuitansi (PDF)') }}</span>
+                                <RefreshCw v-if="isGeneratingPdf" class="h-4 w-4 animate-spin" aria-hidden="true" />
+                                <Download v-else class="h-4 w-4" aria-hidden="true" />
+                                <span>{{ isGeneratingPdf ? 'Menyiapkan PDF...' : (receiptList.length > 1 ? `Unduh Semua Kuitansi (${receiptList.length} Hal PDF)` : 'Unduh Kuitansi (PDF)') }}</span>
                             </button>
                         </div>
                     </div>

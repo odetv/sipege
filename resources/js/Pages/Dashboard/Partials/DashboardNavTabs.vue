@@ -19,71 +19,88 @@ function selectTab(tab) {
 <template>
     <!-- Navigation Tabs -->
     <div
-        class="flex items-center justify-start gap-2 border-b border-slate-200 pb-2 overflow-x-auto select-none mb-6"
+        role="tablist"
+        aria-label="Tab Informasi Dashboard SPPG"
+        class="flex items-center justify-start gap-2 border-b border-slate-200 pb-2 overflow-x-auto mb-6"
     >
         <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'overview'"
             @click="selectTab('overview')"
             :class="[
-                'px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
+                'px-3.5 py-2.5 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
                 activeTab === 'overview'
-                    ? 'bg-white text-primary shadow-xs border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60',
+                    ? 'bg-white text-blue-700 border border-slate-300'
+                    : 'text-slate-700 hover:text-slate-900 hover:bg-white/70',
             ]"
         >
-            <Building2 class="h-4 w-4 shrink-0" />
+            <Building2 class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Data Unit SPPG</span>
         </button>
 
         <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'profile'"
             @click="selectTab('profile')"
             :class="[
-                'px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
+                'px-3.5 py-2.5 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
                 activeTab === 'profile'
-                    ? 'bg-white text-primary shadow-xs border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60',
+                    ? 'bg-white text-blue-700 border border-slate-300'
+                    : 'text-slate-700 hover:text-slate-900 hover:bg-white/70',
             ]"
         >
-            <User class="h-4 w-4 shrink-0" />
+            <User class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Data Kepala SPPG</span>
         </button>
 
         <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'pengawas_gizi'"
             @click="selectTab('pengawas_gizi')"
             :class="[
-                'px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
+                'px-3.5 py-2.5 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
                 activeTab === 'pengawas_gizi'
-                    ? 'bg-white text-primary shadow-xs border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60',
+                    ? 'bg-white text-blue-700 border border-slate-300'
+                    : 'text-slate-700 hover:text-slate-900 hover:bg-white/70',
             ]"
         >
-            <User class="h-4 w-4 shrink-0" />
+            <User class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Data Pengawas Gizi</span>
         </button>
 
         <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'pengawas_keuangan'"
             @click="selectTab('pengawas_keuangan')"
             :class="[
-                'px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
+                'px-3.5 py-2.5 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
                 activeTab === 'pengawas_keuangan'
-                    ? 'bg-white text-primary shadow-xs border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60',
+                    ? 'bg-white text-blue-700 border border-slate-300'
+                    : 'text-slate-700 hover:text-slate-900 hover:bg-white/70',
             ]"
         >
-            <User class="h-4 w-4 shrink-0" />
+            <User class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Data Pengawas Keuangan</span>
         </button>
 
         <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'maps'"
             @click="selectTab('maps')"
             :class="[
-                'px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
+                'px-3.5 py-2.5 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
                 activeTab === 'maps'
-                    ? 'bg-white text-primary shadow-xs border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60',
+                    ? 'bg-white text-blue-700 border border-slate-300'
+                    : 'text-slate-700 hover:text-slate-900 hover:bg-white/70',
             ]"
         >
-            <Map class="h-4 w-4 shrink-0" />
-            <span>Peta & Geospasial</span>
+            <Map class="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Peta &amp; Geospasial</span>
         </button>
     </div>
 </template>

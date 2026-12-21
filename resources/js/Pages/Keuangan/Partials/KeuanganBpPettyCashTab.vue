@@ -31,15 +31,14 @@ defineProps({
                     <CardTitle
                         className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2"
                     >
-                        <Banknote class="h-5 w-5 text-primary" />
+                        <Banknote class="h-5 w-5 text-primary" aria-hidden="true" />
                         <span
                             >Buku Pembantu (BP) Petty Cash / Kas Kecil
                             Dapur</span
                         >
                     </CardTitle>
                     <CardDescription class="text-xs sm:text-sm">
-                        Pengeluaran operasional tunai tak terduga dapur SPPG
-                        harian.
+                        Pengeluaran operasional tunai dapur SPPG harian dari transaksi disetujui.
                     </CardDescription>
                 </div>
             </CardHeader>
@@ -48,7 +47,7 @@ defineProps({
                     class="w-full min-w-[700px] text-left text-xs border-collapse"
                 >
                     <thead
-                        class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10.5px]"
+                        class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200 text-xs"
                     >
                         <tr>
                             <th class="py-3.5 px-4">No. Voucher</th>
@@ -61,33 +60,38 @@ defineProps({
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-800">
                         <tr
-                            v-for="pc in bpPettyCashList"
-                            :key="pc.no_voucher"
-                            class="hover:bg-slate-50/60/70 transition-colors"
+                            v-for="(pc, idx) in bpPettyCashList"
+                            :key="pc.no_voucher || idx"
+                            class="hover:bg-slate-50 transition-colors"
                         >
                             <td class="p-3.5 font-mono font-bold text-primary">
                                 {{ pc.no_voucher }}
                             </td>
-                            <td class="p-3.5 text-slate-600 whitespace-nowrap">
+                            <td class="p-3.5 text-slate-700 whitespace-nowrap">
                                 {{ formatTanggalIndo(pc.tanggal) }}
                             </td>
                             <td class="p-3.5 font-semibold text-slate-900">
                                 {{ pc.uraian }}
                             </td>
                             <td
-                                class="p-3.5 text-right font-bold text-emerald-700"
+                                class="p-3.5 text-right font-bold font-mono text-emerald-800"
                             >
                                 {{ pc.masuk ? formatRupiah(pc.masuk) : "-" }}
                             </td>
                             <td
-                                class="p-3.5 text-right font-bold text-rose-700"
+                                class="p-3.5 text-right font-bold font-mono text-rose-800"
                             >
                                 {{ pc.keluar ? formatRupiah(pc.keluar) : "-" }}
                             </td>
                             <td
-                                class="p-3.5 text-right font-extrabold text-amber-900"
+                                class="p-3.5 text-right font-extrabold font-mono text-slate-900"
                             >
                                 {{ formatRupiah(pc.sisa) }}
+                            </td>
+                        </tr>
+                        <tr v-if="bpPettyCashList.length === 0">
+                            <td colspan="6" class="p-8 text-center text-slate-600">
+                                Belum ada transaksi tunai / kas kecil berstatus Disetujui. Catat transaksi dengan metode bayar Tunai pada sub-menu Transaksi untuk mencatat Petty Cash.
                             </td>
                         </tr>
                     </tbody>

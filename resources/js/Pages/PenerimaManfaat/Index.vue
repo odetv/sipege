@@ -567,7 +567,7 @@ function executeDelete() {
                 </div>
             </div>
 
-            <!-- ================= 5 RINGKASAN UTAMA METRIC CARDS ================= -->
+            <!-- Ringkasan Utama Metric Cards -->
             <MasterAsOfDateBar
                 :as-of-date="asOfDate"
                 entity-label="Kelompok Penerima Manfaat"
@@ -585,12 +585,12 @@ function executeDelete() {
                 :category-stats="categoryStats"
             />
 
-            <!-- ================= 10 KLASIFIKASI PENERIMA MANFAAT ================= -->
+            <!-- Klasifikasi Penerima Manfaat -->
             <PenerimaManfaatClassification
                 :category-groups="categoryGroups"
             />
 
-            <!-- ================= MAIN DATA CARD ================= -->
+            <!-- Main Data Card -->
             <Card className="bg-white border-slate-200/80 shadow-xs">
                 <!-- Header Card -->
                 <CardHeader
@@ -608,7 +608,7 @@ function executeDelete() {
                             <span>Daftar Kelompok Penerima Manfaat</span>
                         </CardTitle>
                         <CardDescription
-                            className="text-xs text-slate-500 mt-1 pl-10.5 capitalize"
+                            className="text-xs text-slate-600 mt-1 pl-10.5 capitalize"
                         >
                             Daftar seluruh satuan penerima manfaat SPPG
                         </CardDescription>
@@ -626,7 +626,7 @@ function executeDelete() {
                 </CardHeader>
 
                 <CardContent className="p-5 sm:p-6 space-y-6">
-                    <!-- ================= FILTER & SEARCH BAR ================= -->
+                    <!-- Filter dan Search Bar -->
                     <PenerimaManfaatFilterBar
                         v-model:search-query="searchQuery"
                         v-model:selected-kategori="selectedKategori"
@@ -640,7 +640,7 @@ function executeDelete() {
                         @reset-columns="resetColumns"
                     />
 
-                    <!-- ================= TABLE DATA KELOMPOK ================= -->
+                    <!-- Table Data Kelompok -->
                     <PenerimaManfaatTable
                         :filtered-kelompok-list="filteredKelompokList"
                         :visible-columns="visibleColumns"
@@ -657,14 +657,14 @@ function executeDelete() {
             </div>
         </Deferred>
 
-        <!-- ================= MODAL DETAIL KELOMPOK ================= -->
+        <!-- Modal Detail Kelompok -->
         <PenerimaManfaatDetailModal
             :is-open="isDetailOpen"
             :active-kelompok="activeKelompok"
             @close="closeDetail"
         />
 
-        <!-- ================= MODAL KONFIRMASI HAPUS ================= -->
+        <!-- Modal Konfirmasi Hapus -->
         <PenerimaManfaatDeleteModal
             :is-open="isDeleteOpen"
             :deleting-kelompok="deletingKelompok"

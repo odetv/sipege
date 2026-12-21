@@ -113,7 +113,7 @@ import {
     Trash2,
     KeyRound,
     Server,
-    Sparkles,
+    Building2,
     Scale,
     Calculator,
     PackageCheck,
@@ -612,7 +612,7 @@ function closeMobile() {
 </script>
 
 <template>
-    <!-- ================= SHADCN SIDEBAR (EXPAND / COLLAPSE) ================= -->
+    <!-- Sidebar Navigasi Utama (Expand / Collapse) -->
     <aside
         :class="[
             'fixed inset-y-0 left-0 z-[9999] h-screen h-[100dvh] max-h-[100dvh] bg-white border-r border-slate-200/90 flex flex-col justify-between transition-all duration-300 ease-in-out select-none',
@@ -648,7 +648,9 @@ function closeMobile() {
                     <img
                         :src="webLogoSrc"
                         alt="Logo BGN"
-                        class="h-9 w-9 object-contain drop-shadow-sm transition-transform group-hover:scale-105 shrink-0"
+                        width="36"
+                        height="36"
+                        class="h-9 w-9 object-contain shrink-0"
                         onerror="this.src = '/images/logo/BGN_LOGO_MAIN.png'"
                     />
                     <div
@@ -672,10 +674,10 @@ function closeMobile() {
                 <button
                     type="button"
                     @click="closeMobile"
-                    class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 lg:hidden cursor-pointer shrink-0"
+                    class="h-10 w-10 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 lg:hidden cursor-pointer shrink-0 flex items-center justify-center"
                     aria-label="Tutup Menu"
                 >
-                    <X class="h-5 w-5" />
+                    <X class="h-5 w-5" aria-hidden="true" />
                 </button>
             </div>
 
@@ -690,7 +692,7 @@ function closeMobile() {
             >
                 <p
                     :class="[
-                        'px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 transition-opacity',
+                        'px-3 text-xs font-bold text-slate-600 mb-2 transition-opacity',
                         isCollapsed ? 'block lg:hidden' : 'block',
                     ]"
                 >
@@ -722,7 +724,7 @@ function closeMobile() {
                     <div
                         v-if="route().current('dashboard')"
                         :class="[
-                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed
                                 ? 'inline-block lg:hidden'
                                 : 'inline-block',
@@ -751,7 +753,7 @@ function closeMobile() {
                             <span
                                 v-if="dataMasterWarningCount > 0"
                                 :class="[
-                                    'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white animate-pulse',
+                                    'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white',
                                     isCollapsed ? 'hidden lg:inline-block' : 'hidden',
                                 ]"
                             ></span>
@@ -776,7 +778,7 @@ function closeMobile() {
                         </span>
                         <ChevronDown
                             :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
+                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
                                 isCollapsed ? 'hidden' : 'block',
                                 isDataMasterExpanded ? 'rotate-180 text-primary' : '',
                             ]"
@@ -806,7 +808,7 @@ function closeMobile() {
                                 </div>
                                 <ChevronDown
                                     :class="[
-                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-400',
+                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-600',
                                         isPetugasExpanded ? 'rotate-180 text-primary' : '',
                                     ]"
                                 />
@@ -893,7 +895,7 @@ function closeMobile() {
                                 </div>
                                 <ChevronDown
                                     :class="[
-                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-400',
+                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-600',
                                         isPenerimaManfaatExpanded ? 'rotate-180 text-primary' : '',
                                     ]"
                                 />
@@ -1046,7 +1048,7 @@ function closeMobile() {
                     ></div>
                     <p
                         :class="[
-                            'px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 transition-opacity',
+                            'px-3 text-xs font-bold text-slate-600 mb-2 transition-opacity',
                             isCollapsed ? 'block lg:hidden' : 'block',
                         ]"
                     >
@@ -1079,7 +1081,7 @@ function closeMobile() {
                     <div
                         v-if="isPenerimaanActive"
                         :class="[
-                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed
                                 ? 'inline-block lg:hidden'
                                 : 'inline-block',
@@ -1114,7 +1116,7 @@ function closeMobile() {
                         >
                         <ChevronDown
                             :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
+                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
                                 isCollapsed ? 'hidden' : 'block',
                                 isGiziExpanded ? 'rotate-180 text-primary' : '',
                             ]"
@@ -1196,7 +1198,7 @@ function closeMobile() {
                                 </div>
                                 <ChevronDown
                                     :class="[
-                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-400',
+                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-600',
                                         isRancangMenuOpen
                                             ? 'rotate-180 text-primary'
                                             : '',
@@ -1225,7 +1227,7 @@ function closeMobile() {
                                             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                                     ]"
                                 >
-                                    <Sparkles class="h-3 w-3 shrink-0 text-amber-500" />
+                                    <SlidersHorizontal class="h-3 w-3 shrink-0 text-blue-600" aria-hidden="true" />
                                     <span class="truncate">Otomatis</span>
                                 </Link>
 
@@ -1310,7 +1312,7 @@ function closeMobile() {
                         >
                         <ChevronDown
                             :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
+                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
                                 isCollapsed ? 'hidden' : 'block',
                                 isKeuanganExpanded
                                     ? 'rotate-180 text-primary'
@@ -1396,7 +1398,7 @@ function closeMobile() {
                                 </div>
                                 <ChevronDown
                                     :class="[
-                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-400',
+                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-600',
                                         isPembelanjaanOpen
                                             ? 'rotate-180 text-primary'
                                             : '',
@@ -1510,7 +1512,7 @@ function closeMobile() {
                             <span
                                 v-if="laporanHarianIncompleteCount > 0"
                                 :class="[
-                                    'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white animate-pulse',
+                                    'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white',
                                     isCollapsed ? 'hidden lg:inline-block' : 'hidden',
                                 ]"
                             ></span>
@@ -1535,7 +1537,7 @@ function closeMobile() {
                         </span>
                         <ChevronDown
                             :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
+                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
                                 isCollapsed ? 'hidden' : 'block',
                                 isLaporanSppgExpanded
                                     ? 'rotate-180 text-primary'
@@ -1619,7 +1621,7 @@ function closeMobile() {
                     <div
                         v-if="route().current('label.*')"
                         :class="[
-                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed
                                 ? 'inline-block lg:hidden'
                                 : 'inline-block',
@@ -1652,7 +1654,7 @@ function closeMobile() {
                     <div
                         v-if="route().current('residu.*')"
                         :class="[
-                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed
                                 ? 'inline-block lg:hidden'
                                 : 'inline-block',
@@ -1685,7 +1687,7 @@ function closeMobile() {
                     <div
                         v-if="route().current('keamanan.*')"
                         :class="[
-                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed
                                 ? 'inline-block lg:hidden'
                                 : 'inline-block',
@@ -1741,7 +1743,7 @@ function closeMobile() {
                     <div
                         v-else-if="route().current('persuratan.*')"
                         :class="[
-                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed
                                 ? 'inline-block lg:hidden'
                                 : 'inline-block',
@@ -1757,7 +1759,7 @@ function closeMobile() {
                     ></div>
                     <p
                         :class="[
-                            'px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2 transition-opacity',
+                            'px-3 text-xs font-bold text-slate-600 mb-2 transition-opacity',
                             isCollapsed ? 'block lg:hidden' : 'block',
                         ]"
                     >
@@ -1791,7 +1793,7 @@ function closeMobile() {
                     <div
                         v-if="isPetunjukActive"
                         :class="[
-                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed
                                 ? 'inline-block lg:hidden'
                                 : 'inline-block',
@@ -1818,7 +1820,7 @@ function closeMobile() {
                         <span
                             v-if="missingRequiredLogoCount > 0"
                             :class="[
-                                'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white animate-pulse',
+                                'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white',
                                 isCollapsed ? 'hidden lg:inline-block' : 'hidden',
                             ]"
                         ></span>
@@ -1844,7 +1846,7 @@ function closeMobile() {
                     <div
                         v-else-if="isAsetDigitalActive"
                         :class="[
-                            'h-2 w-2 rounded-full bg-primary animate-pulse shrink-0',
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed
                                 ? 'inline-block lg:hidden'
                                 : 'inline-block',
@@ -1897,7 +1899,7 @@ function closeMobile() {
                             <div
                                 v-if="isPenggunaAdminActive"
                                 :class="[
-                                    'h-2 w-2 rounded-full bg-indigo-600 animate-pulse shrink-0',
+                                    'h-2 w-2 rounded-full bg-indigo-600 shrink-0',
                                     isCollapsed
                                         ? 'inline-block lg:hidden'
                                         : 'inline-block',
@@ -1932,7 +1934,7 @@ function closeMobile() {
                                 >
                                 <ChevronDown
                                     :class="[
-                                        'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-400',
+                                        'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
                                         isCollapsed ? 'hidden' : 'block',
                                         isPengaturanExpanded
                                             ? 'rotate-180 text-indigo-600'
@@ -1981,73 +1983,64 @@ function closeMobile() {
             </div>
         </div>
 
-        <!-- BAWAH: Pusat Work Order Ikonik (Pinned Bottom) -->
+        <!-- BAWAH: Pusat Work Order -->
         <div
             :class="[
-                'border-t border-slate-100 bg-gradient-to-t from-blue-50/45 via-white to-white shrink-0 transition-all duration-200 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+                'border-t border-slate-200 bg-white shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
                 isCollapsed ? 'p-2.5 sm:p-3 lg:px-2 lg:py-3' : 'p-2.5 sm:p-3',
             ]"
         >
-            <!-- Mode Expanded (Desktop & Mobile): 1 Baris Rasio 80:20 -->
             <div
                 :class="[
-                    'rounded-2xl p-1.5 bg-gradient-to-br from-blue-50/95 via-indigo-50/60 to-slate-50 border transition-all flex items-stretch gap-1.5',
+                    'rounded-xl p-1.5 bg-slate-50 border transition-colors flex items-stretch gap-1.5',
                     isWorkOrderActive
-                        ? 'border-blue-300/90 shadow-sm shadow-blue-500/10'
-                        : 'border-blue-200/75 shadow-xs',
+                        ? 'border-blue-300'
+                        : 'border-slate-200',
                     isCollapsed ? 'lg:hidden' : '',
                 ]"
             >
-                <!-- Kiri (~80%): Tombol Utama Dominan Buat Work Order -->
                 <Link
                     :href="route('work-order.buat')"
                     :class="[
-                        'flex-1 min-w-0 relative overflow-hidden group flex items-center gap-2 px-2.5 py-2 rounded-xl text-white transition-all duration-200 cursor-pointer',
-                        'bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:via-indigo-500 hover:to-blue-600',
-                        'shadow-md shadow-blue-600/25 hover:shadow-lg hover:shadow-indigo-600/35 hover:-translate-y-0.5 active:translate-y-0',
+                        'flex-1 min-w-0 flex items-center gap-2 px-2.5 py-2.5 rounded-lg text-white transition-colors cursor-pointer',
+                        'bg-blue-600 hover:bg-blue-700 active:bg-blue-800',
                         isBuatWoActive
-                            ? 'ring-2 ring-blue-500/45 ring-offset-2 ring-offset-blue-50'
+                            ? 'ring-2 ring-blue-600/40 ring-offset-1'
                             : '',
                     ]"
                 >
-                    <span
-                        class="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent group-hover:translate-x-full transition-transform duration-700 ease-out"
-                    ></span>
-
                     <div
-                        class="relative h-8 w-8 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0 shadow-inner group-hover:scale-105 transition-transform duration-200"
+                        class="h-8 w-8 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0"
                     >
-                        <ClipboardPlus class="h-4 w-4 text-white drop-shadow-xs" />
+                        <ClipboardPlus class="h-4 w-4 text-white" aria-hidden="true" />
                     </div>
 
-                    <div class="relative min-w-0 flex-1 flex items-center justify-between gap-1.5">
-                        <span class="block text-[12.5px] font-extrabold tracking-tight text-white leading-tight truncate">
+                    <div class="min-w-0 flex-1 flex items-center justify-between gap-1.5">
+                        <span class="block text-xs font-bold text-white leading-tight truncate">
                             Buat Work Order
                         </span>
                         <span
                             v-if="isBuatWoActive"
-                            class="h-2 w-2 rounded-full bg-emerald-300 animate-pulse shrink-0 shadow-[0_0_8px_rgba(110,231,183,0.95)]"
+                            class="h-2 w-2 rounded-full bg-emerald-300 shrink-0"
                         ></span>
                     </div>
                 </Link>
 
-                <!-- Kanan (~20%): Tombol Daftar Work Order -->
                 <Link
                     :href="route('work-order.daftar')"
                     title="Daftar Work Order"
                     aria-label="Daftar Work Order"
                     :class="[
-                        'w-[20%] min-w-[42px] shrink-0 flex items-center justify-center rounded-xl border transition-all cursor-pointer group',
+                        'w-[20%] min-w-[44px] shrink-0 flex items-center justify-center rounded-lg border transition-colors cursor-pointer',
                         isDaftarWoActive
-                            ? 'bg-blue-600/10 text-blue-700 border-blue-300 shadow-2xs ring-1 ring-blue-400/30'
-                            : 'bg-white hover:bg-blue-50 text-blue-600 hover:text-blue-700 border-blue-200/80 shadow-2xs',
+                            ? 'bg-blue-50 text-blue-700 border-blue-300'
+                            : 'bg-white hover:bg-slate-100 text-blue-700 border-slate-300',
                     ]"
                 >
-                    <FileSpreadsheet class="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+                    <FileSpreadsheet class="h-4 w-4" aria-hidden="true" />
                 </Link>
             </div>
 
-            <!-- Mode Collapsed (Khusus Desktop lg:w-20) -->
             <div
                 :class="[
                     'flex-col items-center gap-2',
@@ -2059,30 +2052,30 @@ function closeMobile() {
                     title="Daftar Work Order"
                     aria-label="Daftar Work Order"
                     :class="[
-                        'flex items-center justify-center h-9 w-11 rounded-xl border transition-all cursor-pointer',
+                        'flex items-center justify-center h-10 w-11 rounded-lg border transition-colors cursor-pointer',
                         isDaftarWoActive
-                            ? 'bg-blue-50 text-blue-700 border-blue-200 shadow-2xs'
-                            : 'bg-slate-50/90 text-slate-500 border-slate-200/75 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200',
+                            ? 'bg-blue-50 text-blue-700 border-blue-300'
+                            : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300',
                     ]"
                 >
-                    <FileSpreadsheet class="h-4 w-4" />
+                    <FileSpreadsheet class="h-4 w-4" aria-hidden="true" />
                 </Link>
 
                 <Link
                     :href="route('work-order.buat')"
-                    title="Buat Work Order (Buat WO)"
+                    title="Buat Work Order"
                     aria-label="Buat Work Order"
                     :class="[
-                        'relative group flex items-center justify-center h-11 w-11 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-700 text-white shadow-md shadow-blue-600/25 hover:shadow-lg hover:shadow-indigo-600/35 hover:scale-105 transition-all cursor-pointer',
+                        'relative flex items-center justify-center h-11 w-11 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer',
                         isBuatWoActive
-                            ? 'ring-2 ring-blue-500/40 ring-offset-1 ring-offset-white'
+                            ? 'ring-2 ring-blue-600/40 ring-offset-1 ring-offset-white'
                             : '',
                     ]"
                 >
-                    <ClipboardPlus class="h-5 w-5" />
+                    <ClipboardPlus class="h-5 w-5" aria-hidden="true" />
                     <span
                         v-if="isBuatWoActive"
-                        class="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-white animate-pulse"
+                        class="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-white"
                     ></span>
                 </Link>
             </div>

@@ -65,21 +65,24 @@ function formatWaktuWita(val) {
     <Teleport to="body">
         <div
             v-if="show"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="keamanan-checklist-modal-title"
+            @keydown.esc="emit('close')"
             @click.self="emit('close')"
-            class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+            class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/60"
         >
-        <div class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
-            <!-- Header Modal -->
-            <div class="px-5 py-4 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-between">
+        <div class="relative w-full max-w-2xl bg-white rounded-3xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-400 flex items-center justify-center">
-                        <ShieldCheck class="h-5 w-5" />
+                    <div class="h-10 w-10 rounded-xl bg-emerald-900/60 border border-emerald-400/30 text-emerald-300 flex items-center justify-center">
+                        <ShieldCheck class="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div>
-                        <h3 class="text-sm font-black tracking-tight">
+                        <h3 id="keamanan-checklist-modal-title" class="text-sm font-bold tracking-tight">
                             Rincian Checklist Pengecekan Lingkungan
                         </h3>
-                        <p class="text-[11px] text-slate-300">
+                        <p class="text-xs text-slate-300">
                             <span v-if="detail?.hari_tanggal">{{ detail.hari_tanggal }} • </span>
                             Rentang: <strong>{{ detail?.jam }}</strong>
                             <span v-if="detail?.waktu_cek"> (Pukul {{ formatWaktuWita(detail.waktu_cek) }})</span>
@@ -90,23 +93,21 @@ function formatWaktuWita(val) {
 
                 <button
                     type="button"
+                    aria-label="Tutup rincian checklist"
                     @click="emit('close')"
-                    class="h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+                    class="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center transition-colors cursor-pointer"
                 >
-                    <X class="h-4 w-4" />
+                    <X class="h-4 w-4" aria-hidden="true" />
                 </button>
             </div>
 
-            <!-- Body Modal (Scrollable) -->
             <div class="p-5 overflow-y-auto space-y-4 text-slate-800 text-xs">
-                <!-- Status & Cuaca -->
                 <div class="grid grid-cols-2 gap-3">
-                    <!-- Cuaca -->
                     <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-3">
-                        <component :is="getCuacaIcon(cuaca)" class="h-8 w-8 text-amber-500 shrink-0" />
+                        <component :is="getCuacaIcon(cuaca)" class="h-8 w-8 text-amber-700 shrink-0" aria-hidden="true" />
                         <div>
-                            <span class="text-[10px] text-slate-400 font-bold uppercase block">Kondisi Cuaca</span>
-                            <span class="text-sm font-black text-slate-900">{{ cuaca }}</span>
+                            <span class="text-xs text-slate-600 font-semibold block">Kondisi Cuaca</span>
+                            <span class="text-sm font-bold text-slate-900">{{ cuaca }}</span>
                         </div>
                     </div>
 
@@ -165,28 +166,26 @@ function formatWaktuWita(val) {
                                     <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-extrabold uppercase">Petugas Terkendala</span>
                                     <span>{{ it.petugas_nama }} - {{ it.petugas_jabatan || 'Petugas SPPG' }}</span>
                                 </div>
-                                <p v-if="it.catatan || it.uraian" class="text-rose-700 italic">
-                                    💬 {{ it.catatan || it.uraian }}
+                                <p v-if="it.catatan || it.uraian" class="text-rose-800 italic">
+                                    Catatan: {{ it.catatan || it.uraian }}
                                 </p>
                             </div>
-                            <!-- Kunjungan Tamu / Kedatangan Supplier (Bukan Kendala) -->
                             <p
                                 v-else-if="it.uraian && (it.key === 'kunjungan_tamu' || it.key === 'kedatangan_supplier')"
-                                class="mt-1 text-[11px] text-sky-800 font-medium bg-sky-50 p-1.5 rounded border border-sky-200"
+                                class="mt-1 text-xs text-sky-900 font-medium bg-sky-50 p-1.5 rounded border border-sky-200"
                             >
-                                📦 {{ it.uraian }}
+                                Rincian: {{ it.uraian }}
                             </p>
-                            <p v-else-if="it.uraian" class="mt-1 text-[11px] text-rose-700 italic bg-white/80 p-1.5 rounded border border-rose-200">
-                                💬 {{ it.uraian }}
+                            <p v-else-if="it.uraian" class="mt-1 text-xs text-rose-800 italic bg-white p-1.5 rounded border border-rose-200">
+                                Catatan: {{ it.uraian }}
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <!-- Bagian 2: Pengecekan Lingkungan Kerja (21 Area) -->
                 <div class="space-y-2 pt-2 border-t border-slate-100">
-                    <h4 class="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                        <span class="w-1.5 h-3 bg-emerald-600 rounded-full"></span>
+                    <h4 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <span class="w-1.5 h-3 bg-emerald-700 rounded-sm"></span>
                         <span>Pengecekan Lingkungan Kerja (21 Area)</span>
                     </h4>
 
@@ -199,33 +198,34 @@ function formatWaktuWita(val) {
                         >
                             <div class="flex items-center justify-between">
                                 <span class="font-semibold text-slate-800">
-                                    <span class="text-slate-400 font-mono text-[10px] mr-1">{{ idx + 1 }}.</span>
+                                    <span class="text-slate-600 font-mono text-xs mr-1">{{ idx + 1 }}.</span>
                                     {{ it.label }}
                                 </span>
                                 <span
-                                    class="text-[10px] font-extrabold px-1.5 py-0.5 rounded"
-                                    :class="it.status === 'Tidak Aman' ? 'bg-rose-600 text-white' : 'bg-emerald-100 text-emerald-800'"
+                                    class="text-xs font-semibold px-1.5 py-0.5 rounded"
+                                    :class="it.status === 'Tidak Aman' ? 'bg-rose-700 text-white' : 'bg-emerald-100 text-emerald-800'"
                                 >
                                     {{ it.status || 'Aman' }}
                                 </span>
                             </div>
-                            <p v-if="it.uraian" class="mt-1 text-[11px] text-rose-700 italic bg-white/80 p-1.5 rounded border border-rose-200">
-                                💬 {{ it.uraian }}
+                            <p v-if="it.uraian" class="mt-1 text-xs text-rose-800 italic bg-white p-1.5 rounded border border-rose-200">
+                                Catatan: {{ it.uraian }}
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <!-- Foto Dokumentasi Langsung -->
-                <div v-if="detail?.foto_url" class="p-3 bg-emerald-50/60 rounded-2xl border border-emerald-200 space-y-2">
-                    <span class="text-[10.5px] font-bold text-emerald-900 uppercase flex items-center gap-1.5">
-                        <Camera class="h-3.5 w-3.5 text-emerald-700" />
+                <div v-if="detail?.foto_url" class="p-3 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-2">
+                    <span class="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                        <Camera class="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                         <span>Dokumentasi Foto Langsung</span>
                     </span>
                     <img
                         :src="detail.foto_url"
                         alt="Dokumentasi Foto Patroli Keamanan"
-                        class="w-full max-h-64 object-contain rounded-xl border border-emerald-200 bg-slate-950/90"
+                        width="640"
+                        height="256"
+                        class="w-full max-h-64 object-contain rounded-xl border border-emerald-200 bg-slate-950"
                     />
                 </div>
 

@@ -43,7 +43,7 @@ defineEmits(['update:modelValue']);
       <option value="" disabled>{{ placeholder }}</option>
       <slot />
     </select>
-    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-500">
+    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-slate-600">
       <ChevronDown class="h-4 w-4" />
     </div>
   </div>

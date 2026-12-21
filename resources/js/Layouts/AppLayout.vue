@@ -15,12 +15,20 @@ import {
     activeAppLayoutCount,
 } from "@/Services/navigationSkeletonState";
 
+function handleGlobalEscape(e) {
+    if (e.key === "Escape" && isMobileSidebarOpen.value) {
+        closeMobileSidebar();
+    }
+}
+
 onMounted(() => {
     activeAppLayoutCount.value++;
+    document.addEventListener("keydown", handleGlobalEscape);
 });
 
 onBeforeUnmount(() => {
     activeAppLayoutCount.value = Math.max(0, activeAppLayoutCount.value - 1);
+    document.removeEventListener("keydown", handleGlobalEscape);
 });
 
 const page = usePage();
@@ -37,7 +45,7 @@ watch(
 const props = defineProps({
     title: {
         type: String,
-        default: "Dashboard",
+        default: "",
     },
     subtitle: {
         type: String,
@@ -91,7 +99,7 @@ defineExpose({
         <div
             v-if="isMobileSidebarOpen"
             @click="closeMobileSidebar"
-            class="fixed inset-0 z-[9998] bg-slate-900/40 backdrop-blur-xs lg:hidden transition-opacity"
+            class="fixed inset-0 z-[9998] bg-slate-900/50 lg:hidden transition-opacity"
         ></div>
 
         <!-- Reusable Sidebar -->

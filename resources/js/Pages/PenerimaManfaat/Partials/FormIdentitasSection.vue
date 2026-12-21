@@ -54,7 +54,7 @@ function handleKategoriChange() {
                         1. Identitas Kelompok
                     </CardTitle>
                     <CardDescription
-                        className="text-xs text-slate-500 mt-0.5"
+                        className="text-xs text-slate-600 mt-0.5"
                     >
                         Informasi nama lembaga, jenjang kategori,
                         status kepemilikan, dan informasi legalitas
@@ -74,14 +74,14 @@ function handleKategoriChange() {
                         <div class="flex items-center gap-2 flex-wrap">
                             <span class="text-xs font-bold text-slate-800">Status Keaktifan KPM</span>
                             <span
-                                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold uppercase tracking-wider"
+                                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10.5px] font-bold uppercase tracking-wider"
                                 :class="form.is_aktif ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-200 text-slate-700 border border-slate-300'"
                             >
-                                <span class="h-1.5 w-1.5 rounded-full" :class="form.is_aktif ? 'bg-emerald-600' : 'bg-slate-500'"></span>
+                                <span class="h-1.5 w-1.5 rounded-sm" :class="form.is_aktif ? 'bg-emerald-600' : 'bg-slate-500'"></span>
                                 <span>{{ form.is_aktif ? 'KPM Aktif Dilayani' : 'KPM Nonaktif Sementara' }}</span>
                             </span>
                         </div>
-                        <p class="text-[11.5px] text-slate-500 leading-relaxed">
+                        <p class="text-[11.5px] text-slate-600 leading-relaxed">
                             {{ form.is_aktif
                                 ? 'Kelompok ini berstatus aktif dilayani dan akan diikutsertakan pada seluruh menu SPPG (Work Order, Perencanaan Menu, RAB Keuangan, Rekap Distribusi, dll).'
                                 : 'Kelompok ini dinonaktifkan sementara dan tidak akan dimunculkan pada menu operasional lainnya yang membutuhkan data KPM.'
@@ -127,7 +127,7 @@ function handleKategoriChange() {
                         @input="clearFieldError('nama_kelompok')"
                         type="text"
                         placeholder="Contoh: SD Negeri 1 Singaraja / Posyandu Melati Indah"
-                        class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900"
+                        class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900"
                         :class="{
                             'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                 getFieldError('nama_kelompok'),
@@ -158,7 +158,7 @@ function handleKategoriChange() {
                         id="kategori"
                         v-model="form.kategori"
                         @change="handleKategoriChange"
-                        class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-800 cursor-pointer"
+                        class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-800 cursor-pointer"
                         :class="{
                             'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                 getFieldError('kategori'),
@@ -198,7 +198,7 @@ function handleKategoriChange() {
                         id="jenis_kepemilikan"
                         v-model="form.jenis_kepemilikan"
                         @change="clearFieldError('jenis_kepemilikan')"
-                        class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-800 cursor-pointer"
+                        class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-800 cursor-pointer"
                         :class="{
                             'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                 getFieldError('jenis_kepemilikan'),
@@ -240,7 +240,7 @@ function handleKategoriChange() {
                         id="tipe_identitas"
                         v-model="form.tipe_identitas"
                         @change="clearFieldError('tipe_identitas')"
-                        class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-800 cursor-pointer"
+                        class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-800 cursor-pointer"
                         :class="{
                             'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                 getFieldError('tipe_identitas'),
@@ -285,7 +285,7 @@ function handleKategoriChange() {
                         @input="clearFieldError('kode_identitas')"
                         type="text"
                         placeholder="Contoh: 50101234 (Nomor NPSN / NSPP / NSM / Izin)"
-                        class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900"
+                        class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900"
                         :class="{
                             'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                 getFieldError('kode_identitas'),
@@ -323,7 +323,7 @@ function handleKategoriChange() {
                                     Jumlah Kader Posyandu
                                 </label>
                                 <span
-                                    class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-blue-200/70 text-blue-800"
+                                    class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-blue-200/70 text-blue-800"
                                 >
                                     Penanggung Jawab
                                 </span>
@@ -343,14 +343,14 @@ function handleKategoriChange() {
                                     type="number"
                                     min="1"
                                     placeholder="Contoh: 5"
-                                    class="w-full h-10 pl-3 pr-14 text-xs font-bold text-slate-800 bg-white rounded-lg border border-blue-200 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-right shadow-2xs"
+                                    class="w-full h-10 pl-3 pr-14 text-xs font-bold text-slate-800 bg-white rounded-lg border border-blue-200 focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-right shadow-2xs"
                                     :class="{
                                         'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500 bg-rose-50/20':
                                             getFieldError('jumlah_kader'),
                                     }"
                                 />
                                 <span
-                                    class="absolute right-3 pointer-events-none text-xs text-slate-400 font-medium select-none"
+                                    class="absolute right-3 pointer-events-none text-xs text-slate-600 font-medium select-none"
                                 >
                                     Kader
                                 </span>

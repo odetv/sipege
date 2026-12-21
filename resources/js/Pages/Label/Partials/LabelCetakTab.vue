@@ -15,15 +15,13 @@ import {
     Printer,
     Calendar,
     Clock,
-    Zap,
     Utensils,
     PackageCheck,
     Check,
-    Sparkles,
+    Layers,
     Edit3,
     Download,
     FileText,
-    Layers,
     Loader2,
     CheckCircle2,
     AlertCircle,
@@ -189,9 +187,7 @@ const resetAllTemplate02Colors = () => {
     template02Colors.value = { ...defaultTemplate02Colors };
 };
 
-// =========================================================================
-// KUSTOMISASI WARNA BAGIAN TEMPLATE 01 (DEFAULT: TANPA WARNA / POLOS #ffffff)
-// =========================================================================
+/* Kustomisasi warna Template 01 (default polos #ffffff) */
 const defaultTemplate01Colors = {
     menuBadge: "#ffffff",
     menuBody: "#ffffff",
@@ -3167,14 +3163,8 @@ function cancelDownloadProcess() {
     }, 250);
 }
 
-function resetLabelToDefault() {
-    if (
-        !confirm(
-            "Apakah Anda yakin ingin mengembalikan semua konfigurasi dan isian label ke kondisi awal / default?",
-        )
-    ) {
-        return;
-    }
+function confirmResetLabelToDefault() {
+    showResetConfirmModal.value = false;
 
     // Reset Mode & Selected WO
     labelMode.value = "auto";
@@ -3648,13 +3638,7 @@ function getPreviewFilenameForJam(jam) {
 
 function handleDownloadClick(format = null) {
     const selectedFormat = format || downloadFormatOption.value || "single";
-    console.warn("DEBUG DOWNLOAD CLICK:", {
-        labelMode: labelMode.value,
-        tipeBatasKonsumsiAuto: tipeBatasKonsumsiAuto.value,
-        distinctWaktuList: distinctWaktuList.value,
-        printableKelompokCount: printableKelompokList.value.length,
-        selectedKelompokIds: selectedKelompokIds.value,
-    });
+    labelActionError.value = "";
     // Jika mode Gunakan Waktu dan terdapat lebih dari 1 waktu pada daftar PM yang terpilih
     if (
         labelMode.value === "auto" &&
@@ -3700,11 +3684,10 @@ async function startDownload(type = null, targetJam = null) {
             filterCetakTipe.value === "alergi" ||
             activeLabelTab.value === "alergi"
         ) {
-            alert(
-                "Tidak ada porsi alergi yang terdaftar pada kelompok sasaran terpilih untuk Work Order ini.",
-            );
+            labelActionError.value =
+                "Tidak ada porsi alergi yang terdaftar pada kelompok sasaran terpilih untuk Work Order ini.";
         } else {
-            alert("Tidak ada label yang dapat diunduh untuk waktu atau filter terpilih.");
+            labelActionError.value = "Tidak ada label yang dapat diunduh untuk waktu atau filter terpilih.";
         }
         return;
     }
@@ -3933,24 +3916,23 @@ async function startDownload(type = null, targetJam = null) {
             isDownloadCancelled.value = false;
             return;
         }
-        console.error("Gagal download PDF label:", err);
         downloadError.value =
             err.message || "Terjadi kesalahan saat memproses file PDF.";
     }
 }
 
 async function startPrintDirect() {
+    labelActionError.value = "";
     const itemsToPrint = expandedPrintableItems.value;
     if (itemsToPrint.length === 0) {
         if (
             filterCetakTipe.value === "alergi" ||
             activeLabelTab.value === "alergi"
         ) {
-            alert(
-                "Tidak ada porsi alergi yang terdaftar pada kelompok sasaran terpilih.",
-            );
+            labelActionError.value =
+                "Tidak ada porsi alergi yang terdaftar pada kelompok sasaran terpilih.";
         } else {
-            alert("Silakan pilih minimal 1 kelompok sasaran.");
+            labelActionError.value = "Silakan pilih minimal 1 kelompok sasaran.";
         }
         return;
     }
@@ -4061,25 +4043,44 @@ async function startPrintDirect() {
             isDownloadCancelled.value = false;
             return;
         }
-        console.error("Gagal print dialog label:", err);
         downloadError.value =
             err.message || "Terjadi kesalahan saat menyiapkan cetakan.";
     }
 }
+const labelActionError = ref("");
+const showResetConfirmModal = ref(false);
 </script>
 
 <template>
     <div class="space-y-6">
-        <!-- 1. Header Control Panel -->
+        <!-- Header Control Panel -->
         <div class="print:hidden space-y-6">
+            <div
+                v-if="labelActionError"
+                role="alert"
+                class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2"
+            >
+                <div class="flex items-center gap-2 min-w-0">
+                    <AlertCircle class="h-4 w-4 text-rose-600 shrink-0" />
+                    <span>{{ labelActionError }}</span>
+                </div>
+                <button
+                    type="button"
+                    @click="labelActionError = ''"
+                    aria-label="Tutup pesan peringatan label"
+                    class="p-1 rounded-md text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
+                >
+                    <X class="h-4 w-4" />
+                </button>
+            </div>
             <!-- Edit Mode Banner -->
             <div
                 v-if="editingLabel"
-                class="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in"
+                class="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
                 <div class="flex items-center gap-3">
                     <div
-                        class="h-10 w-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-2xs"
+                        class="h-10 w-10 rounded-xl bg-amber-700 text-white flex items-center justify-center shrink-0 shadow-2xs"
                     >
                         <Edit3 class="h-5 w-5" />
                     </div>
@@ -4169,11 +4170,12 @@ async function startPrintDirect() {
 
                             <select
                                 v-model="filterCetakTipe"
-                                class="h-8 sm:h-9 bg-white border border-slate-300 text-slate-800 text-xs font-bold rounded-lg pl-2.5 sm:pl-3 pr-8 sm:pr-8.5 focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
+                                aria-label="Pilih jenis porsi untuk dicetak atau diunduh"
+                                class="h-8 sm:h-9 bg-white border border-slate-300 text-slate-800 text-xs font-bold rounded-lg pl-2.5 sm:pl-3 pr-8 sm:pr-8.5 focus-visible:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
                                 title="Pilih porsi yang akan dicetak atau diunduh"
                             >
                                 <option value="semua">
-                                    ✨ Semua Porsi
+                                    Semua Porsi
                                     {{
                                         totalPorsiTambahan > 0
                                             ? "(Normal, Alergi & Tambahan)"
@@ -4185,22 +4187,22 @@ async function startPrintDirect() {
                                     v-if="totalPorsiTambahan > 0"
                                     value="pm"
                                 >
-                                    👥 Semua Porsi PM Saja [{{
+                                    Semua Porsi PM Saja [{{
                                         totalPorsiNormal + totalPorsiAlergi
                                     }}]
                                 </option>
                                 <option value="normal">
-                                    🏷️ Hanya Porsi Normal ({{
+                                    Hanya Porsi Normal ({{
                                         totalPorsiNormal
                                     }})
                                 </option>
                                 <option value="alergi">
-                                    ⚠️ Hanya Porsi Alergi ({{
+                                    Hanya Porsi Alergi ({{
                                         totalPorsiAlergi
                                     }})
                                 </option>
                                 <option value="tambahan">
-                                    ➕ Hanya Porsi Tambahan Saja ({{
+                                    Hanya Porsi Tambahan Saja ({{
                                         totalPorsiTambahan
                                     }})
                                 </option>
@@ -4208,7 +4210,7 @@ async function startPrintDirect() {
                                     v-if="porsiTambahanData.organoleptik > 0"
                                     value="tambahan_organoleptik"
                                 >
-                                    &nbsp;&nbsp;&nbsp;🔬 Uji Organoleptik ({{
+                                    - Uji Organoleptik ({{
                                         porsiTambahanData.organoleptik
                                     }})
                                 </option>
@@ -4216,7 +4218,7 @@ async function startPrintDirect() {
                                     v-if="porsiTambahanData.sampel > 0"
                                     value="tambahan_sampel"
                                 >
-                                    &nbsp;&nbsp;&nbsp;🧪 Sampel Makanan ({{
+                                    - Sampel Makanan ({{
                                         porsiTambahanData.sampel
                                     }})
                                 </option>
@@ -4224,7 +4226,7 @@ async function startPrintDirect() {
                                     v-if="porsiTambahanData.buffer > 0"
                                     value="tambahan_buffer"
                                 >
-                                    &nbsp;&nbsp;&nbsp;📦 Buffer Produksi ({{
+                                    - Buffer Produksi ({{
                                         porsiTambahanData.buffer
                                     }})
                                 </option>
@@ -4233,15 +4235,15 @@ async function startPrintDirect() {
                             <!-- Tombol RESET KE AWAL -->
                             <Button
                                 type="button"
-                                @click="resetLabelToDefault"
+                                @click="showResetConfirmModal = true"
                                 :disabled="isSaving || isDownloading"
+                                aria-label="Reset konfigurasi label ke default"
                                 className="h-8 sm:h-9 px-2.5 sm:px-3.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 hover:border-slate-300 font-bold text-xs flex items-center gap-1.5 rounded-xl shadow-xs cursor-pointer"
                                 title="Reset Konfigurasi Awal"
                             >
                                 <RotateCcw
-                                    class="h-4 w-4 text-slate-500 shrink-0"
+                                    class="h-4 w-4 text-slate-600 shrink-0"
                                 />
-                                <!-- <span class="hidden md:inline">Reset</span> -->
                             </Button>
 
                             <!-- Select Format & Download PDF Button -->
@@ -4250,7 +4252,8 @@ async function startPrintDirect() {
                             >
                                 <select
                                     v-model="downloadFormatOption"
-                                    class="h-8 sm:h-9 bg-white border border-slate-300 text-slate-800 text-xs font-bold rounded-lg pl-2.5 sm:pl-3 pr-8 sm:pr-8.5 focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
+                                    aria-label="Pilih format ukuran PDF label"
+                                    class="h-8 sm:h-9 bg-white border border-slate-300 text-slate-800 text-xs font-bold rounded-lg pl-2.5 sm:pl-3 pr-8 sm:pr-8.5 focus-visible:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
                                 >
                                     <option value="single">
                                         Label Tunggal
@@ -4269,19 +4272,20 @@ async function startPrintDirect() {
                                     class="flex items-center gap-1 bg-white border border-slate-300 rounded-lg px-2 h-8 sm:h-9 shadow-2xs"
                                 >
                                     <span
-                                        class="text-[11px] font-bold text-slate-500"
+                                        class="text-[11px] font-bold text-slate-600"
                                         >Jml:</span
                                     >
                                     <input
                                         type="number"
+                                        aria-label="Jumlah kustom label"
                                         v-model.number="customLabelCount"
                                         min="1"
                                         max="50000"
-                                        class="w-14 sm:w-16 h-6 text-center text-xs font-black text-slate-800 border-none p-0 focus:outline-none focus:ring-0"
+                                        class="w-14 sm:w-16 h-6 text-center text-xs font-black text-slate-800 border-none p-0 focus-visible:outline-none focus:ring-0"
                                         title="Jumlah label untuk dicetak"
                                     />
                                     <span
-                                        class="text-[10px] font-semibold text-slate-400"
+                                        class="text-[10.5px] font-semibold text-slate-600"
                                         >pcs</span
                                     >
                                 </div>
@@ -4331,16 +4335,16 @@ async function startPrintDirect() {
 
             <!-- Main Layout: Left Form Inputs + Right Live Preview -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- ================= LEFT COLUMN: FORM INPUTS ================= -->
+                <!-- Left Column: Form Inputs -->
                 <div class="lg:col-span-6 space-y-5">
                     <!-- 1. Menu & Format Waktu Batas Makan (Otomatis WO) -->
                     <Card className="bg-white border-slate-200/80 shadow-2xs">
                         <CardHeader className="p-4 pb-2 border-b border-slate-100 flex flex-row items-center justify-between">
                             <CardTitle class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
-                                <Sparkles class="h-4 w-4 text-primary" />
-                                <span>Pilih Menu & Format Waktu Batas Makan</span>
+                                <Layers class="h-4 w-4 text-primary" />
+                                <span>Pilih Menu &amp; Format Waktu Batas Makan</span>
                             </CardTitle>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-50 text-primary border border-blue-200">
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-blue-50 text-primary border border-blue-200">
                                 Otomatis (WO)
                             </span>
                         </CardHeader>
@@ -4459,7 +4463,7 @@ async function startPrintDirect() {
                                 <div
                                     class="p-3 bg-blue-50/70 border border-blue-100 rounded-xl flex items-start gap-2.5 text-xs text-blue-900"
                                 >
-                                    <Sparkles
+                                    <Layers
                                         class="h-4 w-4 text-blue-600 shrink-0 mt-0.5"
                                     />
                                     <div class="space-y-0.5">
@@ -4525,7 +4529,7 @@ async function startPrintDirect() {
                                 class="flex items-center gap-1.5 flex-wrap pt-1"
                             >
                                 <span
-                                    class="text-[11px] font-bold text-slate-400 mr-1"
+                                    class="text-[11px] font-bold text-slate-600 mr-1"
                                     >Preset:</span
                                 >
                                 <button
@@ -4571,9 +4575,9 @@ async function startPrintDirect() {
                                 <PhoneCall class="h-4 w-4 text-emerald-600" />
                                 <span>Kontak Pengaduan</span>
                                 <span
-                                    class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full"
+                                    class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md"
                                 >
-                                    Template 01 & 02
+                                    Template 01 &amp; 02
                                 </span>
                             </CardTitle>
                             <div class="flex items-center gap-1.5 shrink-0">
@@ -4651,7 +4655,7 @@ async function startPrintDirect() {
                                     />
                                 </div>
                             </div>
-                            <div class="flex items-center justify-between text-[11px] text-slate-400">
+                            <div class="flex items-center justify-between text-[11px] text-slate-600">
                                 <span>
                                     * Kontak pengaduan ini aktif baik di Sumber Data Otomatis WO maupun Input Manual. Anda bebas mengubah teks secara langsung atau klik tombol reset untuk kembali ke data SPPG.
                                 </span>
@@ -4993,12 +4997,11 @@ async function startPrintDirect() {
                                         ]"
                                     >
                                         <span
-                                            >✨ Semua Jenis Alergi
-                                            (Dinamis)</span
+                                            >Semua Jenis Alergi (Dinamis)</span
                                         >
                                         <span
                                             :class="[
-                                                'px-1.5 py-0.2 rounded-full text-[10px] font-extrabold',
+                                                'px-1.5 py-0.2 rounded-md text-[10px] font-extrabold',
                                                 selectedJenisAlergi ===
                                                 'Semua Alergi'
                                                     ? 'bg-amber-700 text-white'
@@ -5020,16 +5023,16 @@ async function startPrintDirect() {
                                         :class="[
                                             'px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border flex items-center gap-1.5',
                                             selectedJenisAlergi === alergi
-                                                ? 'bg-amber-600 text-white border-amber-600 shadow-2xs font-black'
+                                                ? 'bg-amber-700 text-white border-amber-700 shadow-2xs font-black'
                                                 : 'bg-white text-slate-700 border-slate-200 hover:bg-amber-50 hover:border-amber-300',
                                         ]"
                                     >
-                                        <span>⚠️ {{ alergi }}</span>
+                                        <span>Alergi: {{ alergi }}</span>
                                         <span
                                             :class="[
-                                                'px-1.5 py-0.2 rounded-full text-[10px] font-extrabold',
+                                                'px-1.5 py-0.2 rounded-md text-[10px] font-extrabold',
                                                 selectedJenisAlergi === alergi
-                                                    ? 'bg-amber-700 text-white'
+                                                    ? 'bg-amber-800 text-white'
                                                     : 'bg-amber-100 text-amber-900',
                                             ]"
                                         >
@@ -5039,7 +5042,7 @@ async function startPrintDirect() {
                                         </span>
                                     </button>
                                 </div>
-                                <p class="text-[11px] text-amber-800/80 mt-1.5">
+                                <p class="text-[11px] text-amber-800 mt-1.5">
                                     * Menampilkan jenis alergi yang memiliki
                                     menu pengganti/terdampak pada Work Order
                                     ini.
@@ -5060,18 +5063,18 @@ async function startPrintDirect() {
                             >
                                 <div class="flex items-center justify-between">
                                     <div class="flex items-center gap-1.5">
-                                        <Sparkles
-                                            class="h-4 w-4 text-amber-600"
+                                        <Layers
+                                            class="h-4 w-4 text-amber-700"
                                         />
                                         <span
                                             class="text-xs font-black text-amber-950"
                                         >
-                                            Rincian Sub Menu & Nilai Gizi:
+                                            Rincian Sub Menu &amp; Nilai Gizi:
                                             {{ currentAutoEditingAllergy }}
                                         </span>
                                     </div>
                                     <span
-                                        class="text-[10px] bg-amber-200 text-amber-900 font-extrabold px-2 py-0.5 rounded-full border border-amber-300"
+                                        class="text-[10px] bg-amber-200 text-amber-900 font-extrabold px-2 py-0.5 rounded-md border border-amber-300"
                                     >
                                         {{
                                             formatPorsiBreakdownText(
@@ -5102,11 +5105,11 @@ async function startPrintDirect() {
                                         :class="[
                                             'px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer border',
                                             currentAutoEditingAllergy === a
-                                                ? 'bg-amber-600 text-white border-amber-600 shadow-2xs font-black'
+                                                ? 'bg-amber-700 text-white border-amber-700 shadow-2xs font-black'
                                                 : 'bg-white text-slate-700 border-amber-200 hover:bg-amber-100/60',
                                         ]"
                                     >
-                                        ⚠️ {{ a }} ({{
+                                        {{ a }} ({{
                                             formatPorsiBreakdownText(a)
                                         }})
                                     </button>
@@ -5544,9 +5547,9 @@ async function startPrintDirect() {
                                 class="p-2 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5"
                             >
                                 <span
-                                    class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block"
+                                    class="text-[11px] font-bold text-slate-600 block"
                                 >
-                                    ⚡ Tambah Cepat Cadangan:
+                                    Tambah Cepat Cadangan:
                                 </span>
                                 <div
                                     class="flex items-center gap-1.5 flex-wrap"
@@ -5589,8 +5592,8 @@ async function startPrintDirect() {
                                         class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg font-bold text-[11px] transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
                                         title="Otomatis isi slot kosong lembar A4 (hingga pas 9 label per halaman) tanpa menambah lembar baru"
                                     >
-                                        <Sparkles
-                                            class="h-3 w-3 text-emerald-600"
+                                        <Layers
+                                            class="h-3 w-3 text-emerald-700"
                                         />
                                         <span
                                             >Penuhi Area Kosong A4 (+{{
@@ -5602,7 +5605,7 @@ async function startPrintDirect() {
                                 <div
                                     class="pt-1.5 border-t border-slate-200/70 text-[10.5px] text-slate-600 flex items-start gap-1.5"
                                 >
-                                    <Sparkles
+                                    <Layers
                                         class="h-3.5 w-3.5 text-blue-600 shrink-0 mt-0.5"
                                     />
                                     <span>
@@ -5629,10 +5632,10 @@ async function startPrintDirect() {
                                             : 'text-slate-600 hover:text-slate-900',
                                     ]"
                                 >
-                                    <span>🏷️ Normal</span>
+                                    <span>Normal</span>
                                     <span
                                         v-if="totalExtraBufferNormal > 0"
-                                        class="px-1.5 py-0.2 rounded-full text-[10px] bg-blue-100 text-blue-800 font-extrabold"
+                                        class="px-1.5 py-0.2 rounded-md text-[10px] bg-blue-100 text-blue-800 font-extrabold"
                                     >
                                         +{{ totalExtraBufferNormal }}
                                     </span>
@@ -5647,10 +5650,10 @@ async function startPrintDirect() {
                                             : 'text-slate-600 hover:text-slate-900',
                                     ]"
                                 >
-                                    <span>⚠️ Alergi</span>
+                                    <span>Alergi</span>
                                     <span
                                         v-if="totalExtraBufferAlergi > 0"
-                                        class="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-100 text-amber-800 font-extrabold"
+                                        class="px-1.5 py-0.2 rounded-md text-[10px] bg-amber-100 text-amber-800 font-extrabold"
                                     >
                                         +{{ totalExtraBufferAlergi }}
                                     </span>
@@ -5669,10 +5672,10 @@ async function startPrintDirect() {
                                             : 'text-slate-600 hover:text-slate-900',
                                     ]"
                                 >
-                                    <span>➕ Tambahan</span>
+                                    <span>Tambahan</span>
                                     <span
                                         v-if="totalExtraBufferTambahan > 0"
-                                        class="px-1.5 py-0.2 rounded-full text-[10px] bg-sky-100 text-sky-800 font-extrabold"
+                                        class="px-1.5 py-0.2 rounded-md text-[10px] bg-sky-100 text-sky-800 font-extrabold"
                                     >
                                         +{{ totalExtraBufferTambahan }}
                                     </span>
@@ -5708,6 +5711,7 @@ async function startPrintDirect() {
                                     <div class="flex items-center gap-1.5">
                                         <button
                                             type="button"
+                                            aria-label="Kurangi cadangan label porsi normal manual"
                                             @click="
                                                 adjustManualNormalBuffer(-1)
                                             "
@@ -5717,6 +5721,7 @@ async function startPrintDirect() {
                                         </button>
                                         <input
                                             type="number"
+                                            aria-label="Jumlah cadangan porsi normal manual"
                                             min="0"
                                             max="500"
                                             :value="
@@ -5727,10 +5732,11 @@ async function startPrintDirect() {
                                                     $event.target.value,
                                                 )
                                             "
-                                            class="w-14 text-center font-black font-mono py-1 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-blue-400 outline-none"
+                                            class="w-14 text-center font-black font-mono py-1 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-blue-400 focus-visible:outline-none"
                                         />
                                         <button
                                             type="button"
+                                            aria-label="Tambah cadangan label porsi normal manual"
                                             @click="adjustManualNormalBuffer(1)"
                                             class="w-7 h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-700 transition cursor-pointer"
                                         >
@@ -5784,6 +5790,7 @@ async function startPrintDirect() {
                                         >
                                             <button
                                                 type="button"
+                                                aria-label="Kurangi cadangan label kelompok normal"
                                                 @click="
                                                     adjustKelompokBuffer(
                                                         k.id,
@@ -5796,6 +5803,7 @@ async function startPrintDirect() {
                                             </button>
                                             <input
                                                 type="number"
+                                                aria-label="Jumlah cadangan kelompok normal"
                                                 min="0"
                                                 max="500"
                                                 :value="
@@ -5809,10 +5817,11 @@ async function startPrintDirect() {
                                                         $event.target.value,
                                                     )
                                                 "
-                                                class="w-12 text-center font-black font-mono py-0.5 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-blue-400 outline-none"
+                                                class="w-12 text-center font-black font-mono py-0.5 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-blue-400 focus-visible:outline-none"
                                             />
                                             <button
                                                 type="button"
+                                                aria-label="Tambah cadangan label kelompok normal"
                                                 @click="
                                                     adjustKelompokBuffer(
                                                         k.id,
@@ -5884,11 +5893,11 @@ async function startPrintDirect() {
                                                 <span
                                                     class="px-1.5 py-0.2 bg-amber-200/90 text-amber-950 font-black rounded text-[10px]"
                                                 >
-                                                    ⚠️ {{ item.jenis }}
+                                                    Alergi: {{ item.jenis }}
                                                 </span>
                                             </div>
                                             <div
-                                                class="flex items-center gap-1.5 text-[11px] text-slate-500"
+                                                class="flex items-center gap-1.5 text-[11px] text-slate-600"
                                             >
                                                 <span
                                                     >Dasar:
@@ -5914,6 +5923,7 @@ async function startPrintDirect() {
                                         >
                                             <button
                                                 type="button"
+                                                aria-label="Kurangi cadangan label porsi alergi"
                                                 @click="
                                                     adjustAlergiItemBuffer(
                                                         item.kelompokId,
@@ -5927,6 +5937,7 @@ async function startPrintDirect() {
                                             </button>
                                             <input
                                                 type="number"
+                                                aria-label="Jumlah cadangan porsi alergi"
                                                 min="0"
                                                 max="500"
                                                 :value="item.extra"
@@ -5937,10 +5948,11 @@ async function startPrintDirect() {
                                                         $event.target.value,
                                                     )
                                                 "
-                                                class="w-12 text-center font-black font-mono py-0.5 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-amber-400 outline-none"
+                                                class="w-12 text-center font-black font-mono py-0.5 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-amber-400 focus-visible:outline-none"
                                             />
                                             <button
                                                 type="button"
+                                                aria-label="Tambah cadangan label porsi alergi"
                                                 @click="
                                                     adjustAlergiItemBuffer(
                                                         item.kelompokId,
@@ -5979,10 +5991,10 @@ async function startPrintDirect() {
                                     <div>
                                         <span
                                             class="font-bold text-slate-800 block text-xs"
-                                            >🔬 Uji Organoleptik</span
+                                            >Uji Organoleptik</span
                                         >
                                         <div
-                                            class="flex items-center gap-1.5 text-[11px] text-slate-500"
+                                            class="flex items-center gap-1.5 text-[11px] text-slate-600"
                                         >
                                             <span
                                                 >Dasar:
@@ -6012,6 +6024,7 @@ async function startPrintDirect() {
                                     <div class="flex items-center gap-1.5">
                                         <button
                                             type="button"
+                                            aria-label="Kurangi cadangan label uji organoleptik"
                                             @click="
                                                 adjustTambahanBuffer(
                                                     'organoleptik',
@@ -6024,6 +6037,7 @@ async function startPrintDirect() {
                                         </button>
                                         <input
                                             type="number"
+                                            aria-label="Jumlah cadangan uji organoleptik"
                                             min="0"
                                             max="500"
                                             :value="
@@ -6037,10 +6051,11 @@ async function startPrintDirect() {
                                                     $event.target.value,
                                                 )
                                             "
-                                            class="w-12 text-center font-black font-mono py-0.5 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-400 outline-none"
+                                            class="w-12 text-center font-black font-mono py-0.5 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-400 focus-visible:outline-none"
                                         />
                                         <button
                                             type="button"
+                                            aria-label="Tambah cadangan label uji organoleptik"
                                             @click="
                                                 adjustTambahanBuffer(
                                                     'organoleptik',
@@ -6073,10 +6088,10 @@ async function startPrintDirect() {
                                     <div>
                                         <span
                                             class="font-bold text-slate-800 block text-xs"
-                                            >🧪 Sampel Makanan</span
+                                            >Sampel Makanan</span
                                         >
                                         <div
-                                            class="flex items-center gap-1.5 text-[11px] text-slate-500"
+                                            class="flex items-center gap-1.5 text-[11px] text-slate-600"
                                         >
                                             <span
                                                 >Dasar:
@@ -6104,6 +6119,7 @@ async function startPrintDirect() {
                                     <div class="flex items-center gap-1.5">
                                         <button
                                             type="button"
+                                            aria-label="Kurangi cadangan label sampel makanan"
                                             @click="
                                                 adjustTambahanBuffer(
                                                     'sampel',
@@ -6116,6 +6132,7 @@ async function startPrintDirect() {
                                         </button>
                                         <input
                                             type="number"
+                                            aria-label="Jumlah cadangan sampel makanan"
                                             min="0"
                                             max="500"
                                             :value="
@@ -6129,10 +6146,11 @@ async function startPrintDirect() {
                                                     $event.target.value,
                                                 )
                                             "
-                                            class="w-12 text-center font-black font-mono py-0.5 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-400 outline-none"
+                                            class="w-12 text-center font-black font-mono py-0.5 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-400 focus-visible:outline-none"
                                         />
                                         <button
                                             type="button"
+                                            aria-label="Tambah cadangan label sampel makanan"
                                             @click="
                                                 adjustTambahanBuffer(
                                                     'sampel',
@@ -6165,10 +6183,10 @@ async function startPrintDirect() {
                                     <div>
                                         <span
                                             class="font-bold text-slate-800 block text-xs"
-                                            >📦 Buffer Produksi</span
+                                            >Buffer Produksi</span
                                         >
                                         <div
-                                            class="flex items-center gap-1.5 text-[11px] text-slate-500"
+                                            class="flex items-center gap-1.5 text-[11px] text-slate-600"
                                         >
                                             <span
                                                 >Dasar:
@@ -6196,6 +6214,7 @@ async function startPrintDirect() {
                                     <div class="flex items-center gap-1.5">
                                         <button
                                             type="button"
+                                            aria-label="Kurangi cadangan label buffer produksi"
                                             @click="
                                                 adjustTambahanBuffer(
                                                     'buffer',
@@ -6208,6 +6227,7 @@ async function startPrintDirect() {
                                         </button>
                                         <input
                                             type="number"
+                                            aria-label="Jumlah cadangan buffer produksi"
                                             min="0"
                                             max="500"
                                             :value="
@@ -6221,10 +6241,11 @@ async function startPrintDirect() {
                                                     $event.target.value,
                                                 )
                                             "
-                                            class="w-12 text-center font-black font-mono py-0.5 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-400 outline-none"
+                                            class="w-12 text-center font-black font-mono py-0.5 px-1 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-sky-400 focus-visible:outline-none"
                                         />
                                         <button
                                             type="button"
+                                            aria-label="Tambah cadangan label buffer produksi"
                                             @click="
                                                 adjustTambahanBuffer(
                                                     'buffer',
@@ -6272,7 +6293,7 @@ async function startPrintDirect() {
                     </Card>
                 </div>
 
-                <!-- ================= RIGHT COLUMN: LIVE PREVIEW ================= -->
+                <!-- Right Column: Live Preview -->
                 <div class="lg:col-span-6 space-y-4">
                     <div class="sticky top-6 space-y-3">
                         <div
@@ -6281,13 +6302,13 @@ async function startPrintDirect() {
                             <h3
                                 class="text-sm font-black text-slate-900 flex items-center gap-2"
                             >
-                                <Sparkles class="h-4 w-4 text-primary" />
+                                <Tag class="h-4 w-4 text-primary" />
                                 <span>Live Preview Desain Label</span>
                             </h3>
                             <div class="flex items-center gap-1.5">
                                 <template v-if="selectedTemplateId === 'template-02'">
                                     <span
-                                        class="bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1"
+                                        class="bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold px-2 py-0.5 rounded-md flex items-center gap-1"
                                     >
                                         <FileText class="h-3 w-3" />
                                         <span>Template 02 (Excel)</span>
@@ -6297,7 +6318,7 @@ async function startPrintDirect() {
                                         type="button"
                                         @click="isTemplate02Colored ? clearAllTemplate02Colors() : applyPresetWarnaTemplate02()"
                                         :class="[
-                                            'text-[10px] font-black px-2 py-0.5 rounded-full border transition-all cursor-pointer flex items-center gap-1 shadow-2xs',
+                                            'text-[10px] font-black px-2 py-0.5 rounded-md border transition-all cursor-pointer flex items-center gap-1 shadow-2xs',
                                             isTemplate02Colored
                                                 ? 'bg-indigo-600 text-white border-indigo-700 hover:bg-indigo-700'
                                                 : 'bg-indigo-50 text-indigo-700 border-indigo-300 hover:bg-indigo-100'
@@ -6310,9 +6331,9 @@ async function startPrintDirect() {
                                 </template>
                                 <template v-else>
                                     <span
-                                        class="bg-blue-100 text-blue-800 border border-blue-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1"
+                                        class="bg-blue-100 text-blue-800 border border-blue-300 text-[10px] font-extrabold px-2 py-0.5 rounded-md flex items-center gap-1"
                                     >
-                                        <Sparkles class="h-3 w-3 text-blue-600" />
+                                        <Layers class="h-3 w-3 text-blue-600" />
                                         <span>Template 01 (Modern)</span>
                                     </span>
                                     <!-- Tombol Cepat Berikan / Hapus Warna di Header Preview (Template 01) -->
@@ -6320,7 +6341,7 @@ async function startPrintDirect() {
                                         type="button"
                                         @click="isTemplate01Colored ? clearAllTemplate01Colors() : applyPresetWarnaTemplate01()"
                                         :class="[
-                                            'text-[10px] font-black px-2 py-0.5 rounded-full border transition-all cursor-pointer flex items-center gap-1 shadow-2xs',
+                                            'text-[10px] font-black px-2 py-0.5 rounded-md border transition-all cursor-pointer flex items-center gap-1 shadow-2xs',
                                             isTemplate01Colored
                                                 ? 'bg-blue-600 text-white border-blue-700 hover:bg-blue-700'
                                                 : 'bg-blue-50 text-blue-700 border-blue-300 hover:bg-blue-100'
@@ -6332,7 +6353,7 @@ async function startPrintDirect() {
                                     </button>
                                 </template>
                                 <span
-                                    class="text-[11px] text-slate-500 font-medium"
+                                    class="text-[11px] text-slate-600 font-medium"
                                 >
                                     Stiker Kemasan
                                 </span>
@@ -6355,7 +6376,7 @@ async function startPrintDirect() {
                                     ]"
                                 >
                                     <Tag class="h-3.5 w-3.5 text-blue-600" />
-                                    <span>🏷️ Normal</span>
+                                    <span>Normal</span>
                                     <span
                                         class="bg-blue-100 text-blue-800 text-[10px] px-1.5 py-0.2 rounded-full font-bold flex items-center gap-1"
                                     >
@@ -6677,10 +6698,14 @@ async function startPrintDirect() {
         <Teleport to="body">
             <div
                 v-if="showWaktuDownloadModal"
-                class="fixed inset-0 z-[99998] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="label-waktu-download-title"
+                @keydown.esc="showWaktuDownloadModal = false"
+                class="fixed inset-0 z-[99998] bg-slate-950/75 flex items-center justify-center p-4"
             >
                 <div
-                    class="bg-white rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-2xl border border-slate-200 space-y-4 animate-in zoom-in-95"
+                    class="bg-white rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-lg border border-slate-200 space-y-4"
                 >
                     <!-- Header Modal -->
                     <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -6689,10 +6714,10 @@ async function startPrintDirect() {
                                 <Clock class="h-5 w-5" />
                             </div>
                             <div>
-                                <h3 class="font-black text-sm text-slate-900 leading-tight">
+                                <h3 id="label-waktu-download-title" class="font-black text-sm text-slate-900 leading-tight">
                                     Pilih Waktu Batas Makan
                                 </h3>
-                                <p class="text-[11px] text-slate-500 mt-0.5">
+                                <p class="text-[11px] text-slate-600 mt-0.5">
                                     Terdapat {{ distinctWaktuList.length }} waktu berbeda pada kelompok sasaran terpilih
                                 </p>
                             </div>
@@ -6700,7 +6725,8 @@ async function startPrintDirect() {
                         <button
                             type="button"
                             @click="showWaktuDownloadModal = false"
-                            class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                            aria-label="Tutup modal pilih waktu batas makan"
+                            class="p-1.5 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             <X class="h-4 w-4" />
                         </button>
@@ -6709,7 +6735,7 @@ async function startPrintDirect() {
                     <!-- Petunjuk / Keterangan -->
                     <div class="p-3 bg-amber-50/70 border border-amber-200/80 rounded-2xl text-xs text-amber-950 space-y-1">
                         <p class="font-bold flex items-center gap-1.5">
-                            <Sparkles class="h-3.5 w-3.5 text-amber-600" />
+                            <Layers class="h-3.5 w-3.5 text-amber-700" />
                             <span>Silakan tentukan waktu yang ingin diunduh terlebih dahulu:</span>
                         </p>
                         <p class="text-[11px] text-amber-800 leading-relaxed">
@@ -6731,28 +6757,28 @@ async function startPrintDirect() {
                         >
                             <div class="flex items-center justify-between gap-2 flex-wrap">
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <span class="px-2.5 py-1 rounded-xl text-xs font-black bg-amber-500 text-white shadow-2xs flex items-center gap-1">
+                                    <span class="px-2.5 py-1 rounded-xl text-xs font-black bg-amber-700 text-white shadow-2xs flex items-center gap-1">
                                         <Clock class="h-3.5 w-3.5" />
                                         <span>Waktu {{ w.jam }} WITA</span>
                                     </span>
                                     <span v-if="isPendingA4GridFormat" class="text-xs font-extrabold text-slate-800">
                                         {{ getModalSheetCountForWaktu(w) }} Lembar A4
-                                        <span class="text-[11px] font-semibold text-slate-500">
-                                            ({{ getModalLabelCountForWaktu(w) }} label • 9/lembar)
+                                        <span class="text-[11px] font-semibold text-slate-600">
+                                            ({{ getModalLabelCountForWaktu(w) }} label &bull; 9/lembar)
                                         </span>
                                     </span>
                                     <span v-else class="text-xs font-extrabold text-slate-700">
                                         {{ w.totalLabel }} Label
                                     </span>
                                 </div>
-                                <span class="text-[10px] font-bold text-slate-400">
+                                <span class="text-[10.5px] font-bold text-slate-600">
                                     {{ w.kelompokList.length }} Kelompok PM
                                 </span>
                             </div>
 
                             <!-- Daftar Kelompok PM untuk Waktu Ini -->
                             <div class="text-[11px] text-slate-600 leading-snug">
-                                <span class="font-semibold text-slate-500">Kelompok:</span>
+                                <span class="font-semibold text-slate-600">Kelompok:</span>
                                 <span class="ml-1 text-slate-700 font-medium">
                                     {{ w.kelompokList.slice(0, 3).join(', ') }}{{ w.kelompokList.length > 3 ? ` +${w.kelompokList.length - 3} lainnya` : '' }}
                                 </span>
@@ -6760,7 +6786,7 @@ async function startPrintDirect() {
 
                             <!-- Preview Nama File Sesuai Penamaan Baru -->
                             <div class="p-2 bg-slate-100/80 rounded-xl font-mono text-[10.5px] text-slate-700 flex items-center gap-1.5 truncate border border-slate-200/60">
-                                <FileText class="h-3 w-3 text-slate-400 shrink-0" />
+                                <FileText class="h-3 w-3 text-slate-600 shrink-0" />
                                 <span class="truncate" :title="getPreviewFilenameForJam(w.jam)">
                                     {{ getPreviewFilenameForJam(w.jam) }}
                                 </span>
@@ -6816,10 +6842,13 @@ async function startPrintDirect() {
         <Teleport to="body">
             <div
                 v-if="isDownloading"
-                class="fixed inset-0 z-[99999] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Proses pembuatan file PDF label"
+                class="fixed inset-0 z-[99999] bg-slate-950/75 flex items-center justify-center p-4"
             >
                 <div
-                    class="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-slate-200 text-center space-y-4 animate-in zoom-in-95"
+                    class="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-lg border border-slate-200 text-center space-y-4"
                 >
                     <div
                         class="h-14 w-14 rounded-2xl mx-auto flex items-center justify-center transition-all shadow-xs"
@@ -6954,7 +6983,7 @@ async function startPrintDirect() {
                                 class="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 border border-amber-200 rounded-lg text-[11px] font-bold text-amber-800"
                             >
                                 <Clock
-                                    class="h-3.5 w-3.5 text-amber-600 animate-pulse"
+                                    class="h-3.5 w-3.5 text-amber-600"
                                 />
                                 <span>{{ downloadProgress.etaText }}</span>
                             </div>
@@ -6963,7 +6992,9 @@ async function startPrintDirect() {
                                 v-if="downloadProgress.speedText"
                                 class="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 border border-blue-200 rounded-lg text-[11px] font-bold text-blue-800"
                             >
-                                <Zap class="h-3.5 w-3.5 text-blue-600" />
+                                <Clock
+                                    class="h-3.5 w-3.5 text-blue-600"
+                                />
                                 <span>{{ downloadProgress.speedText }}</span>
                             </div>
                         </div>
@@ -6992,6 +7023,51 @@ async function startPrintDirect() {
                             class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs transition-colors cursor-pointer"
                         >
                             Tutup
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- Modal Konfirmasi Reset Konfigurasi Label -->
+        <Teleport to="body">
+            <div
+                v-if="showResetConfirmModal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="reset-label-confirm-title"
+                @keydown.esc="showResetConfirmModal = false"
+                @click.self="showResetConfirmModal = false"
+                class="fixed inset-0 z-[99998] bg-slate-950/75 flex items-center justify-center p-4"
+            >
+                <div class="bg-white rounded-2xl p-5 max-w-md w-full shadow-lg border border-slate-200 space-y-4">
+                    <div class="flex items-start gap-3">
+                        <div class="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0">
+                            <RotateCcw class="h-5 w-5" />
+                        </div>
+                        <div>
+                            <h3 id="reset-label-confirm-title" class="text-sm font-extrabold text-slate-900">
+                                Reset Konfigurasi Label?
+                            </h3>
+                            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                                Apakah Anda yakin ingin mengembalikan semua konfigurasi dan isian label ke kondisi awal / default?
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button
+                            type="button"
+                            @click="showResetConfirmModal = false"
+                            class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            @click="confirmResetLabelToDefault"
+                            class="px-4 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold cursor-pointer"
+                        >
+                            Ya, Reset Awal
                         </button>
                     </div>
                 </div>

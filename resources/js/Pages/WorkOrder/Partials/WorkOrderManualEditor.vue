@@ -11,7 +11,6 @@ import {
     AlertCircle,
     AlertTriangle,
     CheckCircle2,
-    Sparkles,
     ShieldAlert,
     ChefHat,
     Layers,
@@ -234,7 +233,7 @@ function parsePastedSubMenuText(text) {
     return rawItems
         .map((item) => {
             let str = item.trim();
-            str = str.replace(/^([0-9]+[\.\)\-]\s*|[\-\*\•\–\—]\s*)/, "").trim();
+            str = str.replace(/^([0-9]+[\.\)\-]\s*|[\-\*\u2022\u2013\u2014]\s*)/, "").trim();
             return str;
         })
         .filter((item) => item.length > 0);
@@ -283,8 +282,8 @@ async function handleQuickPasteButtonClick() {
                 }
             }
         }
-    } catch (err) {
-        console.warn("Clipboard read blocked, opening modal fallback:", err);
+    } catch {
+        // Clipboard read blocked; open modal fallback
     }
 
     pasteModalInputText.value = "";
@@ -573,40 +572,39 @@ defineExpose({
             </div>
             <button
                 type="button"
+                aria-label="Tutup notifikasi berhasil"
                 @click="showSuccessNotice = false"
-                class="text-emerald-600 hover:text-emerald-800 p-1 text-xs font-bold cursor-pointer"
+                class="text-emerald-700 hover:text-emerald-900 p-1.5 text-xs font-bold cursor-pointer"
             >
                 ✕
             </button>
         </div>
 
-        <!-- Mode Standalone (isEmbedded: true) vs Mode Modal (isEmbedded: false) -->
         <div
             :class="[
                 isEmbedded
-                    ? 'bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden'
+                    ? 'bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden'
                     : 'space-y-6'
             ]"
         >
-            <!-- Top Gradient Bar HANYA TAMPIL di mode Standalone -->
             <div
                 v-if="isEmbedded"
-                class="px-6 py-5 bg-gradient-to-r from-amber-600 via-amber-700 to-orange-700 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                class="px-6 py-5 bg-amber-800 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
                 <div class="flex items-center gap-3.5">
-                    <div class="p-3 rounded-2xl bg-white/15 border border-white/20 shadow-xs">
-                        <FileSpreadsheet class="h-7 w-7 text-white" />
+                    <div class="p-3 rounded-2xl bg-amber-900/50 border border-amber-400/30 shadow-2xs">
+                        <FileSpreadsheet class="h-7 w-7 text-white" aria-hidden="true" />
                     </div>
                     <div>
                         <div class="flex items-center gap-2 flex-wrap">
-                            <span class="px-2.5 py-0.5 rounded-lg bg-white/20 text-[11px] font-black tracking-wider uppercase">
-                                ✍️ Work Order Mode Manual
+                            <span class="px-2.5 py-0.5 rounded-lg bg-amber-900/50 text-xs font-semibold">
+                                Work Order Mode Manual
                             </span>
-                            <span class="text-xs text-amber-200 font-extrabold tracking-wide">
+                            <span class="text-xs text-amber-100 font-bold">
                                 {{ workOrder.nomor_wo }}
                             </span>
                         </div>
-                        <h2 class="text-lg sm:text-xl font-black text-white leading-tight mt-0.5">
+                        <h2 class="text-lg sm:text-xl font-bold text-white leading-tight mt-0.5">
                             Rancang Komponen Menu & Kandungan Gizi (Manual)
                         </h2>
                     </div>
@@ -794,15 +792,16 @@ defineExpose({
 
                                         <button
                                             type="button"
+                                            aria-label="Hapus varian alergi"
                                             @click="removeAlergiPengganti(`sub_menu_${sIdx + 1}`, aIdx)"
-                                            class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
+                                            class="p-2 text-slate-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
                                             title="Hapus varian alergi ini"
                                         >
-                                            <Trash2 class="h-3.5 w-3.5" />
+                                            <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
                                         </button>
                                     </div>
                                 </div>
-                                <p v-else class="text-[10.5px] text-slate-400 italic">
+                                <p v-else class="text-xs text-slate-600 italic">
                                     Tidak ada varian alergi pengganti pada sub menu ini.
                                 </p>
                             </div>
@@ -810,32 +809,30 @@ defineExpose({
                     </div>
                 </div>
 
-                <!-- 3. INPUT NILAI KANDUNGAN GIZI (AKG) MANUAL -->
                 <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
                     <div class="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-slate-100">
                         <div>
-                            <label class="block text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                                <HeartPulse class="h-4 w-4 text-emerald-600" />
+                            <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                <HeartPulse class="h-4 w-4 text-emerald-700" aria-hidden="true" />
                                 <span>Input Kandungan Gizi (AKG) Langsung</span>
                             </label>
-                            <p class="text-[11px] text-slate-500 mt-0.5">
+                            <p class="text-xs text-slate-600 mt-0.5">
                                 Masukkan total nilai gizi makanan per porsi untuk Porsi Kecil (PK) dan Porsi Besar (PB).
                             </p>
                         </div>
 
-                        <!-- Tab Selector: Gizi Porsi Normal vs Varian Alergi -->
-                        <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                        <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
                             <button
                                 type="button"
                                 @click="activeTabGizi = 'normal'"
                                 :class="[
-                                    'px-3.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5',
+                                    'px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5',
                                     activeTabGizi === 'normal'
-                                        ? 'bg-white text-emerald-800 shadow-2xs font-black'
+                                        ? 'bg-white text-emerald-800 shadow-2xs font-bold'
                                         : 'text-slate-600 hover:text-slate-900',
                                 ]"
                             >
-                                <Sparkles class="h-3.5 w-3.5 text-emerald-600" />
+                                <Utensils class="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                                 <span>Porsi Normal (Standar)</span>
                             </button>
                             <button
@@ -843,29 +840,27 @@ defineExpose({
                                 type="button"
                                 @click="activeTabGizi = 'alergi'"
                                 :class="[
-                                    'px-3.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5',
+                                    'px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5',
                                     activeTabGizi === 'alergi'
-                                        ? 'bg-amber-600 text-white shadow-2xs font-black'
-                                        : 'text-amber-800 hover:text-amber-950',
+                                        ? 'bg-amber-700 text-white shadow-2xs font-bold'
+                                        : 'text-amber-900 hover:text-amber-950',
                                 ]"
                             >
-                                <ShieldAlert class="h-3.5 w-3.5" />
+                                <ShieldAlert class="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>Varian Alergi ({{ configuredAllergies.length }})</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- TAB 1: GIZI PORSI NORMAL (PK & PB) -->
                     <div v-if="activeTabGizi === 'normal'" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <!-- 1. Porsi Kecil (PK) - First on the left -->
-                        <div class="p-4 sm:p-5 bg-blue-50/70 rounded-2xl border border-blue-200/90 space-y-3.5 shadow-2xs">
+                        <div class="p-4 sm:p-5 bg-blue-50 rounded-2xl border border-blue-200 space-y-3.5 shadow-2xs">
                             <div class="flex items-center justify-between gap-2">
                                 <div>
-                                    <h4 class="text-sm font-black text-blue-950 flex items-center gap-1.5">
-                                        <Sparkles class="h-4 w-4 text-blue-600" />
+                                    <h4 class="text-sm font-bold text-blue-950 flex items-center gap-1.5">
+                                        <HeartPulse class="h-4 w-4 text-blue-700" aria-hidden="true" />
                                         <span>Porsi Kecil (PK) - Normal</span>
                                     </h4>
-                                    <span class="text-[11px] text-slate-500 font-medium block mt-0.5">
+                                    <span class="text-xs text-slate-600 font-medium block mt-0.5">
                                         Sasaran: PAUD, TK, Kelas 1 - 3 SD (Standar: 500 - 600 kkal)
                                     </span>
                                 </div>
@@ -873,13 +868,13 @@ defineExpose({
                                     <button
                                         type="button"
                                         @click="handleQuickPasteGizi(akgPk, 'Porsi Kecil (PK) Normal')"
-                                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-blue-100/80 text-blue-700 text-[11px] font-extrabold border border-blue-200/90 transition-all cursor-pointer shadow-2xs"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-100 text-blue-800 text-xs font-semibold border border-blue-200 transition-colors cursor-pointer shadow-2xs"
                                         title="Tempel data gizi dari Excel atau teks"
                                     >
-                                        <ClipboardPaste class="h-3.5 w-3.5 shrink-0" />
+                                        <ClipboardPaste class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                         <span>Tempel Gizi</span>
                                     </button>
-                                    <span class="text-xs font-black text-blue-800 bg-blue-100 px-2.5 py-1 rounded-full border border-blue-300 shadow-2xs shrink-0">
+                                    <span class="text-xs font-bold text-blue-800 bg-blue-100 px-2.5 py-1 rounded-md border border-blue-300 shadow-2xs shrink-0 tabular-nums">
                                         {{ workOrder.total_pk || 0 }} Sasaran PK
                                     </span>
                                 </div>
@@ -998,15 +993,14 @@ defineExpose({
                             </div>
                         </div>
 
-                        <!-- 2. Porsi Besar (PB) - Second on the right -->
-                        <div class="p-4 sm:p-5 bg-emerald-50/70 rounded-2xl border border-emerald-200/90 space-y-3.5 shadow-2xs">
+                        <div class="p-4 sm:p-5 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-3.5 shadow-2xs">
                             <div class="flex items-center justify-between gap-2">
                                 <div>
-                                    <h4 class="text-sm font-black text-emerald-950 flex items-center gap-1.5">
-                                        <Sparkles class="h-4 w-4 text-emerald-600" />
+                                    <h4 class="text-sm font-bold text-emerald-950 flex items-center gap-1.5">
+                                        <HeartPulse class="h-4 w-4 text-emerald-700" aria-hidden="true" />
                                         <span>Porsi Besar (PB) - Normal</span>
                                     </h4>
-                                    <span class="text-[11px] text-slate-500 font-medium block mt-0.5">
+                                    <span class="text-xs text-slate-600 font-medium block mt-0.5">
                                         Sasaran: Kelas 4 - 6 SD, SMP, SMA (Standar: 650 - 750 kkal)
                                     </span>
                                 </div>
@@ -1014,13 +1008,13 @@ defineExpose({
                                     <button
                                         type="button"
                                         @click="handleQuickPasteGizi(akgPb, 'Porsi Besar (PB) Normal')"
-                                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100/80 text-emerald-700 text-[11px] font-extrabold border border-emerald-200/90 transition-all cursor-pointer shadow-2xs"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-200 transition-colors cursor-pointer shadow-2xs"
                                         title="Tempel data gizi dari Excel atau teks"
                                     >
-                                        <ClipboardPaste class="h-3.5 w-3.5 shrink-0" />
+                                        <ClipboardPaste class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                         <span>Tempel Gizi</span>
                                     </button>
-                                    <span class="text-xs font-black text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full border border-emerald-300 shadow-2xs shrink-0">
+                                    <span class="text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-md border border-emerald-300 shadow-2xs shrink-0 tabular-nums">
                                         {{ workOrder.total_pb || 0 }} Sasaran PB
                                     </span>
                                 </div>
@@ -1424,10 +1418,10 @@ defineExpose({
                         class="w-full text-xs font-medium rounded-xl border border-slate-300 p-3 text-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all resize-none shadow-2xs font-mono"
                     ></textarea>
 
-                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-[11px] text-slate-600 space-y-1">
+                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-1">
                         <p class="font-bold text-slate-800 flex items-center gap-1.5">
-                            <Lightbulb class="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                            <span>Cara Kerja Cerdas:</span>
+                            <Lightbulb class="h-3.5 w-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+                            <span>Cara Kerja:</span>
                         </p>
                         <ul class="list-disc list-inside space-y-0.5 text-slate-600 pl-1 text-[10.5px]">
                             <li>Mendukung salin dari sel Excel (vertikal & horizontal).</li>

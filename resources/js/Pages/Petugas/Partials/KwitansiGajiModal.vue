@@ -12,7 +12,6 @@ import {
     Calendar,
     Building2,
     DollarSign,
-    Sparkles,
     RefreshCw,
 } from "lucide-vue-next";
 import jsPDF from "jspdf";
@@ -159,32 +158,33 @@ function getYearFromDate(dateStr) {
     }
 }
 
-// ─── Generator Singkatan Nama SPPG (e.g. SPPG.BST untuk Nomor Kuitansi) ───────
+// ─── Generator Singkatan Nama SPPG ──────────────────────────────────────────
 function generateSppgAbbreviation(namaSppg) {
-    if (!namaSppg) return "SPPG.BST";
+    if (!namaSppg) return "SPPG";
     const cleaned = namaSppg.replace(/^SPPG\s+/i, "").trim();
     const words = cleaned.split(/\s+/).filter(Boolean);
     const initials = words.map((w) => w.charAt(0).toUpperCase()).join("");
-    return initials ? `SPPG.${initials}` : "SPPG.BST";
+    return initials ? `SPPG.${initials}` : "SPPG";
 }
 
 // ─── Nama Lengkap SPPG Tanpa Disingkat untuk Tanda Tangan ─────────────────────
 const fullSppgName = computed(() => {
-    const raw = props.unitSppg?.nama || "SPPG Buleleng Sukasada Tegallinggah";
+    const raw = props.unitSppg?.nama || "Satuan Pelayanan Pemenuhan Gizi";
     return raw.toUpperCase().startsWith("SPPG") ? raw : `SPPG ${raw}`;
 });
 
 // ─── State Konfigurasi & Variabel Kuitansi ────────────────────────────────────
 const showSettings = ref(false);
 const isGeneratingPdf = ref(false);
+const pdfErrorMsg = ref("");
 
 const startNoUrut = ref(1);
 const jenisKuitansi = ref("KUI.Ops"); // Ops = Operasional (Gaji), BanPer, BB, IF
-const singkatanSppg = ref("SPPG.BST");
+const singkatanSppg = ref("SPPG");
 const bulanRomawi = ref("X");
 const tahunKuitansi = ref("2026");
 const tanggalKuitansi = ref("");
-const lokasiKuitansi = ref("Buleleng");
+const lokasiKuitansi = ref("");
 const namaPengawasKeuangan = ref("");
 
 // Mode Tampilan: 'all' (semua kuitansi terpilih) | 'single' (satu per orangan)
@@ -201,14 +201,14 @@ watch(
             bulanRomawi.value = getRomanMonth(baseDate);
             tahunKuitansi.value = getYearFromDate(baseDate);
 
-            const sppgName = props.unitSppg?.nama || "SPPG Buleleng Sukasada Tegallinggah";
+            const sppgName = props.unitSppg?.nama || "";
             singkatanSppg.value = generateSppgAbbreviation(sppgName);
-            lokasiKuitansi.value = props.unitSppg?.kabupaten || props.unitSppg?.kecamatan || "Buleleng";
+            lokasiKuitansi.value = props.unitSppg?.kabupaten || props.unitSppg?.kecamatan || "Lokasi Unit SPPG";
 
             namaPengawasKeuangan.value =
                 props.defaultPengawasKeuangan ||
                 props.unitSppg?.nama_pengawas_keuangan ||
-                "I Gusti Ayu Made Padmi Swari";
+                "Staf Pengawas Keuangan";
 
             if (props.initialPetugasId) {
                 viewMode.value = "single";
@@ -493,9 +493,8 @@ async function downloadPdfKwitansi() {
                 : `Kwitansi_Gaji_Petugas_SPPG_${displayedReceipts.value.length}_Personil_${tanggalKuitansi.value || "2026"}.pdf`;
 
         doc.save(fileName);
-    } catch (err) {
-        console.error("Gagal membuat PDF kuitansi:", err);
-        alert("Terjadi kendala saat membuat PDF. Silakan coba kembali.");
+    } catch {
+        pdfErrorMsg.value = "Terjadi kendala saat membuat PDF. Silakan coba kembali.";
     } finally {
         isGeneratingPdf.value = false;
     }
@@ -506,31 +505,35 @@ async function downloadPdfKwitansi() {
     <Teleport to="body">
         <div
             v-if="show"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="kwitansi-gaji-modal-title"
+            @keydown.esc="$emit('close')"
             class="fixed inset-0 z-[99999] overflow-y-auto"
         >
-            <!-- Full-Screen Backdrop Overlay (100% Layar Penuh termasuk Sidebar & Header) -->
+            <!-- Full-Screen Backdrop Overlay -->
             <div
-                class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity cursor-pointer"
+                class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-pointer"
                 @click="$emit('close')"
             ></div>
 
             <!-- Centering Container -->
             <div class="fixed inset-0 z-10 flex items-center justify-center p-2 sm:p-4 pointer-events-none">
-                <div class="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[92vh] pointer-events-auto">
-            <!-- ─── Modal Header ─── -->
-            <div class="px-5 sm:px-6 py-3.5 bg-gradient-to-r from-emerald-800 to-teal-900 text-white flex items-center justify-between shrink-0">
+                <div class="relative w-full max-w-4xl bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] pointer-events-auto">
+            <!-- Modal Header -->
+            <div class="px-5 sm:px-6 py-3.5 bg-emerald-900 text-white flex items-center justify-between shrink-0">
                 <div class="flex items-center gap-3">
-                    <div class="p-2 rounded-xl bg-white/10 text-emerald-200">
+                    <div class="p-2 rounded-xl bg-emerald-800 text-emerald-200 border border-emerald-700">
                         <FileText class="h-5 w-5" />
                     </div>
                     <div>
                         <div class="flex items-center gap-2">
-                            <h3 class="text-sm sm:text-base font-bold">Download Kuitansi Gaji Petugas</h3>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                            <h3 id="kwitansi-gaji-modal-title" class="text-sm sm:text-base font-bold">Download Kuitansi Gaji Petugas</h3>
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-800 text-emerald-100 border border-emerald-600">
                                 Format PDF Resmi (1 Hal / Kuitansi)
                             </span>
                         </div>
-                        <p class="text-[11px] text-emerald-100/80">
+                        <p class="text-[11px] text-emerald-100">
                             Format kedinasan SPPG BGN lengkap dengan kop resmi dan langsung diunduh sebagai file PDF
                         </p>
                     </div>
@@ -555,11 +558,16 @@ async function downloadPdfKwitansi() {
                     <button
                         type="button"
                         @click="$emit('close')"
+                        aria-label="Tutup modal kuitansi gaji petugas"
                         class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                     >
                         <X class="h-5 w-5" />
                     </button>
                 </div>
+            </div>
+            <div v-if="pdfErrorMsg" role="alert" class="mx-5 mt-3 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2 shrink-0">
+                <span>{{ pdfErrorMsg }}</span>
+                <button type="button" @click="pdfErrorMsg = ''" aria-label="Tutup pesan galat PDF" class="cursor-pointer"><X class="h-3.5 w-3.5" /></button>
             </div>
 
             <!-- ─── Sub-Bar Filter: Mode Semua vs Per Orangan ─── -->
@@ -572,15 +580,15 @@ async function downloadPdfKwitansi() {
                         :class="[
                             'px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer flex items-center gap-1.5',
                             viewMode === 'all'
-                                ? 'bg-emerald-600 text-white shadow-2xs'
+                                ? 'bg-emerald-700 text-white shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-900'
                         ]"
                     >
                         <span>Semua Terpilih</span>
                         <span
                             :class="[
-                                'px-1.5 py-0.2 rounded-full text-[10px]',
-                                viewMode === 'all' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
+                                'px-1.5 py-0.2 rounded-md text-[10px]',
+                                viewMode === 'all' ? 'bg-emerald-800 text-white' : 'bg-slate-100 text-slate-700'
                             ]"
                         >
                             {{ receiptList.length }}
@@ -593,7 +601,7 @@ async function downloadPdfKwitansi() {
                         :class="[
                             'px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer flex items-center gap-1.5',
                             viewMode === 'single'
-                                ? 'bg-emerald-600 text-white shadow-2xs'
+                                ? 'bg-emerald-700 text-white shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-900'
                         ]"
                     >
@@ -602,10 +610,11 @@ async function downloadPdfKwitansi() {
                     </button>
                 </div>
 
-                <!-- Selector Personil Spesifik (Saat mode Per Orangan) -->
+                <!-- Selector Personil Spesifik -->
                 <div v-if="viewMode === 'single'" class="flex items-center gap-2 flex-1 sm:max-w-md">
-                    <label class="text-slate-500 font-semibold shrink-0">Pilih Personil:</label>
+                    <label for="kwitansi-gaji-personil" class="text-slate-600 font-semibold shrink-0">Pilih Personil:</label>
                     <select
+                        id="kwitansi-gaji-personil"
                         v-model="singlePetugasId"
                         class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 bg-white focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                     >
@@ -614,26 +623,26 @@ async function downloadPdfKwitansi() {
                             :key="r.petugas.id"
                             :value="r.petugas.id"
                         >
-                            {{ String(idx + 1).padStart(2, '0') }}. {{ r.petugas.nama }} ({{ r.petugas.jabatan || 'Personil' }}) — {{ formatRupiah(r.amount) }}
+                            {{ String(idx + 1).padStart(2, '0') }}. {{ r.petugas.nama }} ({{ r.petugas.jabatan || 'Personil' }}) - {{ formatRupiah(r.amount) }}
                         </option>
                     </select>
                 </div>
 
                 <!-- Info Status -->
-                <div class="flex items-center gap-2 text-slate-500 text-[11px] self-end sm:self-auto">
+                <div class="flex items-center gap-2 text-slate-600 text-[11px] self-end sm:self-auto">
                     <span>Akan diunduh: <b>{{ displayedReceipts.length }} kuitansi</b> (1 kuitansi per halaman A4)</span>
                 </div>
             </div>
 
-            <!-- ─── Drawer Pengaturan Variabel Kuitansi ─── -->
+            <!-- Drawer Pengaturan Variabel Kuitansi -->
             <div
                 v-if="showSettings"
-                class="px-5 sm:px-6 py-3.5 bg-emerald-50/70 border-b border-emerald-200 text-xs space-y-3 shrink-0 animate-in slide-in-from-top-2 duration-200"
+                class="px-5 sm:px-6 py-3.5 bg-emerald-50/70 border-b border-emerald-200 text-xs space-y-3 shrink-0"
             >
                 <div class="flex items-center justify-between pb-1 border-b border-emerald-200/60">
                     <div class="flex items-center gap-1.5 font-bold text-emerald-950">
-                        <Sparkles class="h-4 w-4 text-emerald-600" />
-                        <span>Pengaturan Parameter & Variabel Nomor Kuitansi</span>
+                        <Settings2 class="h-4 w-4 text-emerald-700" />
+                        <span>Pengaturan Parameter &amp; Variabel Nomor Kuitansi</span>
                     </div>
                     <span class="text-[10px] text-emerald-700 font-mono">
                         Format: [No Urut]/[Jenis]/[Singkatan SPPG]/[Bulan Romawi]/[Tahun]
@@ -724,7 +733,7 @@ async function downloadPdfKwitansi() {
                         <input
                             v-model="namaPengawasKeuangan"
                             type="text"
-                            placeholder="I Gusti Ayu Made Padmi Swari"
+                            placeholder="Nama Staf Pengawas Keuangan"
                             class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold text-slate-800 text-xs focus:ring-1 focus:ring-emerald-500"
                         />
                     </div>
@@ -746,7 +755,7 @@ async function downloadPdfKwitansi() {
                         class="bg-white p-6 sm:p-10 rounded-2xl shadow-md border border-slate-200/90 text-slate-900 font-serif relative"
                     >
                         <!-- Badge Halaman Preview -->
-                        <div class="absolute top-3 right-4 text-[10px] font-sans font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+                        <div class="absolute top-3 right-4 text-[10px] font-sans font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
                             Kuitansi #{{ viewMode === 'all' ? (idx + 1) : (receiptList.findIndex(r => r.petugas.id === row.petugas.id) + 1) }} dari {{ receiptList.length }}
                         </div>
 
@@ -755,15 +764,15 @@ async function downloadPdfKwitansi() {
 
                         <!-- 2. JUDUL KUITANSI & NOMOR RESMI -->
                         <div class="text-center my-5">
-                            <h1 class="text-xl sm:text-2xl font-bold tracking-[0.25em] underline uppercase font-serif text-slate-950">
-                                K U I T A N S I
+                            <h1 class="text-xl sm:text-2xl font-bold tracking-wider underline uppercase font-serif text-slate-950">
+                                KUITANSI
                             </h1>
                             <div class="text-xs sm:text-sm font-sans font-medium text-slate-800 mt-1.5 tracking-wide">
                                 {{ getFormattedNomorKuitansi(viewMode === 'all' ? idx : receiptList.findIndex(r => r.petugas.id === row.petugas.id)) }}
                             </div>
                         </div>
 
-                        <!-- 3. ISI RINCIAN KUITANSI SESUAI TEMPLATE USER -->
+                        <!-- 3. ISI RINCIAN KUITANSI -->
                         <div class="my-6 space-y-3.5 text-xs sm:text-sm font-serif">
                             <table class="w-full border-collapse border-none leading-relaxed">
                                 <tbody>
@@ -776,7 +785,7 @@ async function downloadPdfKwitansi() {
                                         <td class="align-top py-1.5 font-serif text-slate-950">
                                             <div>Staf Pengawas Keuangan {{ fullSppgName }}</div>
                                             <div class="mt-0.5 font-sans text-xs text-slate-700">
-                                                ID SPPG : <span class="font-mono font-bold text-slate-950">{{ props.unitSppg?.id_sppg || 'QQCV0LUG' }}</span>
+                                                ID SPPG : <span class="font-mono font-bold text-slate-950">{{ props.unitSppg?.id_sppg || '-' }}</span>
                                             </div>
                                         </td>
                                     </tr>

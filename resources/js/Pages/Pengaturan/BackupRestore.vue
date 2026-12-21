@@ -133,7 +133,7 @@ watch(
     }
 );
 
-// Modal Pulihkan (Unggah Arsip Eksternal — Wajib 2 Langkah: Validasi Ketat lalu Pulihkan)
+// Modal Pulihkan (Unggah Arsip Eksternal - Wajib 2 Langkah: Validasi Ketat lalu Pulihkan)
 const isUploadRestoreModalOpen = ref(false);
 const externalRestoreFile = ref(null);
 const externalFileInputRef = ref(null);
@@ -825,6 +825,7 @@ function hasSchemaAdaptations(obj) {
                 <button
                     type="button"
                     @click="feedbackMessage = null"
+                    aria-label="Tutup notifikasi"
                     class="p-1 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
                 >
                     <X class="h-4 w-4" />
@@ -870,6 +871,7 @@ function hasSchemaAdaptations(obj) {
                                 v-if="task.status === 'completed' || task.status === 'failed'"
                                 type="button"
                                 @click="dismissTask(task.task_id)"
+                                aria-label="Tutup pemantau tugas"
                                 class="p-1 rounded-lg hover:bg-black/5 cursor-pointer"
                                 title="Tutup"
                             >
@@ -899,7 +901,7 @@ function hasSchemaAdaptations(obj) {
                             <Activity class="h-3 w-3" />
                             <span>
                                 {{ task.status === 'running' || task.status === 'queued'
-                                    ? 'Berjalan di latar belakang — Anda tetap dapat beraktivitas tanpa menunggu.'
+                                    ? 'Berjalan di latar belakang. Anda tetap dapat beraktivitas tanpa menunggu.'
                                     : (task.status === 'completed' ? 'Proses selesai.' : 'Proses gagal.') }}
                             </span>
                         </span>
@@ -923,7 +925,8 @@ function hasSchemaAdaptations(obj) {
                     <button
                         type="button"
                         @click="lastOperationReport = null"
-                        class="p-1 rounded-lg hover:bg-indigo-100 text-slate-500 cursor-pointer"
+                        aria-label="Tutup laporan pemulihan"
+                        class="p-1 rounded-lg hover:bg-indigo-100 text-slate-600 cursor-pointer"
                     >
                         <X class="h-4 w-4" />
                     </button>
@@ -1273,7 +1276,7 @@ function hasSchemaAdaptations(obj) {
                                         </div>
                                     </td>
                                     <td class="py-3 px-3 text-center">
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                             <CheckCircle2 class="h-3 w-3 text-emerald-600" />
                                             {{ item.status }}
                                         </span>
@@ -1334,8 +1337,8 @@ function hasSchemaAdaptations(obj) {
                             </p>
                         </div>
                         <label class="relative inline-flex items-center cursor-pointer select-none">
-                            <input type="checkbox" v-model="formJadwal.auto_backup" class="sr-only peer" />
-                            <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                            <input type="checkbox" v-model="formJadwal.auto_backup" aria-label="Aktifkan penjadwalan cadangan otomatis" class="sr-only peer" />
+                            <div class="w-11 h-6 bg-slate-300 peer-focus-visible:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
                         </label>
                     </div>
 
@@ -1434,10 +1437,14 @@ function hasSchemaAdaptations(obj) {
             <Teleport to="body">
                 <div
                     v-if="isCreateModalOpen"
-                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closeCreateBackupModal"
+                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
+                    <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-lg overflow-hidden my-auto flex flex-col max-h-[92vh]">
                         <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
                             <div class="flex items-center gap-2.5">
                                 <div class="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
@@ -1445,13 +1452,14 @@ function hasSchemaAdaptations(obj) {
                                 </div>
                                 <div>
                                     <h3 class="text-sm font-bold text-slate-900">Cadangkan Data Sistem</h3>
-                                    <p class="text-xs text-slate-500">Berjalan di latar belakang mencakup seluruh {{ summary.total_tabel }} tabel relasi, riwayat historis, & berkas media.</p>
+                                    <p class="text-xs text-slate-600">Berjalan di latar belakang mencakup seluruh {{ summary.total_tabel }} tabel relasi, riwayat historis, &amp; berkas media.</p>
                                 </div>
                             </div>
                             <button
                                 type="button"
                                 @click="closeCreateBackupModal"
-                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                aria-label="Tutup modal cadangkan data"
+                                class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                             >
                                 <X class="h-5 w-5" />
                             </button>
@@ -1663,10 +1671,14 @@ function hasSchemaAdaptations(obj) {
             <Teleport to="body">
                 <div
                     v-if="isUploadRestoreModalOpen"
-                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closeUploadRestoreModal"
+                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
+                    <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-lg overflow-hidden my-auto flex flex-col max-h-[92vh]">
                         <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
                             <div class="flex items-center gap-2.5">
                                 <div class="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 shrink-0">
@@ -1674,13 +1686,14 @@ function hasSchemaAdaptations(obj) {
                                 </div>
                                 <div>
                                     <h3 class="text-sm font-bold text-slate-900">Pulihkan Data dari Berkas Arsip</h3>
-                                    <p class="text-xs text-slate-500">Mendukung berkas .zip dan .tar.gz dengan penyesuaian skema & sequence otomatis.</p>
+                                    <p class="text-xs text-slate-600">Mendukung berkas .zip dan .tar.gz dengan penyesuaian skema &amp; sequence otomatis.</p>
                                 </div>
                             </div>
                             <button
                                 type="button"
                                 @click="closeUploadRestoreModal"
-                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                aria-label="Tutup modal pulihkan data"
+                                class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                             >
                                 <X class="h-5 w-5" />
                             </button>
@@ -1704,8 +1717,9 @@ function hasSchemaAdaptations(obj) {
                                 class="hidden"
                                 @change="onSelectExternalFile"
                             />
-                            <div
-                                class="border-2 border-dashed rounded-2xl p-6 text-center transition-all cursor-pointer"
+                            <button
+                                type="button"
+                                class="w-full border-2 border-dashed rounded-2xl p-6 text-center transition-all cursor-pointer"
                                 :class="isDraggingArchive ? 'border-indigo-600 bg-indigo-50/40' : 'border-slate-300 hover:border-indigo-500 bg-slate-50/50 hover:bg-indigo-50/20'"
                                 @click="externalFileInputRef?.click()"
                                 @dragover.prevent="isDraggingArchive = true"
@@ -1719,16 +1733,15 @@ function hasSchemaAdaptations(obj) {
                                     <p class="font-bold text-slate-800">
                                         {{ externalRestoreFile ? externalRestoreFile.name : 'Tarik & lepas atau klik untuk memilih berkas cadangan' }}
                                     </p>
-                                    <p class="text-[11px] text-slate-500">Format resmi SIPEGE: .zip atau .tar.gz (Maks. 500 MB)</p>
-                                    <button
-                                        type="button"
-                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                                    <p class="text-[11px] text-slate-600">Format resmi SIPEGE: .zip atau .tar.gz (Maks. 500 MB)</p>
+                                    <span
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700"
                                     >
                                         <FolderKanban class="h-3.5 w-3.5 text-slate-500" />
                                         <span>{{ externalRestoreFile ? 'Ganti Berkas' : 'Jelajahi Berkas' }}</span>
-                                    </button>
+                                    </span>
                                 </div>
-                            </div>
+                            </button>
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <div
@@ -1736,7 +1749,7 @@ function hasSchemaAdaptations(obj) {
                                     :class="dryRunResult?.validation_token ? 'border-emerald-300 bg-emerald-50/70' : 'border-indigo-300 bg-indigo-50/40'"
                                 >
                                     <span
-                                        class="h-5 w-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5"
+                                        class="h-5 w-5 rounded-md text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5"
                                         :class="dryRunResult?.validation_token ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white'"
                                     >
                                         <CheckCircle2 v-if="dryRunResult?.validation_token" class="h-3.5 w-3.5" />
@@ -1755,7 +1768,7 @@ function hasSchemaAdaptations(obj) {
                                     :class="dryRunResult?.validation_token ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50 opacity-75'"
                                 >
                                     <span
-                                        class="h-5 w-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5"
+                                        class="h-5 w-5 rounded-md text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5"
                                         :class="dryRunResult?.validation_token ? 'bg-rose-600 text-white' : 'bg-slate-300 text-slate-600'"
                                     >
                                         2
@@ -1907,10 +1920,14 @@ function hasSchemaAdaptations(obj) {
             <Teleport to="body">
                 <div
                     v-if="isPreviewModalOpen"
-                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closePreviewModal"
+                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="bg-white rounded-2xl max-w-3xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]">
+                    <div class="bg-white rounded-2xl max-w-3xl w-full border border-slate-200 shadow-lg overflow-hidden my-auto flex flex-col max-h-[90vh]">
                         <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <div class="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
@@ -1924,14 +1941,15 @@ function hasSchemaAdaptations(obj) {
                             <button
                                 type="button"
                                 @click="closePreviewModal"
-                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                aria-label="Tutup modal pratinjau cadangan"
+                                class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                             >
                                 <X class="h-5 w-5" />
                             </button>
                         </div>
 
                         <div class="p-5 overflow-y-auto space-y-4 text-xs flex-1">
-                            <div v-if="previewLoading" class="py-4 space-y-4 animate-pulse">
+                            <div v-if="previewLoading" class="py-4 space-y-4">
                                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                     <div v-for="i in 4" :key="i" class="p-3 rounded-xl bg-slate-100 h-16"></div>
                                 </div>
@@ -2186,10 +2204,14 @@ function hasSchemaAdaptations(obj) {
             <Teleport to="body">
                 <div
                     v-if="isRestoreLogDetailOpen"
-                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closeRestoreLogDetail"
+                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl p-5 space-y-4 my-auto text-xs">
+                    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-lg p-5 space-y-4 my-auto text-xs">
                         <div class="flex items-start justify-between border-b border-slate-100 pb-3">
                             <div class="flex items-center gap-2.5">
                                 <div class="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
@@ -2200,7 +2222,7 @@ function hasSchemaAdaptations(obj) {
                                     <p class="text-[11px] font-mono text-indigo-700 truncate">{{ selectedRestoreLog?.filename }}</p>
                                 </div>
                             </div>
-                            <button type="button" @click="closeRestoreLogDetail" class="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer">
+                            <button type="button" @click="closeRestoreLogDetail" aria-label="Tutup detail riwayat pemulihan" class="p-1 text-slate-500 hover:text-slate-700 rounded-lg cursor-pointer">
                                 <X class="h-5 w-5" />
                             </button>
                         </div>
@@ -2279,24 +2301,29 @@ function hasSchemaAdaptations(obj) {
             <Teleport to="body">
                 <div
                     v-if="isRestoreModalOpen"
-                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closeRestoreModal"
+                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl p-5 space-y-4 my-auto">
+                    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-lg p-5 space-y-4 my-auto">
                         <div class="flex items-start justify-between border-b border-slate-100 pb-3">
                             <div class="flex items-center gap-2.5 text-rose-600">
                                 <div class="p-2 rounded-xl bg-rose-100">
                                     <AlertTriangle class="h-5 w-5 text-rose-600" />
                                 </div>
                                 <div>
-                                    <h3 class="text-sm font-bold text-slate-900">Validasi & Pulihkan Data</h3>
-                                    <p class="text-xs text-slate-500">Pemulihan berjalan di latar belakang + adaptasi skema otomatis.</p>
+                                    <h3 class="text-sm font-bold text-slate-900">Validasi &amp; Pulihkan Data</h3>
+                                    <p class="text-xs text-slate-600">Pemulihan berjalan di latar belakang + adaptasi skema otomatis.</p>
                                 </div>
                             </div>
                             <button
                                 type="button"
                                 @click="closeRestoreModal"
-                                class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+                                aria-label="Tutup modal validasi pemulihan"
+                                class="text-slate-500 hover:text-slate-700 p-1 rounded-lg cursor-pointer"
                             >
                                 <X class="h-5 w-5" />
                             </button>
@@ -2449,11 +2476,15 @@ function hasSchemaAdaptations(obj) {
             <Teleport to="body">
                 <div
                     v-if="isRowActionModalOpen && selectedRowActionItem"
-                    @click.self="closeRowActionModal"
-                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closeRowActionModal"
+                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden my-auto text-xs">
+                    <button type="button" aria-label="Tutup modal aksi" tabindex="-1" class="fixed inset-0 cursor-default" @click="closeRowActionModal"></button>
+                    <div class="relative z-10 bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-lg overflow-hidden my-auto text-xs">
                         <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <div
@@ -2490,7 +2521,8 @@ function hasSchemaAdaptations(obj) {
                             <button
                                 type="button"
                                 @click="closeRowActionModal"
-                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
+                                aria-label="Tutup modal aksi baris"
+                                class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
                             >
                                 <X class="h-5 w-5" />
                             </button>
@@ -2503,7 +2535,7 @@ function hasSchemaAdaptations(obj) {
                                     <span>Ukuran: <strong class="text-slate-900 font-mono">{{ selectedRowActionItem.ukuran }}</strong></span>
                                 </div>
                                 <p class="text-slate-600">
-                                    Pelaksana: <strong class="text-indigo-700">{{ selectedRowActionItem.dibuat_oleh_jabatan }}</strong> — <strong class="text-slate-900">{{ selectedRowActionItem.dibuat_oleh }}</strong>
+                                    Pelaksana: <strong class="text-indigo-700">{{ selectedRowActionItem.dibuat_oleh_jabatan }}</strong> - <strong class="text-slate-900">{{ selectedRowActionItem.dibuat_oleh }}</strong>
                                 </p>
                                 <div v-if="selectedRowActionItem.included_units?.length" class="pt-1 flex flex-wrap gap-1">
                                     <span
@@ -2605,11 +2637,15 @@ function hasSchemaAdaptations(obj) {
             <Teleport to="body">
                 <div
                     v-if="isDeleteModalOpen && selectedItemToDelete"
-                    @click.self="closeDeleteConfirmModal"
-                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closeDeleteConfirmModal"
+                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl p-5 space-y-4 my-auto text-xs">
+                    <button type="button" aria-label="Tutup modal hapus" tabindex="-1" class="fixed inset-0 cursor-default" @click="closeDeleteConfirmModal"></button>
+                    <div class="relative z-10 bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-lg p-5 space-y-4 my-auto text-xs">
                         <div class="flex items-start justify-between border-b border-slate-100 pb-3">
                             <div class="flex items-center gap-2.5 text-rose-600">
                                 <div class="p-2 rounded-xl bg-rose-100 shrink-0">
@@ -2619,13 +2655,14 @@ function hasSchemaAdaptations(obj) {
                                     <h3 class="text-sm font-bold text-slate-900">
                                         {{ selectedItemToDelete.aktivitas === 'pemulihan' ? 'Hapus Catatan Pemulihan?' : 'Hapus Arsip Cadangan?' }}
                                     </h3>
-                                    <p class="text-[11px] text-slate-500">Tindakan ini bersifat permanen dan tidak dapat dibatalkan.</p>
+                                    <p class="text-[11px] text-slate-600">Tindakan ini bersifat permanen dan tidak dapat dibatalkan.</p>
                                 </div>
                             </div>
                             <button
                                 type="button"
                                 @click="closeDeleteConfirmModal"
-                                class="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                                aria-label="Tutup modal hapus arsip"
+                                class="p-1 text-slate-500 hover:text-slate-700 rounded-lg cursor-pointer"
                             >
                                 <X class="h-5 w-5" />
                             </button>

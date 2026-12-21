@@ -10,12 +10,11 @@ import {
     Check,
     Loader2,
     Move,
-    Wand2,
+    Sliders,
     Eraser,
     Paintbrush,
     MousePointerClick,
     Undo2,
-    Sparkles,
     Square,
     ScanSearch,
 } from "lucide-vue-next";
@@ -893,13 +892,17 @@ onBeforeUnmount(() => {
     <Teleport to="body">
         <div
             v-if="show"
+            role="dialog"
+            aria-modal="true"
+            tabindex="-1"
+            @keydown.esc="$emit('close')"
             :class="[
-                'fixed inset-0 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in duration-150',
+                'fixed inset-0 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 animate-in fade-in duration-150',
                 zIndexClass,
             ]"
         >
             <div
-                class="w-full max-w-xl max-h-[94dvh] flex flex-col rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+                class="w-full max-w-xl max-h-[94dvh] flex flex-col rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden"
             >
                 <!-- Header -->
                 <div
@@ -915,7 +918,7 @@ onBeforeUnmount(() => {
                             <h3 class="text-sm font-bold text-slate-900">
                                 {{ title }}
                             </h3>
-                            <p class="text-[11px] text-slate-500">
+                            <p class="text-[11px] text-slate-600">
                                 {{ subtitle }}
                             </p>
                         </div>
@@ -924,7 +927,8 @@ onBeforeUnmount(() => {
                         type="button"
                         @click="$emit('close')"
                         :disabled="isSaving || isExporting"
-                        class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40"
+                        aria-label="Tutup modal potong gambar"
+                        class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40"
                     >
                         <X class="h-4 w-4" />
                     </button>
@@ -999,9 +1003,9 @@ onBeforeUnmount(() => {
                                     left: `${handlePositions.top.x}px`,
                                     top: `${handlePositions.top.y}px`,
                                 }"
-                                class="absolute -translate-x-1/2 -translate-y-1/2 z-20 px-2.5 py-1 rounded-full bg-indigo-600 text-white shadow-md border-2 border-white text-[9.5px] font-black cursor-ns-resize touch-none hover:bg-indigo-700 whitespace-nowrap"
+                                class="absolute -translate-x-1/2 -translate-y-1/2 z-20 px-2.5 py-1 rounded-md bg-indigo-600 text-white shadow-md border-2 border-white text-[9.5px] font-black cursor-ns-resize touch-none hover:bg-indigo-700 whitespace-nowrap"
                             >
-                                ↕ Atas
+                                Atas
                             </button>
                             <button
                                 v-if="handlePositions.bottom"
@@ -1014,9 +1018,9 @@ onBeforeUnmount(() => {
                                     left: `${handlePositions.bottom.x}px`,
                                     top: `${handlePositions.bottom.y}px`,
                                 }"
-                                class="absolute -translate-x-1/2 -translate-y-1/2 z-20 px-2.5 py-1 rounded-full bg-indigo-600 text-white shadow-md border-2 border-white text-[9.5px] font-black cursor-ns-resize touch-none hover:bg-indigo-700 whitespace-nowrap"
+                                class="absolute -translate-x-1/2 -translate-y-1/2 z-20 px-2.5 py-1 rounded-md bg-indigo-600 text-white shadow-md border-2 border-white text-[9.5px] font-black cursor-ns-resize touch-none hover:bg-indigo-700 whitespace-nowrap"
                             >
-                                ↕ Bawah
+                                Bawah
                             </button>
                             <button
                                 v-if="handlePositions.left"
@@ -1029,9 +1033,9 @@ onBeforeUnmount(() => {
                                     left: `${handlePositions.left.x}px`,
                                     top: `${handlePositions.left.y}px`,
                                 }"
-                                class="absolute -translate-x-1/2 -translate-y-1/2 z-20 px-2 py-1 rounded-full bg-indigo-600 text-white shadow-md border-2 border-white text-[9.5px] font-black cursor-ew-resize touch-none hover:bg-indigo-700 whitespace-nowrap"
+                                class="absolute -translate-x-1/2 -translate-y-1/2 z-20 px-2 py-1 rounded-md bg-indigo-600 text-white shadow-md border-2 border-white text-[9.5px] font-black cursor-ew-resize touch-none hover:bg-indigo-700 whitespace-nowrap"
                             >
-                                ↔ Kiri
+                                Kiri
                             </button>
                             <button
                                 v-if="handlePositions.right"
@@ -1044,18 +1048,18 @@ onBeforeUnmount(() => {
                                     left: `${handlePositions.right.x}px`,
                                     top: `${handlePositions.right.y}px`,
                                 }"
-                                class="absolute -translate-x-1/2 -translate-y-1/2 z-20 px-2 py-1 rounded-full bg-indigo-600 text-white shadow-md border-2 border-white text-[9.5px] font-black cursor-ew-resize touch-none hover:bg-indigo-700 whitespace-nowrap"
+                                class="absolute -translate-x-1/2 -translate-y-1/2 z-20 px-2 py-1 rounded-md bg-indigo-600 text-white shadow-md border-2 border-white text-[9.5px] font-black cursor-ew-resize touch-none hover:bg-indigo-700 whitespace-nowrap"
                             >
-                                ↔ Kanan
+                                Kanan
                             </button>
                         </template>
 
-                        <!-- Overlay Loading AI Progress -->
+                        <!-- Overlay Loading Progress -->
                         <div
                             v-if="isRemovingBg"
-                            class="absolute inset-0 bg-slate-950/70 backdrop-blur-[2px] flex flex-col items-center justify-center p-4 text-center z-30"
+                            class="absolute inset-0 bg-slate-950/75 flex flex-col items-center justify-center p-4 text-center z-30"
                         >
-                            <div class="w-full max-w-xs rounded-2xl bg-white/95 p-4 shadow-xl space-y-2.5">
+                            <div class="w-full max-w-xs rounded-2xl bg-white p-4 shadow-lg space-y-2.5">
                                 <div class="flex items-center justify-center gap-2 text-indigo-700">
                                     <Loader2 class="h-5 w-5 animate-spin" />
                                     <span class="text-xs font-extrabold">Hapus Latar Belakang</span>
@@ -1065,11 +1069,11 @@ onBeforeUnmount(() => {
                                 </p>
                                 <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
                                     <div
-                                        class="h-full bg-gradient-to-r from-indigo-600 to-sky-500 transition-all duration-200"
+                                        class="h-full bg-indigo-600 transition-all duration-200"
                                         :style="{ width: `${Math.max(8, removeBgProgress.percent || 10)}%` }"
                                     />
                                 </div>
-                                <p class="text-[10px] text-slate-500 font-mono">
+                                <p class="text-[10px] text-slate-600 font-mono">
                                     {{ removeBgProgress.percent || 0 }}%
                                 </p>
                             </div>
@@ -1093,7 +1097,7 @@ onBeforeUnmount(() => {
                         <!-- Petunjuk Alat Aktif -->
                         <div
                             v-if="!removeBgEnabled || bgMode === 'free' || manualTool !== 'pan'"
-                            class="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-full bg-slate-950/75 text-white text-[10px] font-medium flex items-center gap-1.5 backdrop-blur-xs whitespace-nowrap"
+                            class="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-md bg-slate-950/85 text-white text-[10px] font-medium flex items-center gap-1.5 whitespace-nowrap"
                         >
                             <Eraser v-if="removeBgEnabled && manualTool === 'erase'" class="h-3 w-3 text-rose-300" />
                             <Paintbrush v-else-if="removeBgEnabled && manualTool === 'restore'" class="h-3 w-3 text-emerald-300" />
@@ -1120,13 +1124,13 @@ onBeforeUnmount(() => {
                             'rounded-xl border p-3 transition-all',
                             removeBgEnabled
                                 ? 'bg-indigo-50/80 border-indigo-200 space-y-2.5'
-                                : 'bg-gradient-to-r from-indigo-50/70 via-sky-50/70 to-emerald-50/50 border-indigo-200/80',
+                                : 'bg-indigo-50/60 border-indigo-200/80',
                         ]"
                     >
                         <div class="flex flex-wrap items-center justify-between gap-2.5">
                             <div class="flex items-center gap-2.5 min-w-0 flex-1">
                                 <div class="p-1.5 rounded-lg bg-indigo-600 text-white shrink-0">
-                                    <Wand2 class="h-3.5 w-3.5" />
+                                    <Sliders class="h-3.5 w-3.5" />
                                 </div>
                                 <div class="min-w-0">
                                     <p class="text-xs font-extrabold text-slate-900">
@@ -1156,7 +1160,7 @@ onBeforeUnmount(() => {
                                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-60"
                                 >
                                     <Loader2 v-if="isRemovingBg" class="h-3.5 w-3.5 animate-spin" />
-                                    <Sparkles v-else class="h-3.5 w-3.5" />
+                                    <Eraser v-else class="h-3.5 w-3.5" />
                                     <span>{{ isRemovingBg ? "Memproses..." : "Hapus Background" }}</span>
                                 </button>
                                 <button
@@ -1418,6 +1422,7 @@ onBeforeUnmount(() => {
                             <button
                                 type="button"
                                 @click="zoom = Math.max(1, Number((zoom - 0.15).toFixed(2)))"
+                                aria-label="Perkecil zoom"
                                 class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                                 title="Perkecil"
                             >
@@ -1426,6 +1431,7 @@ onBeforeUnmount(() => {
                             <input
                                 v-model.number="zoom"
                                 type="range"
+                                aria-label="Tingkat zoom gambar"
                                 min="1"
                                 max="3"
                                 step="0.02"
@@ -1434,6 +1440,7 @@ onBeforeUnmount(() => {
                             <button
                                 type="button"
                                 @click="zoom = Math.min(3, Number((zoom + 0.15).toFixed(2)))"
+                                aria-label="Perbesar zoom"
                                 class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                                 title="Perbesar"
                             >

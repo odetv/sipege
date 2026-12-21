@@ -330,20 +330,20 @@ onBeforeUnmount(() => {
             </label>
             <div class="flex items-center gap-1.5 flex-wrap">
                 <template v-if="allowGallery">
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-200">
                         Kamera / Galeri (Galeri Tanpa Timemark)
                     </span>
                 </template>
                 <template v-else>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                    <span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200">
                         Wajib Selfie Keadaan Sekitar
                     </span>
                     <button
                         type="button"
                         @click="isExampleOpen = true"
-                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 hover:bg-sky-200 text-sky-800 border border-sky-300 transition-colors cursor-pointer"
+                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-sky-100 hover:bg-sky-200 text-sky-800 border border-sky-300 transition-colors cursor-pointer"
                     >
-                        <Eye class="h-3 w-3 shrink-0" />
+                        <Eye class="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>Contoh</span>
                     </button>
                 </template>
@@ -359,15 +359,16 @@ onBeforeUnmount(() => {
             @change="handleGalleryFileChange"
         />
 
-        <!-- Pratinjau Foto -->
         <div
             v-if="activePreviewUrl"
-            class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900/5"
+            class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100"
         >
             <img
                 :src="activePreviewUrl"
                 alt="Dokumentasi Foto Keamanan"
-                class="w-full max-h-56 object-contain bg-slate-950/90"
+                width="480"
+                height="224"
+                class="w-full max-h-56 object-contain bg-slate-950"
             />
             <div class="flex items-center justify-between gap-2 px-3 py-2 bg-white border-t border-slate-200 text-[11px] flex-wrap">
                 <span class="inline-flex items-center gap-1 font-bold text-emerald-700">
@@ -458,37 +459,41 @@ onBeforeUnmount(() => {
             @fallback-file="openGalleryPicker"
         />
 
-        <!-- Modal Contoh Foto Selfie Keadaan Sekitar -->
         <Teleport to="body">
             <div
                 v-if="isExampleOpen"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="keamanan-photo-example-title"
+                @keydown.esc="isExampleOpen = false"
                 :class="[
-                    'fixed inset-0 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs',
+                    'fixed inset-0 flex items-center justify-center p-4 bg-slate-950/60',
                     zIndexClass,
                 ]"
                 @click.self="isExampleOpen = false"
             >
-                <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                    <div class="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-100 bg-slate-50/70">
+                <div class="w-full max-w-md bg-white rounded-3xl shadow-lg border border-slate-200 overflow-hidden">
+                    <div class="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-200 bg-slate-50">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <div class="h-8 w-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
-                                <Eye class="h-4 w-4" />
+                                <Eye class="h-4 w-4" aria-hidden="true" />
                             </div>
                             <div class="min-w-0">
-                                <h3 class="text-sm font-black text-slate-900 truncate">
+                                <h3 id="keamanan-photo-example-title" class="text-sm font-bold text-slate-900 truncate">
                                     Contoh Foto Selfie Keadaan Sekitar
                                 </h3>
-                                <p class="text-[11px] text-slate-500 truncate">
+                                <p class="text-xs text-slate-600 truncate">
                                     Panduan pengambilan dokumentasi yang benar
                                 </p>
                             </div>
                         </div>
                         <button
                             type="button"
+                            aria-label="Tutup contoh foto"
                             @click="isExampleOpen = false"
-                            class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer shrink-0"
+                            class="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-200 transition-colors cursor-pointer shrink-0"
                         >
-                            <X class="h-4 w-4" />
+                            <X class="h-4 w-4" aria-hidden="true" />
                         </button>
                     </div>
 
@@ -497,10 +502,12 @@ onBeforeUnmount(() => {
                             <img
                                 src="/images/keamanan/contoh-selfie-keamanan.jpg"
                                 alt="Contoh Foto Selfie Petugas Keamanan Memperlihatkan Kondisi Sekitar"
+                                width="400"
+                                height="300"
                                 class="w-full aspect-[4/3] object-cover"
                             />
-                            <span class="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/95 text-white text-[10px] font-bold shadow-md">
-                                <Check class="h-3 w-3" />
+                            <span class="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-700 text-white text-xs font-semibold shadow-2xs">
+                                <Check class="h-3 w-3" aria-hidden="true" />
                                 <span>Contoh Benar</span>
                             </span>
                         </div>

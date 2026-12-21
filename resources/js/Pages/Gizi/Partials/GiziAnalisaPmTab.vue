@@ -598,26 +598,29 @@ const filteredKelompokList = computed(() => {
                         </CardDescription>
                     </div>
 
-                    <!-- Search & Badge Filter Header -->
                     <div class="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
                         <div class="relative w-full sm:w-64">
                             <Search
-                                class="w-4 h-4 text-rose-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                                class="w-4 h-4 text-rose-700 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                                aria-hidden="true"
                             />
+                            <label class="sr-only" for="analisa-pm-search-alergi">Cari jenis alergen</label>
                             <input
+                                id="analisa-pm-search-alergi"
                                 v-model="searchAlergi"
                                 type="text"
                                 placeholder="Cari jenis alergen / kelompok..."
-                                class="w-full pl-9 pr-8 py-1.5 rounded-xl border border-rose-200 bg-white text-xs font-medium text-slate-800 placeholder:text-rose-300 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-400 shadow-2xs transition-all"
+                                class="w-full h-9 pl-9 pr-8 rounded-xl border border-rose-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 shadow-2xs transition-colors"
                             />
                             <button
                                 v-if="searchAlergi"
                                 type="button"
+                                aria-label="Hapus pencarian alergen"
                                 @click="searchAlergi = ''"
-                                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-rose-400 hover:text-rose-600 p-0.5 rounded cursor-pointer"
+                                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-rose-700 hover:text-rose-900 p-1 rounded cursor-pointer"
                                 title="Hapus pencarian"
                             >
-                                <X class="w-3.5 h-3.5" />
+                                <X class="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
                         </div>
                         <span
@@ -764,26 +767,29 @@ const filteredKelompokList = computed(() => {
                         </CardDescription>
                     </div>
 
-                    <!-- Search Box Realtime untuk Tabel -->
                     <div class="flex items-center gap-2.5 w-full lg:w-auto">
                         <div class="relative w-full sm:w-72">
                             <Search
-                                class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                                class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                                aria-hidden="true"
                             />
+                            <label class="sr-only" for="analisa-pm-search-tabel">Cari kelompok penerima manfaat</label>
                             <input
+                                id="analisa-pm-search-tabel"
                                 v-model="searchTabel"
                                 type="text"
                                 placeholder="Cari kelompok, wilayah, atau alergi..."
-                                class="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary shadow-2xs transition-all"
+                                class="w-full h-10 pl-9 pr-8 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 shadow-2xs transition-colors"
                             />
                             <button
                                 v-if="searchTabel"
                                 type="button"
+                                aria-label="Hapus pencarian kelompok"
                                 @click="searchTabel = ''"
-                                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded cursor-pointer"
+                                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 p-1 rounded cursor-pointer"
                                 title="Hapus pencarian"
                             >
-                                <X class="w-3.5 h-3.5" />
+                                <X class="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
                         </div>
                     </div>
@@ -795,7 +801,7 @@ const filteredKelompokList = computed(() => {
                 >
                     <thead>
                         <tr
-                            class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-700 uppercase tracking-wider select-none"
+                            class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700"
                         >
                             <th class="py-3.5 px-4 w-12 text-center">No</th>
                             <th class="py-3.5 px-4">Nama Kelompok</th>

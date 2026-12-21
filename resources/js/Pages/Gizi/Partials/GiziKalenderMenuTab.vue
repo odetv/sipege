@@ -28,7 +28,6 @@ import {
     Users,
     FileText,
     ExternalLink,
-    Sparkles,
     FileSpreadsheet,
     Download,
 } from "lucide-vue-next";
@@ -216,16 +215,16 @@ function goToLatestPeriode() {
 }
 
 function formatPeriodeRange(mulai, selesai) {
-    if (!mulai || !selesai) return "—";
+    if (!mulai || !selesai) return "-";
     const [ym, mm, dm] = mulai.split("-");
     const [ys, ms, ds] = selesai.split("-");
     const mNames = [
         "", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"
     ];
     if (mm === ms && ym === ys) {
-        return `${parseInt(dm)}–${parseInt(ds)} ${mNames[parseInt(mm)]} ${ym}`;
+        return `${parseInt(dm)}-${parseInt(ds)} ${mNames[parseInt(mm)]} ${ym}`;
     }
-    return `${parseInt(dm)} ${mNames[parseInt(mm)]} – ${parseInt(ds)} ${mNames[parseInt(ms)]} ${ys}`;
+    return `${parseInt(dm)} ${mNames[parseInt(mm)]} - ${parseInt(ds)} ${mNames[parseInt(ms)]} ${ys}`;
 }
 
 const periodeStatusConfig = {
@@ -744,7 +743,10 @@ function openDownloadModal() {
     showDownloadModal.value = true;
 }
 
+const exportErrorMsg = ref("");
+
 async function handleDownloadExcel() {
+    exportErrorMsg.value = "";
     isExporting.value = true;
     try {
         let datesToExport = [];
@@ -783,7 +785,7 @@ async function handleDownloadExcel() {
         }
 
         if (datesToExport.length === 0) {
-            alert("Tidak ada jadwal menu atau hari kerja yang ditemukan pada rentang yang dipilih.");
+            exportErrorMsg.value = "Tidak ada jadwal menu atau hari kerja yang ditemukan pada rentang yang dipilih.";
             isExporting.value = false;
             return;
         }
@@ -807,8 +809,7 @@ async function handleDownloadExcel() {
         if (ok === false) return;
         showDownloadModal.value = false;
     } catch (err) {
-        console.error("Gagal mendownload Excel siklus menu:", err);
-        alert("Gagal membuat file Excel: " + (err.message || err));
+        exportErrorMsg.value = "Gagal membuat file Excel: " + (err?.message || "kesalahan sistem");
     } finally {
         isExporting.value = false;
     }
@@ -954,26 +955,26 @@ async function handleDownloadExcel() {
                             <div class="relative">
                                 <select
                                     v-model="selectedPeriodeId"
-                                    class="h-9 rounded-xl border border-slate-200 bg-white px-3 pr-8 text-xs font-semibold text-slate-700 shadow-2xs hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition cursor-pointer"
+                                    aria-label="Pilih periode"
+                                    class="h-10 rounded-xl border border-slate-200 bg-white px-3 pr-8 text-xs font-semibold text-slate-700 shadow-2xs hover:border-slate-300 transition-colors cursor-pointer"
                                 >
                                     <option
                                         v-for="p in sortedPeriodesDesc"
                                         :key="p.id"
                                         :value="p.id"
                                     >
-                                        Periode {{ p.nomor_periode }} ({{ formatPeriodeRange(p.tanggal_mulai, p.tanggal_selesai) }}) {{ p.id === latestPeriode?.id ? '★ Terbaru' : (p.status === 'aktif' ? '● Aktif' : '') }}
+                                        Periode {{ p.nomor_periode }} ({{ formatPeriodeRange(p.tanggal_mulai, p.tanggal_selesai) }}) {{ p.id === latestPeriode?.id ? '(Terbaru)' : (p.status === 'aktif' ? '(Aktif)' : '') }}
                                     </option>
                                 </select>
                             </div>
 
-                            <!-- Tombol Lompat ke Periode Terbaru jika belum di terbaru -->
                             <Button
                                 v-if="currentPeriode?.id !== latestPeriode?.id"
                                 type="button"
                                 @click="goToLatestPeriode"
-                                className="h-9 px-3 bg-primary/10 border border-primary/20 text-primary hover:bg-primary/20 text-xs font-bold rounded-xl cursor-pointer transition shadow-2xs"
+                                className="h-10 px-3 bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 text-xs font-semibold rounded-xl cursor-pointer transition-colors shadow-2xs"
                             >
-                                <Sparkles class="h-3.5 w-3.5 mr-1" />
+                                <CalendarCheck class="h-3.5 w-3.5 mr-1" aria-hidden="true" />
                                 Periode Terbaru
                             </Button>
 
@@ -1114,27 +1115,26 @@ async function handleDownloadExcel() {
                         </div>
                     </div>
 
-                    <!-- Grid Tanggal -->
                     <div class="grid grid-cols-7 gap-px bg-slate-200">
-                        <div
+                        <button
                             v-for="(cell, cIdx) in displayedDays"
                             :key="cIdx"
+                            type="button"
                             @click="handleCellClick(cell)"
+                            :disabled="viewMode === 'periode' && !cell.isInPeriode"
                             :class="[
-                                'min-h-[120px] sm:min-h-[140px] p-2 sm:p-2.5 transition-all flex flex-col justify-between relative group',
-                                // Di luar periode pada Mode Periode
+                                'min-h-[120px] sm:min-h-[140px] p-2 sm:p-2.5 transition-colors flex flex-col justify-between relative group text-left',
                                 viewMode === 'periode' && !cell.isInPeriode
-                                    ? 'bg-slate-100/60 opacity-30 select-none cursor-default'
+                                    ? 'bg-slate-100 opacity-30 cursor-default'
                                     : cell.hasMenu
                                       ? [
-                                            'bg-white cursor-pointer hover:bg-blue-50/40 hover:ring-2 hover:ring-primary/40 hover:z-10 shadow-2xs',
+                                            'bg-white cursor-pointer hover:bg-blue-50 hover:ring-2 hover:ring-blue-500/40 hover:z-10 shadow-2xs',
                                             cell.isToday
-                                                ? 'ring-2 ring-blue-500 bg-blue-50/30'
+                                                ? 'ring-2 ring-blue-600 bg-blue-50/40'
                                                 : '',
                                         ]
                                       : [
-                                            // Tanggal Kosong
-                                            'bg-[repeating-linear-gradient(45deg,#f8fafc,#f8fafc_8px,#f1f5f9_8px,#f1f5f9_16px)] cursor-pointer select-none opacity-85 hover:opacity-100 hover:bg-slate-50',
+                                            'bg-[repeating-linear-gradient(45deg,#f8fafc,#f8fafc_8px,#f1f5f9_8px,#f1f5f9_16px)] cursor-pointer opacity-85 hover:opacity-100 hover:bg-slate-50',
                                             viewMode === 'bulanan' && !cell.isCurrentMonth
                                                 ? 'opacity-40'
                                                 : '',
@@ -1294,7 +1294,7 @@ async function handleDownloadExcel() {
                                 </span>
                             </div>
                             <div v-else class="h-1"></div>
-                        </div>
+                        </button>
                     </div>
                 </div>
             </CardContent>
@@ -1360,10 +1360,11 @@ async function handleDownloadExcel() {
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup detail kalender menu"
                         @click="selectedKalenderItem = null"
-                        class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                        class="h-10 w-10 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                     >
-                        <X class="h-5 w-5" />
+                        <X class="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -1661,22 +1662,29 @@ async function handleDownloadExcel() {
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal unduh siklus menu"
                         @click="showDownloadModal = false"
-                        class="h-8 w-8 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+                        class="h-10 w-10 rounded-lg hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer transition-colors"
                     >
-                        <X class="h-5 w-5" />
+                        <X class="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- Body -->
                 <div class="p-5 space-y-4 text-xs">
                     <div
-                        class="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/80 text-emerald-900 space-y-1"
+                        v-if="exportErrorMsg"
+                        role="alert"
+                        class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
+                    >
+                        {{ exportErrorMsg }}
+                    </div>
+                    <div
+                        class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1"
                     >
                         <div
-                            class="font-bold flex items-center gap-1.5 text-[12.5px]"
+                            class="font-bold flex items-center gap-1.5 text-xs"
                         >
-                            <Sparkles class="h-4 w-4 text-emerald-600" />
+                            <FileSpreadsheet class="h-4 w-4 text-emerald-700" aria-hidden="true" />
                             <span>Kop Resmi & Format Standar Excel (.xlsx)</span>
                         </div>
                         <p

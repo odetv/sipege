@@ -18,7 +18,6 @@ import {
     Plus,
     Trash2,
     Save,
-    Sparkles,
     Building2,
     Store,
     Phone,
@@ -30,7 +29,6 @@ import {
     Search,
     Filter,
     Layers,
-    Wand2,
     Eye,
     RotateCcw,
     ChevronDown,
@@ -512,14 +510,12 @@ function triggerAutoSave() {
                 autoSaveStatus.value = "saved";
                 lastSavedTime.value = draftData.savedAt;
             } catch (e) {
-                console.error("Gagal auto-save draft:", e);
                 autoSaveStatus.value = "idle";
             }
         }
     }, 800);
 }
 
-// Check local draft presence
 function checkLocalDraft() {
     try {
         const savedDraft = localStorage.getItem(draftStorageKey.value);
@@ -535,7 +531,7 @@ function checkLocalDraft() {
             }
         }
     } catch (e) {
-        console.error("Gagal membaca draft lokal:", e);
+        localDraftItem.value = null;
     }
     localDraftItem.value = null;
 }
@@ -1126,7 +1122,6 @@ function getBase64ImageFromUrl(url) {
                 ctx.drawImage(img, 0, 0);
                 resolve(canvas.toDataURL("image/png"));
             } catch (e) {
-                console.warn("Gagal memproses gambar logo:", e);
                 resolve(null);
             }
         };
@@ -1135,10 +1130,12 @@ function getBase64ImageFromUrl(url) {
     });
 }
 
-// Vector-based PDF Download Handler (Teks Asli, Presisi Vektor, A4 Portrait)
+// Vector-based PDF Download Handler
 const isDownloadingPdf = ref(false);
+const pdfErrorAlert = ref("");
 
 async function downloadPdf() {
+    pdfErrorAlert.value = "";
     const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri"], "Laporan Survei Harga Pasar PDF");
     if (!confirmed) return;
     isDownloadingPdf.value = true;
@@ -1168,7 +1165,7 @@ async function downloadPdf() {
                 pdf.addImage(resolvedLogo.dataUrl, resolvedLogo.format || "PNG", margin + 3.5, 12.5, 15, 15);
             }
         } catch (e) {
-            console.warn("Logo loading skipped:", e);
+            // Abaikan bila gambar logo gagal dimuat saat ekspor
         }
 
         // Box 2: Center Titles (X: 34 to 125, W: 91mm)
@@ -1428,10 +1425,7 @@ async function downloadPdf() {
         );
         pdf.save(`Survei_Harga_Pasar_${safeDocNo}.pdf`);
     } catch (e) {
-        console.error("Gagal membuat file PDF vektor:", e);
-        alert(
-            "Gagal mengunduh file PDF. Anda dapat menggunakan fitur Cetak / PDF dari peramban.",
-        );
+        pdfErrorAlert.value = "Gagal mengunduh file PDF. Anda dapat menggunakan fitur Cetak / PDF dari peramban.";
     } finally {
         isDownloadingPdf.value = false;
     }
@@ -1440,75 +1434,90 @@ async function downloadPdf() {
 
 <template>
     <div class="space-y-6">
-        <!-- SUCCESS TOAST / BANNER -->
+        <div
+            v-if="pdfErrorAlert"
+            role="alert"
+            class="flex items-center justify-between p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl shadow-2xs"
+        >
+            <p class="text-xs font-semibold">{{ pdfErrorAlert }}</p>
+            <button
+                type="button"
+                aria-label="Tutup pesan error PDF"
+                @click="pdfErrorAlert = ''"
+                class="p-1.5 rounded-lg text-rose-700 hover:bg-rose-100 cursor-pointer"
+            >
+                <X class="w-4 h-4" aria-hidden="true" />
+            </button>
+        </div>
+
         <div
             v-if="showSuccessNotice"
-            class="flex items-center justify-between p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl shadow-xs animate-in fade-in slide-in-from-top-2"
+            class="flex items-center justify-between p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl shadow-2xs"
         >
             <div class="flex items-center gap-3">
-                <div class="p-2 bg-emerald-100 text-emerald-600 rounded-lg">
-                    <CheckCircle2 class="w-5 h-5" />
+                <div class="p-2 bg-emerald-100 text-emerald-700 rounded-lg">
+                    <CheckCircle2 class="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
                     <p class="font-bold text-sm">
                         Formulir Survei Harga Pasar Berhasil Disimpan ke
                         Database!
                     </p>
-                    <p class="text-xs text-emerald-600">
+                    <p class="text-xs text-emerald-800">
                         Data telah diarsipkan di basis data unit SPPG dan siap
                         dicetak / dijadikan acuan pengadaan.
                     </p>
                 </div>
             </div>
             <button
+                type="button"
+                aria-label="Tutup notifikasi berhasil"
                 @click="showSuccessNotice = false"
-                class="p-1 rounded-lg text-emerald-500 hover:bg-emerald-100"
+                class="p-2 rounded-lg text-emerald-700 hover:bg-emerald-100 cursor-pointer"
             >
-                <X class="w-4 h-4" />
+                <X class="w-4 h-4" aria-hidden="true" />
             </button>
         </div>
 
-        <!-- ======================= TOP HEADER BANNER (NO TABS) ======================= -->
         <div
-            class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs flex items-center gap-3"
+            class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center gap-3"
         >
             <div
-                class="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 shadow-xs"
+                class="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 border border-blue-200"
             >
-                <ClipboardList class="w-6 h-6" />
+                <ClipboardList class="w-6 h-6" aria-hidden="true" />
             </div>
             <div>
-                <h2
-                    class="text-xl font-extrabold text-slate-900 tracking-tight"
+                <h1
+                    class="text-xl font-bold text-slate-900 tracking-tight"
                 >
                     Survei Harga Pasar
-                </h2>
-                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
                     Pemantauan & telaah harga bahan baku pasar lokal untuk
                     penentuan estimasi food cost SPPG.
                 </p>
             </div>
         </div>
 
-        <!-- ======================= VIEW 1: DAFTAR RIWAYAT ARSIP (TAMPILAN AWAL) ======================= -->
         <div v-show="currentView === 'list'" class="space-y-6">
-            <Card class="border-slate-200/80 shadow-xs">
+            <Card class="border-slate-200 shadow-2xs">
                 <CardHeader
-                    class="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                    class="pb-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
                 >
                     <div class="flex items-center gap-2.5">
                         <div
                             class="w-9 h-9 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center"
                         >
-                            <History class="w-5 h-5" />
+                            <History class="w-5 h-5" aria-hidden="true" />
                         </div>
                         <div>
                             <CardTitle
-                                class="text-base font-bold text-slate-800"
+                                class="text-base font-bold text-slate-900"
                             >
                                 Daftar Riwayat Arsip Survei Harga Pasar
                             </CardTitle>
-                            <CardDescription class="text-xs text-slate-500">
+                            <CardDescription class="text-xs text-slate-600">
                                 Seluruh dokumen survei harga yang telah disimpan
                                 di database unit SPPG.
                             </CardDescription>
@@ -1516,24 +1525,27 @@ async function downloadPdf() {
                     </div>
 
                     <div class="flex items-center gap-2.5">
-                        <!-- History Search Input -->
                         <div class="relative w-full sm:w-64">
                             <Search
-                                class="w-4 h-4 absolute left-3 top-2.5 text-slate-400"
+                                class="w-4 h-4 absolute left-3 top-3 text-slate-500"
+                                aria-hidden="true"
                             />
+                            <label class="sr-only" for="survei-history-search">Cari arsip survei harga</label>
                             <input
+                                id="survei-history-search"
                                 type="text"
                                 v-model="historySearchQuery"
                                 placeholder="Cari no. dokumen / lokasi..."
-                                class="w-full text-xs pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                class="w-full h-10 text-xs pl-9 pr-8 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white text-slate-800 placeholder:text-slate-500"
                             />
                             <button
                                 v-if="historySearchQuery"
                                 type="button"
+                                aria-label="Hapus pencarian riwayat"
                                 @click="historySearchQuery = ''"
-                                class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                class="absolute right-2.5 top-3 text-slate-500 hover:text-slate-700 cursor-pointer"
                             >
-                                <X class="w-3.5 h-3.5" />
+                                <X class="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
                         </div>
 
@@ -1777,20 +1789,22 @@ async function downloadPdf() {
                                 <Button
                                     variant="outline"
                                     size="sm"
+                                    aria-label="Duplikat sebagai survei baru"
                                     @click="duplicateSurvey(s)"
-                                    class="h-9 w-9 p-0 flex items-center justify-center text-amber-700 bg-amber-50/70 hover:bg-amber-100 border-amber-200 rounded-xl cursor-pointer shadow-2xs"
+                                    class="h-9 w-9 p-0 flex items-center justify-center text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-200 rounded-xl cursor-pointer shadow-2xs"
                                     title="Duplikat sebagai survei baru"
                                 >
-                                    <Sparkles class="w-4.5 h-4.5" />
+                                    <Layers class="w-4.5 h-4.5" aria-hidden="true" />
                                 </Button>
                                 <Button
                                     variant="ghost"
                                     size="sm"
+                                    aria-label="Hapus survei dari database"
                                     @click="openDeleteModal(s)"
-                                    class="h-9 w-9 p-0 flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl cursor-pointer"
+                                    class="h-9 w-9 p-0 flex items-center justify-center text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-xl cursor-pointer"
                                     title="Hapus survei dari database"
                                 >
-                                    <Trash2 class="w-4.5 h-4.5" />
+                                    <Trash2 class="w-4.5 h-4.5" aria-hidden="true" />
                                 </Button>
                             </div>
                         </div>
@@ -1799,35 +1813,32 @@ async function downloadPdf() {
             </Card>
         </div>
 
-        <!-- ======================= VIEW 2: FORMULIR & PRATINJAU SURVEI ======================= -->
         <div v-show="currentView === 'form'" class="space-y-6">
-            <!-- SUB-VIEW CONTROLS & ACTION BUTTONS -->
             <div
-                class="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"
+                class="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"
             >
                 <div class="flex items-center gap-3 flex-wrap">
-                    <!-- Kembali ke Riwayat (Uniform Icon) -->
                     <Button
                         variant="outline"
                         size="sm"
+                        aria-label="Kembali ke Riwayat Arsip"
                         @click="handleBackNavigation"
                         class="border-slate-200 text-slate-700 hover:bg-slate-100 h-9 w-9 p-0 flex items-center justify-center rounded-xl cursor-pointer shrink-0 shadow-2xs"
                         title="Kembali ke Riwayat Arsip"
                     >
-                        <ArrowLeft class="w-4.5 h-4.5 text-slate-700" />
+                        <ArrowLeft class="w-4.5 h-4.5 text-slate-700" aria-hidden="true" />
                     </Button>
 
-                    <!-- Auto-Save Status Badge -->
                     <span
                         :class="[
-                            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all',
+                            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors',
                             autoSaveStatus === 'saved'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                 : autoSaveStatus === 'saving'
-                                  ? 'bg-amber-50 text-amber-700 border-amber-200 animate-pulse'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
                                   : autoSaveStatus === 'error'
-                                    ? 'bg-red-50 text-red-700 border-red-200'
-                                    : 'bg-slate-50 text-slate-600 border-slate-200',
+                                    ? 'bg-red-50 text-red-800 border-red-200'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200',
                         ]"
                     >
                         <CheckCheck
@@ -1866,44 +1877,45 @@ async function downloadPdf() {
                     >
                         <button
                             type="button"
+                            aria-label="Formulir input"
                             @click="formSubView = 'form'"
                             :class="[
-                                'flex items-center justify-center h-8 w-8 rounded-lg transition-all cursor-pointer',
+                                'flex items-center justify-center h-9 w-9 rounded-lg transition-colors cursor-pointer',
                                 formSubView === 'form'
-                                    ? 'bg-white text-slate-900 shadow-xs'
-                                    : 'text-slate-500 hover:text-slate-900',
+                                    ? 'bg-white text-slate-900 shadow-2xs'
+                                    : 'text-slate-600 hover:text-slate-900',
                             ]"
                             title="Formulir Input"
                         >
-                            <Edit3 class="w-4 h-4" />
+                            <Edit3 class="w-4 h-4" aria-hidden="true" />
                         </button>
                         <button
                             type="button"
+                            aria-label="Pratinjau dokumen cetak"
                             @click="formSubView = 'preview'"
                             :class="[
-                                'flex items-center justify-center h-8 w-8 rounded-lg transition-all cursor-pointer',
+                                'flex items-center justify-center h-9 w-9 rounded-lg transition-colors cursor-pointer',
                                 formSubView === 'preview'
-                                    ? 'bg-white text-slate-900 shadow-xs'
-                                    : 'text-slate-500 hover:text-slate-900',
+                                    ? 'bg-white text-slate-900 shadow-2xs'
+                                    : 'text-slate-600 hover:text-slate-900',
                             ]"
                             title="Pratinjau Dokumen Cetak"
                         >
-                            <Eye class="w-4 h-4" />
+                            <Eye class="w-4 h-4" aria-hidden="true" />
                         </button>
                     </div>
                 </div>
 
-                <!-- Action Buttons in Form View (Uniform Icons) -->
                 <div class="flex items-center gap-2 shrink-0">
-                    <!-- Smart Auto-Fill Trigger (Icon) -->
                     <Button
                         variant="outline"
                         size="sm"
+                        aria-label="Bantuan pengisian cepat"
                         @click="showSmartFillModal = true"
                         class="bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200 h-9 w-9 p-0 flex items-center justify-center rounded-xl cursor-pointer shadow-2xs"
-                        title="Bantuan Pengisian Cepat (Smart Auto-Fill)"
+                        title="Bantuan Pengisian Cepat (Isi Otomatis)"
                     >
-                        <Wand2 class="w-4.5 h-4.5 text-amber-600" />
+                        <Layers class="w-4.5 h-4.5 text-amber-700" aria-hidden="true" />
                     </Button>
 
                     <!-- Reset / New Button (Icon) -->
@@ -2267,11 +2279,12 @@ async function downloadPdf() {
                         <button
                             v-if="searchQuery"
                             type="button"
+                            aria-label="Hapus pencarian bahan"
                             @click="searchQuery = ''"
-                            class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                            class="absolute right-2.5 top-2.5 text-slate-500 hover:text-slate-700 cursor-pointer"
                             title="Hapus pencarian"
                         >
-                            <X class="w-3.5 h-3.5" />
+                            <X class="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                     </div>
                 </div>
@@ -2490,15 +2503,15 @@ async function downloadPdf() {
                                             />
                                         </td>
 
-                                        <!-- Delete Action -->
                                         <td class="py-2 px-2 text-center">
                                             <button
                                                 type="button"
+                                                aria-label="Hapus baris bahan"
                                                 @click="removeItem(item)"
-                                                class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                                                class="p-2 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                                                 title="Hapus baris bahan"
                                             >
-                                                <Trash2 class="w-4 h-4" />
+                                                <Trash2 class="w-4 h-4" aria-hidden="true" />
                                             </button>
                                         </td>
                                     </tr>
@@ -2615,6 +2628,8 @@ async function downloadPdf() {
                             <img
                                 :src="getResolvedLogoUrl('kop_kiri')"
                                 alt="Logo Kop"
+                                width="56"
+                                height="56"
                                 class="h-12 w-12 sm:h-14 sm:w-14 object-contain"
                                 @error="$event.target.src = surveiKopPlaceholder"
                             />
@@ -2774,7 +2789,7 @@ async function downloadPdf() {
                                 >
                                     <td
                                         colspan="7"
-                                        class="py-1 px-3 text-center tracking-widest text-[11px]"
+                                        class="py-1 px-3 text-center tracking-wider text-xs"
                                     >
                                         {{ cat.label }}
                                     </td>
@@ -2891,27 +2906,29 @@ async function downloadPdf() {
         >
             <div class="p-6 space-y-5">
                 <div
-                    class="flex items-center justify-between pb-3 border-b border-slate-100"
+                    class="flex items-center justify-between pb-3 border-b border-slate-200"
                 >
                     <div class="flex items-center gap-2.5">
-                        <div class="p-2 rounded-lg bg-amber-100 text-amber-700">
-                            <Wand2 class="w-5 h-5" />
+                        <div class="p-2 rounded-lg bg-amber-100 text-amber-800">
+                            <Layers class="w-5 h-5" aria-hidden="true" />
                         </div>
                         <div>
                             <h3 class="font-bold text-base text-slate-900">
-                                Bantuan Pengisian Cepat (Smart Auto-Fill)
+                                Bantuan Pengisian Cepat (Isi Otomatis)
                             </h3>
-                            <p class="text-xs text-slate-500">
+                            <p class="text-xs text-slate-600">
                                 Isi otomatis toko, kontak supplier, dan
                                 referensi harga komoditas
                             </p>
                         </div>
                     </div>
                     <button
+                        type="button"
+                        aria-label="Tutup modal pengisian cepat"
                         @click="showSmartFillModal = false"
-                        class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        class="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
                     >
-                        <X class="w-4 h-4" />
+                        <X class="w-4 h-4" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -2988,15 +3005,15 @@ async function downloadPdf() {
 
                     <!-- Feature 2: Muat Referensi Harga Acuan -->
                     <div
-                        class="p-4 bg-amber-50/60 rounded-xl border border-amber-200 space-y-2.5"
+                        class="p-4 bg-amber-50 rounded-xl border border-amber-200 space-y-2.5"
                     >
                         <div class="flex items-center gap-2">
-                            <Sparkles class="w-4 h-4 text-amber-600" />
+                            <Layers class="w-4 h-4 text-amber-700" aria-hidden="true" />
                             <h4 class="text-xs font-bold text-amber-900">
                                 2. Muat Referensi Harga Acuan Pasar Standar
                             </h4>
                         </div>
-                        <p class="text-xs text-amber-800">
+                        <p class="text-xs text-amber-900">
                             Mengisi otomatis harga perkiraan standar lokal pada
                             seluruh item yang masih kosong untuk mempercepat
                             pengisian survei.
@@ -3008,7 +3025,7 @@ async function downloadPdf() {
                             @click="applyReferencePrices"
                             class="w-full border-amber-300 text-amber-900 bg-white hover:bg-amber-100 text-xs font-bold gap-1.5 cursor-pointer"
                         >
-                            <Sparkles class="w-3.5 h-3.5 text-amber-600" />
+                            <Layers class="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
                             <span>Muat Harga Acuan Standar</span>
                         </Button>
                     </div>

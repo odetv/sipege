@@ -85,7 +85,7 @@ defineProps({
                         4. Rincian Jumlah Penerima Manfaat
                     </CardTitle>
                     <CardDescription
-                        className="text-xs text-slate-500 mt-0.5"
+                        className="text-xs text-slate-600 mt-0.5"
                     >
                         Pemetaan jumlah penerima manfaat ({{
                             form.kategori ||
@@ -198,7 +198,7 @@ defineProps({
                             class="hover:bg-slate-50/60 transition-colors h-16"
                         >
                             <td
-                                class="px-4 py-4 text-center font-medium text-slate-400"
+                                class="px-4 py-4 text-center font-medium text-slate-600"
                             >
                                 {{ idx + 1 }}
                             </td>
@@ -210,7 +210,7 @@ defineProps({
                                     @change="
                                         onSubKategoriChange(item)
                                     "
-                                    class="w-full h-10 px-3 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-medium text-slate-800 cursor-pointer"
+                                    class="w-full h-10 px-3 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-medium text-slate-800 cursor-pointer"
                                     required
                                 >
                                     <option value="" disabled>
@@ -255,7 +255,7 @@ defineProps({
                                     v-model="item.waktu_batas_makan"
                                     type="time"
                                     required
-                                    class="w-full h-10 text-center px-2 text-xs font-mono font-bold rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary cursor-pointer shadow-2xs"
+                                    class="w-full h-10 text-center px-2 text-xs font-mono font-bold rounded-lg border border-slate-200 bg-white text-slate-800 focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary cursor-pointer shadow-2xs"
                                     title="Format jam batas makan (contoh: 11:00)"
                                 />
                             </td>
@@ -269,7 +269,7 @@ defineProps({
                                     type="number"
                                     min="0"
                                     placeholder="0"
-                                    class="w-full h-10 text-center px-3 text-xs font-bold rounded-lg border border-sky-200 bg-sky-50/40 text-sky-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                                    class="w-full h-10 text-center px-3 text-xs font-bold rounded-lg border border-sky-200 bg-sky-50/40 text-sky-900 focus-visible:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
                                 />
                             </td>
 
@@ -282,7 +282,7 @@ defineProps({
                                     type="number"
                                     min="0"
                                     placeholder="0"
-                                    class="w-full h-10 text-center px-3 text-xs font-bold rounded-lg border border-pink-200 bg-pink-50/40 text-pink-900 focus:outline-none focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500"
+                                    class="w-full h-10 text-center px-3 text-xs font-bold rounded-lg border border-pink-200 bg-pink-50/40 text-pink-900 focus-visible:outline-none focus:ring-2 focus:ring-pink-500/20 focus:border-pink-500"
                                 />
                             </td>
 
@@ -305,7 +305,8 @@ defineProps({
                                 <button
                                     type="button"
                                     @click="removeSubkategori(idx)"
-                                    class="h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-colors cursor-pointer"
+                                    aria-label="Hapus baris subkategori"
+                                    class="h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 flex items-center justify-center transition-colors cursor-pointer"
                                     title="Hapus baris ini"
                                 >
                                     <Trash2 class="h-3.5 w-3.5" />
@@ -316,7 +317,7 @@ defineProps({
                         <tr v-if="form.rincian.length === 0">
                             <td
                                 colspan="7"
-                                class="py-10 text-center text-slate-400 text-xs"
+                                class="py-10 text-center text-slate-600 text-xs"
                             >
                                 Belum ada baris subkategori. Klik
                                 tombol di bawah untuk menambah

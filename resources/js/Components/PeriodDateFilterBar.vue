@@ -5,7 +5,7 @@ import DateRangePicker from "@/Components/DateRangePicker.vue";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 import {
     Clock,
-    Sparkles,
+    CalendarRange,
     CalendarDays,
     Calendar,
     ChevronDown,
@@ -465,7 +465,7 @@ onMounted(() => {
 
 <template>
     <div
-        class="relative flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-2xl bg-gradient-to-r from-emerald-50/90 via-teal-50/60 to-slate-50 border border-emerald-200 shadow-2xs w-full max-w-full flex-wrap"
+        class="relative flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 shadow-2xs w-full max-w-full flex-wrap"
         :class="{ 'p-2 sm:p-2.5': compact }"
     >
         <!-- Sisi Kiri: Switcher 3 Opsi + Dropdown Periode / Capsule Rentang -->
@@ -508,7 +508,7 @@ onMounted(() => {
                         ]"
                         title="Filter berdasarkan siklus periode SPPG"
                     >
-                        <Sparkles class="h-3.5 w-3.5 shrink-0" />
+                        <CalendarRange class="h-3.5 w-3.5 shrink-0" />
                         <span class="truncate">Periode</span>
                     </button>
 
@@ -535,6 +535,7 @@ onMounted(() => {
                         v-if="!isFilterAllTime"
                         type="button"
                         @click="resetFilterSemua"
+                        aria-label="Lihat semua arsip"
                         :class="[
                             'rounded-xl bg-white border border-emerald-300 hover:border-emerald-500 text-slate-700 hover:text-emerald-800 shadow-2xs flex items-center justify-center transition-all cursor-pointer group',
                             compact ? 'h-8 w-8' : 'h-9 w-9',
@@ -547,6 +548,7 @@ onMounted(() => {
                         v-else
                         type="button"
                         @click="kembalikanFilterSemula"
+                        aria-label="Kembalikan filter ke semula"
                         :class="[
                             'rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs flex items-center justify-center transition-all cursor-pointer group',
                             compact ? 'h-8 w-8' : 'h-9 w-9',
@@ -601,22 +603,25 @@ onMounted(() => {
                     <div class="flex items-center gap-1.5 min-w-0 truncate">
                         <span class="text-emerald-700 font-extrabold truncate">{{ formatTanggalIndo(tanggalMulai) }}</span>
                         <template v-if="tanggalMulai !== tanggalSelesai">
-                            <span class="text-emerald-500 font-black shrink-0">➜</span>
+                            <span class="text-emerald-700 font-black shrink-0">-</span>
                             <span class="text-emerald-700 font-extrabold truncate">{{ formatTanggalIndo(tanggalSelesai) }}</span>
                         </template>
                     </div>
                     <ChevronDown
-                        class="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 transition-transform shrink-0"
+                        class="h-3.5 w-3.5 text-slate-500 group-hover:text-slate-700 transition-transform shrink-0"
                         :class="{ 'rotate-180': isDatePickerOpen }"
                     />
                 </button>
 
                 <!-- Backdrop Click Outside -->
-                <div
+                <button
                     v-if="isDatePickerOpen"
-                    class="fixed inset-0 z-40 bg-black/20 sm:bg-transparent backdrop-blur-[1px] sm:backdrop-blur-none transition-opacity"
+                    type="button"
+                    aria-label="Tutup pemilih tanggal"
+                    tabindex="-1"
+                    class="fixed inset-0 z-40 bg-black/20 sm:bg-transparent transition-opacity cursor-default"
                     @click="isDatePickerOpen = false"
-                ></div>
+                ></button>
 
                 <!-- Popover Kalender Dua Bulan Muncul Langsung di Bawah Kapsul Rentang Tanggal -->
                 <div
@@ -672,6 +677,7 @@ onMounted(() => {
                     v-if="!isFilterAllTime"
                     type="button"
                     @click="resetFilterSemua"
+                    aria-label="Lihat semua arsip yang ada"
                     :class="[
                         'rounded-xl bg-white border border-emerald-300 hover:border-emerald-500 text-slate-700 hover:text-emerald-800 shadow-2xs flex items-center justify-center transition-all cursor-pointer group shrink-0',
                         !$slots.right ? 'hidden sm:flex' : '',
@@ -685,6 +691,7 @@ onMounted(() => {
                     v-else
                     type="button"
                     @click="kembalikanFilterSemula"
+                    aria-label="Kembalikan filter ke semula"
                     :class="[
                         'rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs flex items-center justify-center transition-all cursor-pointer group shrink-0',
                         !$slots.right ? 'hidden sm:flex' : '',

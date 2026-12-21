@@ -108,25 +108,25 @@ function getBarWidth(metric) {
                     </span>
                 </div>
 
-                <div class="h-2 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                <div class="h-2 w-full rounded-md bg-slate-200/80 overflow-hidden">
                     <div
-                        :class="['h-full rounded-full transition-all duration-300', getToneClasses(metric).bar]"
+                        :class="['h-full rounded-md transition-all duration-300', getToneClasses(metric).bar]"
                         :style="{ width: getBarWidth(metric) }"
                     />
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] font-medium text-slate-600 min-w-0">
+                <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-medium text-slate-600 min-w-0">
                     <span class="break-words min-w-0">
                         Terpakai: <strong class="text-slate-900 font-mono">{{ metric.usedLabel }}</strong>
-                        <span class="mx-1 text-slate-300">•</span>
+                        <span class="mx-1 text-slate-500">&bull;</span>
                         Limit: <strong class="text-slate-900 font-mono">{{ metric.limitLabel }}</strong>
                     </span>
-                    <span v-if="metric.remainingLabel" class="text-slate-500 font-mono shrink-0">
+                    <span v-if="metric.remainingLabel" class="text-slate-600 font-mono shrink-0">
                         {{ metric.remainingLabel }}
                     </span>
                 </div>
 
-                <p v-if="metric.subtext" class="text-[10px] text-slate-500 break-words leading-snug">
+                <p v-if="metric.subtext" class="text-[10.5px] text-slate-600 break-words leading-snug">
                     {{ metric.subtext }}
                 </p>
             </div>

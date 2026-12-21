@@ -403,8 +403,8 @@ onMounted(async () => {
     isLoadingProvinces.value = true;
     try {
         provinces.value = await getProvinces();
-    } catch (e) {
-        console.error("Gagal load provinsi:", e);
+    } catch {
+        provinces.value = [];
     } finally {
         isLoadingProvinces.value = false;
     }
@@ -1132,7 +1132,7 @@ onUnmounted(() => {
                         >
                             Daftar Supplier
                         </h1>
-                        <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
                             Penyedia bahan baku pangan lokal (KDMP, Koperasi,
                             BUMDes, UMKM) serta vendor operasional untuk mendukung
                             kebutuhan SPPG.
@@ -1251,14 +1251,14 @@ onUnmounted(() => {
                         :title="`Belum diisi: ${getMissingSupplierFields(inc).join(', ')}`"
                     >
                         <span class="truncate max-w-[200px]">{{ inc.nama_usaha }}</span>
-                        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
                             Kurang {{ getMissingSupplierFields(inc).length }}
                         </span>
                     </button>
                 </div>
             </div>
 
-            <!-- ─── 2. METRIC CARDS ──────────────────────────────────────────── -->
+            <!-- Metric Cards -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <!-- Card 1: Total Supplier -->
                 <div
@@ -1266,7 +1266,7 @@ onUnmounted(() => {
                 >
                     <div class="flex items-center justify-between gap-2">
                         <span
-                            class="text-[11px] font-bold text-slate-500 uppercase tracking-wider leading-tight"
+                            class="text-[11px] font-bold text-slate-600 uppercase tracking-wider leading-tight"
                             >Total Supplier</span
                         >
                         <div
@@ -1279,7 +1279,7 @@ onUnmounted(() => {
                         <div class="text-2xl font-black text-slate-900">
                             {{ summary.total_supplier || 0 }}
                         </div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">
+                        <p class="text-[11px] text-slate-600 mt-0.5">
                             Rekanan terdaftar di SPPG
                         </p>
                     </div>
@@ -1291,7 +1291,7 @@ onUnmounted(() => {
                 >
                     <div class="flex items-center justify-between gap-2">
                         <span
-                            class="text-[11px] font-bold text-slate-500 uppercase tracking-wider leading-tight"
+                            class="text-[11px] font-bold text-slate-600 uppercase tracking-wider leading-tight"
                             >KDMP, Koperasi &amp; BUMDes</span
                         >
                         <div
@@ -1304,7 +1304,7 @@ onUnmounted(() => {
                         <div class="text-2xl font-black text-emerald-600">
                             {{ summary.total_kdmp_koperasi || 0 }}
                         </div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">
+                        <p class="text-[11px] text-slate-600 mt-0.5">
                             Lembaga ekonomi desa &amp; kolektif
                         </p>
                     </div>
@@ -1316,7 +1316,7 @@ onUnmounted(() => {
                 >
                     <div class="flex items-center justify-between gap-2">
                         <span
-                            class="text-[11px] font-bold text-slate-500 uppercase tracking-wider leading-tight"
+                            class="text-[11px] font-bold text-slate-600 uppercase tracking-wider leading-tight"
                             >Pelaku Usaha UMKM</span
                         >
                         <div
@@ -1329,7 +1329,7 @@ onUnmounted(() => {
                         <div class="text-2xl font-black text-amber-600">
                             {{ summary.total_umkm || 0 }}
                         </div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">
+                        <p class="text-[11px] text-slate-600 mt-0.5">
                             Usaha mikro &amp; toko lokal
                         </p>
                     </div>
@@ -1341,7 +1341,7 @@ onUnmounted(() => {
                 >
                     <div class="flex items-center justify-between gap-2">
                         <span
-                            class="text-[11px] font-bold text-slate-500 uppercase tracking-wider leading-tight"
+                            class="text-[11px] font-bold text-slate-600 uppercase tracking-wider leading-tight"
                             >Ragam Komoditas</span
                         >
                         <div
@@ -1354,14 +1354,14 @@ onUnmounted(() => {
                         <div class="text-2xl font-black text-violet-600">
                             {{ summary.total_komoditas || 0 }}
                         </div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">
+                        <p class="text-[11px] text-slate-600 mt-0.5">
                             Jenis bahan baku dipasok
                         </p>
                     </div>
                 </div>
             </div>
 
-            <!-- ─── 3. TOOLBAR & FILTERS ────────────────────────────────────── -->
+            <!-- Toolbar & Filters -->
             <div
                 class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3"
             >
@@ -1371,19 +1371,21 @@ onUnmounted(() => {
                     <!-- Search Box -->
                     <div class="relative w-full lg:w-96">
                         <Search
-                            class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                            class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                         />
                         <input
                             v-model="searchQuery"
                             type="text"
+                            aria-label="Cari supplier"
                             placeholder="Cari nama toko, pemilik, no. telp, wilayah, komoditas..."
-                            class="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400"
+                            class="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-500"
                         />
                         <button
                             v-if="searchQuery"
                             type="button"
+                            aria-label="Hapus pencarian"
                             @click="searchQuery = ''"
-                            class="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 flex items-center justify-center transition-colors cursor-pointer"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg text-slate-600 hover:text-slate-800 hover:bg-slate-200/60 flex items-center justify-center transition-colors cursor-pointer"
                             title="Hapus pencarian"
                         >
                             <X class="w-3.5 h-3.5" />
@@ -1396,8 +1398,9 @@ onUnmounted(() => {
                     >
                         <!-- Filter Jenis Supplier -->
                         <select
+                            aria-label="Filter jenis supplier"
                             v-model="selectedJenis"
-                            class="text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white py-2 px-3 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 cursor-pointer transition-colors"
+                            class="text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white py-2 px-3 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 cursor-pointer transition-colors"
                         >
                             <option value="all">Semua Jenis</option>
                             <option
@@ -1411,9 +1414,10 @@ onUnmounted(() => {
 
                         <!-- Filter Komoditas -->
                         <select
+                            aria-label="Filter komoditas supplier"
                             v-if="allKomoditasList.length > 0"
                             v-model="selectedKomoditasFilter"
-                            class="text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white py-2 px-3 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 max-w-[190px] truncate cursor-pointer transition-colors"
+                            class="text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white py-2 px-3 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 max-w-[190px] truncate cursor-pointer transition-colors"
                         >
                             <option value="all">Semua Komoditas</option>
                             <option
@@ -1427,8 +1431,9 @@ onUnmounted(() => {
 
                         <!-- Filter Status -->
                         <select
+                            aria-label="Filter status supplier"
                             v-model="selectedStatusFilter"
-                            class="text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white py-2 px-3 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 cursor-pointer transition-colors"
+                            class="text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white py-2 px-3 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 cursor-pointer transition-colors"
                         >
                             <option value="all">Semua Status</option>
                             <option value="aktif">Aktif</option>
@@ -1499,7 +1504,7 @@ onUnmounted(() => {
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr
-                                class="border-b border-slate-200/80 bg-slate-50/90 text-slate-500 text-[11px] font-bold uppercase tracking-wider"
+                                class="border-b border-slate-200/80 bg-slate-50/90 text-slate-600 text-[11px] font-bold uppercase tracking-wider"
                             >
                                 <th class="py-3.5 px-4 w-12 text-center">
                                     No
@@ -1539,7 +1544,7 @@ onUnmounted(() => {
                             >
                                 <!-- No -->
                                 <td
-                                    class="py-4 px-4 align-top text-center font-bold text-slate-400 text-xs"
+                                    class="py-4 px-4 align-top text-center font-bold text-slate-600 text-xs"
                                 >
                                     {{ idx + 1 }}
                                 </td>
@@ -1561,7 +1566,7 @@ onUnmounted(() => {
                                                 }}</span>
                                                 <span
                                                     :class="[
-                                                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0',
+                                                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0',
                                                         sup.is_aktif !== false &&
                                                         sup.is_aktif !== 0
                                                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -1570,7 +1575,7 @@ onUnmounted(() => {
                                                 >
                                                     <span
                                                         :class="[
-                                                            'w-1.5 h-1.5 rounded-full',
+                                                            'w-1.5 h-1.5 rounded-sm',
                                                             sup.is_aktif !==
                                                                 false &&
                                                             sup.is_aktif !== 0
@@ -1589,14 +1594,14 @@ onUnmounted(() => {
                                             </div>
 
                                             <div
-                                                class="text-xs text-slate-500 flex flex-wrap items-center gap-x-2.5 gap-y-1"
+                                                class="text-xs text-slate-600 flex flex-wrap items-center gap-x-2.5 gap-y-1"
                                             >
                                                 <span
                                                     v-if="sup.nama_pemilik"
                                                     class="inline-flex items-center gap-1 font-medium text-slate-600"
                                                 >
                                                     <User
-                                                        class="w-3.5 h-3.5 text-slate-400 shrink-0"
+                                                        class="w-3.5 h-3.5 text-slate-500 shrink-0"
                                                     />
                                                     {{ sup.nama_pemilik }}
                                                 </span>
@@ -1622,7 +1627,7 @@ onUnmounted(() => {
                                 <td class="py-4 px-4 align-top">
                                     <span
                                         :class="[
-                                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border whitespace-nowrap',
+                                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold border whitespace-nowrap',
                                             jenisColors[sup.jenis_supplier]
                                                 ?.bg ||
                                                 'bg-slate-50 text-slate-700 border-slate-200',
@@ -1630,7 +1635,7 @@ onUnmounted(() => {
                                     >
                                         <span
                                             :class="[
-                                                'w-1.5 h-1.5 rounded-full',
+                                                'w-1.5 h-1.5 rounded-sm',
                                                 jenisColors[sup.jenis_supplier]
                                                     ?.dot || 'bg-slate-400',
                                             ]"
@@ -1663,7 +1668,7 @@ onUnmounted(() => {
                                                 class="text-slate-700"
                                             >
                                                 <span
-                                                    class="text-slate-400 font-semibold"
+                                                    class="text-slate-600 font-semibold"
                                                     >NIB:</span
                                                 >
                                                 <span
@@ -1683,7 +1688,7 @@ onUnmounted(() => {
                                                 class="text-slate-600"
                                             >
                                                 <span
-                                                    class="text-slate-400 font-semibold"
+                                                    class="text-slate-600 font-semibold"
                                                     >NPWP:</span
                                                 >
                                                 <span
@@ -1791,7 +1796,7 @@ onUnmounted(() => {
                                     </div>
                                     <span
                                         v-else
-                                        class="text-xs text-slate-400 italic"
+                                        class="text-xs text-slate-600 italic"
                                         >Belum ada komoditas</span
                                     >
                                 </td>
@@ -1822,22 +1827,22 @@ onUnmounted(() => {
                                     </div>
                                     <div
                                         v-else
-                                        class="text-xs text-slate-400 italic"
+                                        class="text-xs text-slate-600 italic"
                                     >
                                         Alamat belum dilengkapi
                                     </div>
                                     <div
                                         v-if="sup.provinsi || sup.kode_pos"
-                                        class="text-[11px] text-slate-500 mt-1 flex items-center gap-1 flex-wrap"
+                                        class="text-[11px] text-slate-600 mt-1 flex items-center gap-1 flex-wrap"
                                     >
                                         <MapPin
-                                            class="w-3 h-3 text-slate-400 shrink-0"
+                                            class="w-3 h-3 text-slate-500 shrink-0"
                                         />
                                         <span v-if="sup.provinsi">{{
                                             sup.provinsi
                                         }}</span>
                                         <span v-if="sup.kode_pos">
-                                            • Kode Pos: {{ sup.kode_pos }}</span
+                                            / Kode Pos: {{ sup.kode_pos }}</span
                                         >
                                     </div>
                                 </td>
@@ -1850,6 +1855,7 @@ onUnmounted(() => {
                                     >
                                         <button
                                             type="button"
+                                            aria-label="Riwayat perubahan supplier"
                                             @click="openHistoryModal(sup)"
                                             class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 hover:border-indigo-200 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
                                             title="Riwayat Perubahan"
@@ -1862,12 +1868,13 @@ onUnmounted(() => {
                                             :disabled="
                                                 togglingSupplierId === sup.id
                                             "
+                                            :aria-label="sup.is_aktif !== false && sup.is_aktif !== 0 ? 'Nonaktifkan supplier' : 'Aktifkan supplier'"
                                             :class="[
                                                 'w-8 h-8 rounded-xl border flex items-center justify-center transition-all cursor-pointer shadow-2xs disabled:opacity-60',
                                                 sup.is_aktif !== false &&
                                                 sup.is_aktif !== 0
                                                     ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                                    : 'border-slate-200 bg-slate-100 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700',
+                                                    : 'border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-700',
                                             ]"
                                             :title="
                                                 sup.is_aktif !== false &&
@@ -1887,6 +1894,7 @@ onUnmounted(() => {
                                         </button>
                                         <button
                                             type="button"
+                                            aria-label="Edit supplier"
                                             @click="openEditModal(sup)"
                                             class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-primary hover:bg-primary/10 hover:border-primary/30 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
                                             title="Edit Supplier"
@@ -1895,8 +1903,9 @@ onUnmounted(() => {
                                         </button>
                                         <button
                                             type="button"
+                                            aria-label="Arsipkan supplier"
                                             @click="confirmDelete(sup)"
-                                            class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
+                                            class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 flex items-center justify-center transition-all cursor-pointer shadow-2xs"
                                             title="Arsipkan Supplier"
                                         >
                                             <Trash2 class="w-4 h-4" />
@@ -1950,7 +1959,7 @@ onUnmounted(() => {
                                     >
                                         <span
                                             :class="[
-                                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border',
                                                 jenisColors[sup.jenis_supplier]
                                                     ?.bg ||
                                                     'bg-slate-50 text-slate-700 border-slate-200',
@@ -1958,7 +1967,7 @@ onUnmounted(() => {
                                         >
                                             <span
                                                 :class="[
-                                                    'w-1.5 h-1.5 rounded-full',
+                                                    'w-1.5 h-1.5 rounded-sm',
                                                     jenisColors[
                                                         sup.jenis_supplier
                                                     ]?.dot || 'bg-slate-400',
@@ -1968,7 +1977,7 @@ onUnmounted(() => {
                                         </span>
                                         <span
                                             :class="[
-                                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border',
                                                 sup.is_aktif !== false &&
                                                 sup.is_aktif !== 0
                                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -2238,7 +2247,7 @@ onUnmounted(() => {
                         <h3 class="text-sm sm:text-base font-bold text-slate-800">
                             Tidak ada supplier ditemukan
                         </h3>
-                        <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                        <p class="text-xs text-slate-600 mt-1 leading-relaxed">
                             {{
                                 searchQuery ||
                                 selectedJenis !== "all" ||
@@ -2281,11 +2290,16 @@ onUnmounted(() => {
             >
                 <div
                     v-if="isModalOpen"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Form Data Supplier Rekanan"
+                    tabindex="-1"
+                    @keydown.esc="!form.processing && closeModal()"
                     @click.self="!form.processing && closeModal()"
-                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 flex items-center justify-center p-3 sm:p-5"
                 >
                     <div
-                        class="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-3xl overflow-hidden max-h-[90vh] flex flex-col my-auto"
+                        class="bg-white rounded-2xl shadow-lg border border-slate-200/90 w-full max-w-3xl overflow-hidden max-h-[90vh] flex flex-col my-auto"
                     >
                         <!-- Modal Header -->
                         <div
@@ -2307,7 +2321,7 @@ onUnmounted(() => {
                                                 : "Tambah Supplier Rekanan Baru"
                                         }}
                                     </h2>
-                                    <p class="text-xs text-slate-500 truncate">
+                                    <p class="text-xs text-slate-600 truncate">
                                         Lengkapi profil toko, komoditas bahan
                                         baku, atau vendor operasional SPPG.
                                     </p>
@@ -2317,7 +2331,8 @@ onUnmounted(() => {
                                 @click="closeModal"
                                 :disabled="form.processing"
                                 type="button"
-                                class="w-8 h-8 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                                aria-label="Tutup modal form supplier"
+                                class="w-8 h-8 rounded-xl border border-slate-200 text-slate-600 hover:text-slate-800 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                             >
                                 <X class="w-4 h-4" />
                             </button>
@@ -2383,7 +2398,7 @@ onUnmounted(() => {
                                                 )
                                             "
                                             :class="[
-                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all cursor-pointer',
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 transition-all cursor-pointer',
                                                 getFieldError('jenis_supplier')
                                                     ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
                                                     : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
@@ -2448,7 +2463,7 @@ onUnmounted(() => {
                                             type="text"
                                             placeholder="Contoh: Toko Tani Berkah / KDMP Sukamaju"
                                             :class="[
-                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 transition-all',
                                                 getFieldError('nama_usaha')
                                                     ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
                                                     : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
@@ -2473,7 +2488,7 @@ onUnmounted(() => {
                                             v-model="form.nama_pemilik"
                                             type="text"
                                             placeholder="Contoh: H. Ahmad Subarjo"
-                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                            class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                                         />
                                         <p
                                             v-if="form.errors.nama_pemilik"
@@ -2504,10 +2519,10 @@ onUnmounted(() => {
                                                 type="tel"
                                                 inputmode="numeric"
                                                 placeholder="85738291029 (hanya angka)"
-                                                class="w-full min-w-0 border-0 bg-transparent py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-0 focus:shadow-none placeholder:text-slate-400"
+                                                class="w-full min-w-0 border-0 bg-transparent py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus-visible:outline-none focus:ring-0 focus:shadow-none placeholder:text-slate-500"
                                             />
                                         </div>
-                                        <p class="text-[10.5px] text-slate-400">
+                                        <p class="text-[10.5px] text-slate-600">
                                             Mulai langsung dengan angka 8...
                                             Disimpan sebagai
                                             <span
@@ -2571,7 +2586,7 @@ onUnmounted(() => {
                                             maxlength="50"
                                             placeholder="Contoh: 1234567890123 (hanya angka)"
                                             :class="[
-                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 transition-all',
                                                 getFieldError('nib')
                                                     ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
                                                     : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
@@ -2604,7 +2619,7 @@ onUnmounted(() => {
                                             maxlength="255"
                                             placeholder="Nama badan usaha / pemilik di NIB"
                                             :class="[
-                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 transition-all',
                                                 getFieldError('nama_sesuai_nib')
                                                     ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
                                                     : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
@@ -2643,7 +2658,7 @@ onUnmounted(() => {
                                             maxlength="50"
                                             placeholder="Contoh: 0000000000000000 (hanya angka)"
                                             :class="[
-                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 transition-all',
                                                 getFieldError('npwp')
                                                     ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
                                                     : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
@@ -2666,8 +2681,8 @@ onUnmounted(() => {
                                             <label class="block text-xs font-bold text-slate-700">
                                                 File PDF NIB <span class="text-rose-500">*</span>
                                             </label>
-                                            <span class="text-[10.5px] font-semibold text-slate-400">
-                                                PDF • Maks. 1 MB
+                                            <span class="text-[10.5px] font-semibold text-slate-600">
+                                                PDF - Maks. 1 MB
                                             </span>
                                         </div>
 
@@ -2716,6 +2731,7 @@ onUnmounted(() => {
                                             </div>
                                             <button
                                                 type="button"
+                                                aria-label="Batalkan pilihan file NIB"
                                                 @click="clearSelectedPdf('nib_file')"
                                                 class="p-1 rounded-lg hover:bg-emerald-100 text-emerald-700 cursor-pointer shrink-0"
                                                 title="Batalkan pilihan file"
@@ -2797,8 +2813,8 @@ onUnmounted(() => {
                                             <label class="block text-xs font-bold text-slate-700">
                                                 File PDF NPWP <span class="text-rose-500">*</span>
                                             </label>
-                                            <span class="text-[10.5px] font-semibold text-slate-400">
-                                                PDF • Maks. 1 MB
+                                            <span class="text-[10.5px] font-semibold text-slate-600">
+                                                PDF - Maks. 1 MB
                                             </span>
                                         </div>
 
@@ -2847,6 +2863,7 @@ onUnmounted(() => {
                                             </div>
                                             <button
                                                 type="button"
+                                                aria-label="Batalkan pilihan file NPWP"
                                                 @click="clearSelectedPdf('npwp_file')"
                                                 class="p-1 rounded-lg hover:bg-emerald-100 text-emerald-700 cursor-pointer shrink-0"
                                                 title="Batalkan pilihan file"
@@ -2961,7 +2978,7 @@ onUnmounted(() => {
                                             v-model="selectedBankOption"
                                             @change="onSelectBankOptionChange"
                                             :class="[
-                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all cursor-pointer',
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 transition-all cursor-pointer',
                                                 getFieldError('nama_bank')
                                                     ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
                                                     : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
@@ -2990,7 +3007,7 @@ onUnmounted(() => {
                                                 type="text"
                                                 maxlength="100"
                                                 placeholder="Ketik nama bank lainnya..."
-                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                                             />
                                         </div>
                                         <p
@@ -3022,7 +3039,7 @@ onUnmounted(() => {
                                             maxlength="50"
                                             placeholder="Contoh: 1234567890"
                                             :class="[
-                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 transition-all',
                                                 getFieldError('nomor_rekening')
                                                     ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-500/20 focus:border-rose-500'
                                                     : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
@@ -3059,7 +3076,7 @@ onUnmounted(() => {
                                             maxlength="255"
                                             placeholder="Sesuai buku tabungan / rekening"
                                             :class="[
-                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 transition-all',
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 transition-all',
                                                 getFieldError(
                                                     'nama_pemilik_rekening',
                                                 )
@@ -3102,7 +3119,7 @@ onUnmounted(() => {
                                         <span>Komoditas Bahan Baku Supplier</span>
                                     </div>
                                     <span
-                                        class="text-[11px] font-semibold text-slate-400"
+                                        class="text-[11px] font-semibold text-slate-600"
                                         >Bisa lebih dari 1 item</span
                                     >
                                 </div>
@@ -3117,7 +3134,7 @@ onUnmounted(() => {
                                             "
                                             type="text"
                                             placeholder="Ketik nama komoditas (misal: Beras Premium, Daging Ayam) lalu Enter"
-                                            class="flex-1 rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                                            class="flex-1 rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                                         />
                                         <button
                                             type="button"
@@ -3142,8 +3159,9 @@ onUnmounted(() => {
                                             {{ item }}
                                             <button
                                                 type="button"
+                                                aria-label="Hapus komoditas"
                                                 @click="removeKomoditas(idx)"
-                                                class="hover:text-rose-600 transition-colors p-0.5 rounded-full cursor-pointer"
+                                                class="hover:text-rose-600 transition-colors p-0.5 rounded-md cursor-pointer"
                                                 title="Hapus komoditas"
                                             >
                                                 <X class="w-3.5 h-3.5" />
@@ -3154,7 +3172,7 @@ onUnmounted(() => {
                                     <!-- Quick Suggestions -->
                                     <div>
                                         <span
-                                            class="text-[11px] font-bold text-slate-400 uppercase tracking-wide block mb-2"
+                                            class="text-[11px] font-bold text-slate-600 uppercase tracking-wide block mb-2"
                                             >Saran Cepat:</span
                                         >
                                         <div class="flex flex-wrap gap-1.5">
@@ -3212,7 +3230,7 @@ onUnmounted(() => {
                                                     )
                                                 "
                                                 :disabled="isLoadingProvinces"
-                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
+                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
                                             >
                                                 <option value="">
                                                     -- Pilih Provinsi --
@@ -3250,7 +3268,7 @@ onUnmounted(() => {
                                                     isLoadingRegencies ||
                                                     !form.provinsi
                                                 "
-                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
+                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
                                             >
                                                 <option value="">
                                                     -- Pilih Kab/Kota --
@@ -3288,7 +3306,7 @@ onUnmounted(() => {
                                                     isLoadingDistricts ||
                                                     !form.kabupaten
                                                 "
-                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
+                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
                                             >
                                                 <option value="">
                                                     -- Pilih Kecamatan --
@@ -3326,7 +3344,7 @@ onUnmounted(() => {
                                                     isLoadingVillages ||
                                                     !form.kecamatan
                                                 "
-                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
+                                                class="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 px-3 pr-8 text-xs sm:text-sm font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:bg-slate-100 cursor-pointer"
                                             >
                                                 <option value="">
                                                     -- Pilih Kelurahan/Desa --
@@ -3474,11 +3492,16 @@ onUnmounted(() => {
             >
                 <div
                     v-if="isDeleteModalOpen"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Konfirmasi Arsipkan Supplier"
+                    tabindex="-1"
+                    @keydown.esc="closeDeleteModal"
                     @click.self="closeDeleteModal"
-                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 flex items-center justify-center p-3 sm:p-5"
                 >
                     <div
-                        class="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-md p-6 my-auto"
+                        class="bg-white rounded-2xl shadow-lg border border-slate-200/90 w-full max-w-md p-6 my-auto"
                     >
                         <div class="flex items-start gap-3.5">
                             <div
@@ -3561,11 +3584,16 @@ onUnmounted(() => {
             >
                 <div
                     v-if="isImportModalOpen"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Import Data Supplier Excel"
+                    tabindex="-1"
+                    @keydown.esc="closeImportModal"
                     @click.self="closeImportModal"
-                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 flex items-center justify-center p-3 sm:p-5"
                 >
                     <div
-                        class="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-lg overflow-hidden my-auto"
+                        class="bg-white rounded-2xl shadow-lg border border-slate-200/90 w-full max-w-lg overflow-hidden my-auto"
                     >
                         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/70">
                             <div class="flex items-center gap-3 min-w-0">
@@ -3576,16 +3604,17 @@ onUnmounted(() => {
                                     <h3 class="text-sm sm:text-base font-extrabold text-slate-900 truncate">
                                         Import Data Supplier (Excel)
                                     </h3>
-                                    <p class="text-[11px] sm:text-xs text-slate-500 truncate">
+                                    <p class="text-[11px] sm:text-xs text-slate-600 truncate">
                                         Gunakan template pakem Excel untuk tambah / perbarui supplier massal
                                     </p>
                                 </div>
                             </div>
                             <button
                                 type="button"
+                                aria-label="Tutup modal import supplier"
                                 @click="closeImportModal"
                                 :disabled="importForm.processing"
-                                class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer disabled:opacity-50"
+                                class="p-1.5 rounded-xl text-slate-600 hover:text-slate-800 hover:bg-slate-200/60 transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 <X class="w-4 h-4" />
                             </button>
@@ -3634,6 +3663,7 @@ onUnmounted(() => {
                                     </div>
                                     <button
                                         type="button"
+                                        aria-label="Hapus file import terpilih"
                                         @click="clearImportFile"
                                         :disabled="importForm.processing"
                                         class="p-1.5 rounded-lg hover:bg-emerald-100 text-emerald-700 cursor-pointer shrink-0 disabled:opacity-50"

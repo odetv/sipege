@@ -580,6 +580,7 @@ function formatDateTimeWita(dateString) {
                                     v-if="!asOfDate"
                                     type="button"
                                     @click="emit('openHistory', item)"
+                                    aria-label="Riwayat perubahan kelompok"
                                     class="h-8 w-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                     title="Riwayat Perubahan"
                                 >
@@ -589,11 +590,12 @@ function formatDateTimeWita(dateString) {
                                     v-if="!asOfDate"
                                     type="button"
                                     @click="emit('toggleStatus', item)"
+                                    aria-label="Ubah status aktif kelompok"
                                     class="h-8 w-8 rounded-lg flex items-center justify-center shadow-2xs transition-colors cursor-pointer border"
                                     :class="
                                         item.is_aktif
                                             ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200/80'
-                                            : 'bg-slate-100 hover:bg-emerald-50 text-slate-400 hover:text-emerald-600 border-slate-200'
+                                            : 'bg-slate-100 hover:bg-emerald-50 text-slate-500 hover:text-emerald-600 border-slate-200'
                                     "
                                     :title="
                                         item.is_aktif
@@ -606,6 +608,7 @@ function formatDateTimeWita(dateString) {
                                 <button
                                     type="button"
                                     @click="emit('openDetail', item)"
+                                    aria-label="Lihat detail rincian kelompok"
                                     class="h-8 w-8 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                     title="Lihat Detail Rincian"
                                 >
@@ -619,6 +622,7 @@ function formatDateTimeWita(dateString) {
                                             item.uid || item.id,
                                         )
                                     "
+                                    aria-label="Edit data kelompok"
                                     class="h-8 w-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-600 border border-amber-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                     title="Edit Data Kelompok"
                                 >
@@ -628,6 +632,7 @@ function formatDateTimeWita(dateString) {
                                     v-if="!asOfDate"
                                     type="button"
                                     @click="emit('confirmDelete', item)"
+                                    aria-label="Arsipkan kelompok"
                                     class="h-8 w-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                     title="Arsipkan Kelompok"
                                 >

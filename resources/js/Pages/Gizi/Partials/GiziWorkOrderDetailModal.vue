@@ -1473,7 +1473,8 @@ function getSubMenuLabelForBahan(it) {
                         <button
                             type="button"
                             @click="emit('close')"
-                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                            aria-label="Tutup modal detail work order"
+                            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             <X class="h-5 w-5" />
                         </button>
@@ -1729,10 +1730,10 @@ function getSubMenuLabelForBahan(it) {
                             class="flex-1 min-w-[200px] p-3.5 bg-white rounded-xl border border-rose-200/90 shadow-2xs space-y-0.5"
                         >
                             <p
-                                class="text-[10.5px] font-black text-rose-800 uppercase tracking-wider truncate"
+                                class="text-xs font-bold text-rose-800 truncate"
                                 :title="'Sasaran Alergi: ' + al.jenis_alergi"
                             >
-                                ⚠️ Alergi: {{ al.jenis_alergi }}
+                                Alergi: {{ al.jenis_alergi }}
                             </p>
                             <p
                                 class="text-sm sm:text-base font-black text-rose-950 mt-1"
@@ -2598,28 +2599,27 @@ function getSubMenuLabelForBahan(it) {
                             </div>
                         </div>
 
-                        <!-- Rekapitulasi Baris Total Porsi Tambahan vs Sasaran PM -->
                         <div class="p-3 sm:p-4 rounded-xl bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                             <div class="space-y-0.5">
                                 <div class="flex items-center gap-2">
-                                    <span class="font-extrabold text-amber-300">⚡ Total Porsi Tambahan:</span>
-                                    <span class="font-mono font-black text-amber-200">{{ parsedPorsiTambahan.grandTotal }} Porsi</span>
-                                    <span class="text-[10px] text-slate-300">
+                                    <span class="font-bold text-amber-300">Total Porsi Tambahan:</span>
+                                    <span class="font-mono font-bold text-amber-200">{{ parsedPorsiTambahan.grandTotal }} Porsi</span>
+                                    <span class="text-xs text-slate-300">
                                         (PK: {{ parsedPorsiTambahan.totalPK }}, PB: {{ parsedPorsiTambahan.totalPB }})
                                     </span>
                                 </div>
-                                <p class="text-[10px] text-slate-400">
+                                <p class="text-xs text-slate-300">
                                     Sasaran PM Reguler (Pagu):
-                                    <strong class="text-slate-200">{{ totalPM.toLocaleString("id-ID") }} Porsi</strong>
+                                    <strong class="text-slate-100">{{ totalPM.toLocaleString("id-ID") }} Porsi</strong>
                                     (PK: {{ totalPK.toLocaleString("id-ID") }}, PB: {{ totalPB.toLocaleString("id-ID") }})
                                 </p>
                             </div>
-                            <div class="flex items-center gap-3 sm:border-l sm:border-slate-800 sm:pl-4">
+                            <div class="flex items-center gap-3 sm:border-l sm:border-slate-700 sm:pl-4">
                                 <div>
-                                    <p class="text-[9.5px] uppercase tracking-wider text-slate-400 font-bold">
+                                    <p class="text-xs font-semibold text-slate-300">
                                         Total Fisik Dimasak (Bahan Baku)
                                     </p>
-                                    <div class="text-base sm:text-lg font-black text-emerald-400">
+                                    <div class="text-base sm:text-lg font-bold text-emerald-300">
                                         {{ (totalPM + parsedPorsiTambahan.grandTotal).toLocaleString("id-ID") }} Porsi
                                         <span class="text-xs font-normal text-slate-300">
                                             (PK: {{ (totalPK + parsedPorsiTambahan.totalPK).toLocaleString("id-ID") }}, PB: {{ (totalPB + parsedPorsiTambahan.totalPB).toLocaleString("id-ID") }})
@@ -2630,11 +2630,8 @@ function getSubMenuLabelForBahan(it) {
                         </div>
                     </div>
 
-                    <!-- ========================================================================= -->
-                    <!-- 3. EVALUASI PEMENUHAN STANDAR AKG BGN -->
-                    <!-- ========================================================================= -->
                     <div
-                        class="bg-slate-50/70 rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-5"
+                        class="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-5"
                     >
                         <div
                             class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-200 pb-3"
@@ -4118,10 +4115,8 @@ function getSubMenuLabelForBahan(it) {
                                     </tfoot>
                                 </table>
                             </div>
-                            <!-- Keterangan Simbol Warna / Legenda Porsi Biaya -->
-                            <div class="mt-3 p-3 bg-slate-50/80 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
-                                <div class="flex items-center gap-1.5 font-bold text-slate-800 text-[11px]">
-                                    <span>📊</span>
+                            <div class="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+                                <div class="flex items-center gap-1.5 font-bold text-slate-800 text-xs">
                                     <span>Keterangan Indikator Porsi Biaya (PK / PB):</span>
                                 </div>
                                 <div class="flex items-center gap-4 text-[11px] font-medium flex-wrap">
@@ -4268,10 +4263,9 @@ function getSubMenuLabelForBahan(it) {
                                                                 v-if="
                                                                     smCost.is_substituted
                                                                 "
-                                                                class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-black text-[9.5px]"
+                                                                class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-bold text-xs"
                                                             >
-                                                                ★ Substitusi
-                                                                Khusus
+                                                                Substitusi Khusus
                                                             </span>
                                                         </div>
                                                         <div
@@ -4548,10 +4542,10 @@ function getSubMenuLabelForBahan(it) {
                                                                 'custom_',
                                                             ))
                                                     "
-                                                    class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-100 text-amber-800 border border-amber-300 shadow-2xs"
+                                                class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs"
                                                     title="Bahan Ditambahkan Secara Manual"
                                                 >
-                                                    ✍️ Manual
+                                                    Manual
                                                 </span>
                                             </div>
                                             <div

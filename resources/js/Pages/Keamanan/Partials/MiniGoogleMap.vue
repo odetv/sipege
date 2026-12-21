@@ -299,34 +299,31 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="relative w-full rounded-2xl overflow-hidden border border-slate-300 shadow-xs animate-in fade-in zoom-in-95 duration-200">
-        <!-- Skeleton Shimmer saat tile peta dimuat -->
+    <div class="relative w-full rounded-2xl overflow-hidden border border-slate-300 shadow-2xs">
         <div
             v-if="isMapTilesLoading"
-            class="absolute inset-0 bg-slate-100 animate-pulse flex flex-col items-center justify-center gap-1.5 z-10 pointer-events-none"
+            class="absolute inset-0 bg-slate-100 flex flex-col items-center justify-center gap-1.5 z-10 pointer-events-none"
         >
-            <MapPin class="h-6 w-6 text-slate-300" />
-            <span class="text-[10.5px] font-semibold text-slate-400">Memuat peta...</span>
+            <MapPin class="h-6 w-6 text-slate-500" aria-hidden="true" />
+            <span class="text-xs font-semibold text-slate-600">Memuat peta...</span>
         </div>
 
-        <!-- Container Peta Leaflet -->
         <div
             ref="mapContainer"
             :style="{ height: height, width: '100%' }"
             class="z-0 bg-slate-100"
         ></div>
 
-        <!-- Legend Titik Anda & SPPG di Kiri Atas -->
         <div
             v-if="hasSppgCoordinates"
             class="absolute top-2 left-2 z-10 pointer-events-none"
         >
-            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/95 backdrop-blur-xs shadow-xs border border-slate-200 text-[10px] font-bold text-slate-700">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white shadow-xs border border-slate-200 text-xs font-semibold text-slate-800">
                 <span class="flex items-center gap-1">
                     <span class="w-2.5 h-2.5 rounded-full bg-rose-600 border border-white shadow-2xs shrink-0"></span>
                     <span>{{ legendLabel }}</span>
                 </span>
-                <span class="text-blue-500 font-bold tracking-widest text-[9px]">┄┄</span>
+                <span class="text-blue-600 font-bold text-xs" aria-hidden="true">--</span>
                 <span class="flex items-center gap-1">
                     <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 border border-white shadow-2xs shrink-0"></span>
                     <span>SPPG</span>
@@ -334,22 +331,20 @@ onBeforeUnmount(() => {
             </div>
         </div>
 
-        <!-- Tombol Ganti Tipe Peta (Satelit / Jalan) di Kanan Atas -->
         <div class="absolute top-2 right-2 z-10 pointer-events-auto">
             <button
                 type="button"
                 @click="toggleMapType"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[10px] sm:text-[10.5px] font-bold shadow-xs border border-slate-200 transition-colors cursor-pointer"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold shadow-xs border border-slate-200 transition-colors cursor-pointer"
             >
-                <Layers class="h-3 w-3 text-slate-600" />
+                <Layers class="h-3 w-3 text-slate-600" aria-hidden="true" />
                 <span>{{ mapType === 'roadmap' ? 'Satelit' : 'Jalan' }}</span>
             </button>
         </div>
 
-        <!-- Floating Bar Koordinat & Google Maps Link di Bawah Peta -->
         <div class="absolute bottom-2 left-2 right-2 z-10 flex items-center justify-between gap-1.5 pointer-events-auto">
-            <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/85 backdrop-blur-xs text-[10px] sm:text-[10.5px] font-bold text-white shadow-xs border border-white/20 truncate">
-                <span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0 animate-pulse"></span>
+            <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 text-xs font-semibold text-white shadow-xs border border-slate-700 truncate">
+                <span class="h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>
                 <span class="font-mono truncate">{{ Number(latitude).toFixed(6) }}, {{ Number(longitude).toFixed(6) }}</span>
             </span>
 

@@ -12,7 +12,6 @@ import {
     ChevronRight,
     ExternalLink,
     ShieldAlert,
-    Sparkles,
 } from "lucide-vue-next";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 
@@ -101,20 +100,25 @@ function getDistStatusBadge(status) {
     <Teleport to="body">
         <div
             v-if="isOpen"
-            class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 transition-all"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Detail Work Order dan Distribusi"
+            tabindex="-1"
+            @keydown.esc="$emit('close')"
+            class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
             style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             @click.self="$emit('close')"
         >
         <div
-            class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+            class="bg-white rounded-xl shadow-lg border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden"
         >
-            <!-- ─── MODAL HEADER ───────────────────────────────────────────── -->
+            <!-- Modal Header -->
             <div
-                class="px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-between"
+                class="px-5 py-4 border-b border-slate-800 bg-slate-900 text-white flex items-center justify-between"
             >
                 <div class="flex items-center gap-3">
                     <div
-                        class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400"
+                        class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300"
                     >
                         <Utensils v-if="mode === 'date'" class="w-5 h-5" />
                         <Building2 v-else class="w-5 h-5" />
@@ -128,7 +132,7 @@ function getDistStatusBadge(status) {
                             </h3>
                             <span
                                 v-if="selectedDate"
-                                class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                                class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-500/30"
                             >
                                 {{ formatTanggalIndo(selectedDate) }}
                             </span>
@@ -149,23 +153,22 @@ function getDistStatusBadge(status) {
 
                 <button
                     type="button"
+                    aria-label="Tutup modal detail work order"
                     @click="$emit('close')"
-                    class="w-8 h-8 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/60 flex items-center justify-center transition-colors cursor-pointer"
+                    class="w-8 h-8 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700/60 flex items-center justify-center transition-colors cursor-pointer"
                 >
                     <X class="w-5 h-5" />
                 </button>
             </div>
 
-            <!-- ─── MODAL BODY ─────────────────────────────────────────────── -->
+            <!-- Modal Body -->
             <div class="p-5 sm:p-6 overflow-y-auto space-y-5 text-slate-700 text-xs">
-                <!-- ========================================================= -->
-                <!-- MODE 1: DETAIL WORK ORDER HARIAN (PER TANGGAL)            -->
-                <!-- ========================================================= -->
+                <!-- Mode 1: Detail Work Order Harian (per tanggal) -->
                 <template v-if="mode === 'date'">
                     <div v-if="selectedWo" class="space-y-4">
                         <!-- WO Highlight Card -->
                         <div
-                            class="p-4 rounded-xl bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/50 border border-emerald-200/80 shadow-2xs"
+                            class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/80 shadow-2xs"
                         >
                             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                 <div>
@@ -338,18 +341,16 @@ function getDistStatusBadge(status) {
                     </div>
 
                     <!-- State jika tidak ada WO pada tanggal ini -->
-                    <div v-else class="py-12 text-center text-slate-400 flex flex-col items-center justify-center gap-2">
-                        <AlertCircle class="w-10 h-10 text-slate-300" />
-                        <div class="text-sm font-bold text-slate-600">Belum Ada Work Order (WO) untuk Tanggal Ini</div>
-                        <div class="text-xs text-slate-400 max-w-sm">
+                    <div v-else class="py-12 text-center text-slate-600 flex flex-col items-center justify-center gap-2">
+                        <AlertCircle class="w-10 h-10 text-slate-400" />
+                        <div class="text-sm font-bold text-slate-700">Belum Ada Work Order (WO) untuk Tanggal Ini</div>
+                        <div class="text-xs text-slate-600 max-w-sm">
                             Tidak ditemukan data rancangan menu dan alokasi penerima manfaat untuk tanggal {{ formatTanggalIndo(selectedDate) }}.
                         </div>
                     </div>
                 </template>
 
-                <!-- ========================================================= -->
-                <!-- MODE 2: DETAIL ALOKASI KPM SPESIFIK PADA TANGGAL INI      -->
-                <!-- ========================================================= -->
+                <!-- Mode 2: Detail Alokasi KPM Spesifik pada Tanggal Ini -->
                 <template v-else-if="mode === 'cell'">
                     <div v-if="selectedKpm" class="space-y-4">
                         <!-- Profil KPM Header Card -->
@@ -385,7 +386,7 @@ function getDistStatusBadge(status) {
                         </div>
 
                         <!-- Info Work Order pada Tanggal Ini -->
-                        <div v-if="selectedDetail?.has_wo" class="p-4 rounded-xl bg-gradient-to-r from-emerald-50/80 via-white to-teal-50/60 border border-emerald-200 shadow-2xs space-y-3">
+                        <div v-if="selectedDetail?.has_wo" class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 shadow-2xs space-y-3">
                             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                 <div>
                                     <div class="flex items-center gap-2">
@@ -505,9 +506,7 @@ function getDistStatusBadge(status) {
                     </div>
                 </template>
 
-                <!-- ========================================================= -->
-                <!-- MODE 3: REKAP RIWAYAT KPM DI SELURUH TANGGAL PERIODE      -->
-                <!-- ========================================================= -->
+                <!-- Mode 3: Rekap Riwayat KPM di Seluruh Tanggal Periode -->
                 <template v-else-if="mode === 'kpm'">
                     <div v-if="selectedKpm" class="space-y-4">
                         <!-- Profil KPM Header -->
@@ -620,10 +619,10 @@ function getDistStatusBadge(status) {
                 </template>
             </div>
 
-            <!-- ─── MODAL FOOTER ───────────────────────────────────────────── -->
+            <!-- Modal Footer -->
             <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
-                <div class="text-[11px] text-slate-500 flex items-center gap-1.5">
-                    <Sparkles class="w-3.5 h-3.5 text-emerald-600" />
+                <div class="text-[11px] text-slate-600 flex items-center gap-1.5">
+                    <CheckCircle2 class="w-3.5 h-3.5 text-emerald-600" />
                     <span>Data distribusi otomatis terintegrasi dengan modul Work Order & Perencanaan Gizi.</span>
                 </div>
 

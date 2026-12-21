@@ -492,18 +492,20 @@ function openReceipt(item) {
     const hari = Number(item.hari_distribusi ?? item.hari_operasional) || 0;
     const amount = Number(item.amount) || 0;
     if (hari <= 0 || amount <= 0) {
-        alert(`Titik sasaran "${item.nama_kelompok}" tidak menerima MBG pada tanggal/periode ini sehingga tidak memiliki kuitansi insentif.`);
+        actionErrorMsg.value = `Titik sasaran "${item.nama_kelompok}" tidak menerima MBG pada tanggal/periode ini sehingga tidak memiliki kuitansi insentif.`;
         return;
     }
+    actionErrorMsg.value = "";
     selectedReceiptItem.value = item;
     showReceiptModal.value = true;
 }
 
 function printAllReceipts() {
     if (selectedRows.value.length === 0 && editableItems.value.length === 0) {
-        alert("Tidak ada titik sasaran untuk mengunduh kuitansi.");
+        actionErrorMsg.value = "Tidak ada titik sasaran untuk mengunduh kuitansi.";
         return;
     }
+    actionErrorMsg.value = "";
     selectedReceiptItem.value = null;
     showReceiptModal.value = true;
 }
@@ -525,9 +527,8 @@ async function handleExportExcel() {
             endDate: tanggalSelesai.value,
             unitSppg: props.unitSppg,
         });
-    } catch (err) {
-        console.error("Gagal export Excel:", err);
-        alert("Terjadi kesalahan saat mengekspor Excel.");
+    } catch {
+        actionErrorMsg.value = "Terjadi kesalahan saat mengekspor Excel.";
     } finally {
         isExporting.value = false;
     }
@@ -536,8 +537,10 @@ async function handleExportExcel() {
 // ─── Ekspor Excel Template Resmi Daftar Relawan Harian (.XLSX) ─────────────────
 const isExportingRelawan = ref(false);
 const exportRelawanSuccess = ref(false);
+const actionErrorMsg = ref("");
 
 async function handleExportRelawanExcel() {
+    actionErrorMsg.value = "";
     // Ambil data yang terdistribusi (hari_distribusi > 0 dan amount > 0)
     const selectedDistributed = selectedRows.value.filter(
         (it) => (parseInt(it.hari_distribusi, 10) || 0) > 0 && (Number(it.amount) || 0) > 0
@@ -549,7 +552,7 @@ async function handleExportRelawanExcel() {
         );
 
     if (candidates.length === 0) {
-        alert("Tidak ada sasaran sekolah atau posyandu yang memiliki catatan distribusi (hari distribusi > 0) pada periode/rentang tanggal ini.");
+        actionErrorMsg.value = "Tidak ada sasaran sekolah atau posyandu yang memiliki catatan distribusi (hari distribusi > 0) pada periode/rentang tanggal ini.";
         return;
     }
 
@@ -576,7 +579,7 @@ async function handleExportRelawanExcel() {
         });
 
         if (flattenedItems.length === 0) {
-            alert("Tidak ada sasaran sekolah atau posyandu yang terdistribusi aktif (hari distribusi > 0) untuk diekspor ke format Payroll ERP.");
+            actionErrorMsg.value = "Tidak ada sasaran sekolah atau posyandu yang terdistribusi aktif (hari distribusi > 0) untuk diekspor ke format Payroll ERP.";
             isExportingRelawan.value = false;
             return;
         }
@@ -645,7 +648,6 @@ async function handleExportRelawanExcel() {
             exportRelawanSuccess.value = false;
         }, 5000);
     } catch (err) {
-        console.error("Gagal export Payroll ERP Insentif PIC KPM:", err);
         let errorMsg = "Terjadi kesalahan saat mengekspor Payroll ERP Insentif PIC KPM.";
         if (err.response?.data instanceof Blob) {
             try {
@@ -661,7 +663,7 @@ async function handleExportRelawanExcel() {
         } else if (err.message) {
             errorMsg = err.message;
         }
-        alert(errorMsg);
+        actionErrorMsg.value = errorMsg;
     } finally {
         isExportingRelawan.value = false;
     }
@@ -726,7 +728,6 @@ async function confirmAjukanPembayaranInsentif() {
         };
         showResultModal.value = true;
     } catch (err) {
-        console.error("Gagal mengajukan pembayaran insentif:", err);
         const errMsg = err.response?.data?.message || err.response?.data?.error || "Terjadi kesalahan saat mengajukan pembayaran insentif ke Menu Transaksi.";
         resultModalData.value = {
             title: "Gagal Mengajukan Pembayaran",
@@ -777,24 +778,42 @@ async function confirmAjukanPembayaranInsentif() {
                 @ajukanPembayaran="handleAjukanPembayaranInsentif"
             />
 
+            <!-- Banner Alert Error Aksi -->
+            <div
+                v-if="actionErrorMsg"
+                role="alert"
+                class="flex items-center justify-between p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs shadow-2xs"
+            >
+                <p class="font-semibold">{{ actionErrorMsg }}</p>
+                <button
+                    type="button"
+                    @click="actionErrorMsg = ''"
+                    aria-label="Tutup pesan galat"
+                    class="p-1 rounded-md text-rose-700 hover:bg-rose-100 cursor-pointer"
+                >
+                    <X class="h-4 w-4" />
+                </button>
+            </div>
+
             <!-- Relawan Harian Insentif Download Success Alert -->
             <div
                 v-if="exportRelawanSuccess"
-                class="flex items-center justify-between p-4 rounded-xl bg-blue-50 border border-blue-300 text-blue-900 text-xs shadow-2xs animate-in fade-in duration-200"
+                class="flex items-center justify-between p-4 rounded-xl bg-blue-50 border border-blue-300 text-blue-900 text-xs shadow-2xs"
             >
                 <div class="flex items-center gap-2.5">
                     <CheckCircle2 class="h-5 w-5 text-blue-600 shrink-0" />
                     <div>
                         <p class="font-bold">File Payroll ERP Insentif PIC KPM Berhasil Diunduh!</p>
                         <p class="text-[11px] text-blue-700 mt-0.5">
-                            File format Payroll ERP telah terisi data nominatif nama sekolah/posyandu, PIC, peran (PJ Satuan Pendidikan & Kader Posyandu), hari distribusi, tarif insentif harian, metode Tunai, dan rekap per peran otomatis.
+                            File format Payroll ERP telah terisi data nominatif nama sekolah/posyandu, PIC, peran (PJ Satuan Pendidikan &amp; Kader Posyandu), hari distribusi, tarif insentif harian, metode Tunai, dan rekap per peran otomatis.
                         </p>
                     </div>
                 </div>
                 <button
                     type="button"
                     @click="exportRelawanSuccess = false"
-                    class="p-1 rounded-md text-blue-600 hover:bg-blue-100/60"
+                    aria-label="Tutup pesan berhasil ekspor"
+                    class="p-1 rounded-md text-blue-700 hover:bg-blue-100/60 cursor-pointer"
                 >
                     <X class="h-4 w-4" />
                 </button>
@@ -866,8 +885,9 @@ async function confirmAjukanPembayaranInsentif() {
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal konfirmasi pengajuan"
                         @click="showAjukanModal = false"
-                        class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
+                        class="p-1.5 text-slate-600 hover:text-slate-800 rounded-lg hover:bg-slate-100 cursor-pointer"
                     >
                         <X class="h-4 w-4" />
                     </button>
@@ -887,19 +907,19 @@ async function confirmAjukanPembayaranInsentif() {
                 <!-- Rincian Parameter Pengajuan -->
                 <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2.5">
                     <div class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Periode Pembayaran:</span>
+                        <span class="text-slate-600 font-semibold">Periode Pembayaran:</span>
                         <span class="font-bold text-slate-800">{{ labelSiklus || `${tanggalMulai} s/d ${tanggalSelesai}` }}</span>
                     </div>
                     <div class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Titik Sasaran Terlayani:</span>
+                        <span class="text-slate-600 font-semibold">Titik Sasaran Terlayani:</span>
                         <span class="font-bold text-slate-800">{{ selectedTitikCount }} Titik</span>
                     </div>
                     <div class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Total Penerima Manfaat:</span>
+                        <span class="text-slate-600 font-semibold">Total Penerima Manfaat:</span>
                         <span class="font-bold text-slate-800">{{ totalPenerimaJiwa.toLocaleString('id-ID') }} PM</span>
                     </div>
                     <div class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Metode Pembayaran:</span>
+                        <span class="text-slate-600 font-semibold">Metode Pembayaran:</span>
                         <span class="font-bold text-slate-800">Tunai Langsung</span>
                     </div>
                     <div class="flex items-baseline justify-between pt-2 border-t border-slate-200">
@@ -936,7 +956,7 @@ async function confirmAjukanPembayaranInsentif() {
         <Modal :show="showResultModal" @close="showResultModal = false" max-width="md">
             <div class="p-6 text-center space-y-4">
                 <div
-                    class="mx-auto flex items-center justify-center h-14 w-14 rounded-full"
+                    class="mx-auto flex items-center justify-center h-14 w-14 rounded-xl"
                     :class="resultModalData.isError ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-600'"
                 >
                     <AlertCircle v-if="resultModalData.isError" class="h-8 w-8" />
@@ -948,7 +968,7 @@ async function confirmAjukanPembayaranInsentif() {
                         {{ resultModalData.title }}
                     </h3>
                     <div v-if="resultModalData.nomorTransaksi">
-                        <span class="text-xs font-mono font-bold text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200 inline-block">
+                        <span class="text-xs font-mono font-bold text-amber-800 bg-amber-50 px-3 py-1 rounded-md border border-amber-200 inline-block">
                             {{ resultModalData.nomorTransaksi }}
                         </span>
                     </div>
@@ -963,10 +983,10 @@ async function confirmAjukanPembayaranInsentif() {
                     class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-left text-[11px] text-slate-600 space-y-1"
                 >
                     <div class="font-bold text-slate-800 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                        <span class="w-2 h-2 rounded-sm bg-amber-600"></span>
                         <span>Status Saat Ini: Ditunda</span>
                     </div>
-                    <p class="text-slate-500">
+                    <p class="text-slate-600">
                         Data telah masuk ke <b>Menu Keuangan &rarr; Sub Menu Transaksi</b>. Silakan review dan setujui transaksi tersebut agar sah mengurangi saldo kas operasional.
                     </p>
                 </div>

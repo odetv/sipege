@@ -119,7 +119,7 @@ async function selectFtaFile(filename) {
                     customFtaItemsMap.value[filename] = json.data;
                 }
             } catch (err) {
-                console.error("Gagal memuat file FTA:", err);
+                isFtaLoading.value = false;
             } finally {
                 isFtaLoading.value = false;
             }
@@ -187,7 +187,7 @@ watch(tkpiSearchQuery, (newVal) => {
                     }
                 }
             } catch (err) {
-                console.error("FatSecret search error:", err);
+                fatsecretApiError.value = { code: "NETWORK", message: "Gagal terhubung ke layanan FatSecret." };
             } finally {
                 isFatsecretSearching.value = false;
             }
@@ -483,72 +483,71 @@ function formatVal(val) {
                 </div>
             </CardHeader>
             <CardContent className="p-4 sm:p-5 space-y-4">
-                <!-- Control Bar Khusus Database NutriSurvey Multi-Negara -->
                 <div
                     v-if="selectedSource === 'fta'"
-                    class="p-3.5 rounded-xl bg-gradient-to-r from-emerald-50 via-teal-50/50 to-slate-50 border border-emerald-200 shadow-2xs space-y-2.5 overflow-hidden"
+                    class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 shadow-2xs space-y-2.5 overflow-hidden"
                 >
                     <div
                         class="flex flex-col lg:flex-row lg:items-center justify-between gap-3"
                     >
                         <div class="flex items-center gap-2.5 min-w-0">
                             <div
-                                class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs"
+                                class="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-2xs"
                             >
-                                <Globe class="w-4 h-4" />
+                                <Globe class="w-4 h-4" aria-hidden="true" />
                             </div>
                             <div class="min-w-0">
                                 <div
-                                    class="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-2 flex-wrap"
+                                    class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2 flex-wrap"
                                 >
                                     <span>Database NutriSurvey Internasional</span>
                                     <span
-                                        class="text-[10px] px-2 py-0.5 rounded-md bg-emerald-600 text-white font-bold shrink-0"
+                                        class="text-xs px-2 py-0.5 rounded-md bg-emerald-700 text-white font-semibold shrink-0"
                                     >
                                         {{ nutrisurveyFiles.length || 17 }} Negara Tersedia
                                     </span>
                                 </div>
-                                <div class="text-[11px] text-slate-600 mt-0.5">
+                                <div class="text-xs text-slate-700 mt-0.5">
                                     Pilih database komposisi pangan negara acuan (.fta / .dat):
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Selector Dropdown & Tombol Katalog -->
                         <div class="flex items-center gap-2 w-full lg:w-auto min-w-0">
+                            <label class="sr-only" for="select-fta-file">Pilih database komposisi pangan negara</label>
                             <select
+                                id="select-fta-file"
                                 :value="activeFtaFile"
                                 @change="(e) => selectFtaFile(e.target.value)"
                                 :disabled="isFtaLoading"
-                                class="h-10 px-3.5 text-xs font-bold rounded-xl border border-emerald-300 hover:border-emerald-500 text-slate-800 bg-white shadow-2xs outline-none cursor-pointer focus:ring-2 focus:ring-emerald-500/20 flex-1 lg:flex-initial lg:w-[320px] min-w-0 truncate"
+                                class="h-10 px-3.5 text-xs font-semibold rounded-xl border border-emerald-300 hover:border-emerald-500 text-slate-800 bg-white shadow-2xs cursor-pointer flex-1 lg:flex-initial lg:w-[320px] min-w-0 truncate"
                             >
                                 <option
                                     v-for="f in nutrisurveyFiles"
                                     :key="f.filename"
                                     :value="f.filename"
                                 >
-                                    {{ f.flag }} {{ f.country }} — {{ f.filename }} ({{ f.count.toLocaleString('id-ID') }} Bahan)
+                                    {{ f.flag }} {{ f.country }} - {{ f.filename }} ({{ f.count.toLocaleString('id-ID') }} Bahan)
                                 </option>
                             </select>
 
                             <button
                                 type="button"
                                 @click="isFtaModalOpen = true"
-                                class="h-10 px-3.5 rounded-xl border border-emerald-300 hover:border-emerald-500 bg-white hover:bg-emerald-50 text-emerald-800 text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+                                class="h-10 px-3.5 rounded-xl border border-emerald-300 hover:border-emerald-500 bg-white hover:bg-emerald-50 text-emerald-800 text-xs font-semibold transition-colors shadow-2xs cursor-pointer flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
                                 title="Lihat Daftar Lengkap Seluruh Database FTA"
                             >
-                                <Layers class="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <Layers class="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
                                 <span>Lihat Semua</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- Loading Indicator saat ganti FTA -->
                     <div
                         v-if="isFtaLoading"
-                        class="flex items-center gap-2 text-xs font-bold text-emerald-700 animate-pulse pt-1"
+                        class="flex items-center gap-2 text-xs font-semibold text-emerald-800 pt-1"
                     >
-                        <Loader2 class="w-3.5 h-3.5 animate-spin" />
+                        <Loader2 class="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                         <span
                             >Memuat dan mem-parsing database {{ activeFtaInfo.country }} ({{
                                 activeFtaFile
@@ -945,40 +944,44 @@ function formatVal(val) {
             </div>
         </div>
 
-        <!-- MODAL RINCIAN SELURUH DATABASE FTA NUTRISURVEY -->
         <Teleport to="body">
             <div
                 v-if="isFtaModalOpen"
-                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="fta-catalog-modal-title"
+                @keydown.esc="isFtaModalOpen = false"
+                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/60 flex items-center justify-center p-3 sm:p-5" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 @click.self="isFtaModalOpen = false"
             >
                 <div
-                    class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden my-auto"
+                    class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden my-auto"
                 >
                 <div
-                    class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60"
+                    class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50"
                 >
                     <div class="flex items-center gap-2.5">
                         <div
-                            class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs"
+                            class="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-2xs"
                         >
-                            <Globe class="w-4 h-4" />
+                            <Globe class="w-4 h-4" aria-hidden="true" />
                         </div>
                         <div>
-                            <h3 class="text-base font-bold text-slate-900">
+                            <h3 id="fta-catalog-modal-title" class="text-base font-bold text-slate-900">
                                 Katalog Database NutriSurvey Internasional
                             </h3>
-                            <p class="text-xs text-slate-500">
+                            <p class="text-xs text-slate-600">
                                 Tersedia {{ nutrisurveyFiles.length || 17 }} basis data komposisi pangan dari berbagai negara
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup katalog database"
                         @click="isFtaModalOpen = false"
-                        class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-all cursor-pointer"
+                        class="h-10 w-10 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                     >
-                        <X class="w-5 h-5" />
+                        <X class="w-5 h-5" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -986,18 +989,19 @@ function formatVal(val) {
                     <div
                         class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5"
                     >
-                        <div
+                        <button
                             v-for="item in nutrisurveyFiles"
                             :key="item.filename"
+                            type="button"
                             @click="
                                 selectFtaFile(item.filename);
                                 isFtaModalOpen = false;
                             "
                             :class="[
-                                'p-3 rounded-xl border text-left transition-all cursor-pointer relative group flex flex-col justify-between',
+                                'p-3 rounded-xl border text-left transition-colors cursor-pointer relative group flex flex-col justify-between w-full',
                                 activeFtaFile === item.filename
-                                    ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-500/20 shadow-xs'
-                                    : 'bg-white border-slate-200 hover:border-emerald-300 hover:bg-slate-50/80',
+                                    ? 'bg-emerald-50 border-emerald-600 ring-2 ring-emerald-500/20 shadow-2xs'
+                                    : 'bg-white border-slate-200 hover:border-emerald-400 hover:bg-slate-50',
                             ]"
                         >
                             <div class="flex items-start justify-between gap-2">
@@ -1030,24 +1034,24 @@ function formatVal(val) {
                                 <span class="font-bold text-slate-700">
                                     {{ item.count.toLocaleString("id-ID") }} Bahan
                                 </span>
-                                <span class="text-slate-400 font-mono text-[10px]">
+                                <span class="text-slate-600 font-mono text-xs">
                                     {{ item.size_formatted }}
                                 </span>
                             </div>
-                        </div>
+                        </button>
                     </div>
                 </div>
 
                 <div
-                    class="p-3.5 sm:p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500"
+                    class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-600"
                 >
-                    <span class="text-[11px] text-slate-500">
-                        *Klik pada salah satu negara untuk mengaktifkan database komposisi pangannya.
+                    <span class="text-xs text-slate-600">
+                        Klik pada salah satu negara untuk mengaktifkan database komposisi pangannya.
                     </span>
                     <button
                         type="button"
                         @click="isFtaModalOpen = false"
-                        class="px-4 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold transition-all cursor-pointer"
+                        class="h-9 px-4 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 font-semibold transition-colors cursor-pointer"
                     >
                         Tutup
                     </button>

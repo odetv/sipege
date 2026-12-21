@@ -13,7 +13,7 @@ import {
     Plus,
     Search,
     Edit3,
-    Cpu,
+    Layers,
     PenTool,
     Eye,
     Trash2,
@@ -610,11 +610,11 @@ const totalManual = computed(
                 class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs"
             >
                 <div>
-                    <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                        <FileSpreadsheet class="h-5 w-5 text-primary" />
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <FileSpreadsheet class="h-5 w-5 text-blue-700" aria-hidden="true" />
                         <span>Daftar Work Order Produksi MBG</span>
-                    </h2>
-                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
                         Menampilkan seluruh riwayat dan status produksi Work Order SPPG.
                     </p>
                 </div>
@@ -622,9 +622,9 @@ const totalManual = computed(
                 <div class="flex items-center gap-2">
                     <Link
                         :href="route('work-order.buat')"
-                        class="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer shrink-0"
+                        class="h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer shrink-0"
                     >
-                        <Plus class="h-4 w-4" />
+                        <Plus class="h-4 w-4" aria-hidden="true" />
                         <span>Buat WO Baru</span>
                     </Link>
                 </div>
@@ -654,28 +654,28 @@ const totalManual = computed(
             <!-- Quick Stats & Filter Bar -->
             <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pb-3 border-b border-slate-100">
-                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between">
                         <div>
-                            <span class="text-[11px] font-bold text-slate-500 uppercase">Total Work Order</span>
-                            <h4 class="text-lg font-black text-slate-900">{{ totalWo }}</h4>
+                            <span class="text-xs font-semibold text-slate-600">Total Work Order</span>
+                            <h4 class="text-lg font-bold text-slate-900 tabular-nums">{{ totalWo }}</h4>
                         </div>
-                        <FileSpreadsheet class="h-6 w-6 text-slate-400" />
+                        <FileSpreadsheet class="h-6 w-6 text-slate-500" aria-hidden="true" />
                     </div>
 
-                    <div class="p-3 rounded-2xl bg-blue-50/70 border border-blue-100 flex items-center justify-between">
+                    <div class="p-3 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-between">
                         <div>
-                            <span class="text-[11px] font-bold text-blue-700 uppercase">Metode Otomatis</span>
-                            <h4 class="text-lg font-black text-blue-900">{{ totalSistem }}</h4>
+                            <span class="text-xs font-semibold text-blue-800">Metode Otomatis</span>
+                            <h4 class="text-lg font-bold text-blue-900 tabular-nums">{{ totalSistem }}</h4>
                         </div>
-                        <Cpu class="h-6 w-6 text-blue-500" />
+                        <Layers class="h-6 w-6 text-blue-700" aria-hidden="true" />
                     </div>
 
-                    <div class="p-3 rounded-2xl bg-amber-50/70 border border-amber-100 flex items-center justify-between">
+                    <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between">
                         <div>
-                            <span class="text-[11px] font-bold text-amber-700 uppercase">Metode Manual</span>
-                            <h4 class="text-lg font-black text-amber-900">{{ totalManual }}</h4>
+                            <span class="text-xs font-semibold text-amber-800">Metode Manual</span>
+                            <h4 class="text-lg font-bold text-amber-900 tabular-nums">{{ totalManual }}</h4>
                         </div>
-                        <PenTool class="h-6 w-6 text-amber-500" />
+                        <PenTool class="h-6 w-6 text-amber-700" aria-hidden="true" />
                     </div>
                 </div>
 
@@ -689,38 +689,45 @@ const totalManual = computed(
                     :periodes="periodes"
                 />
 
-                <!-- Baris 3: Search and Dropdown Filter (Metode & Status) -->
-                <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1 border-t border-slate-100">
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1 border-t border-slate-200">
                     <div class="relative w-full sm:w-80">
-                        <Search class="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <Search class="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+                        <label class="sr-only" for="wo-daftar-search">Cari Work Order</label>
                         <input
+                            id="wo-daftar-search"
                             v-model="searchQuery"
                             type="text"
                             placeholder="Cari nomor WO, menu, atau tanggal..."
-                            class="w-full pl-9 pr-7 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all placeholder:text-slate-400 font-medium"
+                            class="w-full h-10 pl-9 pr-8 bg-slate-50 border border-slate-200 rounded-xl text-xs transition-colors placeholder:text-slate-500 text-slate-800 font-medium"
                         />
                         <button
                             v-if="searchQuery"
+                            type="button"
+                            aria-label="Hapus pencarian"
                             @click="searchQuery = ''"
-                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
                         >
-                            <X class="h-3 w-3" />
+                            <X class="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                     </div>
 
                     <div class="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto">
+                        <label class="sr-only" for="wo-filter-metode">Filter metode</label>
                         <select
+                            id="wo-filter-metode"
                             v-model="filterMetode"
-                            class="w-full sm:w-auto min-w-0 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none cursor-pointer truncate"
+                            class="w-full h-10 sm:w-auto min-w-0 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer truncate"
                         >
                             <option value="all">Semua Metode</option>
                             <option value="sistem">Metode Otomatis</option>
                             <option value="manual">Metode Manual</option>
                         </select>
 
+                        <label class="sr-only" for="wo-filter-status">Filter status</label>
                         <select
+                            id="wo-filter-status"
                             v-model="filterStatus"
-                            class="w-full sm:w-auto min-w-0 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none cursor-pointer truncate"
+                            class="w-full h-10 sm:w-auto min-w-0 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer truncate"
                         >
                             <option value="all">Semua Status</option>
                             <option value="Draft">Draft</option>
@@ -859,35 +866,35 @@ const totalManual = computed(
                                     </div>
                                     <span
                                         :class="[
-                                            'px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider shrink-0',
+                                            'px-2 py-0.5 rounded-md text-xs font-semibold shrink-0',
                                             wo.metode_wo === 'manual'
                                                 ? 'bg-amber-100 text-amber-900 border border-amber-300'
                                                 : 'bg-blue-100 text-blue-900 border border-blue-300',
                                         ]"
                                     >
-                                        {{ wo.metode_wo === 'manual' ? '✍️ Manual' : '⚙️ Otomatis' }}
+                                        {{ wo.metode_wo === 'manual' ? 'Manual' : 'Otomatis' }}
                                     </span>
                                 </div>
 
-                                <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+                                <div class="grid grid-cols-2 gap-2 text-xs text-slate-600 pt-1 border-t border-slate-100">
                                     <div>
-                                        <span>📅 Tanggal:</span>
-                                        <strong class="block text-slate-700 font-bold">{{ formatTanggalIndo(wo.tanggal_distribusi) }}</strong>
+                                        <span>Tanggal:</span>
+                                        <strong class="block text-slate-800 font-semibold">{{ formatTanggalIndo(wo.tanggal_distribusi) }}</strong>
                                     </div>
                                     <div>
-                                        <span>🎯 Sasaran PM:</span>
-                                        <strong class="block text-slate-700 font-bold">{{ wo.total_pm }} Porsi</strong>
+                                        <span>Sasaran PM:</span>
+                                        <strong class="block text-slate-800 font-semibold tabular-nums">{{ wo.total_pm }} Porsi</strong>
                                     </div>
                                 </div>
 
                                 <div class="flex flex-wrap items-center gap-1.5 pt-1">
                                     <div class="flex items-center gap-1">
-                                        <span class="text-[10px] text-slate-400 font-bold">Status:</span>
+                                        <span class="text-xs text-slate-600 font-semibold">Status:</span>
                                         <button
                                             type="button"
                                             @click.stop="handleUpdateStatus(wo, (wo.status === 'Siap Produksi' ? 'Draft' : 'Siap Produksi'))"
                                             :class="[
-                                                'px-2 py-0.5 rounded-full text-[10.5px] font-bold uppercase transition-all hover:scale-105 cursor-pointer shadow-2xs',
+                                                'px-2 py-0.5 rounded-md text-xs font-semibold transition-colors cursor-pointer shadow-2xs',
                                                 wo.status === 'Disetujui' || wo.status === 'Completed' || wo.status === 'Siap Produksi'
                                                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                                                     : wo.status === 'In Progress'
@@ -900,45 +907,43 @@ const totalManual = computed(
                                         </button>
                                     </div>
 
-                                    <!-- Badge Indikator Porsi Tambahan -->
                                     <span
                                         v-if="isPorsiTambahanIncomplete(wo.porsi_tambahan)"
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200"
                                         title="Porsi tambahan belum diisi lengkap (wajib dilengkapi)"
                                     >
-                                        <AlertCircle class="h-3 w-3 text-rose-500 shrink-0" />
+                                        <AlertCircle class="h-3 w-3 text-rose-600 shrink-0" aria-hidden="true" />
                                         <span>Porsi Tambahan Kosong</span>
                                     </span>
                                     <span
                                         v-else
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200"
                                         title="Total porsi tambahan produksi yang telah dialokasikan"
                                     >
-                                        <span>⚡ Tambahan: {{ getTotalPorsiTambahan(wo.porsi_tambahan) }} Porsi</span>
+                                        <span>Tambahan: {{ getTotalPorsiTambahan(wo.porsi_tambahan) }} Porsi</span>
                                     </span>
                                 </div>
                             </div>
 
                             <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 flex-wrap" @click.stop>
-                                <!-- Tombol Cepat Siap Produksi / Draft -->
                                 <button
                                     v-if="wo.status === 'Draft' || !wo.status"
                                     type="button"
                                     @click="handleUpdateStatus(wo, 'Siap Produksi')"
-                                    class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs hover:shadow-xs"
+                                    class="h-9 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
                                     title="Klik untuk langsung mengaktifkan status WO ini menjadi Siap Produksi"
                                 >
-                                    <CheckCircle2 class="h-3.5 w-3.5" />
+                                    <CheckCircle2 class="h-3.5 w-3.5" aria-hidden="true" />
                                     <span>Siap Produksi</span>
                                 </button>
                                 <button
                                     v-else-if="wo.status === 'Siap Produksi'"
                                     type="button"
                                     @click="handleUpdateStatus(wo, 'Draft')"
-                                    class="px-2 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-xs flex items-center gap-1 transition-all cursor-pointer"
+                                    class="h-9 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center gap-1 transition-colors cursor-pointer"
                                     title="Klik untuk mengembalikan status WO ini ke Draft"
                                 >
-                                    <RotateCcw class="h-3 w-3 text-slate-500" />
+                                    <RotateCcw class="h-3 w-3 text-slate-600" aria-hidden="true" />
                                     <span>Draft</span>
                                 </button>
 
@@ -946,28 +951,30 @@ const totalManual = computed(
                                     type="button"
                                     @click="handleEditWo(wo)"
                                     :class="[
-                                        'p-2 rounded-xl transition-colors cursor-pointer text-xs font-bold flex items-center gap-1.5',
+                                        'h-9 px-3 rounded-xl transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1.5',
                                         isPorsiTambahanIncomplete(wo.porsi_tambahan)
-                                            ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-black'
-                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700',
+                                            ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold'
+                                            : 'bg-slate-100 hover:bg-slate-200 text-slate-800',
                                     ]"
                                     :title="wo.metode_wo === 'manual' ? 'Edit Work Order Manual' : 'Edit di Rancang Menu'"
                                 >
                                     <AlertCircle
                                         v-if="isPorsiTambahanIncomplete(wo.porsi_tambahan)"
-                                        class="h-3.5 w-3.5 text-rose-600 shrink-0 animate-pulse"
+                                        class="h-3.5 w-3.5 text-rose-700 shrink-0"
+                                        aria-hidden="true"
                                     />
-                                    <Edit3 v-else class="h-3.5 w-3.5" />
+                                    <Edit3 v-else class="h-3.5 w-3.5" aria-hidden="true" />
                                     <span>{{ isPorsiTambahanIncomplete(wo.porsi_tambahan) ? 'Lengkapi Porsi' : 'Edit' }}</span>
                                 </button>
 
                                 <button
                                     type="button"
+                                    aria-label="Hapus Work Order"
                                     @click="handleDeleteWo(wo)"
-                                    class="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors cursor-pointer"
+                                    class="h-9 w-9 flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors cursor-pointer"
                                     title="Hapus Work Order Ini"
                                 >
-                                    <Trash2 class="h-3.5 w-3.5" />
+                                    <Trash2 class="h-4 w-4" aria-hidden="true" />
                                 </button>
                             </div>
                         </div>
@@ -1152,10 +1159,9 @@ const totalManual = computed(
             </div>
         </Modal>
 
-        <!-- Floating Bottom Bulk Action Bar -->
         <div
             v-if="selectedWoIds.length > 0"
-            class="fixed bottom-6 inset-x-4 sm:inset-x-auto sm:right-8 sm:left-auto z-40 bg-slate-900/95 text-white p-3 sm:p-4 rounded-2xl shadow-2xl border border-slate-700/80 backdrop-blur-md flex items-center justify-between gap-4 animate-in slide-in-from-bottom-5"
+            class="fixed bottom-6 inset-x-4 sm:inset-x-auto sm:right-8 sm:left-auto z-40 bg-slate-900 text-white p-3 sm:p-4 rounded-2xl shadow-lg border border-slate-700 flex items-center justify-between gap-4"
         >
             <div class="flex items-center gap-3">
                 <div class="h-8 w-8 rounded-xl bg-rose-500 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-xs">

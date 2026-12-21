@@ -115,31 +115,35 @@ function submitEdit() {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/75 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="keamanan-serah-terima-title"
+            @keydown.esc="emit('close')"
+            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 overflow-y-auto"
             style="z-index: 99999;"
         >
-            <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden my-auto flex flex-col">
-                <!-- Modal Header -->
-                <div class="px-5 py-4 bg-indigo-900 text-white flex items-center justify-between shrink-0">
+            <div class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-lg overflow-hidden my-auto flex flex-col">
+                <div class="px-5 py-4 bg-blue-900 text-white flex items-center justify-between shrink-0">
                     <div class="flex items-center gap-2.5">
                         <div class="h-9 w-9 rounded-xl bg-white/15 text-white flex items-center justify-center font-bold">
-                            <ArrowLeftRight class="h-5 w-5" />
+                            <ArrowLeftRight class="h-5 w-5" aria-hidden="true" />
                         </div>
                         <div>
-                            <h3 class="text-sm font-bold text-white">
+                            <h3 id="keamanan-serah-terima-title" class="text-sm font-bold text-white">
                                 Edit Laporan Serah Terima Jaga
                             </h3>
-                            <p class="text-[11px] text-indigo-200">
+                            <p class="text-xs text-blue-100">
                                 Koreksi data serah terima masuk/lepas dinas keamanan
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal edit serah terima"
                         @click="emit('close')"
-                        class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-indigo-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                        class="h-10 w-10 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
 

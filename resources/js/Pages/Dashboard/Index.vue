@@ -53,7 +53,7 @@ const mapTabRef = ref(null);
 
 // Modal Selamat Inisialisasi Berhasil jika datang dari flash
 const showSuccessModal = ref(false);
-const successMessage = ref("Selamat! Data telah berhasil di inisialisasi dan siap untuk digunakan.");
+const successMessage = ref("Data telah berhasil diinisialisasi dan siap digunakan.");
 
 function checkSuccessFlash() {
     const flash = page.props.flash || {};

@@ -262,11 +262,11 @@ function formatRp(val) {
                             <h1 class="text-xl font-bold text-slate-900 tracking-tight">
                                 Monitoring & Manajemen Pengguna
                             </h1>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            <span class="px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                 Admin Panel
                             </span>
                         </div>
-                        <p class="text-xs text-slate-500 mt-0.5">
+                        <p class="text-xs text-slate-600 mt-0.5">
                             Kontrol seluruh akun pengguna terdaftar, status verifikasi email, paket langganan, dan unit SPPG operasional
                         </p>
                     </div>
@@ -297,6 +297,7 @@ function formatRp(val) {
                 <button
                     type="button"
                     @click="flash.success = null"
+                    aria-label="Tutup notifikasi sukses"
                     class="text-emerald-600 hover:text-emerald-800 cursor-pointer"
                 >
                     <X class="h-4 w-4" />
@@ -314,6 +315,7 @@ function formatRp(val) {
                 <button
                     type="button"
                     @click="flash.error = null"
+                    aria-label="Tutup notifikasi error"
                     class="text-rose-600 hover:text-rose-800 cursor-pointer"
                 >
                     <X class="h-4 w-4" />
@@ -328,13 +330,13 @@ function formatRp(val) {
                         <Users class="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                        <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">
                             Total Akun
                         </p>
                         <p class="text-base sm:text-xl font-bold text-slate-900 leading-tight">
-                            {{ stats.total_users || 0 }} <span class="text-xs font-normal text-slate-500">akun</span>
+                            {{ stats.total_users || 0 }} <span class="text-xs font-normal text-slate-600">akun</span>
                         </p>
-                        <p class="text-[9.5px] sm:text-[10px] text-emerald-600 font-semibold mt-0.5 truncate">
+                        <p class="text-[9.5px] sm:text-[10px] text-emerald-700 font-semibold mt-0.5 truncate">
                             {{ stats.total_verified_emails || 0 }} terverifikasi
                         </p>
                     </div>
@@ -346,13 +348,13 @@ function formatRp(val) {
                         <Shield class="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                        <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">
                             Administrator
                         </p>
                         <p class="text-base sm:text-xl font-bold text-indigo-700 leading-tight">
-                            {{ stats.total_administrators || 0 }} <span class="text-xs font-normal text-slate-500">admin</span>
+                            {{ stats.total_administrators || 0 }} <span class="text-xs font-normal text-slate-600">admin</span>
                         </p>
-                        <p class="text-[9.5px] sm:text-[10px] text-slate-400 mt-0.5 truncate">
+                        <p class="text-[9.5px] sm:text-[10px] text-slate-600 mt-0.5 truncate">
                             Akses sistem
                         </p>
                     </div>
@@ -364,13 +366,13 @@ function formatRp(val) {
                         <UserCheck class="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                        <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">
                             Member
                         </p>
                         <p class="text-base sm:text-xl font-bold text-emerald-700 leading-tight">
-                            {{ stats.total_members || 0 }} <span class="text-xs font-normal text-slate-500">member</span>
+                            {{ stats.total_members || 0 }} <span class="text-xs font-normal text-slate-600">member</span>
                         </p>
-                        <p class="text-[9.5px] sm:text-[10px] text-slate-400 mt-0.5 truncate">
+                        <p class="text-[9.5px] sm:text-[10px] text-slate-600 mt-0.5 truncate">
                             Langganan aktif
                         </p>
                     </div>
@@ -382,13 +384,13 @@ function formatRp(val) {
                         <Clock class="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                        <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">
                             Guest
                         </p>
                         <p class="text-base sm:text-xl font-bold text-amber-700 leading-tight">
-                            {{ stats.total_guests || 0 }} <span class="text-xs font-normal text-slate-500">guest</span>
+                            {{ stats.total_guests || 0 }} <span class="text-xs font-normal text-slate-600">guest</span>
                         </p>
-                        <p class="text-[9.5px] sm:text-[10px] text-slate-400 mt-0.5 truncate">
+                        <p class="text-[9.5px] sm:text-[10px] text-slate-600 mt-0.5 truncate">
                             Belum langganan
                         </p>
                     </div>
@@ -400,13 +402,13 @@ function formatRp(val) {
                         <Building2 class="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                        <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">
                             SPPG Onboarded
                         </p>
                         <p class="text-base sm:text-xl font-bold text-cyan-700 leading-tight">
-                            {{ stats.total_onboarded || 0 }} <span class="text-xs font-normal text-slate-500">unit</span>
+                            {{ stats.total_onboarded || 0 }} <span class="text-xs font-normal text-slate-600">unit</span>
                         </p>
-                        <p class="text-[9.5px] sm:text-[10px] text-slate-400 mt-0.5 truncate">
+                        <p class="text-[9.5px] sm:text-[10px] text-slate-600 mt-0.5 truncate">
                             {{ stats.total_pending_onboarding || 0 }} proses
                         </p>
                     </div>
@@ -417,18 +419,21 @@ function formatRp(val) {
             <div class="p-3 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
                 <!-- Search Input -->
                 <div class="relative flex-1">
-                    <Search class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                         v-model="search"
                         @input="onSearchInput"
                         type="text"
+                        aria-label="Cari nama, email, NIK, telepon, ID SPPG, atau nama unit"
                         placeholder="Cari nama, email, NIK, telepon, ID SPPG, atau nama unit..."
-                        class="w-full pl-10 pr-8 py-2 text-xs bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-lg outline-hidden transition-all placeholder:text-slate-400"
+                        class="w-full pl-10 pr-8 py-2 text-xs bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-lg focus-visible:outline-none transition-all placeholder:text-slate-500"
                     />
                     <button
                         v-if="search"
+                        type="button"
                         @click="search = ''; applyFilters();"
-                        class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                        aria-label="Bersihkan pencarian"
+                        class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 p-1 cursor-pointer"
                     >
                         <X class="w-3.5 h-3.5" />
                     </button>
@@ -527,10 +532,10 @@ function formatRp(val) {
                                             class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-2xs"
                                             :class="
                                                 u.role === 'administrator'
-                                                    ? 'bg-gradient-to-tr from-indigo-600 to-purple-600'
+                                                    ? 'bg-indigo-600'
                                                     : u.role === 'member'
-                                                    ? 'bg-gradient-to-tr from-emerald-600 to-teal-600'
-                                                    : 'bg-gradient-to-tr from-amber-500 to-orange-500'
+                                                    ? 'bg-emerald-600'
+                                                    : 'bg-amber-600'
                                             "
                                         >
                                             {{ getInitials(u.nama) }}
@@ -545,12 +550,12 @@ function formatRp(val) {
                                                     Anda
                                                 </span>
                                             </p>
-                                            <p class="text-[11px] text-slate-500 truncate flex items-center gap-1 mt-0.5">
-                                                <Mail class="w-3 h-3 text-slate-400 shrink-0" />
+                                            <p class="text-[11px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                                <Mail class="w-3 h-3 text-slate-500 shrink-0" />
                                                 <span>{{ u.email }}</span>
                                             </p>
-                                            <p v-if="u.telepon" class="text-[10.5px] text-slate-400 truncate flex items-center gap-1 mt-0.5">
-                                                <Phone class="w-3 h-3 text-slate-400 shrink-0" />
+                                            <p v-if="u.telepon" class="text-[10.5px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                                <Phone class="w-3 h-3 text-slate-500 shrink-0" />
                                                 <span>{{ u.telepon }}</span>
                                             </p>
                                         </div>
@@ -623,25 +628,25 @@ function formatRp(val) {
                                                 {{ u.siklus_langganan }}
                                             </span>
                                         </div>
-                                        <div class="text-[11px] font-semibold text-slate-500">
+                                        <div class="text-[11px] font-semibold text-slate-600">
                                             {{ formatRp(u.nominal_langganan) }}
                                         </div>
                                         <div>
                                             <span
                                                 v-if="u.status_pembayaran === 'lunas'"
-                                                class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200"
+                                                class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200"
                                             >
                                                 <Check class="w-2.5 h-2.5" /> Lunas
                                             </span>
                                             <span
                                                 v-else-if="u.status_pembayaran === 'menunggu_pembayaran'"
-                                                class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200"
+                                                class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200"
                                             >
                                                 <Clock class="w-2.5 h-2.5" /> Menunggu
                                             </span>
                                             <span
                                                 v-else
-                                                class="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full"
+                                                class="inline-flex items-center gap-1 text-[10px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md"
                                             >
                                                 Belum Bayar
                                             </span>
@@ -658,11 +663,11 @@ function formatRp(val) {
                                         <p class="text-[10.5px] font-mono text-indigo-600 truncate">
                                             ID: {{ u.unit_sppg.id_sppg }}
                                         </p>
-                                        <p class="text-[10.5px] text-slate-500 truncate mt-0.5">
+                                        <p class="text-[10.5px] text-slate-600 truncate mt-0.5">
                                             {{ u.unit_sppg.kabupaten || u.unit_sppg.provinsi || '-' }}
                                         </p>
                                     </div>
-                                    <div v-else class="text-[11px] text-slate-400 italic">
+                                    <div v-else class="text-[11px] text-slate-500 italic">
                                         Belum didaftarkan
                                     </div>
                                 </td>
@@ -692,7 +697,7 @@ function formatRp(val) {
                                 </td>
 
                                 <!-- Tanggal Terdaftar -->
-                                <td class="py-3 px-4 whitespace-nowrap text-[11px] text-slate-500">
+                                <td class="py-3 px-4 whitespace-nowrap text-[11px] text-slate-600">
                                     {{ u.created_at || '-' }}
                                 </td>
 
@@ -703,6 +708,7 @@ function formatRp(val) {
                                         <button
                                             type="button"
                                             @click="openDetail(u)"
+                                            aria-label="Lihat detail profil dan SPPG"
                                             class="p-1.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
                                             title="Lihat Detail Profil & SPPG"
                                         >
@@ -711,7 +717,7 @@ function formatRp(val) {
 
                                         <!-- Proteksi: Jika Akun Diri Sendiri -> Tidak Bisa Mengedit/Menghapus Diri Sendiri -->
                                         <template v-if="isCurrentUser(u)">
-                                            <span class="inline-flex items-center px-2 py-1 text-[10px] font-semibold text-slate-400 bg-slate-100 rounded-md select-none" title="Anda tidak dapat mengubah akun Anda sendiri di panel ini">
+                                            <span class="inline-flex items-center px-2 py-1 text-[10px] font-semibold text-slate-600 bg-slate-100 rounded-md select-none" title="Anda tidak dapat mengubah akun Anda sendiri di panel ini">
                                                 Akun Anda
                                             </span>
                                         </template>
@@ -722,6 +728,7 @@ function formatRp(val) {
                                             <button
                                                 type="button"
                                                 @click="openEditRole(u)"
+                                                aria-label="Ubah role dan status akun"
                                                 class="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
                                                 title="Ubah Role & Status"
                                             >
@@ -733,6 +740,7 @@ function formatRp(val) {
                                                 v-if="!u.is_email_verified"
                                                 type="button"
                                                 @click="openVerifyModal(u)"
+                                                aria-label="Verifikasi email manual"
                                                 class="p-1.5 text-amber-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
                                                 title="Verifikasi Email Manual"
                                             >
@@ -743,7 +751,8 @@ function formatRp(val) {
                                             <button
                                                 type="button"
                                                 @click="openDeleteModal(u)"
-                                                class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                                aria-label="Hapus akun pengguna"
+                                                class="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                                                 title="Hapus Akun Pengguna"
                                             >
                                                 <Trash2 class="w-4 h-4" />
@@ -754,10 +763,10 @@ function formatRp(val) {
                             </tr>
 
                             <tr v-if="!users.data || users.data.length === 0">
-                                <td colspan="7" class="py-12 text-center text-slate-400">
+                                <td colspan="7" class="py-12 text-center text-slate-600">
                                     <div class="flex flex-col items-center justify-center gap-2">
-                                        <Users class="w-10 h-10 text-slate-300 stroke-1" />
-                                        <p class="font-medium text-sm text-slate-500">Tidak ada data pengguna yang sesuai kriteria pencarian.</p>
+                                        <Users class="w-10 h-10 text-slate-400 stroke-1" />
+                                        <p class="font-medium text-sm text-slate-600">Tidak ada data pengguna yang sesuai kriteria pencarian.</p>
                                         <button
                                             type="button"
                                             @click="resetFilters"
@@ -775,7 +784,7 @@ function formatRp(val) {
                 <!-- PAGINATION BAR -->
                 <div
                     v-if="users.total > 0"
-                    class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500"
+                    class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600"
                 >
                     <div>
                         Menampilkan
@@ -819,18 +828,23 @@ function formatRp(val) {
         <Teleport to="body">
             <div
                 v-if="showDetailModal && selectedUser"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeDetail"
                 class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
             >
-                <!-- Backdrop Gelap Pekat Menyeluruh (Semua Area Kena Termasuk Sidebar & Header) -->
-                <div
-                    class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs transition-opacity cursor-pointer"
+                <button
+                    type="button"
+                    aria-label="Tutup modal detail pengguna"
+                    tabindex="-1"
+                    class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-default"
                     @click="closeDetail"
-                ></div>
+                ></button>
 
                 <!-- Modal Dialog -->
                 <div
-                    class="relative z-10 bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 my-8 animate-in zoom-in-95 duration-200"
-                    @click.stop
+                    class="relative z-10 bg-white rounded-2xl shadow-lg max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 my-8 animate-in zoom-in-95 duration-200"
                 >
                     <!-- Modal Header -->
                     <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
@@ -839,8 +853,8 @@ function formatRp(val) {
                                 class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm text-white shadow-xs"
                                 :class="
                                     selectedUser.role === 'administrator'
-                                        ? 'bg-gradient-to-tr from-indigo-600 to-purple-600'
-                                        : 'bg-gradient-to-tr from-emerald-600 to-teal-600'
+                                        ? 'bg-indigo-600'
+                                        : 'bg-emerald-600'
                                 "
                             >
                                 {{ getInitials(selectedUser.nama) }}
@@ -849,9 +863,9 @@ function formatRp(val) {
                                 <h3 class="text-sm sm:text-base font-bold text-slate-900 leading-tight">
                                     {{ selectedUser.nama_lengkap || selectedUser.nama }}
                                 </h3>
-                                <p class="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
+                                <p class="text-xs text-slate-600 mt-0.5 flex items-center gap-1.5">
                                     <span>{{ selectedUser.email }}</span>
-                                    <span>•</span>
+                                    <span>|</span>
                                     <span class="font-semibold text-indigo-600">{{ formatRole(selectedUser.role) }}</span>
                                 </p>
                             </div>
@@ -860,7 +874,8 @@ function formatRp(val) {
                         <button
                             type="button"
                             @click="closeDetail"
-                            class="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                            aria-label="Tutup modal detail"
+                            class="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                         >
                             <X class="w-5 h-5" />
                         </button>
@@ -915,54 +930,54 @@ function formatRp(val) {
                         <div v-if="activeDetailTab === 'profil'" class="space-y-3.5">
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                                    <span class="text-[10px] font-bold uppercase text-slate-400">Nama Lengkap & Gelar</span>
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Nama Lengkap & Gelar</span>
                                     <p class="font-bold text-slate-900 text-sm">
                                         {{ selectedUser.nama_lengkap || selectedUser.nama }}
                                     </p>
-                                    <p class="text-[11px] text-slate-500">
+                                    <p class="text-[11px] text-slate-600">
                                         Gelar Depan: {{ selectedUser.gelar_depan || '-' }} | Gelar Belakang: {{ selectedUser.gelar_belakang || '-' }}
                                     </p>
                                 </div>
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                                    <span class="text-[10px] font-bold uppercase text-slate-400">Identitas NIK & NIP</span>
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Identitas NIK & NIP</span>
                                     <p class="font-bold text-slate-900 text-sm">
                                         NIK: {{ selectedUser.nik || '-' }}
                                     </p>
-                                    <p class="text-[11px] text-slate-500">
+                                    <p class="text-[11px] text-slate-600">
                                         NIP: {{ selectedUser.nip || 'Belum diisi' }}
                                     </p>
                                 </div>
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                                    <span class="text-[10px] font-bold uppercase text-slate-400">Tempat & Tanggal Lahir</span>
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Tempat & Tanggal Lahir</span>
                                     <p class="font-bold text-slate-900">
                                         {{ selectedUser.tempat_lahir || '-' }}, {{ selectedUser.tanggal_lahir || '-' }}
                                     </p>
-                                    <p class="text-[11px] text-slate-500">
+                                    <p class="text-[11px] text-slate-600">
                                         Jenis Kelamin: {{ selectedUser.jenis_kelamin || '-' }} | Agama: {{ selectedUser.agama || '-' }}
                                     </p>
                                 </div>
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                                    <span class="text-[10px] font-bold uppercase text-slate-400">Kontak Pengguna</span>
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Kontak Pengguna</span>
                                     <p class="font-bold text-slate-900">
                                         Telepon / WA: {{ selectedUser.telepon || '-' }}
                                     </p>
-                                    <p class="text-[11px] text-slate-500">
+                                    <p class="text-[11px] text-slate-600">
                                         Email: {{ selectedUser.email }}
                                     </p>
                                 </div>
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1 md:col-span-2">
-                                    <span class="text-[10px] font-bold uppercase text-slate-400">Pendidikan Terakhir</span>
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Pendidikan Terakhir</span>
                                     <p class="font-semibold text-slate-800">
-                                        Jenjang: {{ selectedUser.jenjang_pendidikan || '-' }} — Bidang: {{ selectedUser.bidang_pendidikan || '-' }}
+                                        Jenjang: {{ selectedUser.jenjang_pendidikan || '-' }} - Bidang: {{ selectedUser.bidang_pendidikan || '-' }}
                                     </p>
                                 </div>
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1 md:col-span-2">
-                                    <span class="text-[10px] font-bold uppercase text-slate-400">Alamat KTP</span>
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Alamat KTP</span>
                                     <p class="font-medium text-slate-800">
                                         {{ selectedUser.alamat_lengkap_ktp || 'Belum diisi' }}
                                     </p>
@@ -1108,17 +1123,22 @@ function formatRp(val) {
         <Teleport to="body">
             <div
                 v-if="showEditRoleModal && selectedUser"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeEditRole"
                 class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
             >
-                <!-- Backdrop Gelap Pekat Menyeluruh (Semua Area Kena Termasuk Sidebar & Header) -->
-                <div
-                    class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs transition-opacity cursor-pointer"
+                <button
+                    type="button"
+                    aria-label="Tutup modal ubah role"
+                    tabindex="-1"
+                    class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-default"
                     @click="closeEditRole"
-                ></div>
+                ></button>
 
                 <div
-                    class="relative z-10 bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 my-8 animate-in zoom-in-95 duration-200"
-                    @click.stop
+                    class="relative z-10 bg-white rounded-2xl shadow-lg max-w-lg w-full overflow-hidden border border-slate-200 my-8 animate-in zoom-in-95 duration-200"
                 >
                     <form @submit.prevent="submitEditRole">
                         <!-- Modal Header -->
@@ -1131,7 +1151,7 @@ function formatRp(val) {
                                     <h3 class="text-sm font-bold text-slate-900 leading-tight">
                                         Ubah Role & Status Akun
                                     </h3>
-                                    <p class="text-xs text-slate-500 truncate max-w-[260px] mt-0.5">
+                                    <p class="text-xs text-slate-600 truncate max-w-[260px] mt-0.5">
                                         {{ selectedUser.nama }} ({{ selectedUser.email }})
                                     </p>
                                 </div>
@@ -1140,7 +1160,8 @@ function formatRp(val) {
                             <button
                                 type="button"
                                 @click="closeEditRole"
-                                class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                                aria-label="Tutup modal ubah role"
+                                class="p-1.5 text-slate-500 hover:text-slate-700 rounded-lg cursor-pointer"
                             >
                                 <X class="w-5 h-5" />
                             </button>
@@ -1231,24 +1252,30 @@ function formatRp(val) {
         <Teleport to="body">
             <div
                 v-if="showDeleteModal && userToDelete"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeDeleteModal"
                 class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
             >
-                <!-- Backdrop Gelap Pekat Seluruh Layar (Semua Area Kena Termasuk Sidebar & Header) -->
-                <div
-                    class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs transition-opacity cursor-pointer"
+                <button
+                    type="button"
+                    aria-label="Tutup modal hapus akun"
+                    tabindex="-1"
+                    class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-default"
                     @click="closeDeleteModal"
-                ></div>
+                ></button>
 
-                <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4 animate-in zoom-in-95 duration-200 my-8">
+                <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 space-y-4 animate-in zoom-in-95 duration-200 my-8">
                     <div class="flex items-center gap-3">
-                        <div class="p-2.5 rounded-full bg-rose-100 text-rose-700 shrink-0">
+                        <div class="p-2.5 rounded-xl bg-rose-100 text-rose-700 shrink-0">
                             <Trash2 class="h-5 w-5" />
                         </div>
                         <div>
                             <h3 class="text-sm font-bold text-slate-900 leading-tight">
                                 Hapus Akun Pengguna
                             </h3>
-                            <p class="text-xs text-slate-500 mt-0.5">
+                            <p class="text-xs text-slate-600 mt-0.5">
                                 Tindakan ini tidak dapat dibatalkan
                             </p>
                         </div>
@@ -1287,24 +1314,30 @@ function formatRp(val) {
         <Teleport to="body">
             <div
                 v-if="showVerifyModal && userToVerify"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeVerifyModal"
                 class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
             >
-                <!-- Backdrop Gelap Pekat Seluruh Layar (Semua Area Kena Termasuk Sidebar & Header) -->
-                <div
-                    class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs transition-opacity cursor-pointer"
+                <button
+                    type="button"
+                    aria-label="Tutup modal verifikasi email"
+                    tabindex="-1"
+                    class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-default"
                     @click="closeVerifyModal"
-                ></div>
+                ></button>
 
-                <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4 animate-in zoom-in-95 duration-200 my-8">
+                <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 space-y-4 animate-in zoom-in-95 duration-200 my-8">
                     <div class="flex items-center gap-3">
-                        <div class="p-2.5 rounded-full bg-emerald-100 text-emerald-700 shrink-0">
+                        <div class="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
                             <MailCheck class="h-5 w-5" />
                         </div>
                         <div>
                             <h3 class="text-sm font-bold text-slate-900 leading-tight">
                                 Verifikasi Email Manual
                             </h3>
-                            <p class="text-xs text-slate-500 mt-0.5">
+                            <p class="text-xs text-slate-600 mt-0.5">
                                 Tandai email pengguna sebagai terverifikasi
                             </p>
                         </div>

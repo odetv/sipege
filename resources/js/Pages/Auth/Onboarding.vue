@@ -32,7 +32,6 @@ import {
     CheckCircle,
     ArrowRight,
     ArrowLeft,
-    Sparkles,
     Phone,
     Mail,
     Lock,
@@ -706,10 +705,9 @@ function submit() {
     <Head title="Aktivasi & Kelengkapan Data SPPG - SIPEGE" />
 
     <div
-        class="min-h-screen bg-gradient-to-b from-slate-50 via-slate-100/60 to-blue-50/40 py-6 sm:py-8 px-3 sm:px-6 lg:px-8"
+        class="min-h-screen bg-slate-50 py-6 sm:py-8 px-3 sm:px-6 lg:px-8"
     >
         <div class="max-w-4xl mx-auto">
-            <!-- Header Top Bar -->
             <div class="flex items-center justify-between pb-4 mb-6 border-b border-slate-200">
                 <Link
                     :href="'/'"
@@ -718,7 +716,9 @@ function submit() {
                     <img
                         src="/images/logo/BGN_LOGO_MAIN.png"
                         alt="Logo BGN"
-                        class="h-10 w-10 object-contain drop-shadow-sm transition-transform group-hover:scale-105"
+                        width="40"
+                        height="40"
+                        class="h-10 w-10 object-contain"
                     />
                     <div class="text-left">
                         <span
@@ -726,16 +726,15 @@ function submit() {
                             >SIPEGE</span
                         >
                         <span
-                            class="text-xs text-slate-500 font-medium leading-none"
+                            class="text-xs text-slate-600 font-medium leading-none"
                             >Sistem Pengelolaan SPPG</span
                         >
                     </div>
                 </Link>
 
                 <div class="flex items-center gap-2">
-                    <!-- User Profile Capsule -->
-                    <div class="h-11 flex items-center gap-2.5 px-3 rounded-xl bg-white border border-slate-200/90 shadow-2xs">
-                        <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-black text-xs flex items-center justify-center shadow-xs shrink-0">
+                    <div class="h-11 flex items-center gap-2.5 px-3 rounded-xl bg-white border border-slate-200">
+                        <div class="w-8 h-8 rounded-lg bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
                             {{ userInitial }}
                         </div>
                         <div class="text-left hidden sm:block">
@@ -743,57 +742,55 @@ function submit() {
                                 {{ user?.nama || form.nama }}
                             </span>
                             <div class="flex items-center gap-1.5 mt-0.5">
-                                <span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[10px] font-semibold">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                    <span>Member</span>
+                                <span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10.5px] font-semibold">
+                                    Member
                                 </span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Tombol Keluar Modern (Kotak Persegi Presisi Sejajar) -->
                     <Link
                         :href="route('logout')"
                         method="post"
                         as="button"
-                        class="h-11 w-11 flex items-center justify-center rounded-xl bg-white border border-slate-200/90 hover:border-rose-200 hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition shadow-2xs hover:shadow-xs cursor-pointer shrink-0"
+                        class="h-11 w-11 flex items-center justify-center rounded-xl bg-white border border-slate-300 hover:border-rose-300 hover:bg-rose-50 text-slate-700 hover:text-rose-700 transition-colors cursor-pointer shrink-0"
                         title="Keluar dari akun"
                         aria-label="Keluar dari akun"
                     >
-                        <LogOut class="w-4 h-4" />
+                        <LogOut class="w-4 h-4" aria-hidden="true" />
                     </Link>
                 </div>
             </div>
 
-            <!-- Title & Alert -->
             <div class="text-center mb-8">
-                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold mb-2">
-                    <CheckCircle class="w-3.5 h-3.5" />
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold mb-2">
+                    <CheckCircle class="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Pembayaran Terverifikasi Valid</span>
                 </div>
                 <h1
                     class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight"
                 >
-                    Aktivasi & Kelengkapan Data SPPG
+                    Aktivasi &amp; Kelengkapan Data SPPG
                 </h1>
-                <p class="text-sm text-slate-500 max-w-lg mx-auto mt-1">
-                    Silakan lengkapi data profil Kepala SPPG dan rincian unit operasional di bawah ini untuk aktivasi penuh akun sistem Anda.
+                <p class="text-sm text-slate-600 max-w-lg mx-auto mt-1">
+                    Silakan lengkapi data profil Kepala SPPG dan rincian unit operasional di bawah ini untuk mengaktifkan akun sistem Anda.
                 </p>
             </div>
 
             <!-- Stepper / Indicator -->
             <div class="mb-6 sm:mb-8 max-w-2xl mx-auto">
                 <div class="grid grid-cols-3 gap-1.5 sm:gap-4 relative">
-                    <!-- Step 1 -->
-                    <div
+                    <button
+                        type="button"
+                        :disabled="currentStep <= 1"
                         @click="currentStep > 1 ? goToStep(1) : null"
                         :class="[
-                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left transition-all duration-200',
+                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left transition-colors',
                             currentStep === 1
-                                ? 'bg-white border-primary shadow-sm ring-2 ring-primary/10'
+                                ? 'bg-white border-primary ring-2 ring-primary/15'
                                 : currentStep > 1
-                                  ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900 cursor-pointer'
-                                  : 'bg-white/60 border-slate-200 opacity-60',
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900 cursor-pointer'
+                                  : 'bg-white border-slate-200 opacity-70',
                         ]"
                     >
                         <div
@@ -802,13 +799,14 @@ function submit() {
                                 currentStep === 1
                                     ? 'bg-primary text-white'
                                     : currentStep > 1
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-slate-200 text-slate-600',
+                                      ? 'bg-emerald-700 text-white'
+                                      : 'bg-slate-200 text-slate-700',
                             ]"
                         >
                             <CheckCircle
                                 v-if="currentStep > 1"
                                 class="h-4 w-4"
+                                aria-hidden="true"
                             />
                             <span v-else>1</span>
                         </div>
@@ -817,23 +815,24 @@ function submit() {
                                 Data Pengguna
                             </p>
                             <p
-                                class="text-[10px] text-slate-500 hidden sm:block"
+                                class="text-[11px] text-slate-600 hidden sm:block"
                             >
                                 Informasi Identitas Diri
                             </p>
                         </div>
-                    </div>
+                    </button>
 
-                    <!-- Step 2 -->
-                    <div
+                    <button
+                        type="button"
+                        :disabled="currentStep <= 2"
                         @click="currentStep > 2 ? goToStep(2) : null"
                         :class="[
-                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left transition-all duration-200',
+                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left transition-colors',
                             currentStep === 2
-                                ? 'bg-white border-primary shadow-sm ring-2 ring-primary/10'
+                                ? 'bg-white border-primary ring-2 ring-primary/15'
                                 : currentStep > 2
-                                  ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900 cursor-pointer'
-                                  : 'bg-white/60 border-slate-200 opacity-60',
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900 cursor-pointer'
+                                  : 'bg-white border-slate-200 opacity-70',
                         ]"
                     >
                         <div
@@ -842,13 +841,14 @@ function submit() {
                                 currentStep === 2
                                     ? 'bg-primary text-white'
                                     : currentStep > 2
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-slate-200 text-slate-600',
+                                      ? 'bg-emerald-700 text-white'
+                                      : 'bg-slate-200 text-slate-700',
                             ]"
                         >
                             <CheckCircle
                                 v-if="currentStep > 2"
                                 class="h-4 w-4"
+                                aria-hidden="true"
                             />
                             <span v-else>2</span>
                         </div>
@@ -857,20 +857,19 @@ function submit() {
                                 Data SPPG
                             </p>
                             <p
-                                class="text-[10px] text-slate-500 hidden sm:block"
+                                class="text-[11px] text-slate-600 hidden sm:block"
                             >
                                 Informasi Unit SPPG
                             </p>
                         </div>
-                    </div>
+                    </button>
 
-                    <!-- Step 3 -->
                     <div
                         :class="[
-                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left transition-all duration-200',
+                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left',
                             currentStep === 3
-                                ? 'bg-white border-primary shadow-sm ring-2 ring-primary/10'
-                                : 'bg-white/60 border-slate-200 opacity-60',
+                                ? 'bg-white border-primary ring-2 ring-primary/15'
+                                : 'bg-white border-slate-200 opacity-70',
                         ]"
                     >
                         <div
@@ -878,7 +877,7 @@ function submit() {
                                 'h-8 w-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0',
                                 currentStep === 3
                                     ? 'bg-primary text-white'
-                                    : 'bg-slate-200 text-slate-600',
+                                    : 'bg-slate-200 text-slate-700',
                             ]"
                         >
                             3
@@ -888,9 +887,9 @@ function submit() {
                                 Konfirmasi
                             </p>
                             <p
-                                class="text-[10px] text-slate-500 hidden sm:block"
+                                class="text-[11px] text-slate-600 hidden sm:block"
                             >
-                                Review & Kirim
+                                Review &amp; Kirim
                             </p>
                         </div>
                     </div>
@@ -898,7 +897,7 @@ function submit() {
             </div>
 
             <!-- Form Card -->
-            <Card className="shadow-xl border-slate-200/90 bg-white">
+            <Card className="border-slate-200 bg-white">
                 <form @submit.prevent="submit">
                     <!-- ================= STEP 1: PROFIL PENGGUNA (KEPALA SPPG) ================= -->
                     <div
@@ -2940,73 +2939,67 @@ function submit() {
         <Teleport to="body">
             <div
                 v-if="showWelcomeModal"
-                class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 transition-all"
+                class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 flex items-center justify-center p-4 sm:p-6"
                 role="dialog"
                 aria-modal="true"
+                aria-labelledby="onboarding-welcome-title"
             >
                 <div
-                    class="relative bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-lg p-6 sm:p-8 text-center animate-in fade-in zoom-in-95 duration-200 overflow-hidden"
+                    class="relative bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-lg p-6 sm:p-8 text-center"
                 >
-                    <!-- Decorative background elements -->
-                    <div class="absolute -top-12 -right-12 w-32 h-32 bg-blue-100/60 rounded-full blur-2xl pointer-events-none"></div>
-                    <div class="absolute -bottom-12 -left-12 w-32 h-32 bg-indigo-100/60 rounded-full blur-2xl pointer-events-none"></div>
-
-                    <!-- Logo SIPEGE / BGN -->
-                    <div class="relative mx-auto w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 p-0.5 shadow-lg shadow-blue-500/25 mb-4">
-                        <div class="w-full h-full bg-white rounded-[14px] flex items-center justify-center">
-                            <img
-                                src="/images/logo/BGN_LOGO_MAIN.png"
-                                alt="Logo BGN"
-                                class="h-10 w-10 object-contain drop-shadow-xs"
-                            />
-                        </div>
+                    <div class="mx-auto w-14 h-14 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center mb-4">
+                        <img
+                            src="/images/logo/BGN_LOGO_MAIN.png"
+                            alt="Logo BGN"
+                            width="40"
+                            height="40"
+                            class="h-10 w-10 object-contain"
+                        />
                     </div>
 
-                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold mb-3">
-                        <CheckCircle class="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Paket Langganan Aktif & Terverifikasi</span>
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold mb-3">
+                        <CheckCircle class="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                        <span>Paket Langganan Aktif &amp; Terverifikasi</span>
                     </div>
 
-                    <h2 class="text-2xl font-black text-slate-900 tracking-tight mb-2">
-                        Selamat Datang di SIPEGE!
+                    <h2 id="onboarding-welcome-title" class="text-2xl font-extrabold text-slate-900 tracking-tight mb-2">
+                        Selamat Datang di SIPEGE
                     </h2>
 
-                    <p class="text-sm text-slate-600 leading-relaxed mb-6">
-                        Akun Anda telah berstatus <span class="font-bold text-slate-900">Member</span>. Sebelum memulai operasional SPPG, mari lengkapi identitas Kepala SPPG dan rincian unit operasional SPPG Anda. Proses ini mudah dan hanya memakan waktu 2-3 menit.
+                    <p class="text-sm text-slate-700 leading-relaxed mb-6">
+                        Akun Anda telah berstatus <span class="font-bold text-slate-900">Member</span>. Lengkapi identitas Kepala SPPG dan rincian unit operasional SPPG Anda sebelum masuk ke dashboard.
                     </p>
 
-                    <!-- Steps overview -->
-                    <div class="bg-slate-50/90 rounded-xl p-4 border border-slate-200/80 text-left space-y-3 mb-6">
+                    <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 text-left space-y-3 mb-6">
                         <div class="flex items-start gap-3">
-                            <div class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</div>
+                            <div class="w-6 h-6 rounded-md bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</div>
                             <div>
                                 <span class="text-xs font-bold text-slate-900 block">Profil Kepala SPPG</span>
-                                <span class="text-[11px] text-slate-500">Identitas NIK, data pribadi, dan alamat domisili.</span>
+                                <span class="text-xs text-slate-600">Identitas NIK, data pribadi, dan alamat domisili.</span>
                             </div>
                         </div>
                         <div class="flex items-start gap-3">
-                            <div class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</div>
+                            <div class="w-6 h-6 rounded-md bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</div>
                             <div>
                                 <span class="text-xs font-bold text-slate-900 block">Unit Operasional SPPG</span>
-                                <span class="text-[11px] text-slate-500">ID SPPG 8 karakter unik, wilayah, dan pin lokasi peta.</span>
+                                <span class="text-xs text-slate-600">ID SPPG 8 karakter unik, wilayah, dan titik koordinat peta.</span>
                             </div>
                         </div>
                         <div class="flex items-start gap-3">
-                            <div class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</div>
+                            <div class="w-6 h-6 rounded-md bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</div>
                             <div>
                                 <span class="text-xs font-bold text-slate-900 block">Aktivasi Dashboard</span>
-                                <span class="text-[11px] text-slate-500">Konfirmasi kebenaran data dan sistem siap beroperasi penuh.</span>
+                                <span class="text-xs text-slate-600">Konfirmasi kebenaran data dan sistem siap digunakan.</span>
                             </div>
                         </div>
                     </div>
 
                     <Button
                         type="button"
-                        class="w-full py-3 text-sm font-bold bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-md hover:shadow-lg transition-all rounded-xl cursor-pointer flex items-center justify-center gap-2 group"
+                        class="w-full h-11 text-sm font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl cursor-pointer flex items-center justify-center"
                         @click="startOnboarding"
                     >
-                        <span>Mulai Inisialisasi Data</span>
-                        <ArrowRight class="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                        <span>Lengkapi Data Sekarang</span>
                     </Button>
                 </div>
             </div>
@@ -3016,55 +3009,46 @@ function submit() {
         <Teleport to="body">
             <div
                 v-if="showSuccessModal"
-                class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 transition-all"
+                class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 flex items-center justify-center p-4 sm:p-6"
                 role="dialog"
                 aria-modal="true"
+                aria-labelledby="onboarding-success-title"
             >
                 <div
-                    class="relative bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-lg p-6 sm:p-8 text-center animate-in fade-in zoom-in-95 duration-200 overflow-hidden"
+                    class="relative bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-lg p-6 sm:p-8 text-center"
                 >
-                    <!-- Decorative background elements -->
-                    <div class="absolute -top-12 -right-12 w-32 h-32 bg-emerald-100/60 rounded-full blur-2xl pointer-events-none"></div>
-                    <div class="absolute -bottom-12 -left-12 w-32 h-32 bg-blue-100/60 rounded-full blur-2xl pointer-events-none"></div>
-
-                    <!-- Celebration Icon -->
-                    <div class="relative mx-auto w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 p-0.5 shadow-lg shadow-emerald-500/25 mb-4">
-                        <div class="w-full h-full bg-white rounded-[14px] flex items-center justify-center text-emerald-600">
-                            <CheckCircle class="w-9 h-9" />
-                        </div>
+                    <div class="mx-auto w-14 h-14 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 mb-4">
+                        <CheckCircle class="w-8 h-8" aria-hidden="true" />
                     </div>
 
-                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold mb-3">
-                        <Sparkles class="w-3.5 h-3.5 text-emerald-600" />
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold mb-3">
                         <span>Inisialisasi Selesai</span>
                     </div>
 
-                    <h2 class="text-2xl font-black text-slate-900 tracking-tight mb-2">
-                        Inisialisasi Berhasil!
+                    <h2 id="onboarding-success-title" class="text-2xl font-extrabold text-slate-900 tracking-tight mb-2">
+                        Inisialisasi Berhasil
                     </h2>
 
-                    <p class="text-sm sm:text-base font-semibold text-slate-700 leading-relaxed mb-6">
-                        Selamat! Data telah berhasil di inisialisasi dan siap untuk digunakan.
+                    <p class="text-sm font-medium text-slate-700 leading-relaxed mb-6">
+                        Data telah berhasil diinisialisasi dan siap digunakan.
                     </p>
 
-                    <!-- Information Card -->
-                    <div class="bg-slate-50/90 rounded-xl p-4 border border-slate-200/80 text-left space-y-2.5 mb-6 shadow-2xs">
+                    <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 text-left space-y-2.5 mb-6">
                         <div class="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
-                            <span class="text-slate-500 font-medium">ID SPPG:</span>
+                            <span class="text-slate-600 font-medium">ID SPPG:</span>
                             <span class="font-mono font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">{{ form.id_sppg }}</span>
                         </div>
                         <div class="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
-                            <span class="text-slate-500 font-medium">Unit SPPG:</span>
+                            <span class="text-slate-600 font-medium">Unit SPPG:</span>
                             <span class="font-bold text-slate-900 truncate max-w-[220px]">{{ form.unit_nama }}</span>
                         </div>
                         <div class="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
-                            <span class="text-slate-500 font-medium">Kepala SPPG:</span>
+                            <span class="text-slate-600 font-medium">Kepala SPPG:</span>
                             <span class="font-semibold text-slate-800 truncate max-w-[220px]">{{ form.nama }}</span>
                         </div>
                         <div class="flex items-center justify-between text-xs">
-                            <span class="text-slate-500 font-medium">Status Operasional:</span>
-                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                            <span class="text-slate-600 font-medium">Status Operasional:</span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                 {{ form.status || 'Operasional' }}
                             </span>
                         </div>
@@ -3072,11 +3056,10 @@ function submit() {
 
                     <Button
                         type="button"
-                        class="w-full py-3 text-sm font-bold bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-md hover:shadow-lg transition-all rounded-xl cursor-pointer flex items-center justify-center gap-2 group"
+                        class="w-full h-11 text-sm font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl cursor-pointer flex items-center justify-center"
                         @click="goToDashboard"
                     >
                         <span>Lanjut ke Dashboard</span>
-                        <ArrowRight class="w-4 h-4 transition-transform group-hover:translate-x-1" />
                     </Button>
                 </div>
             </div>

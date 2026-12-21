@@ -46,16 +46,24 @@ const open = ref(false);
 
 <template>
     <div class="relative">
-        <div @click="open = !open">
+        <button
+            type="button"
+            class="inline-flex items-center text-left cursor-pointer"
+            :aria-expanded="open"
+            @click="open = !open"
+        >
             <slot name="trigger" />
-        </div>
+        </button>
 
         <!-- Full Screen Dropdown Overlay -->
-        <div
+        <button
             v-show="open"
-            class="fixed inset-0 z-40"
+            type="button"
+            aria-label="Tutup menu dropdown"
+            tabindex="-1"
+            class="fixed inset-0 z-40 cursor-default"
             @click="open = false"
-        ></div>
+        ></button>
 
         <Transition
             enter-active-class="transition ease-out duration-200"
@@ -67,7 +75,7 @@ const open = ref(false);
         >
             <div
                 v-show="open"
-                class="absolute z-50 mt-2 rounded-md shadow-lg"
+                class="absolute z-50 mt-2 rounded-md shadow-md"
                 :class="[widthClass, alignmentClasses]"
                 style="display: none"
                 @click="open = false"

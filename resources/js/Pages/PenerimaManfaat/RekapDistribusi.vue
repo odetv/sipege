@@ -352,8 +352,7 @@ function handleSimpanDistribusi() {
                     isSaving.value = false;
                     showToast("Data rekap distribusi berhasil disimpan ke database!");
                 },
-                onError: (err) => {
-                    console.error("Gagal simpan distribusi:", err);
+                onError: () => {
                     isSaving.value = false;
                     showToast("Gagal menyimpan rekap distribusi.");
                 },
@@ -362,8 +361,7 @@ function handleSimpanDistribusi() {
                 },
             }
         );
-    } catch (e) {
-        console.error("Error simpan distribusi:", e);
+    } catch {
         isSaving.value = false;
         showToast("Terjadi kesalahan saat menyimpan data.");
     }
@@ -666,7 +664,6 @@ async function handleExecuteExport(typeOrDate = null, customStart = null, custom
 
         showExportModal.value = false;
     } catch (err) {
-        console.error("Gagal export file distribusi:", err);
         showToast("Terjadi kesalahan saat mengekspor: " + (err?.message || err));
     } finally {
         isExporting.value = false;
@@ -719,7 +716,6 @@ async function downloadTandaTerimaHarianDirect() {
 
         showToast(`Buku Tanda Terima Distribusi Hari Ini (${formatTanggalIndo(todayStr.value)}) berhasil didownload!`);
     } catch (e) {
-        console.error("Gagal export TTD harian hari ini:", e);
         showToast("Gagal mengunduh file Excel: " + (e?.message || e));
     } finally {
         isExporting.value = false;
@@ -754,7 +750,6 @@ async function downloadBuktiDistribusiDirect() {
         const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(tanggalMulai.value)})` : `${days} Hari`;
         showToast(`Bukti Tanda Terima Distribusi PDF (${labelHasil}) berhasil didownload!`);
     } catch (e) {
-        console.error("Gagal export Bukti Distribusi PDF:", e);
         showToast("Gagal mengunduh Bukti Distribusi PDF: " + (e?.message || e));
     } finally {
         isExporting.value = false;
@@ -793,7 +788,7 @@ function showToast(msg) {
                 >
                     <div
                         v-if="showToastNotification"
-                        class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 z-[99999] flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-xl border border-slate-700 text-xs"
+                        class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 z-[99999] flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-lg border border-slate-700 text-xs"
                     >
                         <CheckCircle2 class="h-4 w-4 text-emerald-400 shrink-0" />
                         <span class="font-medium">{{ toastMessage }}</span>

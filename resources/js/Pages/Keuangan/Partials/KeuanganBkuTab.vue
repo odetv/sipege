@@ -31,12 +31,12 @@ defineProps({
                     <CardTitle
                         className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2"
                     >
-                        <BookOpen class="h-5 w-5 text-primary" />
+                        <BookOpen class="h-5 w-5 text-primary" aria-hidden="true" />
                         <span>Buku Kas Umum (BKU) SPPG</span>
                     </CardTitle>
                     <CardDescription class="text-xs sm:text-sm">
                         Pembukuan kas induk mencatat seluruh mutasi debit,
-                        kredit, dan saldo kumulatif.
+                        kredit, dan saldo kumulatif dari transaksi disetujui.
                     </CardDescription>
                 </div>
             </CardHeader>
@@ -45,7 +45,7 @@ defineProps({
                     class="w-full min-w-[800px] text-left text-xs border-collapse"
                 >
                     <thead
-                        class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10.5px]"
+                        class="bg-slate-50 text-slate-700 font-bold border-b border-slate-200 text-xs"
                     >
                         <tr>
                             <th class="py-3.5 px-4">No. Bukti</th>
@@ -60,33 +60,38 @@ defineProps({
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-800">
                         <tr
-                            v-for="b in bkuList"
-                            :key="b.no_bukti"
-                            class="hover:bg-slate-50/60/70 transition-colors"
+                            v-for="(b, idx) in bkuList"
+                            :key="b.no_bukti || idx"
+                            class="hover:bg-slate-50 transition-colors"
                         >
                             <td class="p-3.5 font-mono font-bold text-primary">
                                 {{ b.no_bukti }}
                             </td>
-                            <td class="p-3.5 text-slate-600 whitespace-nowrap">
+                            <td class="p-3.5 text-slate-700 whitespace-nowrap">
                                 {{ formatTanggalIndo(b.tanggal) }}
                             </td>
                             <td class="p-3.5 font-semibold text-slate-900">
                                 {{ b.uraian }}
                             </td>
                             <td
-                                class="p-3.5 text-right font-bold text-emerald-700"
+                                class="p-3.5 text-right font-bold font-mono text-emerald-800"
                             >
                                 {{ b.debit ? formatRupiah(b.debit) : "-" }}
                             </td>
                             <td
-                                class="p-3.5 text-right font-bold text-rose-700"
+                                class="p-3.5 text-right font-bold font-mono text-rose-800"
                             >
                                 {{ b.kredit ? formatRupiah(b.kredit) : "-" }}
                             </td>
                             <td
-                                class="p-3.5 text-right font-extrabold text-blue-900"
+                                class="p-3.5 text-right font-extrabold font-mono text-slate-900"
                             >
                                 {{ formatRupiah(b.saldo) }}
+                            </td>
+                        </tr>
+                        <tr v-if="bkuList.length === 0">
+                            <td colspan="6" class="p-8 text-center text-slate-600">
+                                Belum ada transaksi berstatus Disetujui untuk dicatat di Buku Kas Umum. Catat atau setujui transaksi pada sub-menu Transaksi terlebih dahulu.
                             </td>
                         </tr>
                     </tbody>

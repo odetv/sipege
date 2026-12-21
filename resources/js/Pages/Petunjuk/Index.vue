@@ -509,13 +509,13 @@ async function downloadSystemGuidePdf(doc) {
             >
                 <div class="space-y-2 max-w-2xl">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold border border-primary/20">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary/10 text-primary text-[11px] font-bold border border-primary/20">
                             <BookOpen class="w-3.5 h-3.5" />
                             <span>Dokumen Acuan Resmi BGN &amp; SPPG</span>
                         </span>
                         <span
                             v-if="unitSppg?.id"
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200"
                         >
                             <Building2 class="w-3.5 h-3.5 text-indigo-600" />
                             <span>{{ unitSppg.nama }}</span>
@@ -526,15 +526,15 @@ async function downloadSystemGuidePdf(doc) {
                         <h1 class="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
                             Petunjuk &amp; Pedoman SPPG
                         </h1>
-                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold border border-indigo-200">
+                        <span class="text-xs px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-bold border border-indigo-200">
                             {{ documents.length }} Berkas
                         </span>
-                        <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
+                        <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
                             <Globe class="w-3 h-3" />
                             <span>Publik</span>
                         </span>
                     </div>
-                    <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
                         Kumpulan dokumen resmi Standar Operasional Prosedur (SOP), Petunjuk Teknis (Juknis), Pedoman Penyelenggaraan Makan Bergizi Gratis (MBG), serta <strong>Panduan Sistem SIPEGE</strong> yang bersifat <strong>Publik</strong> (lihat dan unduh).
                     </p>
                 </div>
@@ -592,7 +592,7 @@ async function downloadSystemGuidePdf(doc) {
                     <span>{{ tab.label }}</span>
                     <span
                         :class="[
-                            'px-2 py-0.5 text-[11px] font-extrabold rounded-full',
+                            'px-2 py-0.5 text-[11px] font-extrabold rounded-md',
                             selectedType === tab.id
                                 ? 'bg-white/20 text-white'
                                 : 'bg-slate-100 text-slate-600 border border-slate-200',
@@ -605,138 +605,146 @@ async function downloadSystemGuidePdf(doc) {
 
             <!-- ─── 3. METRIC CARDS (KLIK UNTUK FILTER CEPAT) ───────────────────── -->
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-                <div
+                <button
+                    type="button"
                     @click="setTypeTab('all')"
                     :class="[
-                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         selectedType === 'all'
                             ? 'bg-blue-50/70 border-blue-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Semua Petunjuk</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Semua Petunjuk</span>
                         <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
                             <BookOpen class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-2xl font-black text-slate-900">{{ summary.total_petunjuk || documents.length }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Total dokumen publik</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Total dokumen publik</p>
                     </div>
-                </div>
+                </button>
 
-                <div
+                <button
+                    type="button"
                     @click="setTypeTab('sop')"
                     :class="[
-                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         selectedType === 'sop'
                             ? 'bg-indigo-50/70 border-indigo-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">SOP</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">SOP</span>
                         <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
                             <FileCheck2 class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-2xl font-black text-indigo-700">{{ summary.total_sop || 0 }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Standar operasional prosedur</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Standar operasional prosedur</p>
                     </div>
-                </div>
+                </button>
 
-                <div
+                <button
+                    type="button"
                     @click="setTypeTab('juknis')"
                     :class="[
-                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         selectedType === 'juknis'
                             ? 'bg-cyan-50/70 border-cyan-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Juknis</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Juknis</span>
                         <div class="w-8 h-8 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center border border-cyan-100">
                             <FileText class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-2xl font-black text-cyan-700">{{ summary.total_juknis || 0 }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Petunjuk teknis tata kelola</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Petunjuk teknis tata kelola</p>
                     </div>
-                </div>
+                </button>
 
-                <div
+                <button
+                    type="button"
                     @click="setTypeTab('pedoman')"
                     :class="[
-                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         selectedType === 'pedoman'
                             ? 'bg-teal-50/70 border-teal-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Pedoman</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Pedoman</span>
                         <div class="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100">
                             <BookMarked class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-2xl font-black text-teal-700">{{ summary.total_pedoman || 0 }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Buku panduan SPPG</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Buku panduan SPPG</p>
                     </div>
-                </div>
+                </button>
 
-                <div
+                <button
+                    type="button"
                     @click="setTypeTab('sistem')"
                     :class="[
-                        'col-span-2 sm:col-span-1 p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'col-span-2 sm:col-span-1 p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         selectedType === 'sistem'
                             ? 'bg-violet-50/70 border-violet-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Sistem</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Sistem</span>
                         <div class="w-8 h-8 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center border border-violet-100">
                             <Laptop class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-2xl font-black text-violet-700">{{ summary.total_sistem || 0 }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Tutorial &amp; tata cara fitur SIPEGE</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Tutorial &amp; tata cara fitur SIPEGE</p>
                     </div>
-                </div>
+                </button>
             </div>
 
             <!-- ─── 4. SEARCH & FILTER TOOLBAR ──────────────────────────────────── -->
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
                 <div class="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
                     <div class="relative w-full sm:w-72">
-                        <Search class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <Search class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                         <input
                             type="text"
                             v-model="searchQuery"
+                            aria-label="Cari SOP, Juknis, Pedoman, atau Sistem"
                             placeholder="Cari SOP, Juknis, Pedoman, atau Sistem..."
-                            class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                         />
                         <button
                             v-if="searchQuery"
                             type="button"
                             @click="searchQuery = ''"
-                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                            aria-label="Bersihkan pencarian"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 cursor-pointer"
                         >
                             <X class="w-3.5 h-3.5" />
                         </button>
                     </div>
 
                     <div class="flex items-center gap-2 w-full sm:w-auto min-w-0">
-                        <Filter class="w-4 h-4 text-slate-400 shrink-0" />
+                        <Filter class="w-4 h-4 text-slate-500 shrink-0" />
                         <select
                             v-model="selectedCategory"
-                            class="w-full sm:w-auto min-w-0 max-w-full bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-semibold truncate"
+                            aria-label="Filter klaster dokumen"
+                            class="w-full sm:w-auto min-w-0 max-w-full bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm rounded-xl px-3 py-2 focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-semibold truncate"
                         >
                             <option value="all">
                                 Semua Klaster ({{ availableCategories.all || 0 }})
@@ -753,7 +761,7 @@ async function downloadSystemGuidePdf(doc) {
                     </div>
                 </div>
 
-                <div class="flex items-center justify-between sm:justify-end gap-3 text-xs text-slate-500 font-medium">
+                <div class="flex items-center justify-between sm:justify-end gap-3 text-xs text-slate-600 font-medium">
                     <span>
                         Menampilkan <strong class="text-slate-800">{{ filteredDocuments.length }}</strong> dari {{ documents.length }} berkas
                     </span>
@@ -768,8 +776,10 @@ async function downloadSystemGuidePdf(doc) {
                     class="group bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md hover:border-slate-300 transition-all overflow-hidden flex flex-col min-w-0"
                 >
                     <!-- Thumbnail Visual Area -->
-                    <div
-                        class="relative aspect-[4/3] bg-slate-100/80 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden cursor-pointer"
+                    <button
+                        type="button"
+                        aria-label="Pratinjau dokumen"
+                        class="relative aspect-[4/3] w-full bg-slate-100/80 border-b border-slate-100 flex items-center justify-center p-4 overflow-hidden cursor-pointer"
                         style="background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 16px 16px;"
                         @click="openPreview(doc)"
                     >
@@ -801,48 +811,49 @@ async function downloadSystemGuidePdf(doc) {
 
                         <!-- Flag Publik Read-Only -->
                         <span
-                            class="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border shadow-2xs backdrop-blur-xs bg-emerald-50/95 text-emerald-700 border-emerald-200"
+                            class="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border shadow-2xs bg-emerald-50 text-emerald-700 border-emerald-200"
                             title="Dokumen Publik Resmi (hanya dapat dilihat dan diunduh)"
                         >
                             <Globe class="w-3 h-3" />
                             <span>Publik</span>
                         </span>
 
-                        <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-white/90 backdrop-blur-xs text-slate-700 text-[10px] font-extrabold border border-slate-200/80 shadow-2xs">
+                        <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-white text-slate-700 text-[10px] font-extrabold border border-slate-200/80 shadow-2xs">
                             {{ doc.type === 'sistem' ? 'PANDUAN' : 'PDF' }}
                         </span>
-                    </div>
+                    </button>
 
                     <!-- Card Info & Actions -->
                     <div class="p-4 space-y-3 flex-1 flex flex-col justify-between min-w-0">
                         <div class="space-y-1.5 min-w-0">
                             <span
                                 :class="[
-                                    'text-[10.5px] font-semibold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 max-w-full truncate',
+                                    'text-[10.5px] font-semibold px-2 py-0.5 rounded-md border inline-flex items-center gap-1 max-w-full truncate',
                                     getCategoryStyle(doc.category).bg,
                                 ]"
                             >
-                                <span :class="['w-1.5 h-1.5 rounded-full shrink-0', getCategoryStyle(doc.category).dot]"></span>
+                                <span :class="['w-1.5 h-1.5 rounded-xs shrink-0', getCategoryStyle(doc.category).dot]"></span>
                                 <span class="truncate">{{ doc.category }}</span>
                             </span>
 
-                            <h3
-                                class="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 leading-snug group-hover:text-primary transition-colors cursor-pointer"
+                            <button
+                                type="button"
+                                class="text-left block w-full text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 leading-snug group-hover:text-primary transition-colors cursor-pointer"
                                 :title="doc.title"
                                 @click="openPreview(doc)"
                             >
                                 {{ doc.title }}
-                            </h3>
-                            <p v-if="doc.description" class="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
+                            </button>
+                            <p v-if="doc.description" class="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">
                                 {{ doc.description }}
                             </p>
-                            <p class="text-[10.5px] text-slate-400 truncate font-mono" :title="doc.filename">
+                            <p class="text-[10.5px] text-slate-600 truncate font-mono" :title="doc.filename">
                                 {{ doc.filename }}
                             </p>
                         </div>
 
                         <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                            <span class="text-[11px] font-bold text-slate-500 font-mono">
+                            <span class="text-[11px] font-bold text-slate-600 font-mono">
                                 {{ doc.size_formatted }}
                             </span>
 
@@ -850,7 +861,8 @@ async function downloadSystemGuidePdf(doc) {
                                 <button
                                     type="button"
                                     @click="openPreview(doc)"
-                                    class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                                    aria-label="Pratinjau dokumen"
+                                    class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
                                     title="Pratinjau Dokumen"
                                 >
                                     <Maximize2 class="w-3.5 h-3.5" />
@@ -928,17 +940,17 @@ async function downloadSystemGuidePdf(doc) {
                                 <td class="py-3 px-4 whitespace-nowrap">
                                     <span
                                         :class="[
-                                            'text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 whitespace-nowrap',
+                                            'text-[11px] font-semibold px-2.5 py-0.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap',
                                             getCategoryStyle(doc.category).bg,
                                         ]"
                                     >
-                                        <span :class="['w-1.5 h-1.5 rounded-full shrink-0', getCategoryStyle(doc.category).dot]"></span>
+                                        <span :class="['w-1.5 h-1.5 rounded-xs shrink-0', getCategoryStyle(doc.category).dot]"></span>
                                         <span>{{ doc.category }}</span>
                                     </span>
                                 </td>
                                 <td class="py-3 px-4 whitespace-nowrap">
                                     <span
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
                                         title="Dokumen Publik Resmi (hanya dapat dilihat dan diunduh)"
                                     >
                                         <Globe class="w-3 h-3" />
@@ -1025,6 +1037,10 @@ async function downloadSystemGuidePdf(doc) {
         <Teleport to="body">
             <div
                 v-if="isPreviewModalOpen && activeDoc"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closePreview"
                 :class="[
                     'fixed inset-0 z-[99999] flex overflow-hidden bg-slate-950/85 animate-in fade-in duration-150',
                     isFullscreen ? 'p-0 items-stretch justify-stretch' : 'p-2 sm:p-4 items-center justify-center',
@@ -1035,7 +1051,7 @@ async function downloadSystemGuidePdf(doc) {
                         'bg-white flex flex-col overflow-hidden transition-all duration-150 min-w-0 min-h-0',
                         isFullscreen
                             ? 'w-full h-full max-w-none rounded-none border-0 shadow-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
-                            : 'w-full max-w-[1440px] h-full max-h-[94dvh] rounded-2xl border border-slate-200 shadow-2xl',
+                            : 'w-full max-w-[1440px] h-full max-h-[94dvh] rounded-2xl border border-slate-200 shadow-lg',
                     ]"
                 >
                     <!-- Header Modal Bersih & Responsif di HP -->
@@ -1074,6 +1090,7 @@ async function downloadSystemGuidePdf(doc) {
                             <button
                                 type="button"
                                 @click="closePreview"
+                                aria-label="Tutup pratinjau"
                                 class="sm:hidden p-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors cursor-pointer shrink-0"
                                 title="Tutup"
                             >
@@ -1089,8 +1106,9 @@ async function downloadSystemGuidePdf(doc) {
                                 <button
                                     type="button"
                                     @click="navigateDoc(-1)"
+                                    aria-label="Dokumen sebelumnya"
                                     class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
-                                    title="Dokumen Sebelumnya (Panah Kiri ←)"
+                                    title="Dokumen Sebelumnya (Panah Kiri)"
                                 >
                                     <ChevronLeft class="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                 </button>
@@ -1100,8 +1118,9 @@ async function downloadSystemGuidePdf(doc) {
                                 <button
                                     type="button"
                                     @click="navigateDoc(1)"
+                                    aria-label="Dokumen selanjutnya"
                                     class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
-                                    title="Dokumen Selanjutnya (Panah Kanan →)"
+                                    title="Dokumen Selanjutnya (Panah Kanan)"
                                 >
                                     <ChevronRight class="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                 </button>
@@ -1152,6 +1171,7 @@ async function downloadSystemGuidePdf(doc) {
                                 <button
                                     type="button"
                                     @click="toggleFullscreen"
+                                    aria-label="Ubah mode layar penuh"
                                     class="hidden sm:inline-flex p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
                                     :title="isFullscreen ? 'Mode Jendela' : 'Layar Penuh'"
                                 >
@@ -1162,6 +1182,7 @@ async function downloadSystemGuidePdf(doc) {
                                 <button
                                     type="button"
                                     @click="closePreview"
+                                    aria-label="Tutup jendela pratinjau"
                                     class="hidden sm:inline-flex p-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white transition-colors cursor-pointer"
                                     title="Tutup (Esc)"
                                 >
@@ -1184,13 +1205,13 @@ async function downloadSystemGuidePdf(doc) {
                                     <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
                                         Checklist Praktik
                                     </span>
-                                    <span class="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 font-black text-[11px]">
+                                    <span class="px-2 py-0.5 rounded-md bg-violet-100 text-violet-800 font-black text-[11px]">
                                         {{ completedStepsCount }}/{{ totalActiveSteps }} ({{ progressPercent }}%)
                                     </span>
                                 </div>
                                 <div class="h-2 w-full rounded-full bg-slate-200/80 overflow-hidden">
                                     <div
-                                        class="h-full rounded-full bg-gradient-to-r from-violet-600 to-emerald-500 transition-all duration-300"
+                                        class="h-full rounded-full bg-violet-600 transition-all duration-300"
                                         :style="{ width: `${progressPercent}%` }"
                                     ></div>
                                 </div>
@@ -1290,21 +1311,21 @@ async function downloadSystemGuidePdf(doc) {
                                     <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
                                         <span
                                             :class="[
-                                                'text-[11px] font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 max-w-full',
+                                                'text-[11px] font-bold px-2.5 py-0.5 rounded-md border inline-flex items-center gap-1.5 max-w-full',
                                                 getCategoryStyle(activeDoc.category).bg,
                                             ]"
                                         >
-                                            <span :class="['w-1.5 h-1.5 rounded-full shrink-0', getCategoryStyle(activeDoc.category).dot]"></span>
+                                            <span :class="['w-1.5 h-1.5 rounded-xs shrink-0', getCategoryStyle(activeDoc.category).dot]"></span>
                                             <span class="break-words">{{ activeDoc.category }}</span>
                                         </span>
                                         <span
                                             v-if="activeDoc.menu_path"
-                                            class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-800 border border-violet-200 max-w-full"
+                                            class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-violet-50 text-violet-800 border border-violet-200 max-w-full"
                                         >
                                             <Compass class="w-3 h-3 text-violet-600 shrink-0" />
                                             <span class="break-words">{{ activeDoc.menu_path }}</span>
                                         </span>
-                                        <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 max-w-full">
+                                        <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 max-w-full">
                                             <ShieldCheck class="w-3 h-3 text-violet-600 shrink-0" />
                                             <span class="break-words">{{ activeDoc.role_access }}</span>
                                         </span>
@@ -1358,7 +1379,7 @@ async function downloadSystemGuidePdf(doc) {
                                         <div class="flex items-center justify-between gap-2 text-[11px]">
                                             <div class="flex items-center gap-1.5 font-bold text-slate-700 min-w-0">
                                                 <span>Progres Praktik:</span>
-                                                <span class="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 font-extrabold">
+                                                <span class="px-2 py-0.5 rounded-md bg-violet-100 text-violet-800 font-extrabold">
                                                     {{ completedStepsCount }}/{{ totalActiveSteps }} ({{ progressPercent }}%)
                                                 </span>
                                             </div>
@@ -1375,7 +1396,7 @@ async function downloadSystemGuidePdf(doc) {
 
                                         <div class="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                                             <div
-                                                class="h-full rounded-full bg-gradient-to-r from-violet-600 to-emerald-500 transition-all duration-300"
+                                                class="h-full rounded-full bg-violet-600 transition-all duration-300"
                                                 :style="{ width: `${progressPercent}%` }"
                                             ></div>
                                         </div>
@@ -1415,7 +1436,6 @@ async function downloadSystemGuidePdf(doc) {
                                             v-for="(step, idx) in activeDoc.steps || []"
                                             :key="idx"
                                             :id="`guide-step-${idx}`"
-                                            @click="activeStepIdx = idx"
                                             :class="[
                                                 'rounded-2xl border p-3.5 sm:p-5 shadow-2xs transition-all min-w-0',
                                                 isStepChecked(activeDoc.id, idx)
@@ -1465,12 +1485,13 @@ async function downloadSystemGuidePdf(doc) {
                                                                         : 'bg-slate-100 hover:bg-violet-50 text-slate-600 hover:text-violet-700 border-slate-200',
                                                                 ]"
                                                             >
-                                                                {{ isStepChecked(activeDoc.id, idx) ? 'Selesai ✓' : 'Tandai Selesai' }}
+                                                                {{ isStepChecked(activeDoc.id, idx) ? 'Selesai' : 'Tandai Selesai' }}
                                                             </button>
                                                             <button
                                                                 type="button"
                                                                 @click.stop="toggleStepCollapse(idx)"
-                                                                class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                                                aria-label="Tampilkan atau sembunyikan detail langkah"
+                                                                class="p-1 rounded-md text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                                                                 :title="isStepCollapsed(idx) ? 'Tampilkan detail' : 'Sembunyikan detail'"
                                                             >
                                                                 <ChevronDown
@@ -1562,10 +1583,10 @@ async function downloadSystemGuidePdf(doc) {
                     <div v-else class="flex-1 min-h-0 w-full bg-slate-200 relative overflow-hidden">
                         <div
                             v-if="isPdfFrameLoading"
-                            class="absolute inset-0 bg-slate-100 animate-pulse flex flex-col items-center justify-center gap-3 z-10 pointer-events-none"
+                            class="absolute inset-0 bg-slate-100 flex flex-col items-center justify-center gap-3 z-10 pointer-events-none"
                         >
-                            <FileText class="w-10 h-10 text-slate-300" />
-                            <span class="text-xs font-semibold text-slate-500">Memuat pratinjau dokumen PDF...</span>
+                            <FileText class="w-10 h-10 text-slate-400" />
+                            <span class="text-xs font-semibold text-slate-600">Memuat pratinjau dokumen PDF...</span>
                         </div>
                         <iframe
                             :key="activeDoc.id"
@@ -1577,16 +1598,16 @@ async function downloadSystemGuidePdf(doc) {
                     </div>
 
                     <div
-                        class="px-3 sm:px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-xs text-slate-500 shrink-0"
+                        class="px-3 sm:px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 text-xs text-slate-600 shrink-0"
                     >
                         <div class="flex items-center gap-2 min-w-0">
-                            <Info class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <Info class="w-3.5 h-3.5 text-slate-500 shrink-0" />
                             <span class="hidden sm:inline">
-                                Navigasi cepat: gunakan tombol panah <kbd class="px-1 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-mono">←</kbd> dan <kbd class="px-1 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-mono">→</kbd> pada keyboard.
+                                Navigasi cepat: gunakan tombol panah <kbd class="px-1 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-mono">Kiri</kbd> dan <kbd class="px-1 py-0.5 bg-slate-200 text-slate-700 rounded text-[10px] font-mono">Kanan</kbd> pada keyboard.
                             </span>
                             <span class="sm:hidden truncate font-semibold text-slate-700">{{ activeDoc.code }}: {{ activeDoc.short_title }}</span>
                         </div>
-                        <span class="hidden sm:inline text-slate-400 font-mono text-[11px] truncate">{{ activeDoc.filename }}</span>
+                        <span class="hidden sm:inline text-slate-600 font-mono text-[11px] truncate">{{ activeDoc.filename }}</span>
                     </div>
                 </div>
             </div>

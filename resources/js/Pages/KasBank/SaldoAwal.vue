@@ -14,7 +14,6 @@ import {
     AlertCircle,
     X,
     Save,
-    Sparkles,
 } from "lucide-vue-next";
 import Modal from "@/Components/Modal.vue";
 
@@ -60,6 +59,8 @@ function formatTanggalIndo(dateStr) {
 // ─── STATE SALDO AWAL (TETAPKAN BARU) ───
 const showSaldoAwalConfirmModal = ref(false);
 const isSubmittingSaldoAwal = ref(false);
+const saldoAwalFormError = ref("");
+const editSaldoAwalError = ref("");
 
 const saldoAwalForm = ref({
     tanggal: getTodayStr(),
@@ -82,9 +83,10 @@ function onSaldoAwalNominalInput(e) {
 
 function openSaldoAwalConfirm() {
     if (!saldoAwalForm.value.nominal || Number(saldoAwalForm.value.nominal) < 0) {
-        alert("Silakan masukkan nominal saldo awal yang valid.");
+        saldoAwalFormError.value = "Silakan masukkan nominal saldo awal yang valid.";
         return;
     }
+    saldoAwalFormError.value = "";
     showSaldoAwalConfirmModal.value = true;
 }
 
@@ -129,6 +131,7 @@ function openEditSaldoAwal() {
         nominalDisplay: nom ? "Rp " + nom.toLocaleString("id-ID") : "",
         keterangan: props.saldoAwal.keterangan || "Saldo Awal Kas / Bank Unit SPPG",
     };
+    editSaldoAwalError.value = "";
     showEditSaldoAwalModal.value = true;
 }
 
@@ -146,9 +149,10 @@ function onEditSaldoAwalNominalInput(e) {
 
 function submitUpdateSaldoAwal() {
     if (!editSaldoAwalForm.value.nominal || Number(editSaldoAwalForm.value.nominal) < 0) {
-        alert("Nominal saldo awal wajib diisi.");
+        editSaldoAwalError.value = "Nominal saldo awal wajib diisi.";
         return;
     }
+    editSaldoAwalError.value = "";
 
     isSubmittingEditSaldoAwal.value = true;
     router.put(
@@ -210,11 +214,11 @@ function executeTarikSaldoAwal() {
                             <h1 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
                                 Saldo Awal Kas / Bank
                             </h1>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                                 Kas & Bank
                             </span>
                         </div>
-                        <p class="text-xs text-slate-500 mt-0.5">
+                        <p class="text-xs text-slate-600 mt-0.5">
                             Penetapan modal saldo awal kas tunai dan rekening bank pada permulaan operasional SPPG.
                         </p>
                     </div>
@@ -245,29 +249,29 @@ function executeTarikSaldoAwal() {
                 v-if="props.saldoAwal"
                 class="rounded-2xl border border-emerald-200 bg-white overflow-hidden shadow-2xs"
             >
-                <div class="p-6 sm:p-8 bg-gradient-to-br from-emerald-500/10 via-teal-50/30 to-white">
+                <div class="p-6 sm:p-8 bg-emerald-50/40">
                     <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
                         <div>
-                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 mb-3">
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 mb-3">
                                 <CheckCircle2 class="h-4 w-4 text-emerald-600" />
                                 Saldo Awal Telah Aktif & Ditetapkan
                             </span>
-                            <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                            <p class="text-xs font-semibold text-slate-600 uppercase tracking-wider">
                                 Posisi Saldo Awal Kas / Bank
                             </p>
                             <p class="text-3xl sm:text-4xl font-black text-emerald-700 tracking-tight mt-1">
                                 {{ formatRupiah(props.saldoAwal.nominal) }}
                             </p>
                             <p class="text-xs text-slate-600 mt-2 flex items-center gap-1.5">
-                                <Calendar class="h-3.5 w-3.5 text-slate-400" />
+                                <Calendar class="h-3.5 w-3.5 text-slate-500" />
                                 <span>Berlaku per tanggal: <strong class="text-slate-800">{{ formatTanggalIndo(props.saldoAwal.tanggal) }}</strong></span>
                             </p>
                         </div>
 
                         <div class="bg-white/90 p-4 rounded-xl border border-emerald-100 text-xs text-slate-600 space-y-1.5 max-w-md">
                             <p class="font-bold text-slate-800">Catatan Saldo Awal:</p>
-                            <p class="italic text-slate-500">&ldquo;{{ props.saldoAwal.keterangan || 'Saldo Awal Unit SPPG' }}&rdquo;</p>
-                            <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                            <p class="italic text-slate-600">&ldquo;{{ props.saldoAwal.keterangan || 'Saldo Awal Unit SPPG' }}&rdquo;</p>
+                            <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600">
                                 <span v-if="props.saldoAwal.user_name">Dicatat oleh: <strong>{{ props.saldoAwal.user_name }}</strong></span>
                                 <span v-if="props.saldoAwal.updated_at">Diperbarui: {{ formatTanggalIndo(props.saldoAwal.updated_at) }}</span>
                             </div>
@@ -281,18 +285,18 @@ function executeTarikSaldoAwal() {
                 </div>
             </div>
 
-            <!-- ─── FORM TETAPKAN SALDO AWAL BARU ─── -->
+            <!-- Form Tetapkan Saldo Awal Baru -->
             <div
                 v-else
                 class="rounded-2xl border border-amber-200 bg-white overflow-hidden shadow-2xs"
             >
-                <div class="p-6 sm:p-8 bg-gradient-to-br from-amber-500/10 via-orange-50/40 to-white">
+                <div class="p-6 sm:p-8 bg-amber-50/40">
                     <div class="flex items-start gap-3.5 mb-5">
                         <div class="h-11 w-11 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm shadow-amber-500/30">
                             <Wallet class="h-5 w-5" />
                         </div>
                         <div>
-                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 mb-1.5">
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 mb-1.5">
                                 Belum Ditetapkan
                             </span>
                             <h2 class="text-lg font-extrabold text-slate-900">
@@ -345,6 +349,13 @@ function executeTarikSaldoAwal() {
                             />
                         </div>
 
+                        <div
+                            v-if="saldoAwalFormError"
+                            class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"
+                        >
+                            {{ saldoAwalFormError }}
+                        </div>
+
                         <div class="flex items-center justify-end pt-2">
                             <button
                                 type="submit"
@@ -374,7 +385,7 @@ function executeTarikSaldoAwal() {
 
                 <div class="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
                     <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2 flex items-center gap-2">
-                        <Sparkles class="h-4 w-4 text-emerald-600" />
+                        <Wallet class="h-4 w-4 text-emerald-600" />
                         Integrasi Kas & Bank
                     </h3>
                     <p class="text-xs text-slate-600 leading-relaxed">
@@ -393,21 +404,21 @@ function executeTarikSaldoAwal() {
                     </div>
                     <div>
                         <h3 class="text-base font-extrabold text-slate-900">Konfirmasi Saldo Awal</h3>
-                        <p class="text-xs text-slate-400">Pastikan nominal yang Anda masukkan sudah sesuai</p>
+                        <p class="text-xs text-slate-600">Pastikan nominal yang Anda masukkan sudah sesuai</p>
                     </div>
                 </div>
 
                 <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 mb-4 space-y-2 text-xs">
                     <div class="flex justify-between">
-                        <span class="text-slate-500">Tanggal:</span>
+                        <span class="text-slate-600">Tanggal:</span>
                         <span class="font-bold text-slate-800">{{ formatTanggalIndo(saldoAwalForm.tanggal) }}</span>
                     </div>
                     <div class="flex justify-between">
-                        <span class="text-slate-500">Nominal:</span>
+                        <span class="text-slate-600">Nominal:</span>
                         <span class="text-base font-black text-emerald-700">{{ saldoAwalForm.nominalDisplay }}</span>
                     </div>
                     <div class="flex justify-between">
-                        <span class="text-slate-500">Keterangan:</span>
+                        <span class="text-slate-600">Keterangan:</span>
                         <span class="font-medium text-slate-700">{{ saldoAwalForm.keterangan }}</span>
                     </div>
                 </div>
@@ -442,19 +453,26 @@ function executeTarikSaldoAwal() {
                         </div>
                         <div>
                             <h3 class="text-base font-extrabold text-slate-900">Ubah Saldo Awal</h3>
-                            <p class="text-xs text-slate-400">Perbarui nominal atau rincian saldo awal kas / bank</p>
+                            <p class="text-xs text-slate-600">Perbarui nominal atau rincian saldo awal kas / bank</p>
                         </div>
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal ubah saldo awal"
                         @click="showEditSaldoAwalModal = false"
-                        class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                        class="p-1 rounded-lg text-slate-600 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
                     >
                         <X class="h-4 w-4" />
                     </button>
                 </div>
 
                 <form @submit.prevent="submitUpdateSaldoAwal" class="space-y-4">
+                    <div
+                        v-if="editSaldoAwalError"
+                        class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"
+                    >
+                        {{ editSaldoAwalError }}
+                    </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">
                             Tanggal Saldo Awal <span class="text-rose-500">*</span>
@@ -516,11 +534,11 @@ function executeTarikSaldoAwal() {
         <!-- ─── MODAL TARIK / RESET SALDO AWAL ─── -->
         <Modal :show="showTarikSaldoAwalModal" @close="showTarikSaldoAwalModal = false" max-width="sm">
             <div class="p-5 text-center">
-                <div class="h-12 w-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
+                <div class="h-12 w-12 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
                     <RotateCcw class="h-6 w-6" />
                 </div>
                 <h3 class="text-base font-extrabold text-slate-900 mb-1">Tarik / Reset Saldo Awal?</h3>
-                <p class="text-xs text-slate-500 mb-4">
+                <p class="text-xs text-slate-600 mb-4">
                     Apakah Anda yakin ingin menarik / me-reset Saldo Awal sebesar <strong class="text-slate-800">{{ formatRupiah(props.saldoAwal?.nominal) }}</strong>? Data akan di-reset ke status belum ditetapkan.
                 </p>
 

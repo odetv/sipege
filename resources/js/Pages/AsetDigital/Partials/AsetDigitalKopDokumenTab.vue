@@ -20,7 +20,6 @@ import {
     Globe,
     Layers,
     Sliders,
-    Sparkles,
     FileSpreadsheet,
     FileCheck,
     LayoutTemplate,
@@ -55,20 +54,20 @@ const defaultConfig = getDefaultKopConfig(props.unitSppg);
 const activeConfig = props.kopConfig || defaultConfig;
 
 const form = useForm({
-    nama_instansi_1: activeConfig.nama_instansi_1 || "SPPG BULELENG SUKASADA TEGALLINGGAH",
-    nama_instansi_2: activeConfig.nama_instansi_2 || "YAYASAN PESANTREN MIFTAHUL ULUM",
-    nama_unit: activeConfig.nama_unit || props.unitSppg?.nama || "SPPG Buleleng Sukasada Tegallinggah",
-    kode_unit: activeConfig.kode_unit || props.unitSppg?.kode_sppg || "51.08.05.2013.03",
-    id_sppg: activeConfig.id_sppg || props.unitSppg?.id_sppg || "QQCV0LUG",
-    alamat_lengkap: activeConfig.alamat_lengkap || props.unitSppg?.alamat_lengkap || "Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali",
-    desa_kelurahan: activeConfig.desa_kelurahan || props.unitSppg?.desa_kelurahan || "Tegallinggah",
-    kecamatan: activeConfig.kecamatan || props.unitSppg?.kecamatan || "Sukasada",
-    kabupaten: activeConfig.kabupaten || props.unitSppg?.kabupaten || "Buleleng",
-    provinsi: activeConfig.provinsi || props.unitSppg?.provinsi || "Bali",
-    kode_pos: activeConfig.kode_pos || props.unitSppg?.kode_pos || "81161",
+    nama_instansi_1: activeConfig.nama_instansi_1 || props.unitSppg?.nama || "",
+    nama_instansi_2: activeConfig.nama_instansi_2 || "",
+    nama_unit: activeConfig.nama_unit || props.unitSppg?.nama || "",
+    kode_unit: activeConfig.kode_unit || props.unitSppg?.kode_sppg || "",
+    id_sppg: activeConfig.id_sppg || props.unitSppg?.id_sppg || "",
+    alamat_lengkap: activeConfig.alamat_lengkap || props.unitSppg?.alamat_lengkap || "",
+    desa_kelurahan: activeConfig.desa_kelurahan || props.unitSppg?.desa_kelurahan || "",
+    kecamatan: activeConfig.kecamatan || props.unitSppg?.kecamatan || "",
+    kabupaten: activeConfig.kabupaten || props.unitSppg?.kabupaten || "",
+    provinsi: activeConfig.provinsi || props.unitSppg?.provinsi || "",
+    kode_pos: activeConfig.kode_pos || props.unitSppg?.kode_pos || "",
     telepon: activeConfig.telepon || "",
     whatsapp: activeConfig.whatsapp || "",
-    email: activeConfig.email || "sppgsukasadategallinggah@gmail.com",
+    email: activeConfig.email || "",
     website: activeConfig.website || "",
     logo_kiri_url: getResolvedLogoUrl("kop_kiri"),
     logo_kanan_url: getResolvedLogoUrl("kop_kanan"),
@@ -84,6 +83,7 @@ const previewDocumentType = ref("surat"); // 'surat' | 'work_order' | 'blank'
 const zoomLevel = ref("85"); // '75' | '85' | '100'
 const activeFormTab = ref("instansi"); // 'instansi' | 'kontak' | 'logo' | 'all'
 const saveSuccess = ref(false);
+const showResetConfirm = ref(false);
 const isUploadingLogo = ref(false);
 const uploadError = ref("");
 
@@ -96,7 +96,7 @@ const bgnLogoPresets = [
 ];
 
 const yayasanLogoPresets = [
-    { label: "Logo Yayasan Pesantren Miftahul Ulum (Resmi)", url: "/images/logo/Logo_Yayasan.png" },
+    { label: "Logo Yayasan / Mitra (Resmi)", url: "/images/logo/Logo_Yayasan.png" },
     { label: "Logo Bulat BGN Berwarna", url: "/images/logo/BGN_LOGO_MAIN.png" },
     { label: "Logo Type BGN Warna", url: "/images/logo/BGN_LOGOTYPE_MAIN.png" },
     { label: "Logo Monokrom Hitam Putih", url: "/images/logo/BGN_LOGO_BW_B.png" },
@@ -133,15 +133,18 @@ function submitForm() {
 }
 
 function resetToUnitDefaults() {
-    if (confirm("Reset konfigurasi kop ke data bawaan unit SPPG aktif?")) {
-        const def = getDefaultKopConfig(props.unitSppg);
-        Object.keys(def).forEach((k) => {
-            if (k in form) {
-                form[k] = def[k];
-            }
-        });
-        saveKopConfigToLocal(form.data());
-    }
+    showResetConfirm.value = true;
+}
+
+function executeResetToUnitDefaults() {
+    const def = getDefaultKopConfig(props.unitSppg);
+    Object.keys(def).forEach((k) => {
+        if (k in form) {
+            form[k] = def[k];
+        }
+    });
+    saveKopConfigToLocal(form.data());
+    showResetConfirm.value = false;
 }
 
 function handleLogoUpload(event, position = "kiri") {
@@ -175,9 +178,8 @@ function handleLogoUpload(event, position = "kiri") {
                 uploadError.value = data.message || "Gagal mengunggah logo.";
             }
         })
-        .catch((err) => {
+        .catch(() => {
             uploadError.value = "Terjadi kesalahan jaringan saat mengunggah logo.";
-            console.error(err);
         })
         .finally(() => {
             isUploadingLogo.value = false;
@@ -251,10 +253,10 @@ const fontClass = computed(() => {
         </transition>
 
         <!-- Compact Header Card -->
-        <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-teal-950 text-white shadow-sm border border-slate-700/50">
+        <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 text-white shadow-sm border border-slate-700/60">
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div class="space-y-1 min-w-0">
-                    <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[11px] font-bold border border-teal-400/30">
+                    <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md bg-teal-500/20 text-teal-200 text-[11px] font-bold border border-teal-400/30">
                         <Shield class="w-3 h-3" />
                         <span>Kop Dokumen Resmi SPPG Terintegrasi</span>
                     </div>
@@ -274,7 +276,7 @@ const fontClass = computed(() => {
                         class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-600/60 shadow-xs flex items-center gap-1.5 transition cursor-pointer"
                         title="Kembalikan ke data bawaan unit"
                     >
-                        <RotateCcw class="w-3.5 h-3.5 text-slate-400" />
+                        <RotateCcw class="w-3.5 h-3.5 text-slate-300" />
                         <span class="hidden sm:inline">Reset</span>
                     </button>
 
@@ -351,11 +353,34 @@ const fontClass = computed(() => {
                         type="button"
                         @click="activeFormTab = 'all'"
                         class="py-1.5 px-2.5 rounded-lg text-center transition cursor-pointer text-[11px]"
-                        :class="activeFormTab === 'all' ? 'bg-white text-teal-900 shadow-xs font-extrabold' : 'text-slate-500 hover:text-slate-800'"
+                        :class="activeFormTab === 'all' ? 'bg-white text-teal-900 shadow-xs font-extrabold' : 'text-slate-600 hover:text-slate-800'"
                         title="Tampilkan semua bidang sekaligus"
                     >
                         Semua
                     </button>
+                </div>
+
+                <div
+                    v-if="showResetConfirm"
+                    class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-950"
+                >
+                    <span class="font-semibold">Reset konfigurasi kop ke data bawaan unit SPPG aktif?</span>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            @click="showResetConfirm = false"
+                            class="px-3 py-1 rounded-lg border border-amber-300 bg-white text-slate-700 font-semibold cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            @click="executeResetToUnitDefaults"
+                            class="px-3 py-1 rounded-lg bg-amber-700 text-white font-bold cursor-pointer"
+                        >
+                            Ya, Reset
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Form Card Content -->
@@ -371,7 +396,7 @@ const fontClass = computed(() => {
                             </div>
                             <div>
                                 <h3 class="text-xs sm:text-sm font-bold text-slate-900">Identitas Instansi & Satuan Pelayanan</h3>
-                                <p class="text-[11px] text-slate-500">Teks judul lembaga pada baris kop surat</p>
+                                <p class="text-[11px] text-slate-600">Teks judul lembaga pada baris kop surat</p>
                             </div>
                         </div>
 
@@ -383,8 +408,8 @@ const fontClass = computed(() => {
                                 <input
                                     v-model="form.nama_instansi_1"
                                     type="text"
-                                    class="w-full text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none transition"
-                                    placeholder="SPPG BULELENG SUKASADA TEGALLINGGAH"
+                                    class="w-full text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-teal-500 focus:ring-1 focus:ring-teal-500 focus-visible:outline-none transition"
+                                    placeholder="Nama Satuan Pelayanan SPPG"
                                 />
                             </div>
 
@@ -395,8 +420,8 @@ const fontClass = computed(() => {
                                 <input
                                     v-model="form.nama_instansi_2"
                                     type="text"
-                                    class="w-full text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none transition"
-                                    placeholder="YAYASAN PESANTREN MIFTAHUL ULUM"
+                                    class="w-full text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-teal-500 focus:ring-1 focus:ring-teal-500 focus-visible:outline-none transition"
+                                    placeholder="Nama Yayasan / Penyelenggara"
                                 />
                             </div>
 
@@ -406,8 +431,8 @@ const fontClass = computed(() => {
                                     <input
                                         v-model="form.nama_unit"
                                         type="text"
-                                        class="w-full text-xs font-bold text-teal-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none transition"
-                                        placeholder="SPPG Buleleng Sukasada Tegallinggah"
+                                        class="w-full text-xs font-bold text-teal-900 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-teal-500 focus:ring-1 focus:ring-teal-500 focus-visible:outline-none transition"
+                                        placeholder="Nama Unit SPPG"
                                     />
                                 </div>
                                 <div>
@@ -415,8 +440,8 @@ const fontClass = computed(() => {
                                     <input
                                         v-model="form.kode_unit"
                                         type="text"
-                                        class="w-full text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none transition"
-                                        placeholder="51.08.05.2013.03"
+                                        class="w-full text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-teal-500 focus:ring-1 focus:ring-teal-500 focus-visible:outline-none transition"
+                                        placeholder="Kode SPPG"
                                     />
                                 </div>
                             </div>
@@ -434,7 +459,7 @@ const fontClass = computed(() => {
                             </div>
                             <div>
                                 <h3 class="text-xs sm:text-sm font-bold text-slate-900">Alamat Lengkap & Kontak Resmi</h3>
-                                <p class="text-[11px] text-slate-500">Rincian lokasi dan saluran komunikasi dinas</p>
+                                <p class="text-[11px] text-slate-600">Rincian lokasi dan saluran komunikasi dinas</p>
                             </div>
                         </div>
 
@@ -444,8 +469,8 @@ const fontClass = computed(() => {
                                 <textarea
                                     v-model="form.alamat_lengkap"
                                     rows="2"
-                                    class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none transition"
-                                    placeholder="Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali"
+                                    class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:bg-white focus:border-teal-500 focus:ring-1 focus:ring-teal-500 focus-visible:outline-none transition"
+                                    placeholder="Alamat jalan, desa/kelurahan, kecamatan, kabupaten, provinsi"
                                 ></textarea>
                             </div>
 
@@ -455,7 +480,7 @@ const fontClass = computed(() => {
                                     <input
                                         v-model="form.telepon"
                                         type="text"
-                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none"
+                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-visible:outline-none"
                                         placeholder="0812-3456-7890"
                                     />
                                 </div>
@@ -464,7 +489,7 @@ const fontClass = computed(() => {
                                     <input
                                         v-model="form.whatsapp"
                                         type="text"
-                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none"
+                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-visible:outline-none"
                                         placeholder="0812-3456-7890"
                                     />
                                 </div>
@@ -476,8 +501,8 @@ const fontClass = computed(() => {
                                     <input
                                         v-model="form.email"
                                         type="email"
-                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none"
-                                        placeholder="sppg.sukasada@bgn.go.id"
+                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-visible:outline-none"
+                                        placeholder="sppg@bgn.go.id"
                                     />
                                 </div>
                                 <div>
@@ -485,7 +510,7 @@ const fontClass = computed(() => {
                                     <input
                                         v-model="form.website"
                                         type="text"
-                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none"
+                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-visible:outline-none"
                                         placeholder="bgn.go.id"
                                     />
                                 </div>
@@ -504,7 +529,7 @@ const fontClass = computed(() => {
                             </div>
                             <div>
                                 <h3 class="text-xs sm:text-sm font-bold text-slate-900">Logo & Estetika Garis Pembatas</h3>
-                                <p class="text-[11px] text-slate-500">Pilihan logo resmi, posisi tata letak, dan pembatas kop</p>
+                                <p class="text-[11px] text-slate-600">Pilihan logo resmi, posisi tata letak, dan pembatas kop</p>
                             </div>
                         </div>
 
@@ -519,9 +544,9 @@ const fontClass = computed(() => {
                                     >
                                         <input type="radio" v-model="form.layout_logo" value="dual" class="sr-only" />
                                         <div class="flex items-center gap-1">
-                                            <span class="w-2.5 h-2.5 rounded-full bg-teal-600"></span>
-                                            <span class="w-5 h-1 rounded-full bg-slate-300"></span>
-                                            <span class="w-2.5 h-2.5 rounded-full bg-teal-600"></span>
+                                            <span class="w-2.5 h-2.5 rounded-sm bg-teal-600"></span>
+                                            <span class="w-5 h-1 rounded-sm bg-slate-300"></span>
+                                            <span class="w-2.5 h-2.5 rounded-sm bg-teal-600"></span>
                                         </div>
                                         <span class="text-[10px]">Dual Logo</span>
                                     </label>
@@ -532,8 +557,8 @@ const fontClass = computed(() => {
                                     >
                                         <input type="radio" v-model="form.layout_logo" value="kiri" class="sr-only" />
                                         <div class="flex items-center gap-1">
-                                            <span class="w-2.5 h-2.5 rounded-full bg-teal-600"></span>
-                                            <span class="w-6 h-1 rounded-full bg-slate-300"></span>
+                                            <span class="w-2.5 h-2.5 rounded-sm bg-teal-600"></span>
+                                            <span class="w-6 h-1 rounded-sm bg-slate-300"></span>
                                         </div>
                                         <span class="text-[10px]">Single (Kiri)</span>
                                     </label>
@@ -544,8 +569,8 @@ const fontClass = computed(() => {
                                     >
                                         <input type="radio" v-model="form.layout_logo" value="tengah" class="sr-only" />
                                         <div class="flex flex-col items-center gap-0.5">
-                                            <span class="w-2.5 h-2.5 rounded-full bg-teal-600"></span>
-                                            <span class="w-6 h-1 rounded-full bg-slate-300"></span>
+                                            <span class="w-2.5 h-2.5 rounded-sm bg-teal-600"></span>
+                                            <span class="w-6 h-1 rounded-sm bg-slate-300"></span>
                                         </div>
                                         <span class="text-[10px]">Center</span>
                                     </label>
@@ -560,6 +585,8 @@ const fontClass = computed(() => {
                                         <img
                                             :src="form.logo_kiri_url"
                                             alt="Logo Kiri"
+                                            width="48"
+                                            height="48"
                                             class="max-w-full max-h-full object-contain"
                                             @error="$event.target.src = kopKiriPlaceholder"
                                         />
@@ -591,19 +618,21 @@ const fontClass = computed(() => {
                             <div v-if="form.layout_logo === 'dual'" class="pt-2 border-t border-slate-100">
                                 <label class="block font-bold text-slate-700 mb-1">Logo Kanan (Yayasan / Mitra)</label>
                                 <div class="flex items-center gap-2.5">
-                                    <div class="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center p-1 shrink-0 overflow-hidden text-slate-400">
+                                    <div class="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center p-1 shrink-0 overflow-hidden text-slate-600">
                                         <img
                                             v-if="form.logo_kanan_url"
                                             :src="form.logo_kanan_url"
                                             alt="Logo Kanan"
+                                            width="48"
+                                            height="48"
                                             class="max-w-full max-h-full object-contain"
                                         />
-                                        <span v-else class="text-[9px] text-center text-slate-400">Kosong</span>
+                                        <span v-else class="text-[9px] text-center text-slate-600">Kosong</span>
                                     </div>
                                     <div class="flex-1 space-y-1">
                                         <select
                                             v-model="form.logo_kanan_url"
-                                            class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 outline-none"
+                                            class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus-visible:outline-none"
                                         >
                                             <option v-for="lp in yayasanLogoPresets" :key="lp.url" :value="lp.url">
                                                 {{ lp.label }}
@@ -639,7 +668,7 @@ const fontClass = computed(() => {
                                     <label class="block font-bold text-slate-700 mb-1">Gaya Garis Pembatas</label>
                                     <select
                                         v-model="form.gaya_garis"
-                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 outline-none"
+                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus-visible:outline-none"
                                     >
                                         <option value="ganda_kedinasan">Garis Ganda Kedinasan (Standar)</option>
                                         <option value="tunggal_tebal">Garis Tunggal Tebal</option>
@@ -652,7 +681,7 @@ const fontClass = computed(() => {
                                     <label class="block font-bold text-slate-700 mb-1">Tipografi / Font</label>
                                     <select
                                         v-model="form.template_style"
-                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 outline-none"
+                                        class="w-full text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus-visible:outline-none"
                                     >
                                         <option value="klasik_formal">Klasik Formal (Times New Roman)</option>
                                         <option value="kedinasan_resmi">Kedinasan Resmi (Arial)</option>
@@ -726,7 +755,8 @@ const fontClass = computed(() => {
                         <!-- Sample Document Dropdown -->
                         <select
                             v-model="previewDocumentType"
-                            class="text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 outline-none cursor-pointer"
+                            aria-label="Pilih contoh dokumen pratinjau"
+                            class="text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus-visible:outline-none cursor-pointer"
                         >
                             <option value="surat">Contoh: Surat Resmi</option>
                             <option value="work_order">Contoh: Work Order</option>
@@ -747,9 +777,7 @@ const fontClass = computed(() => {
                             zoom: zoomLevel === '100' ? '1' : (zoomLevel === '85' ? '0.85' : '0.75'),
                         }"
                     >
-                        <!-- ============================================== -->
-                        <!-- KOP SURAT HEADER (RESMI FORMAT KEDINASAN BGN)  -->
-                        <!-- ============================================== -->
+                        <!-- Kop Surat Header (Resmi Format Kedinasan BGN) -->
                         <div class="select-none">
                             <table class="w-full border-collapse border-none">
                                 <tr>
@@ -758,6 +786,8 @@ const fontClass = computed(() => {
                                         <img
                                             :src="form.logo_kiri_url"
                                             alt="Logo Kiri BGN"
+                                            width="64"
+                                            height="64"
                                             class="h-16 w-16 object-contain mx-auto"
                                             @error="$event.target.src = kopKiriPlaceholder"
                                         />
@@ -782,12 +812,14 @@ const fontClass = computed(() => {
                                         </div>
                                     </td>
 
-                                    <!-- Logo Kanan: Yayasan Pesantren Miftahul Ulum -->
+                                    <!-- Logo Kanan: Yayasan / Mitra -->
                                     <td class="w-20 text-center align-middle p-0 border-none shrink-0">
                                         <img
                                             v-if="form.layout_logo === 'dual' && form.logo_kanan_url"
                                             :src="form.logo_kanan_url"
                                             alt="Logo Kanan"
+                                            width="64"
+                                            height="64"
                                             class="h-16 w-16 object-contain mx-auto"
                                             @error="$event.target.src = kopKananPlaceholder"
                                         />
@@ -796,7 +828,7 @@ const fontClass = computed(() => {
                                 </tr>
                             </table>
 
-                            <!-- Garis Ganda Kedinasan (Top 3px Thick, 2px Gap, Bottom 1px Thin) -->
+                            <!-- Garis Ganda Kedinasan -->
                             <div class="w-full mt-2 mb-2 select-none">
                                 <div class="border-b-[3px] border-black w-full"></div>
                                 <div class="border-b border-black w-full mt-[2px]"></div>
@@ -804,28 +836,25 @@ const fontClass = computed(() => {
 
                             <!-- Indikator Header Format Microsoft Word -->
                             <div class="relative w-full border-b border-dashed border-slate-300 mb-5 select-none">
-                                <span class="absolute -bottom-2.5 left-0 px-1.5 py-0.5 text-[8.5px] text-slate-400 bg-white border border-slate-200 rounded font-sans shadow-2xs">
+                                <span class="absolute -bottom-2.5 left-0 px-1.5 py-0.5 text-[8.5px] text-slate-600 bg-white border border-slate-200 rounded font-sans shadow-2xs">
                                     Header
                                 </span>
                             </div>
                         </div>
 
-                        <!-- ============================================== -->
-                        <!-- PREVIEW DOCUMENT BODY (SIMULASI ISI DOKUMEN) -->
-                        <!-- ============================================== -->
-                        <!-- Simulasi 1: Surat / Keputusan Kedinasan -->
+                        <!-- Preview Document Body (Simulasi Isi Dokumen) -->
                         <div v-if="previewDocumentType === 'surat'" class="space-y-4 pt-2 text-[10px] leading-relaxed text-slate-800">
                             <div class="text-center space-y-0.5">
                                 <div class="font-bold underline uppercase tracking-wider text-[11px] text-black">SURAT PERNYATAAN / DOKUMEN RESMI</div>
-                                <div class="text-[9.5px] text-slate-600">Nomor: B-048/SPPG.51.08/MBG/IX/2026</div>
+                                <div class="text-[9.5px] text-slate-600">Nomor: B-048/SPPG/MBG/IX/2026</div>
                             </div>
 
                             <div class="space-y-1 text-[9.5px]">
                                 <p>Yang bertanda tangan di bawah ini:</p>
                                 <table class="w-full ml-2 border-none">
-                                    <tr><td class="w-24 border-none py-0.5 text-slate-500">Nama</td><td class="border-none py-0.5 font-bold">: I Putu Hendra, S.Gz</td></tr>
-                                    <tr><td class="border-none py-0.5 text-slate-500">Jabatan</td><td class="border-none py-0.5 font-bold">: Kepala Unit SPPG</td></tr>
-                                    <tr><td class="border-none py-0.5 text-slate-500">Unit Kerja</td><td class="border-none py-0.5">: {{ form.nama_unit }}</td></tr>
+                                    <tr><td class="w-24 border-none py-0.5 text-slate-600">Nama</td><td class="border-none py-0.5 font-bold">: Kepala Unit SPPG</td></tr>
+                                    <tr><td class="border-none py-0.5 text-slate-600">Jabatan</td><td class="border-none py-0.5 font-bold">: Kepala Unit SPPG</td></tr>
+                                    <tr><td class="border-none py-0.5 text-slate-600">Unit Kerja</td><td class="border-none py-0.5">: {{ form.nama_unit || "-" }}</td></tr>
                                 </table>
                             </div>
 
@@ -833,17 +862,17 @@ const fontClass = computed(() => {
                                 Menyatakan dengan sesungguhnya bahwa seluruh proses perencanaan, pengadaan bahan makanan, dan formulasi gizi dalam rangka Program Makan Bergizi Gratis (MBG) telah dilaksanakan sesuai dengan Petunjuk Teknis dan Standar Operasional Prosedur Badan Gizi Nasional (BGN).
                             </p>
 
-                            <div class="p-3 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 text-center text-slate-400 text-[9px]">
+                            <div class="p-3 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 text-center text-slate-600 text-[9px]">
                                 [ Area Teks Dokumen / Rincian Rekapitulasi MBG ]
                             </div>
 
                             <div class="flex justify-end pt-4">
                                 <div class="text-center w-48 text-[9px] space-y-0.5">
-                                    <div>{{ form.kabupaten || 'Buleleng' }}, 21 September 2026</div>
-                                    <div class="font-bold">Kepala {{ form.nama_unit }}</div>
+                                    <div>{{ form.kabupaten || 'Lokasi Unit' }}, 21 September 2026</div>
+                                    <div class="font-bold">Kepala {{ form.nama_unit || 'Unit SPPG' }}</div>
                                     <div class="h-10"></div>
-                                    <div class="font-bold underline text-[9.5px]">I Putu Hendra, S.Gz</div>
-                                    <div class="text-slate-500 text-[8.5px]">NIP. 19880412 201402 1 003</div>
+                                    <div class="font-bold underline text-[9.5px]">Nama Kepala SPPG</div>
+                                    <div class="text-slate-600 text-[8.5px]">NIP. ....................</div>
                                 </div>
                             </div>
                         </div>
@@ -852,7 +881,7 @@ const fontClass = computed(() => {
                         <div v-else-if="previewDocumentType === 'work_order'" class="space-y-3 pt-2 text-[9px] text-slate-800">
                             <div class="text-center space-y-0.5">
                                 <div class="font-black text-[11px] uppercase tracking-wider text-black">LEMBAR PERENCANAAN PRODUKSI & WORK ORDER (WO)</div>
-                                <div class="text-[9px] text-slate-600">Nomor WO: WO-20260921-001 • Menu: Nasi Ayam Suwir Bumbu Kuning</div>
+                                <div class="text-[9px] text-slate-600">Nomor WO: WO-20260921-001 - Menu: Nasi Ayam Suwir Bumbu Kuning</div>
                             </div>
 
                             <div class="grid grid-cols-2 gap-2 bg-slate-50 p-2 rounded border border-slate-200 text-[8px]">
@@ -897,7 +926,7 @@ const fontClass = computed(() => {
                         </div>
 
                         <!-- Simulasi 3: Lembar Kosong Ber-Kop -->
-                        <div v-else class="py-16 text-center text-slate-400 text-xs italic">
+                        <div v-else class="py-16 text-center text-slate-600 text-xs italic">
                             [ Halaman Dokumen Kosong Ber-Kop Siap Digunakan Untuk Template Berkas / Formulir Kedinasan ]
                         </div>
                     </div>

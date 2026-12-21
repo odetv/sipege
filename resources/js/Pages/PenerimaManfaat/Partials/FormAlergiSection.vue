@@ -80,7 +80,7 @@ defineEmits(["update:customAlergiInput"]);
                             5. Data Alergi Makanan & Kebutuhan Khusus
                         </CardTitle>
                         <CardDescription
-                            className="text-xs text-slate-500 mt-0.5"
+                            className="text-xs text-slate-600 mt-0.5"
                         >
                             Klasifikasi jumlah porsi makanan khusus
                             alergi (Porsi Kecil & Porsi Besar) yang
@@ -116,7 +116,7 @@ defineEmits(["update:customAlergiInput"]);
                     <Label class="text-xs font-bold text-slate-800">
                         Pilih Jenis Alergi / Pantangan Makanan
                     </Label>
-                    <p class="text-[11px] text-slate-500 mt-0.5">
+                    <p class="text-[11px] text-slate-600 mt-0.5">
                         Klik tombol di bawah untuk menambah jenis
                         alergi ke tabel rincian porsi di bawah ini:
                     </p>
@@ -155,7 +155,7 @@ defineEmits(["update:customAlergiInput"]);
                         >
                             Tambah Alergen Khusus / Catatan Tambahan (Kustom)
                         </Label>
-                        <p class="text-[11px] text-slate-500 mt-0.5">
+                        <p class="text-[11px] text-slate-600 mt-0.5">
                             Ketik nama alergi/pantangan khusus lalu klik Tambah untuk memasukkannya ke tabel:
                         </p>
                     </div>
@@ -168,7 +168,7 @@ defineEmits(["update:customAlergiInput"]);
                             @keyup.enter.prevent="addCustomAlergi"
                             type="text"
                             placeholder="Ketik nama pantangan lain (misal: Kiwi, Madu, Gandum)..."
-                            class="flex-1 h-10 px-3.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all text-slate-900 shadow-2xs"
+                            class="flex-1 h-10 px-3.5 text-xs rounded-xl border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all text-slate-900 shadow-2xs"
                         />
                         <button
                             type="button"
@@ -192,7 +192,7 @@ defineEmits(["update:customAlergiInput"]);
                             Alergi
                         </Label>
                         <p
-                            class="text-[11px] text-slate-500 mt-0.5"
+                            class="text-[11px] text-slate-600 mt-0.5"
                         >
                             Tentukan jenis alergi serta jumlah porsi kecil (PK) dan
                             porsi besar (PB) untuk masing-masing baris.
@@ -256,7 +256,7 @@ defineEmits(["update:customAlergiInput"]);
                                 class="hover:bg-slate-50/60 transition-colors"
                             >
                                 <td
-                                    class="py-3 px-4 text-center text-slate-400 font-semibold"
+                                    class="py-3 px-4 text-center text-slate-600 font-semibold"
                                 >
                                     {{ idx + 1 }}
                                 </td>
@@ -292,7 +292,7 @@ defineEmits(["update:customAlergiInput"]);
                                             type="number"
                                             min="0"
                                             placeholder="0"
-                                            class="w-24 h-9 px-2.5 text-center text-xs font-bold rounded-lg border border-amber-200 bg-amber-50/30 text-amber-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                                            class="w-24 h-9 px-2.5 text-center text-xs font-bold rounded-lg border border-amber-200 bg-amber-50/30 text-amber-900 focus-visible:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
                                         />
                                     </div>
                                 </td>
@@ -307,7 +307,7 @@ defineEmits(["update:customAlergiInput"]);
                                             type="number"
                                             min="0"
                                             placeholder="0"
-                                            class="w-24 h-9 px-2.5 text-center text-xs font-bold rounded-lg border border-blue-200 bg-blue-50/30 text-blue-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                            class="w-24 h-9 px-2.5 text-center text-xs font-bold rounded-lg border border-blue-200 bg-blue-50/30 text-blue-900 focus-visible:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                         />
                                     </div>
                                 </td>
@@ -328,8 +328,9 @@ defineEmits(["update:customAlergiInput"]);
                                 <td class="py-3 px-4 text-center">
                                     <button
                                         type="button"
+                                        aria-label="Hapus jenis alergi"
                                         @click="removeAlergi(idx)"
-                                        class="h-8 w-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                        class="h-8 w-8 rounded-lg inline-flex items-center justify-center text-slate-600 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                                         title="Hapus Jenis Alergi"
                                     >
                                         <Trash2 class="h-4 w-4" />
@@ -375,13 +376,13 @@ defineEmits(["update:customAlergiInput"]);
                     class="p-6 rounded-xl bg-slate-50/70 border border-dashed border-slate-200 text-center space-y-1.5 mt-2"
                 >
                     <HeartPulse
-                        class="h-6 w-6 text-slate-300 mx-auto"
+                        class="h-6 w-6 text-slate-400 mx-auto"
                     />
-                    <p class="text-xs font-semibold text-slate-600">
+                    <p class="text-xs font-semibold text-slate-700">
                         Belum ada jenis alergi yang ditambahkan
                     </p>
                     <p
-                        class="text-[11px] text-slate-400 max-w-md mx-auto"
+                        class="text-[11px] text-slate-600 max-w-md mx-auto"
                     >
                         Gunakan tombol opsi di atas untuk menentukan
                         kategori alergi jika kelompok ini memiliki

@@ -34,7 +34,6 @@ import {
     ChevronDown,
     ChevronLeft,
     ChevronRight,
-    Sparkles,
     Trash2,
     ArrowRight,
     Receipt,
@@ -428,9 +427,10 @@ function applyFilterTanggal() {
 
 function applyCustomDatesFilter() {
     if (selectedDates.value.length === 0) {
-        alert("Pilih minimal 1 tanggal terlebih dahulu.");
+        gajiActionError.value = "Pilih minimal 1 tanggal terlebih dahulu.";
         return;
     }
+    gajiActionError.value = "";
     const sorted = [...selectedDates.value].sort();
     tanggalMulai.value = sorted[0];
     tanggalSelesai.value = sorted[sorted.length - 1];
@@ -1424,20 +1424,11 @@ function buildBniDirectCsvContent() {
 // ─── Trigger Download CSV ─────────────────────────────────────────────────────
 const isDownloading = ref(false);
 const downloadSuccess = ref(false);
+const gajiActionError = ref("");
+const pendingBniExportType = ref(null); // 'csv' | 'xls' | null
 
-function triggerDownloadCsv() {
-    if (totalSelectedCount.value === 0) {
-        alert("Pilih minimal 1 petugas untuk digaji.");
-        return;
-    }
-
-    if (missingRekeningCount.value > 0) {
-        const proceed = confirm(
-            `Ada ${missingRekeningCount.value} petugas terpilih yang belum memiliki nomor rekening BNI valid. Lanjutkan pembuatan CSV hanya untuk rekening yang terisi?`,
-        );
-        if (!proceed) return;
-    }
-
+function executeDownloadCsv() {
+    pendingBniExportType.value = null;
     isDownloading.value = true;
     try {
         const { csvString, filename } = buildBniDirectCsvContent();
@@ -1456,11 +1447,25 @@ function triggerDownloadCsv() {
             downloadSuccess.value = false;
         }, 4000);
     } catch (e) {
-        console.error("Gagal membuat CSV BNI Direct:", e);
-        alert("Gagal membuat file CSV: " + e.message);
+        gajiActionError.value = "Gagal membuat file CSV: " + (e?.message || "Terjadi kesalahan");
     } finally {
         isDownloading.value = false;
     }
+}
+
+function triggerDownloadCsv() {
+    gajiActionError.value = "";
+    if (totalSelectedCount.value === 0) {
+        gajiActionError.value = "Pilih minimal 1 petugas untuk digaji.";
+        return;
+    }
+
+    if (missingRekeningCount.value > 0) {
+        pendingBniExportType.value = "csv";
+        return;
+    }
+
+    executeDownloadCsv();
 }
 
 // ─── Trigger Download Template .XLS & CSV BNI Direct ─────────────────────────
@@ -1469,18 +1474,22 @@ const isDownloadingExcel = ref(false);
 const downloadExcelSuccess = ref(false);
 
 async function triggerDownloadExcel() {
+    gajiActionError.value = "";
     if (totalSelectedCount.value === 0) {
-        alert("Pilih minimal 1 petugas untuk ekspor ke template .xls.");
+        gajiActionError.value = "Pilih minimal 1 petugas untuk ekspor ke template .xls.";
         return;
     }
 
     if (missingRekeningCount.value > 0) {
-        const proceed = confirm(
-            `Ada ${missingRekeningCount.value} petugas terpilih yang belum memiliki nomor rekening BNI valid. Lanjutkan ekspor template .xls hanya untuk rekening yang terisi?`,
-        );
-        if (!proceed) return;
+        pendingBniExportType.value = "xls";
+        return;
     }
 
+    await executeDownloadExcel();
+}
+
+async function executeDownloadExcel() {
+    pendingBniExportType.value = null;
     isDownloadingExcel.value = true;
     try {
         const validItems = selectedRows.value
@@ -1503,7 +1512,7 @@ async function triggerDownloadExcel() {
             });
 
         if (validItems.length === 0) {
-            alert("Tidak ada petugas terpilih dengan nominal gaji di atas 0.");
+            gajiActionError.value = "Tidak ada petugas terpilih dengan nominal gaji di atas 0.";
             return;
         }
 
@@ -1535,7 +1544,6 @@ async function triggerDownloadExcel() {
             downloadExcelSuccess.value = false;
         }, 5000);
     } catch (e) {
-        console.error("Gagal mendownload template .xls BNI Direct:", e);
         let errorMsg = "Terjadi kesalahan saat memproses file template .xls.";
         if (e.response?.data instanceof Blob) {
             try {
@@ -1553,7 +1561,7 @@ async function triggerDownloadExcel() {
         } else if (e.message) {
             errorMsg = e.message;
         }
-        alert(errorMsg);
+        gajiActionError.value = errorMsg;
     } finally {
         isDownloadingExcel.value = false;
     }
@@ -1587,10 +1595,10 @@ const isDownloadingRelawan = ref(false);
 const downloadRelawanSuccess = ref(false);
 
 async function triggerDownloadRelawanExcel() {
+    gajiActionError.value = "";
     if (totalSelectedCount.value === 0) {
-        alert(
-            "Pilih minimal 1 petugas untuk diekspor ke Daftar Relawan Harian.",
-        );
+        gajiActionError.value =
+            "Pilih minimal 1 petugas untuk diekspor ke Daftar Relawan Harian.";
         return;
     }
 
@@ -1624,9 +1632,8 @@ async function triggerDownloadRelawanExcel() {
             });
 
         if (validItems.length === 0) {
-            alert(
-                "Tidak ada petugas aktif terpilih dengan nominal gaji di atas 0.",
-            );
+            gajiActionError.value =
+                "Tidak ada petugas aktif terpilih dengan nominal gaji di atas 0.";
             return;
         }
 
@@ -1678,7 +1685,6 @@ async function triggerDownloadRelawanExcel() {
             downloadRelawanSuccess.value = false;
         }, 5000);
     } catch (e) {
-        console.error("Gagal mendownload Payroll ERP Gaji Petugas:", e);
         let errorMsg =
             "Terjadi kesalahan saat memproses file Payroll ERP Gaji Petugas.";
         if (e.response?.data instanceof Blob) {
@@ -1697,7 +1703,7 @@ async function triggerDownloadRelawanExcel() {
         } else if (e.message) {
             errorMsg = e.message;
         }
-        alert(errorMsg);
+        gajiActionError.value = errorMsg;
     } finally {
         isDownloadingRelawan.value = false;
     }
@@ -1763,7 +1769,6 @@ async function confirmAjukanPembayaranGaji() {
         };
         showResultModal.value = true;
     } catch (err) {
-        console.error("Gagal mengajukan pembayaran gaji:", err);
         const errMsg = err.response?.data?.message || err.response?.data?.error || "Terjadi kesalahan saat mengajukan pembayaran gaji ke Menu Transaksi.";
         resultModalData.value = {
             title: "Gagal Mengajukan Pembayaran",
@@ -1784,8 +1789,9 @@ const previewFilename = ref("");
 const isCopied = ref(false);
 
 function openPreviewModal() {
+    gajiActionError.value = "";
     if (totalSelectedCount.value === 0) {
-        alert("Pilih minimal 1 petugas untuk dipratinjau.");
+        gajiActionError.value = "Pilih minimal 1 petugas untuk dipratinjau.";
         return;
     }
     const { csvString, filename } = buildBniDirectCsvContent();
@@ -1846,16 +1852,16 @@ function copyRowRekening(id, text) {
                                     BNI Direct (Sheet Inhouse) sesuai kehadiran
                                     & kompensasi personil
                                 </template>
-                                <template v-else>
-                                    Modul payroll batch transfer untuk
-                                    {{ currentBankInfo.fullName }} ({{
-                                        currentBankInfo.serviceName
-                                    }}) — Segera Hadir
-                                </template>
-                            </p>
+                                    <template v-else>
+                                        Modul payroll batch transfer untuk
+                                        {{ currentBankInfo.fullName }} ({{
+                                            currentBankInfo.serviceName
+                                        }}) - Segera Hadir
+                                    </template>
+                                </p>
+                            </div>
                         </div>
                     </div>
-                </div>
 
                 <!-- Right Action Buttons -->
                 <div
@@ -1893,7 +1899,7 @@ function copyRowRekening(id, text) {
                             class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold shadow-2xs cursor-default min-w-0"
                             title="Pembayaran gaji untuk periode ini telah diajukan ke Menu Transaksi (Status: Ditunda) dan sedang menunggu verifikasi"
                         >
-                            <Clock class="h-4 w-4 shrink-0 text-amber-600 animate-pulse" />
+                            <Clock class="h-4 w-4 shrink-0 text-amber-600" />
                             <span class="truncate">Telah Diajukan</span>
                         </button>
                     </template>
@@ -1903,7 +1909,7 @@ function copyRowRekening(id, text) {
                             type="button"
                             @click="handleAjukanPembayaranGaji"
                             :disabled="isSubmittingTrx || totalSelectedCount === 0 || totalPayrollAmount === 0"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer min-w-0"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer min-w-0"
                             :title="currentStatusPengajuan === 'Ditolak' ? 'Pengajuan sebelumnya Ditolak di Menu Transaksi. Klik untuk mengajukan ulang.' : 'Ajukan pembayaran gaji petugas ke Menu Transaksi Keuangan dengan status Ditunda'"
                         >
                             <RefreshCw v-if="isSubmittingTrx" class="h-4 w-4 shrink-0 animate-spin" />
@@ -2145,14 +2151,23 @@ function copyRowRekening(id, text) {
                     </div>
                     <div class="flex items-center gap-2 text-[11px]">
                         <span
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 font-bold border border-emerald-200"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 font-bold border border-emerald-200"
                         >
                             <span
-                                class="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse"
+                                class="h-1.5 w-1.5 rounded-sm bg-emerald-600"
                             ></span>
                             Layanan Berfungsi: BNI Direct
                         </span>
                     </div>
+                </div>
+
+                <div
+                    v-if="gajiActionError"
+                    role="alert"
+                    class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2"
+                >
+                    <span>{{ gajiActionError }}</span>
+                    <button type="button" @click="gajiActionError = ''" aria-label="Tutup pesan galat penggajian" class="cursor-pointer"><X class="h-3.5 w-3.5" /></button>
                 </div>
 
                 <div
@@ -2190,16 +2205,16 @@ function copyRowRekening(id, text) {
                                 }}</span>
                                 <span
                                     v-if="bank.status === 'active'"
-                                    class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0"
+                                    class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md text-[9.5px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0"
                                 >
                                     <span
-                                        class="h-1 w-1 rounded-full bg-emerald-600 animate-pulse"
+                                        class="h-1 w-1 rounded-sm bg-emerald-600"
                                     ></span>
                                     <span>Aktif</span>
                                 </span>
                                 <span
                                     v-else
-                                    class="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-semibold bg-slate-200/80 text-slate-500 shrink-0"
+                                    class="inline-flex items-center px-1.5 py-0.2 rounded-md text-[9.5px] font-semibold bg-slate-200/80 text-slate-600 shrink-0"
                                 >
                                     Segera
                                 </span>
@@ -2245,6 +2260,7 @@ function copyRowRekening(id, text) {
                     <button
                         type="button"
                         @click="downloadSuccess = false"
+                        aria-label="Tutup notifikasi sukses CSV"
                         class="p-1 rounded-md text-emerald-600 hover:bg-emerald-100/60"
                     >
                         <X class="h-4 w-4" />
@@ -2274,6 +2290,7 @@ function copyRowRekening(id, text) {
                     <button
                         type="button"
                         @click="downloadExcelSuccess = false"
+                        aria-label="Tutup notifikasi sukses Excel"
                         class="p-1 rounded-md text-teal-600 hover:bg-teal-100/60"
                     >
                         <X class="h-4 w-4" />
@@ -2293,13 +2310,14 @@ function copyRowRekening(id, text) {
                                 Diunduh!
                             </p>
                             <p class="text-[11px] text-blue-700 mt-0.5">
-                                File format Payroll ERP telah terisi data nominatif (Peran standar BGN, Hari Kerja, Besaran Harian, & Metode Bayar) serta rekap per peran otomatis.
+                                File format Payroll ERP telah terisi data nominatif (Peran standar BGN, Hari Kerja, Besaran Harian, &amp; Metode Bayar) serta rekap per peran otomatis.
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
                         @click="downloadRelawanSuccess = false"
+                        aria-label="Tutup notifikasi sukses Payroll ERP"
                         class="p-1 rounded-md text-blue-600 hover:bg-blue-100/60"
                     >
                         <X class="h-4 w-4" />
@@ -2361,9 +2379,9 @@ function copyRowRekening(id, text) {
                         >
                             {{ formatTanggalIndo(tanggalMulai) }}
                             <template v-if="tanggalMulai !== tanggalSelesai">
-                                ➜ {{ formatTanggalIndo(tanggalSelesai) }}
+                                s/d {{ formatTanggalIndo(tanggalSelesai) }}
                             </template>
-                            <span class="text-slate-400 font-normal ml-1"
+                            <span class="text-slate-600 font-normal ml-1"
                                 >({{ rentangHariCount }} hari)</span
                             >
                         </span>
@@ -2392,7 +2410,7 @@ function copyRowRekening(id, text) {
                                 class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100/70 border border-emerald-200 transition-colors cursor-pointer"
                                 title="Ubah rentang ini ke mode pilihan tanggal bebas"
                             >
-                                <Sparkles
+                                <CalendarCheck
                                     class="h-3.5 w-3.5 text-emerald-600"
                                 />
                                 <span
@@ -2422,25 +2440,32 @@ function copyRowRekening(id, text) {
                                     {{ customDatesSummaryLabel }}
                                 </span>
                                 <ChevronDown
-                                    class="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 transition-transform shrink-0"
+                                    class="h-3.5 w-3.5 text-slate-500 group-hover:text-slate-700 transition-transform shrink-0"
                                     :class="{ 'rotate-180': isCustomDatePickerOpen }"
                                 />
                             </button>
 
                             <!-- Backdrop Click Outside -->
-                            <div
+                            <button
                                 v-if="isCustomDatePickerOpen"
-                                class="fixed inset-0 z-40 bg-black/20 sm:bg-transparent backdrop-blur-[1px] sm:backdrop-blur-none transition-opacity"
+                                type="button"
+                                aria-label="Tutup pemilih tanggal bebas"
+                                tabindex="-1"
+                                class="fixed inset-0 z-40 bg-black/20 sm:bg-transparent transition-opacity cursor-default"
                                 @click="cancelCustomDatePicker"
-                            ></div>
+                            ></button>
 
                             <!-- Popover / Modal Kalender (PERSIS DateRangePicker: style, ukuran, layout) -->
                             <div
                                 v-if="isCustomDatePickerOpen"
+                                role="dialog"
+                                aria-modal="true"
+                                tabindex="-1"
+                                @keydown.esc="cancelCustomDatePicker"
                                 class="fixed inset-x-2 top-24 sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 z-50 flex justify-center sm:block"
                             >
                                 <div
-                                    class="bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 sm:p-5 select-none w-full max-w-[340px] sm:max-w-none sm:w-[650px] md:w-[680px] text-slate-800 animate-in fade-in zoom-in-95 duration-150"
+                                    class="bg-white rounded-2xl border border-slate-200/90 shadow-lg p-3.5 sm:p-5 select-none w-full max-w-[340px] sm:max-w-none sm:w-[650px] md:w-[680px] text-slate-800 animate-in fade-in zoom-in-95 duration-150"
                                 >
                                     <!-- ─── TWO MONTHS GRID CONTAINER (Persis DateRangePicker) ──── -->
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-7">
@@ -2452,7 +2477,8 @@ function copyRowRekening(id, text) {
                                                     <select
                                                         :value="calMonth1"
                                                         @change="onMonth1Change"
-                                                        class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none cursor-pointer"
+                                                        aria-label="Bulan kalender pertama"
+                                                        class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                                                     >
                                                         <option v-for="(mName, idx) in monthNamesIndo" :key="idx" :value="idx">
                                                             {{ mName }}
@@ -2462,7 +2488,8 @@ function copyRowRekening(id, text) {
                                                     <select
                                                         :value="calYear1"
                                                         @change="onYear1Change"
-                                                        class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none cursor-pointer"
+                                                        aria-label="Tahun kalender pertama"
+                                                        class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                                                     >
                                                         <option v-for="y in availableYears" :key="y" :value="y">
                                                             {{ y }}
@@ -2475,6 +2502,7 @@ function copyRowRekening(id, text) {
                                                     <button
                                                         type="button"
                                                         @click="prevCalMonth"
+                                                        aria-label="Bulan sebelumnya"
                                                         class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                                                         title="Bulan Sebelumnya"
                                                     >
@@ -2483,6 +2511,7 @@ function copyRowRekening(id, text) {
                                                     <button
                                                         type="button"
                                                         @click="nextCalMonth"
+                                                        aria-label="Bulan berikutnya"
                                                         class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer sm:hidden"
                                                         title="Bulan Berikutnya"
                                                     >
@@ -2556,6 +2585,7 @@ function copyRowRekening(id, text) {
                                                 <button
                                                     type="button"
                                                     @click="nextCalMonth"
+                                                    aria-label="Bulan berikutnya"
                                                     class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                                                     title="Bulan Berikutnya"
                                                 >
@@ -2568,7 +2598,7 @@ function copyRowRekening(id, text) {
                                                 <div
                                                     v-for="day in dayHeaders"
                                                     :key="day"
-                                                    class="h-7 flex items-center justify-center text-[11px] font-semibold text-slate-500"
+                                                    class="h-7 flex items-center justify-center text-[11px] font-semibold text-slate-600"
                                                 >
                                                     {{ day }}
                                                 </div>
@@ -2576,9 +2606,10 @@ function copyRowRekening(id, text) {
 
                                             <!-- Days Grid Bulan 2 -->
                                             <div class="grid grid-cols-7 text-center text-xs">
-                                                <div
+                                                <button
                                                     v-for="(item, idx) in month2Days"
                                                     :key="idx"
+                                                    type="button"
                                                     class="relative h-9 flex items-center justify-center cursor-pointer group"
                                                     @click="toggleTempDate(item.dateStr)"
                                                 >
@@ -2589,12 +2620,12 @@ function copyRowRekening(id, text) {
                                                                 ? 'bg-[#0e1f38] text-white font-black rounded-lg shadow-xs scale-105'
                                                                 : item.isCurrentMonth
                                                                 ? 'text-slate-800 hover:bg-slate-200/80 rounded-lg font-medium'
-                                                                : 'text-slate-400/80 font-normal hover:bg-slate-100 rounded-lg',
+                                                                : 'text-slate-500 font-normal hover:bg-slate-100 rounded-lg',
                                                         ]"
                                                     >
                                                         {{ item.dayNum }}
                                                     </div>
-                                                </div>
+                                                </button>
                                             </div>
                                         </div>
                                     </div>
@@ -2606,14 +2637,14 @@ function copyRowRekening(id, text) {
                                         <!-- Status Info -->
                                         <div class="flex items-center justify-between sm:justify-start gap-2 text-xs">
                                             <div class="flex items-center gap-1.5">
-                                                <span class="text-slate-500 font-medium">Rentang:</span>
+                                                <span class="text-slate-600 font-medium">Rentang:</span>
                                                 <span
                                                     v-if="tempSelectedDates.length > 0"
                                                     class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold"
                                                 >
                                                     {{ tempSelectedDates.length }} Hari Terpilih
                                                 </span>
-                                                <span v-else class="text-slate-400 italic">Pilih tanggal yang diinginkan</span>
+                                                <span v-else class="text-slate-600 italic">Pilih tanggal yang diinginkan</span>
                                             </div>
                                         </div>
 
@@ -2622,7 +2653,8 @@ function copyRowRekening(id, text) {
                                             <button
                                                 type="button"
                                                 @click="cancelCustomDatePicker"
-                                                class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer flex items-center justify-center shadow-2xs"
+                                                aria-label="Batal pilih tanggal"
+                                                class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-slate-800 transition-colors cursor-pointer flex items-center justify-center shadow-2xs"
                                                 title="Batal"
                                             >
                                                 <X class="h-4 w-4" />
@@ -2631,6 +2663,7 @@ function copyRowRekening(id, text) {
                                                 type="button"
                                                 @click="applyTempDatesAndClose"
                                                 :disabled="tempSelectedDates.length === 0"
+                                                aria-label="Terapkan tanggal terpilih"
                                                 class="p-2 rounded-xl bg-[#0e1f38] hover:bg-slate-800 text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center"
                                                 title="Terapkan Tanggal Terpilih"
                                             >
@@ -3395,7 +3428,8 @@ function copyRowRekening(id, text) {
                                                 v-if="r.isCustom"
                                                 type="button"
                                                 @click="resetRowAmount(r)"
-                                                class="p-1 rounded text-slate-400 hover:text-amber-700 transition-colors"
+                                                aria-label="Kembalikan ke nominal otomatis"
+                                                class="p-1 rounded text-slate-500 hover:text-amber-700 transition-colors"
                                                 title="Kembalikan ke nominal otomatis"
                                             >
                                                 <RefreshCw class="h-3 w-3" />
@@ -3562,9 +3596,9 @@ function copyRowRekening(id, text) {
                         <!-- Status & Titles -->
                         <div class="space-y-2">
                             <div
-                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200"
                             >
-                                <Sparkles class="h-3.5 w-3.5 text-amber-600" />
+                                <Clock class="h-3.5 w-3.5 text-amber-600" />
                                 <span
                                     >Fitur Payroll
                                     {{ currentBankInfo.name }} Sedang
@@ -3714,15 +3748,22 @@ function copyRowRekening(id, text) {
         <Teleport to="body">
             <div
                 v-if="isPreviewModalOpen"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closePreviewModal"
                 class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
             >
-                <div
-                    class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity cursor-pointer"
+                <button
+                    type="button"
+                    aria-label="Tutup modal pratinjau CSV"
+                    tabindex="-1"
+                    class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-default"
                     @click="closePreviewModal"
-                ></div>
+                ></button>
 
                 <div
-                    class="relative z-10 w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 my-8 overflow-hidden animate-in zoom-in-95 duration-200"
+                    class="relative z-10 w-full max-w-4xl bg-white rounded-2xl shadow-lg border border-slate-200 my-8 overflow-hidden animate-in zoom-in-95 duration-200"
                 >
                     <!-- Header Modal -->
                     <div
@@ -3738,8 +3779,8 @@ function copyRowRekening(id, text) {
                                 <h3 class="text-base font-bold text-slate-900">
                                     Pratinjau Format File CSV BNI Direct
                                 </h3>
-                                <p class="text-xs text-slate-500 font-mono">
-                                    {{ previewFilename }} •
+                                <p class="text-xs text-slate-600 font-mono">
+                                    {{ previewFilename }} |
                                     {{ totalSelectedCount }} Baris Transaksi
                                 </p>
                             </div>
@@ -3747,7 +3788,8 @@ function copyRowRekening(id, text) {
                         <button
                             type="button"
                             @click="closePreviewModal"
-                            class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+                            aria-label="Tutup pratinjau format file CSV"
+                            class="p-1 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
                         >
                             <X class="h-5 w-5" />
                         </button>
@@ -3873,7 +3915,8 @@ function copyRowRekening(id, text) {
                     <button
                         type="button"
                         @click="showAjukanModal = false"
-                        class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
+                        aria-label="Tutup modal ajukan pembayaran gaji"
+                        class="p-1.5 text-slate-500 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
                     >
                         <X class="h-4 w-4" />
                     </button>
@@ -3969,10 +4012,10 @@ function copyRowRekening(id, text) {
                     class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-left text-[11px] text-slate-600 space-y-1"
                 >
                     <div class="font-bold text-slate-800 flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                        <span class="w-2 h-2 rounded-sm bg-amber-600"></span>
                         <span>Status Saat Ini: Ditunda</span>
                     </div>
-                    <p class="text-slate-500">
+                    <p class="text-slate-600">
                         Data telah masuk ke <b>Menu Keuangan &rarr; Sub Menu Transaksi</b>. Silakan review dan setujui transaksi tersebut agar sah mengurangi saldo kas operasional.
                     </p>
                 </div>
@@ -3993,6 +4036,34 @@ function copyRowRekening(id, text) {
                     >
                         <span>Lihat di Menu Transaksi</span>
                         <ArrowRight class="h-3.5 w-3.5" />
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- Modal Konfirmasi Ekspor BNI Dengan Rekening Kosong -->
+        <Modal :show="Boolean(pendingBniExportType)" @close="pendingBniExportType = null" max-width="md">
+            <div class="p-5 sm:p-6 space-y-4">
+                <h3 class="text-sm font-extrabold text-slate-900">
+                    Sebagian Nomor Rekening BNI Belum Valid
+                </h3>
+                <p class="text-xs text-slate-600 leading-relaxed">
+                    Ada <strong>{{ missingRekeningCount }} petugas terpilih</strong> yang belum memiliki nomor rekening BNI valid. Lanjutkan pembuatan file hanya untuk rekening yang terisi?
+                </p>
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="pendingBniExportType = null"
+                        class="px-3.5 py-2 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="pendingBniExportType === 'csv' ? executeDownloadCsv() : executeDownloadExcel()"
+                        class="px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                    >
+                        Ya, Lanjutkan Ekspor
                     </button>
                 </div>
             </div>

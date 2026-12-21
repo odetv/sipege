@@ -16,7 +16,6 @@ import {
     AlertCircle,
     LogOut,
     LogIn,
-    Sparkles,
     Check,
     Sun,
     Flame,
@@ -3367,9 +3366,9 @@ const formattedTanggalHariIni = computed(() => {
             "
         />
 
-        <!-- HEADER BANNER RESMI KEAMANAN (TEMA BIRU LANGIT ELEGAN & BERKONTRAS TINGGI) -->
+        <!-- Header Keamanan -->
         <header
-            class="bg-gradient-to-r from-sky-900 via-sky-800 to-blue-900 text-white shadow-md border-b-4 border-sky-500"
+            class="bg-sky-900 text-white shadow-sm border-b-4 border-sky-600"
         >
             <div class="max-w-2xl mx-auto px-3.5 sm:px-4 py-4 sm:py-6">
                 <div class="flex items-center justify-between gap-2.5 sm:gap-3.5">
@@ -3414,28 +3413,21 @@ const formattedTanggalHariIni = computed(() => {
                     </button>
                 </div>
 
-                <!-- BOX WAKTU REALTIME & HARI/TANGGAL RESMI (DI BAGIAN ATAS) -->
+                <!-- BOX WAKTU REALTIME & HARI/TANGGAL RESMI -->
                 <div
-                    class="mt-3.5 bg-black/30 backdrop-blur-md rounded-2xl p-3 sm:p-4 border border-white/20 shadow-inner"
+                    class="mt-3.5 bg-sky-950/60 rounded-2xl p-3 sm:p-4 border border-white/20"
                 >
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
-                            <span class="relative flex h-2.5 w-2.5">
-                                <span
-                                    class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"
-                                ></span>
-                                <span
-                                    class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"
-                                ></span>
-                            </span>
+                            <span class="inline-block h-2.5 w-2.5 rounded-sm bg-emerald-400"></span>
                             <span
-                                class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-400"
+                                class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-300"
                             >
                                 Waktu Realtime Otomatis
                             </span>
                         </div>
                         <span
-                            class="text-[9.5px] sm:text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                            class="text-[10px] sm:text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-emerald-900/60 text-emerald-200 border border-emerald-400/30"
                         >
                             WITA (UTC+8)
                         </span>
@@ -3505,7 +3497,7 @@ const formattedTanggalHariIni = computed(() => {
                         <div class="flex items-center gap-2 flex-wrap">
                             <span
                                 v-if="liveLocation.status === 'active' && liveLocation.latitude !== null"
-                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/30"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] sm:text-[10.5px] font-bold bg-sky-950/60 text-sky-100 border border-sky-400/30"
                                 :title="`Koordinat realtime: ${liveLocation.latitude}, ${liveLocation.longitude}`"
                             >
                                 <MapPin class="h-3 w-3 text-emerald-300 shrink-0" />
@@ -3515,7 +3507,7 @@ const formattedTanggalHariIni = computed(() => {
                                 v-else
                                 type="button"
                                 @click="retryMandatoryLocationPermission"
-                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-bold bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] sm:text-[10.5px] font-bold bg-amber-900/70 hover:bg-amber-800 text-amber-100 border border-amber-400/40 cursor-pointer"
                             >
                                 <Navigation class="h-3 w-3 animate-spin shrink-0" />
                                 <span>{{ liveLocation.status === "denied" ? "Izin Lokasi Wajib Diaktifkan" : "Mendeteksi Lokasi GPS..." }}</span>
@@ -3524,7 +3516,7 @@ const formattedTanggalHariIni = computed(() => {
                                 v-if="cameraPermission.status === 'denied'"
                                 type="button"
                                 @click="retryMandatoryLocationPermission"
-                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-bold bg-rose-500/30 hover:bg-rose-500/40 text-rose-100 border border-rose-400/50 cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] sm:text-[10.5px] font-bold bg-rose-900/70 hover:bg-rose-800 text-rose-100 border border-rose-400/50 cursor-pointer"
                             >
                                 <Camera class="h-3 w-3 shrink-0" />
                                 <span>Izin Kamera Wajib Diaktifkan</span>
@@ -3535,10 +3527,10 @@ const formattedTanggalHariIni = computed(() => {
                                         (filledJamMap[currentActiveInterval]
                                             ?.length || 0) > 0
                                     "
-                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-black bg-emerald-400 text-emerald-950 shadow-xs"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] sm:text-[10.5px] font-black bg-emerald-400 text-emerald-950 shadow-xs"
                                 >
                                     <span
-                                        class="h-1.5 w-1.5 rounded-full bg-emerald-950 animate-ping"
+                                        class="h-1.5 w-1.5 rounded-sm bg-emerald-950"
                                     ></span>
                                     <span
                                         >{{
@@ -3550,14 +3542,14 @@ const formattedTanggalHariIni = computed(() => {
                                 </span>
                                 <span
                                     v-else
-                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-semibold bg-white/15 text-sky-200 border border-white/20"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] sm:text-[10.5px] font-semibold bg-white/15 text-sky-100 border border-white/20"
                                 >
                                     <span>Belum Ada Laporan di Sesi Ini</span>
                                 </span>
                             </template>
                             <span
                                 v-else
-                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-semibold bg-white/15 text-sky-200 border border-white/20"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] sm:text-[10.5px] font-semibold bg-white/15 text-sky-100 border border-white/20"
                             >
                                 <span>Pilih Petugas Terlebih Dahulu</span>
                             </span>
@@ -3575,14 +3567,14 @@ const formattedTanggalHariIni = computed(() => {
                         @click="requestBackToMenu"
                         class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-white/25 cursor-pointer transition-colors"
                     >
-                        <span>← Kembali ke Menu Pilihan</span>
+                        <span>Kembali ke Menu Pilihan</span>
                     </button>
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <span
                             v-if="selectedPetugas"
-                            class="px-2.5 py-1 rounded-lg bg-sky-500/30 text-white border border-white/25 text-[11px] font-bold"
+                            class="px-2.5 py-1 rounded-lg bg-sky-950/60 text-white border border-white/25 text-[11px] font-bold"
                         >
-                            👤 {{ selectedPetugas.nama }}
+                            Petugas: {{ selectedPetugas.nama }}
                         </span>
                         <span class="px-2.5 py-1 rounded-lg bg-white text-sky-950 text-[11px] font-black shadow-2xs">
                             {{ activeModeLabel }}
@@ -3622,7 +3614,7 @@ const formattedTanggalHariIni = computed(() => {
                         @click="confirmLeaveToMenu"
                         class="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                     >
-                        <span>← Pilih Jenis Laporan Lain</span>
+                        <span>Pilih Jenis Laporan Lain</span>
                     </button>
                     <button
                         v-if="activeMode === 'keluar_jaga' && canOpenSedangDiluar"
@@ -3633,10 +3625,10 @@ const formattedTanggalHariIni = computed(() => {
                                 openMenuReportMode('sedang_diluar');
                             }
                         "
-                        class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                        class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                     >
                         <MapPin class="h-4 w-4" />
-                        <span>Lanjut Lapor Sedang di Luar →</span>
+                        <span>Lanjut Lapor Sedang di Luar</span>
                     </button>
                     <button
                         v-else-if="activeMode === 'sedang_diluar' && canOpenKembaliJaga"
@@ -3647,10 +3639,10 @@ const formattedTanggalHariIni = computed(() => {
                                 openMenuReportMode('kembali_jaga');
                             }
                         "
-                        class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                        class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
                     >
                         <LogIn class="h-4 w-4" />
-                        <span>Lanjut Konfirmasi Kembali Jaga →</span>
+                        <span>Lanjut Konfirmasi Kembali Jaga</span>
                     </button>
                     <button
                         v-if="
@@ -3799,11 +3791,11 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="isMissedDetectionExpanded = !isMissedDetectionExpanded"
-                        class="w-full text-left px-4 py-3 bg-gradient-to-r from-orange-50 to-amber-50 hover:from-orange-100/80 hover:to-amber-100/80 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                        class="w-full text-left px-4 py-3 bg-orange-50 hover:bg-orange-100/80 transition-colors flex items-center justify-between gap-2 cursor-pointer"
                         :class="isMissedDetectionExpanded ? 'border-b border-orange-200' : ''"
                     >
                         <div class="flex items-center gap-2 min-w-0 flex-1">
-                            <div class="h-7 w-7 rounded-lg bg-orange-600 text-white flex items-center justify-center shrink-0">
+                            <div class="h-7 w-7 rounded-lg bg-orange-700 text-white flex items-center justify-center shrink-0">
                                 <AlertCircle class="h-4 w-4" />
                             </div>
                             <div class="min-w-0">
@@ -3818,10 +3810,10 @@ const formattedTanggalHariIni = computed(() => {
                         <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                             <span
                                 v-if="earliestDeadlineInfoFor()?.at"
-                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-black border tabular-nums"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-black border tabular-nums"
                                 :class="
                                     isKlarifikasiDeadlineUrgent(earliestDeadlineInfoFor().at)
-                                        ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
+                                        ? 'bg-rose-700 text-white border-rose-700'
                                         : 'bg-white text-orange-900 border-orange-300'
                                 "
                                 :title="earliestDeadlineInfoFor()?.label ? `Batas terdekat: ${earliestDeadlineInfoFor().label}` : ''"
@@ -3831,13 +3823,13 @@ const formattedTanggalHariIni = computed(() => {
                             </span>
                             <span
                                 v-if="totalMissedDetectedForOfficer > 0"
-                                class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-600 text-white"
+                                class="px-2 py-0.5 rounded-md text-[10px] font-black bg-orange-700 text-white"
                             >
                                 {{ totalMissedDetectedForOfficer }} Terlewat
                             </span>
                             <span
                                 v-if="detectedMissedOfficers.some((o) => (o.pending_count || 0) > 0)"
-                                class="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-600 text-white"
+                                class="px-2 py-0.5 rounded-md text-[10px] font-black bg-sky-700 text-white"
                             >
                                 {{ detectedMissedOfficers.reduce((s, o) => s + (o.pending_count || 0), 0) }} Belum Lanjut
                             </span>
@@ -3918,14 +3910,14 @@ const formattedTanggalHariIni = computed(() => {
                                         type="button"
                                         :disabled="!canSelectReportActions"
                                         @click="openKlarifikasiFromDetection(mItem, off.petugas_id)"
-                                        class="px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[10.5px] font-black cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        class="px-2.5 py-1 rounded-lg bg-orange-700 hover:bg-orange-800 text-white text-[10.5px] font-black cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
-                                        Klarifikasi →
+                                        Klarifikasi
                                     </button>
                                 </div>
                             </div>
 
-                            <!-- Item yang Baru Dilakukan Awalnya, Belum Dilanjutkan (Arahkan ke Form Lanjutan) -->
+                            <!-- Item yang Baru Dilakukan Awalnya, Belum Dilanjutkan -->
                             <div v-if="(off.pending_items || []).length > 0" class="space-y-1.5">
                                 <div
                                     v-for="pItem in off.pending_items"
@@ -3939,7 +3931,7 @@ const formattedTanggalHariIni = computed(() => {
                                         <p class="text-[11px] font-bold text-slate-800 leading-snug">
                                             {{ pItem.title }}
                                         </p>
-                                        <p class="text-[10px] text-slate-500 leading-snug">
+                                        <p class="text-[10.5px] text-slate-600 leading-snug">
                                             {{ pItem.subtitle }}
                                         </p>
                                     </div>
@@ -3947,9 +3939,9 @@ const formattedTanggalHariIni = computed(() => {
                                         type="button"
                                         :disabled="!canSelectReportActions"
                                         @click="openDirectFormFromDetection(pItem, off.petugas_id)"
-                                        class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10.5px] font-black cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-[10.5px] font-black cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
-                                        {{ pItem.action_label || 'Lanjutkan →' }}
+                                        {{ pItem.action_label || 'Lanjutkan' }}
                                     </button>
                                 </div>
                             </div>
@@ -3999,9 +3991,9 @@ const formattedTanggalHariIni = computed(() => {
                                         type="button"
                                         :disabled="!canSelectReportActions"
                                         @click="openKlarifikasiFromDetection(uItem, null)"
-                                        class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10.5px] font-black cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        class="px-2.5 py-1 rounded-lg bg-orange-700 hover:bg-orange-800 text-white text-[10.5px] font-black cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
-                                        Klarifikasi →
+                                        Klarifikasi
                                     </button>
                                 </div>
                             </div>
@@ -4031,19 +4023,19 @@ const formattedTanggalHariIni = computed(() => {
                                     <span class="text-sm font-black text-slate-900">1. Laporan Pengecekan Per Jam</span>
                                     <span
                                         v-if="activeSessionHourlyReports.length > 0"
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200"
                                     >
-                                        ✓ Sudah Dilaporkan ({{ activeSessionHourlyReports.length }})
+                                        Sudah Dilaporkan ({{ activeSessionHourlyReports.length }})
                                     </span>
                                     <span
                                         v-else-if="activeSessionSerahTerimas.length > 0"
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-200 animate-pulse"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-200"
                                     >
                                         Wajib Diisi
                                     </span>
                                     <span
                                         v-else
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200"
                                     >
                                         Sesi {{ currentActiveInterval }}
                                     </span>
@@ -4150,21 +4142,21 @@ const formattedTanggalHariIni = computed(() => {
                                     <span class="text-sm font-black text-slate-900">4. Sedang di Luar Pos</span>
                                     <span
                                         v-if="!hasActiveIzinKeluar && selectedPetugasId"
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
                                     >
                                         Terkunci (Isi Izin Keluar Dulu)
                                     </span>
                                     <span
                                         v-else-if="hasActiveIzinKeluar && !hasReportedSedangDiluar"
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-600 text-white animate-pulse"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-black bg-cyan-700 text-white"
                                     >
-                                        Wajib Diisi • Sedang Keluar
+                                        Wajib Diisi &bull; Sedang Keluar
                                     </span>
                                     <span
                                         v-else-if="hasActiveIzinKeluar"
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"
                                     >
-                                        ✓ Sudah Dilaporkan (Bisa Update Posisi)
+                                        Sudah Dilaporkan (Bisa Update Posisi)
                                     </span>
                                     <span
                                         v-if="missedCountFor('sedang_diluar') > 0"
@@ -4201,19 +4193,19 @@ const formattedTanggalHariIni = computed(() => {
                                     <span class="text-sm font-black text-slate-900">5. Kembali Jaga ke Pos</span>
                                     <span
                                         v-if="!hasActiveIzinKeluar && selectedPetugasId"
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200"
                                     >
                                         Terkunci (Belum Izin Keluar)
                                     </span>
                                     <span
                                         v-else-if="hasActiveIzinKeluar && !hasReportedSedangDiluar"
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200"
                                     >
                                         Terkunci (Lapor Sedang di Luar Dulu)
                                     </span>
                                     <span
                                         v-else-if="canOpenKembaliJaga"
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white animate-pulse"
+                                        class="px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-700 text-white"
                                     >
                                         Siap Konfirmasi Kembali ke Pos
                                     </span>
@@ -4242,7 +4234,7 @@ const formattedTanggalHariIni = computed(() => {
                 v-else-if="activeMode === 'klarifikasi'"
                 class="space-y-3.5 sm:space-y-4 animate-in fade-in"
             >
-                <div class="bg-gradient-to-br from-orange-500 to-amber-600 text-white p-4 rounded-2xl shadow-xs space-y-2">
+                <div class="bg-amber-800 text-white p-4 rounded-2xl shadow-xs space-y-2">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                         <div class="flex items-center gap-2">
                             <AlertCircle class="h-5 w-5 shrink-0" />
@@ -4253,10 +4245,10 @@ const formattedTanggalHariIni = computed(() => {
                             @click="enterFormMode(formKlarifikasi.jenis_laporan)"
                             class="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-[11px] font-bold border border-white/25 cursor-pointer"
                         >
-                            ← Kembali ke Form {{ activeKlarifikasiTypeMeta.short }}
+                            Kembali ke Form {{ activeKlarifikasiTypeMeta.short }}
                         </button>
                     </div>
-                    <p class="text-[11px] sm:text-xs text-orange-50 leading-relaxed">
+                    <p class="text-[11px] sm:text-xs text-amber-50 leading-relaxed">
                         Khusus mengisi klarifikasi laporan <strong>{{ activeKlarifikasiTypeMeta.label }}</strong> yang terlewat. Data dicatat dengan waktu kirim asli sebagai <strong>Klarifikasi Terlambat</strong>.
                     </p>
                     <div
@@ -4266,7 +4258,7 @@ const formattedTanggalHariIni = computed(() => {
                         <div class="flex items-center gap-2 min-w-0">
                             <Clock class="h-4 w-4 text-amber-200 shrink-0" />
                             <div class="min-w-0">
-                                <span class="block text-[10px] uppercase tracking-wider font-bold text-orange-100">
+                                <span class="block text-[10px] uppercase tracking-wider font-bold text-amber-100">
                                     Sisa Waktu Batas Klarifikasi
                                 </span>
                                 <span v-if="activeKlarifikasiDeadlineInfo.label" class="block text-[10.5px] text-white/90 truncate">
@@ -4278,7 +4270,7 @@ const formattedTanggalHariIni = computed(() => {
                             class="px-2.5 py-1 rounded-lg font-mono font-black text-xs sm:text-sm tracking-wider tabular-nums shadow-2xs shrink-0"
                             :class="
                                 isKlarifikasiDeadlineUrgent(activeKlarifikasiDeadlineInfo.at)
-                                    ? 'bg-rose-600 text-white animate-pulse'
+                                    ? 'bg-rose-700 text-white'
                                     : 'bg-white text-orange-950'
                             "
                         >
@@ -4483,7 +4475,7 @@ const formattedTanggalHariIni = computed(() => {
                                 <span class="block text-xs font-black text-slate-900 truncate">{{ selectedPetugas?.nama || selectedPetugasKlarifikasiNama }}</span>
                                 <span class="block text-[10.5px] text-slate-500 truncate">{{ formatPetugasJabatan(selectedPetugas?.jabatan || "Petugas Keamanan") }}</span>
                             </div>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-600 text-white shrink-0">✓ Aktif</span>
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-black bg-orange-600 text-white shrink-0">Aktif</span>
                         </div>
                         <p v-if="errorsKlarifikasi.petugas_id" class="text-xs font-bold text-rose-600 flex items-center gap-1.5">
                             <AlertCircle class="h-4 w-4 shrink-0" />
@@ -4691,9 +4683,9 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="openKlarifikasiMode('pengecekan')"
-                        class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
+                        class="px-3 py-1.5 rounded-xl bg-orange-700 hover:bg-orange-800 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
                     >
-                        Klarifikasi Sekarang →
+                        Klarifikasi Sekarang
                     </button>
                 </div>
 
@@ -4730,7 +4722,7 @@ const formattedTanggalHariIni = computed(() => {
                         <span class="text-[10px] uppercase tracking-wider text-sky-300 font-bold">
                             Sisa Waktu Menuju {{ nextActiveInterval }}
                         </span>
-                        <span class="text-2xl font-mono font-black tracking-widest mt-0.5 tabular-nums">
+                        <span class="text-2xl font-mono font-black tracking-wider mt-0.5 tabular-nums">
                             {{ countdownToNextHourText }}
                         </span>
                     </div>
@@ -4878,8 +4870,8 @@ const formattedTanggalHariIni = computed(() => {
                                 {{ formatPetugasJabatan(selectedPetugas?.jabatan || "Keamanan") }}
                             </span>
                         </div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
-                            ✓ Terpilih
+                        <span class="px-2.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            Terpilih
                         </span>
                     </div>
 
@@ -5771,9 +5763,9 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="openKlarifikasiMode('keluar_jaga')"
-                        class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
+                        class="px-3 py-1.5 rounded-xl bg-orange-700 hover:bg-orange-800 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
                     >
-                        Klarifikasi Sekarang →
+                        Klarifikasi Sekarang
                     </button>
                 </div>
 
@@ -5812,8 +5804,8 @@ const formattedTanggalHariIni = computed(() => {
                                 {{ formatPetugasJabatan(selectedPetugas?.jabatan || "Keamanan") }}
                             </span>
                         </div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
-                            ✓ Terpilih
+                        <span class="px-2.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            Terpilih
                         </span>
                     </div>
 
@@ -5993,9 +5985,9 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="openKlarifikasiMode('sedang_diluar')"
-                        class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
+                        class="px-3 py-1.5 rounded-xl bg-orange-700 hover:bg-orange-800 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
                     >
-                        Klarifikasi Sekarang →
+                        Klarifikasi Sekarang
                     </button>
                 </div>
 
@@ -6034,8 +6026,8 @@ const formattedTanggalHariIni = computed(() => {
                                 {{ formatPetugasJabatan(selectedPetugas?.jabatan || "Keamanan") }}
                             </span>
                         </div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
-                            ✓ Terpilih
+                        <span class="px-2.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            Terpilih
                         </span>
                     </div>
 
@@ -6175,9 +6167,9 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="openKlarifikasiMode('kembali_jaga')"
-                        class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
+                        class="px-3 py-1.5 rounded-xl bg-orange-700 hover:bg-orange-800 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
                     >
-                        Klarifikasi Sekarang →
+                        Klarifikasi Sekarang
                     </button>
                 </div>
 
@@ -6216,8 +6208,8 @@ const formattedTanggalHariIni = computed(() => {
                                 {{ formatPetugasJabatan(selectedPetugas?.jabatan || "Keamanan") }}
                             </span>
                         </div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
-                            ✓ Terpilih
+                        <span class="px-2.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            Terpilih
                         </span>
                     </div>
 
@@ -6350,9 +6342,9 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="openKlarifikasiMode('serah_terima')"
-                        class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
+                        class="px-3 py-1.5 rounded-xl bg-orange-700 hover:bg-orange-800 text-white text-xs font-black shadow-2xs cursor-pointer shrink-0"
                     >
-                        Klarifikasi Sekarang →
+                        Klarifikasi Sekarang
                     </button>
                 </div>
 
@@ -6391,8 +6383,8 @@ const formattedTanggalHariIni = computed(() => {
                                 {{ formatPetugasJabatan(selectedPetugas?.jabatan || "Keamanan") }}
                             </span>
                         </div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
-                            ✓ Terpilih
+                        <span class="px-2.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            Terpilih
                         </span>
                     </div>
 
@@ -6726,13 +6718,18 @@ const formattedTanggalHariIni = computed(() => {
         <!-- MODALS KONFIRMASI & PERIZINAN                                -->
         <!-- ============================================================ -->
 
-        <!-- MODAL 1: KONFIRMASI SET SEMUA AMAN -->
+        <!-- Modal Konfirmasi Set Semua Aman -->
         <div
             v-if="showConfirmSetAmanModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Konfirmasi Set Semua Aman"
+            tabindex="-1"
+            @keydown.esc="showConfirmSetAmanModal = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-sm w-full p-5 shadow-2xl space-y-4 animate-in zoom-in-95"
+                class="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-5 shadow-lg space-y-4"
             >
                 <div class="flex items-center gap-3">
                     <div
@@ -6746,7 +6743,7 @@ const formattedTanggalHariIni = computed(() => {
                         >
                             Konfirmasi Set Semua Aman
                         </h3>
-                        <p class="text-[11px] text-slate-500">
+                        <p class="text-[11px] text-slate-600">
                             Pemeriksaan kondisi lingkungan SPPG
                         </p>
                     </div>
@@ -6794,19 +6791,24 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 2B: PILIHAN PETUGAS KEAMANAN DI AWAL -->
+        <!-- Modal Pilihan Petugas Keamanan di Awal -->
         <div
             v-if="showSelectPetugasModal && arePermissionsReady"
-            class="fixed inset-0 z-[100015] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pilih Petugas Keamanan"
+            tabindex="-1"
+            @keydown.esc="selectedPetugasId && (showSelectPetugasModal = false)"
+            class="fixed inset-0 z-[100015] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/75"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto relative"
+                class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4 max-h-[90vh] overflow-y-auto relative"
             >
                 <button
                     v-if="selectedPetugasId"
                     type="button"
                     @click="showSelectPetugasModal = false"
-                    class="absolute top-4 right-4 h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+                    class="absolute top-4 right-4 h-8 w-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer transition-colors"
                     aria-label="Tutup pilihan petugas"
                 >
                     <X class="h-4 w-4" />
@@ -6863,13 +6865,16 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 2A: PERSETUJUAN AWAL SEBELUM POPUP BROWSER (ANTI SALAH KLIK) -->
+        <!-- Modal Persetujuan Awal Izin -->
         <div
             v-if="showPrePermissionIntroModal"
-            class="fixed inset-0 z-[100025] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Persetujuan Izin Lokasi dan Kamera"
+            class="fixed inset-0 z-[100025] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/80"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto"
+                class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4 max-h-[92vh] overflow-y-auto"
             >
                 <div class="text-center space-y-1.5">
                     <div
@@ -6880,7 +6885,7 @@ const formattedTanggalHariIni = computed(() => {
                     <h3 class="text-base font-black text-slate-900 tracking-tight">
                         Persetujuan Izin Lokasi &amp; Kamera
                     </h3>
-                    <p class="text-xs text-slate-500 leading-relaxed">
+                    <p class="text-xs text-slate-600 leading-relaxed">
                         Sebelum mulai melapor, sistem memerlukan izin akses perangkat Anda agar laporan tercatat valid.
                     </p>
                 </div>
@@ -6929,13 +6934,16 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 2: WAJIB IZIN AKSES LOKASI (GPS) & KAMERA PETUGAS -->
+        <!-- Modal Wajib Izin Akses Lokasi & Kamera -->
         <div
             v-if="showLocationPermissionModal"
-            class="fixed inset-0 z-[100020] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Izin Lokasi dan Kamera Diperlukan"
+            class="fixed inset-0 z-[100020] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/80"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto"
+                class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4 max-h-[92vh] overflow-y-auto"
             >
                 <div class="text-center space-y-1.5">
                     <div
@@ -6946,7 +6954,7 @@ const formattedTanggalHariIni = computed(() => {
                     <h3 class="text-base font-black text-slate-900 tracking-tight">
                         Izin Lokasi &amp; Kamera Diperlukan
                     </h3>
-                    <p class="text-xs text-slate-500 leading-relaxed">
+                    <p class="text-xs text-slate-600 leading-relaxed">
                         Aktifkan izin <strong>Lokasi (GPS)</strong> dan <strong>Kamera</strong> di browser agar dapat mengisi laporan keamanan.
                     </p>
                 </div>
@@ -6970,9 +6978,9 @@ const formattedTanggalHariIni = computed(() => {
                             <span class="block text-[10.5px] font-bold truncate">
                                 {{
                                     liveLocation.status === "active"
-                                        ? "✓ Aktif"
+                                        ? "Aktif"
                                         : liveLocation.status === "denied"
-                                          ? "✕ Terblokir"
+                                          ? "Terblokir"
                                           : "Menunggu..."
                                 }}
                             </span>
@@ -7004,9 +7012,9 @@ const formattedTanggalHariIni = computed(() => {
                             <span class="block text-[10.5px] font-bold truncate">
                                 {{
                                     cameraPermission.status === "active"
-                                        ? "✓ Aktif"
+                                        ? "Aktif"
                                         : cameraPermission.status === "denied"
-                                          ? "✕ Terblokir"
+                                          ? "Terblokir"
                                           : cameraPermission.status === "unavailable"
                                             ? "Tidak Ada"
                                             : "Menunggu..."
@@ -7030,10 +7038,10 @@ const formattedTanggalHariIni = computed(() => {
                     </p>
                     <ul class="space-y-1.5 leading-snug">
                         <li>
-                            <strong>Chrome (HP / PC):</strong> Ketuk ikon <strong>⚙️ / 🔒 / ⓘ</strong> di kiri alamat web → buka <strong>Izin</strong> → pilih <strong>"Izinkan" / "Izinkan saat mengunjungi situs"</strong> untuk <strong>Lokasi</strong> &amp; <strong>Kamera</strong> (atau tekan <strong>Setel Ulang Izin</strong>).
+                            <strong>Chrome (HP / PC):</strong> Ketuk ikon setelan atau informasi di kiri alamat web, buka <strong>Izin</strong>, lalu pilih <strong>"Izinkan" / "Izinkan saat mengunjungi situs"</strong> untuk <strong>Lokasi</strong> &amp; <strong>Kamera</strong> (atau tekan <strong>Setel Ulang Izin</strong>).
                         </li>
                         <li>
-                            <strong>Safari (iPhone):</strong> Ketuk <strong>AA / Pengaturan</strong> di bilah alamat → <strong>Pengaturan Situs Web</strong> → ubah <strong>Lokasi</strong> &amp; <strong>Kamera</strong> ke <strong>Izinkan</strong>.
+                            <strong>Safari (iPhone):</strong> Ketuk menu pengatur situs di bilah alamat, pilih <strong>Pengaturan Situs Web</strong>, lalu ubah <strong>Lokasi</strong> &amp; <strong>Kamera</strong> ke <strong>Izinkan</strong>.
                         </li>
                     </ul>
                 </div>
@@ -7050,13 +7058,18 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 3: PERINGATAN / ERROR LOKASI GPS -->
+        <!-- Modal Peringatan Lokasi GPS -->
         <div
             v-if="showLocationErrorModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pemberitahuan Izin Lokasi"
+            tabindex="-1"
+            @keydown.esc="showLocationErrorModal = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-sm w-full p-5 shadow-2xl space-y-4 animate-in zoom-in-95"
+                class="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-5 shadow-lg space-y-4"
             >
                 <div class="flex items-center gap-3">
                     <div
@@ -7070,7 +7083,7 @@ const formattedTanggalHariIni = computed(() => {
                         >
                             Pemberitahuan Sistem
                         </h3>
-                        <p class="text-[11px] text-slate-500">
+                        <p class="text-[11px] text-slate-600">
                             Izin lokasi perangkat
                         </p>
                     </div>
@@ -7092,13 +7105,18 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 4: KONFIRMASI KIRIM LAPORAN PENGECEKAN -->
+        <!-- Modal Konfirmasi Kirim Laporan Pengecekan -->
         <div
             v-if="showConfirmKirimPengecekanModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Konfirmasi Laporan Pengecekan"
+            tabindex="-1"
+            @keydown.esc="showConfirmKirimPengecekanModal = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto"
+                class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4 max-h-[90vh] overflow-y-auto"
             >
                 <div
                     class="flex items-center gap-3 border-b border-slate-100 pb-3"
@@ -7114,7 +7132,7 @@ const formattedTanggalHariIni = computed(() => {
                         >
                             Konfirmasi Laporan Pengecekan
                         </h3>
-                        <p class="text-[11px] text-slate-500">
+                        <p class="text-[11px] text-slate-600">
                             Pastikan seluruh data sudah benar sebelum dikirim
                         </p>
                     </div>
@@ -7261,13 +7279,18 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 5: KONFIRMASI KIRIM LAPORAN KELUAR JAGA -->
+        <!-- Modal Konfirmasi Kirim Laporan Keluar Jaga -->
         <div
             v-if="showConfirmKirimKeluarModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Konfirmasi Keluar Penjagaan"
+            tabindex="-1"
+            @keydown.esc="showConfirmKirimKeluarModal = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95"
+                class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4"
             >
                 <div
                     class="flex items-center gap-3 border-b border-slate-100 pb-3"
@@ -7283,7 +7306,7 @@ const formattedTanggalHariIni = computed(() => {
                         >
                             Konfirmasi Keluar Penjagaan
                         </h3>
-                        <p class="text-[11px] text-slate-500">
+                        <p class="text-[11px] text-slate-600">
                             Izin dinas luar / keluar pos satpam
                         </p>
                     </div>
@@ -7366,13 +7389,18 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL: KONFIRMASI KIRIM LAPORAN SEDANG DILUAR -->
+        <!-- Modal Konfirmasi Laporan Sedang Diluar -->
         <div
             v-if="showConfirmSedangDiluarModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Konfirmasi Laporan Sedang Diluar"
+            tabindex="-1"
+            @keydown.esc="showConfirmSedangDiluarModal = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95"
+                class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4"
             >
                 <div
                     class="flex items-center gap-3 border-b border-slate-100 pb-3"
@@ -7468,13 +7496,18 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 6: KONFIRMASI KIRIM LAPORAN KEMBALI JAGA -->
+        <!-- Modal Konfirmasi Kembali Jaga -->
         <div
             v-if="showConfirmKembaliJagaModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Konfirmasi Laporan Kembali Jaga"
+            tabindex="-1"
+            @keydown.esc="showConfirmKembaliJagaModal = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95"
+                class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4"
             >
                 <div
                     class="flex items-center gap-3 border-b border-slate-100 pb-3"
@@ -7566,13 +7599,18 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 6: KONFIRMASI PETUGAS KEMBALI KE POS -->
+        <!-- Modal Konfirmasi Petugas Kembali ke Pos -->
         <div
             v-if="showConfirmKembaliModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Konfirmasi Kembali ke Pos"
+            tabindex="-1"
+            @keydown.esc="showConfirmKembaliModal = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-sm w-full p-5 shadow-2xl space-y-4 animate-in zoom-in-95"
+                class="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-5 shadow-lg space-y-4"
             >
                 <div class="flex items-center gap-3">
                     <div
@@ -7586,7 +7624,7 @@ const formattedTanggalHariIni = computed(() => {
                         >
                             Konfirmasi Kembali
                         </h3>
-                        <p class="text-[11px] text-slate-500">
+                        <p class="text-[11px] text-slate-600">
                             Tiba kembali di pos penjagaan
                         </p>
                     </div>
@@ -7601,10 +7639,10 @@ const formattedTanggalHariIni = computed(() => {
                         ke pos penjagaan SPPG?
                     </p>
                     <div
-                        class="text-[11px] font-mono text-emerald-800 bg-emerald-50 p-2 rounded-xl border border-emerald-200"
+                        class="text-[11px] font-mono text-emerald-800 bg-emerald-50 p-2 rounded-xl border border-emerald-200 flex items-center gap-1.5"
                     >
-                        📍 Titik GPS Kembali: {{ formKeluarJaga.lat_kembali }},
-                        {{ formKeluarJaga.lng_kembali }}
+                        <MapPin class="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                        <span>Titik GPS Kembali: {{ formKeluarJaga.lat_kembali }}, {{ formKeluarJaga.lng_kembali }}</span>
                     </div>
                 </div>
 
@@ -7632,13 +7670,18 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 7: KONFIRMASI KIRIM LAPORAN SERAH TERIMA -->
+        <!-- Modal Konfirmasi Kirim Laporan Serah Terima -->
         <div
             v-if="showConfirmSerahTerimaModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Konfirmasi Serah Terima"
+            tabindex="-1"
+            @keydown.esc="showConfirmSerahTerimaModal = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95"
+                class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4"
             >
                 <div
                     class="flex items-center gap-3 border-b border-slate-100 pb-3"
@@ -7774,12 +7817,17 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL KONFIRMASI KLARIFIKASI JAM TERLEWAT -->
+        <!-- Modal Konfirmasi Klarifikasi Jam Terlewat -->
         <div
             v-if="showConfirmKlarifikasiModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Konfirmasi Kirim Klarifikasi"
+            tabindex="-1"
+            @keydown.esc="showConfirmKlarifikasiModal = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70"
         >
-            <div class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4">
                 <div class="flex items-center gap-3">
                     <div class="h-11 w-11 rounded-2xl bg-orange-100 text-orange-700 flex items-center justify-center shrink-0 border border-orange-200">
                         <AlertCircle class="h-6 w-6" />
@@ -7848,13 +7896,18 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </div>
 
-        <!-- MODAL 8: PETUNJUK PENGISIAN FORMULIR MUTASI KEAMANAN (5 FITUR) -->
+        <!-- Modal Petunjuk Pengisian Formulir Mutasi Keamanan -->
         <div
             v-if="showPetunjukModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Petunjuk Pengisian Formulir Mutasi Keamanan"
+            tabindex="-1"
+            @keydown.esc="showPetunjukModal = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/70"
         >
             <div
-                class="bg-white rounded-3xl border border-slate-200 max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 max-h-[90vh] flex flex-col"
+                class="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-5 sm:p-6 shadow-lg space-y-4 max-h-[90vh] flex flex-col"
             >
                 <!-- Modal Header -->
                 <div
@@ -7880,7 +7933,8 @@ const formattedTanggalHariIni = computed(() => {
                     <button
                         type="button"
                         @click="showPetunjukModal = false"
-                        class="h-8 w-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                        aria-label="Tutup petunjuk formulir keamanan"
+                        class="h-8 w-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                     >
                         <X class="h-4 w-4" />
                     </button>
@@ -8082,10 +8136,15 @@ const formattedTanggalHariIni = computed(() => {
         <Teleport to="body">
             <div
                 v-if="showSessionAlreadyReportedModal"
-                class="fixed inset-0 z-[10000] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Informasi Sesi Sudah Dilaporkan"
+                tabindex="-1"
+                @keydown.esc="showSessionAlreadyReportedModal = false"
+                class="fixed inset-0 z-[10000] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/75"
             >
                 <div
-                    class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95"
+                    class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4"
                 >
                     <div class="flex items-start gap-3">
                         <div
@@ -8095,7 +8154,7 @@ const formattedTanggalHariIni = computed(() => {
                         </div>
                         <div class="min-w-0 flex-1">
                             <span
-                                class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold uppercase tracking-wider"
+                                class="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold uppercase tracking-wider"
                             >
                                 Sudah Terlaporkan
                             </span>
@@ -8192,14 +8251,17 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </Teleport>
 
-        <!-- MODAL 10: PERINGATAN WAJIB ISI LAPORAN PER JAM (SAAT BARU MASUK / LEPAS JAGA) -->
+        <!-- Modal Peringatan Wajib Isi Laporan Per Jam -->
         <Teleport to="body">
             <div
                 v-if="showMandatoryHourlyWarningModal"
-                class="fixed inset-0 z-[10005] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Peringatan Wajib Isi Laporan Per Jam"
+                class="fixed inset-0 z-[10005] flex items-center justify-center p-3.5 sm:p-4 bg-slate-950/80"
             >
                 <div
-                    class="bg-white rounded-3xl border-2 border-amber-400 max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95"
+                    class="bg-white rounded-2xl border-2 border-amber-400 max-w-md w-full p-5 sm:p-6 shadow-lg space-y-4"
                 >
                     <div class="flex items-start gap-3">
                         <div
@@ -8209,7 +8271,7 @@ const formattedTanggalHariIni = computed(() => {
                         </div>
                         <div class="min-w-0 flex-1">
                             <span
-                                class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-black uppercase tracking-wider"
+                                class="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-black uppercase tracking-wider"
                             >
                                 Wajib Diisi
                             </span>
@@ -8226,7 +8288,7 @@ const formattedTanggalHariIni = computed(() => {
                             <strong>belum ada Laporan Pengecekan Per Jam</strong>.
                         </p>
                         <p class="font-bold text-rose-700">
-                            Laporan Masuk Jaga / Lepas Jaga tidak menggantikan pengecekan rutin — Anda wajib mengisi Laporan Pengecekan Per Jam juga untuk sesi ini.
+                            Laporan Masuk Jaga / Lepas Jaga tidak menggantikan pengecekan rutin; Anda wajib mengisi Laporan Pengecekan Per Jam juga untuk sesi ini.
                         </p>
                     </div>
 
@@ -8242,15 +8304,20 @@ const formattedTanggalHariIni = computed(() => {
             </div>
         </Teleport>
 
-        <!-- MODAL 11: KONFIRMASI KELUAR / REFRESH SAAT PROSES MENGISI LAPORAN -->
+        <!-- Modal Konfirmasi Keluar / Refresh Form -->
         <Teleport to="body">
             <div
                 v-if="showConfirmLeaveFormModal"
-                class="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-slate-900/75 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Konfirmasi Keluar Form"
+                tabindex="-1"
+                @keydown.esc="resumeEditingForm"
+                class="fixed inset-0 z-[10010] flex items-center justify-center p-4 bg-slate-900/75"
                 @click.self="resumeEditingForm"
             >
                 <div
-                    class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-rose-200 p-6 animate-in fade-in zoom-in-95 duration-200"
+                    class="w-full max-w-md bg-white rounded-2xl shadow-lg border border-rose-200 p-6"
                 >
                     <div class="flex items-start gap-3 mb-4">
                         <div

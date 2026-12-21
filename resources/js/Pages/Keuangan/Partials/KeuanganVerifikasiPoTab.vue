@@ -42,7 +42,7 @@ import {
     ChevronRight,
     ArrowRightLeft,
     Store,
-    Sparkles,
+    Layers,
     AlertTriangle,
     Plus,
 } from "lucide-vue-next";
@@ -690,11 +690,15 @@ const unassignedSupplierCount = computed(() => {
     return formSupplierItems.items.filter((it) => !it.supplier_id || !it.jenis_transaksi).length;
 });
 
+const supplierAlert = ref("");
+const verifikasiAlert = ref("");
+
 function submitSupplierAssignment(andProceedToTransaksi = false) {
+    supplierAlert.value = "";
     if (!editingSupplierPo.value) return;
 
     if (andProceedToTransaksi && !isAllSupplierRowsFilled.value) {
-        alert("Seluruh baris bahan wajib ditentukan Supplier Rekanan dan Jenis Transaksinya sebelum diterbitkan ke Transaksi.");
+        supplierAlert.value = "Seluruh baris bahan wajib ditentukan Supplier Rekanan dan Jenis Transaksinya sebelum diterbitkan ke Transaksi.";
         return;
     }
 
@@ -773,11 +777,10 @@ function approveVerificationAndProceedToSupplier() {
 
 // Aksi 3: Tolak PO
 function rejectPo() {
+    verifikasiAlert.value = "";
     if (!selectedPo.value) return;
     if (!selectedPo.value.catatan && !inputCatatanBaru.value.trim()) {
-        alert(
-            "Harap masukkan catatan/alasan penolakan agar Tim Gizi dapat melakukan perbaikan.",
-        );
+        verifikasiAlert.value = "Harap masukkan catatan/alasan penolakan agar Tim Gizi dapat melakukan perbaikan.";
         return;
     }
     isProcessing.value = true;
@@ -927,32 +930,36 @@ function rejectPo() {
             class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs"
         >
             <div class="flex flex-1 items-center gap-2.5 flex-wrap">
-                <!-- Search Box -->
                 <div class="relative flex-1 min-w-[240px]">
                     <Search
-                        class="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400"
+                        class="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500"
+                        aria-hidden="true"
                     />
+                    <label class="sr-only" for="verifikasi-po-search">Cari pengajuan PO</label>
                     <input
+                        id="verifikasi-po-search"
                         v-model="searchQuery"
                         type="text"
                         placeholder="Cari menu, nomor PO, kode WO, atau tanggal..."
-                        class="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-slate-200 focus:border-primary focus:ring-2 focus:ring-primary/20 bg-slate-50/60 hover:bg-white transition-all text-slate-800 placeholder-slate-400 font-medium"
+                        class="w-full h-10 pl-9 pr-8 text-xs rounded-xl border border-slate-200 bg-slate-50 hover:bg-white transition-colors text-slate-800 placeholder-slate-500 font-medium"
                     />
                     <button
                         v-if="searchQuery"
                         @click="searchQuery = ''"
                         type="button"
-                        class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full cursor-pointer"
+                        aria-label="Hapus pencarian"
+                        class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 p-1 rounded-md cursor-pointer"
                     >
-                        <X class="h-3.5 w-3.5" />
+                        <X class="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- Status Filter -->
                 <div class="w-full sm:w-auto">
+                    <label class="sr-only" for="verifikasi-po-status">Filter status verifikasi</label>
                     <select
+                        id="verifikasi-po-status"
                         v-model="statusFilter"
-                        class="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 text-slate-700 transition-all cursor-pointer"
+                        class="w-full sm:w-auto h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-slate-700 transition-colors cursor-pointer"
                     >
                         <option value="semua">Semua Status Persetujuan</option>
                         <option value="Menunggu Verifikasi">
@@ -969,23 +976,24 @@ function rejectPo() {
                 </div>
             </div>
 
-            <!-- Scroll Navigation Controls for Main Table -->
             <div class="flex items-center gap-1 self-end sm:self-center shrink-0">
                 <button
                     type="button"
                     @click="scrollMainTable('left')"
-                    class="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                    aria-label="Geser tabel ke kiri"
+                    class="h-10 w-10 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                     title="Geser tabel ke kiri"
                 >
-                    <ChevronLeft class="h-4 w-4" />
+                    <ChevronLeft class="h-4 w-4" aria-hidden="true" />
                 </button>
                 <button
                     type="button"
                     @click="scrollMainTable('right')"
-                    class="h-8 w-8 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                    aria-label="Geser tabel ke kanan"
+                    class="h-10 w-10 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                     title="Geser tabel ke kanan"
                 >
-                    <ChevronRight class="h-4 w-4" />
+                    <ChevronRight class="h-4 w-4" aria-hidden="true" />
                 </button>
             </div>
         </div>
@@ -1170,28 +1178,26 @@ function rejectPo() {
                             <td class="py-4 px-4 text-center">
                                 <span
                                     :class="[
-                                        'px-2.5 py-1 text-[10.5px] font-bold rounded-lg border inline-block whitespace-nowrap',
+                                        'px-2.5 py-1 text-xs font-semibold rounded-md border inline-block whitespace-nowrap',
                                         po.status_po === 'Draft Verifikasi'
-                                            ? 'bg-amber-50 text-amber-700 border-amber-300'
+                                            ? 'bg-amber-50 text-amber-800 border-amber-300'
                                             : po.status_po === 'Terverifikasi' || po.status_po === 'Disetujui'
-                                              ? 'bg-amber-50 text-amber-800 border-amber-400 ring-1 ring-amber-300'
+                                              ? 'bg-amber-50 text-amber-900 border-amber-400 ring-1 ring-amber-300'
                                               : po.status_po === 'Ditolak'
-                                                ? 'bg-rose-50 text-rose-700 border-rose-300'
-                                                : 'bg-blue-50 text-blue-700 border-blue-300 animate-pulse',
+                                                ? 'bg-rose-50 text-rose-800 border-rose-300'
+                                                : 'bg-blue-50 text-blue-800 border-blue-300',
                                     ]"
                                 >
                                     {{ po.status_po === 'Terverifikasi' || po.status_po === 'Disetujui' ? 'Terverifikasi (Pilih Supplier)' : po.status_po }}
                                 </span>
                             </td>
 
-                            <!-- 8. Aksi (Sticky Right) -->
                             <td
-                                class="py-4 px-4 text-center whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 border-l border-slate-200/90 shadow-[-4px_0_8px_-3px_rgba(0,0,0,0.06)]"
+                                class="py-4 px-4 text-center whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 border-l border-slate-200 shadow-[-4px_0_8px_-3px_rgba(0,0,0,0.06)]"
                             >
                                 <div
                                     class="flex items-center justify-center gap-1.5"
                                 >
-                                    <!-- Tombol Tentukan Supplier Rekanan (Kuning/Amber) -->
                                     <button
                                         v-if="
                                             po.status_po === 'Terverifikasi' ||
@@ -1199,14 +1205,13 @@ function rejectPo() {
                                         "
                                         type="button"
                                         @click="openSupplierModal(po)"
-                                        class="h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white flex items-center justify-center gap-1.5 text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                                        class="h-9 px-3 rounded-lg bg-amber-700 hover:bg-amber-800 text-white flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                                         title="Tentukan Supplier Rekanan & Terbitkan ke Transaksi"
                                     >
-                                        <Store class="h-3.5 w-3.5" />
+                                        <Store class="h-3.5 w-3.5" aria-hidden="true" />
                                         <span>Pilih Supplier</span>
                                     </button>
 
-                                    <!-- Verifikasi Belanja (Hijau) -->
                                     <button
                                         v-if="
                                             po.status_po ===
@@ -1216,23 +1221,24 @@ function rejectPo() {
                                             po.status_po === 'Draft Verifikasi'
                                         "
                                         type="button"
+                                        aria-label="Verifikasi dan telaah belanja PO"
                                         @click="
                                             openVerificationModal(po, false)
                                         "
-                                        class="h-8 w-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        class="h-9 w-9 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                         title="Verifikasi & Telaah Belanja PO"
                                     >
-                                        <ShieldCheck class="h-4 w-4" />
+                                        <ShieldCheck class="h-4 w-4" aria-hidden="true" />
                                     </button>
 
-                                    <!-- Detail / Lihat Hasil (Biru) -->
                                     <button
                                         type="button"
+                                        aria-label="Lihat detail dan catatan riwayat"
                                         @click="openVerificationModal(po, true)"
-                                        class="h-8 w-8 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        class="h-9 w-9 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                         title="Lihat Detail & Catatan Riwayat"
                                     >
-                                        <Eye class="h-4 w-4" />
+                                        <Eye class="h-4 w-4" aria-hidden="true" />
                                     </button>
                                 </div>
                             </td>
@@ -1240,16 +1246,17 @@ function rejectPo() {
                         <tr v-if="filteredList.length === 0">
                             <td
                                 colspan="8"
-                                class="p-12 text-center text-slate-400 font-medium"
+                                class="p-12 text-center text-slate-600 font-medium"
                             >
                                 <div
                                     class="flex flex-col items-center justify-center gap-2.5"
                                 >
                                     <ShieldCheck
-                                        class="h-10 w-10 text-slate-300"
+                                        class="h-10 w-10 text-slate-400"
+                                        aria-hidden="true"
                                     />
                                     <p
-                                        class="text-sm font-semibold text-slate-600"
+                                        class="text-sm font-semibold text-slate-700"
                                     >
                                         {{
                                             activeList.length === 0
@@ -1257,7 +1264,7 @@ function rejectPo() {
                                                 : "Tidak ditemukan pengajuan PO yang sesuai dengan kriteria pencarian / filter."
                                         }}
                                     </p>
-                                    <p class="text-xs text-slate-400 max-w-sm">
+                                    <p class="text-xs text-slate-600 max-w-sm">
                                         {{
                                             activeList.length === 0
                                                 ? "Ketika Tim Gizi mengajukan rancangan menu pada modul Gizi, pengajuan belanja bahan baku akan muncul di halaman ini."
@@ -1272,7 +1279,6 @@ function rejectPo() {
             </div>
         </div>
 
-        <!-- Modal Verifikasi Detail Pembelian Bahan (Akuntan) -->
         <Modal
             :show="showDetailModal"
             @close="showDetailModal = false"
@@ -1280,21 +1286,20 @@ function rejectPo() {
         >
             <div
                 v-if="selectedPo"
-                class="bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 text-slate-800 flex flex-col max-h-[88vh] w-full max-w-full min-w-0"
+                class="bg-white rounded-2xl overflow-hidden shadow-lg border border-slate-200 text-slate-800 flex flex-col max-h-[88vh] w-full max-w-full min-w-0"
             >
-                <!-- Modal Header -->
                 <div
-                    class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between shrink-0"
+                    class="p-4 sm:p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0"
                 >
                     <div class="flex items-center gap-3">
                         <div
-                            class="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0"
+                            class="h-10 w-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0"
                         >
-                            <ShieldCheck class="h-5 w-5" />
+                            <ShieldCheck class="h-5 w-5" aria-hidden="true" />
                         </div>
                         <div>
                             <div class="flex items-center gap-2 flex-wrap">
-                                <h3 class="text-base font-black text-slate-900">
+                                <h3 class="text-base font-bold text-slate-900">
                                     {{
                                         isReadOnlyMode
                                             ? "Detail Pengajuan PO"
@@ -1306,14 +1311,14 @@ function rejectPo() {
                                     variant="outline"
                                     :className="
                                         selectedPo.status_po === 'Ditolak'
-                                            ? 'bg-rose-50 text-rose-700 border-rose-300 font-bold'
-                                            : 'bg-blue-50 text-blue-700 border-blue-300 font-bold'
+                                            ? 'bg-rose-50 text-rose-800 border-rose-300 font-semibold'
+                                            : 'bg-blue-50 text-blue-800 border-blue-300 font-semibold'
                                     "
                                 >
                                     {{ selectedPo.status_po }}
                                 </Badge>
                             </div>
-                            <p class="text-xs text-slate-500 mt-0.5">
+                            <p class="text-xs text-slate-600 mt-0.5">
                                 Referensi WO:
                                 <strong class="text-slate-800">{{
                                     selectedPo.wo_id
@@ -1325,14 +1330,21 @@ function rejectPo() {
                     <button
                         type="button"
                         @click="showDetailModal = false"
-                        class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                        aria-label="Tutup detail verifikasi PO"
+                        class="h-10 w-10 flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
                     >
-                        <X class="h-5 w-5" />
+                        <X class="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- Modal Body -->
                 <div class="p-5 sm:p-6 space-y-6 overflow-y-auto flex-1 min-w-0 max-w-full">
+                    <div
+                        v-if="verifikasiAlert"
+                        role="alert"
+                        class="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
+                    >
+                        {{ verifikasiAlert }}
+                    </div>
                     <!-- Banner Info Mode -->
                     <div
                         v-if="!isReadOnlyMode"
@@ -1507,6 +1519,7 @@ function rejectPo() {
                                     <button
                                         type="button"
                                         @click="scrollDetailTable('left')"
+                                        aria-label="Geser tabel ke kiri"
                                         class="h-7 w-7 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 shadow-2xs flex items-center justify-center transition-colors cursor-pointer"
                                         title="Geser tabel ke kiri"
                                     >
@@ -1515,6 +1528,7 @@ function rejectPo() {
                                     <button
                                         type="button"
                                         @click="scrollDetailTable('right')"
+                                        aria-label="Geser tabel ke kanan"
                                         class="h-7 w-7 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 shadow-2xs flex items-center justify-center transition-colors cursor-pointer"
                                         title="Geser tabel ke kanan"
                                     >
@@ -1760,11 +1774,11 @@ function rejectPo() {
                                             <select
                                                 v-if="!isReadOnlyMode"
                                                 v-model="b.jenis_transaksi"
-                                                class="px-2 py-1 text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 shadow-2xs"
+                                                class="px-2 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-800 shadow-2xs"
                                             >
-                                                <option value="Bahan Baku">🥗 Bahan Baku</option>
-                                                <option value="Operasional">📦 Operasional</option>
-                                                <option value="Insentif Fasilitas">🏢 Insentif Fasilitas</option>
+                                                <option value="Bahan Baku">Bahan Baku</option>
+                                                <option value="Operasional">Operasional</option>
+                                                <option value="Insentif Fasilitas">Insentif Fasilitas</option>
                                             </select>
                                             <span
                                                 v-else
@@ -1781,20 +1795,19 @@ function rejectPo() {
                                             </span>
                                         </td>
 
-                                        <!-- 7b. PERLU NPO (NOTA PO) -->
                                         <td class="p-2.5 text-center">
-                                            <label v-if="!isReadOnlyMode" class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                                            <label v-if="!isReadOnlyMode" class="inline-flex items-center gap-1.5 cursor-pointer">
                                                 <input
                                                     type="checkbox"
                                                     v-model="b.perlu_npo"
-                                                    class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                                                    class="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 h-4 w-4"
                                                 />
                                                 <span
                                                     :class="[
-                                                        'text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors',
+                                                        'text-xs font-semibold px-2 py-0.5 rounded-md border transition-colors',
                                                         b.perlu_npo
                                                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                                                            : 'bg-slate-100 text-slate-700 border-slate-200'
                                                     ]"
                                                 >
                                                     {{ b.perlu_npo ? 'Perlu NPO' : 'Tanpa NPO' }}
@@ -1803,10 +1816,10 @@ function rejectPo() {
                                             <span
                                                 v-else
                                                 :class="[
-                                                    'px-2 py-0.5 rounded-full text-[10px] font-bold border inline-block',
+                                                    'px-2 py-0.5 rounded-md text-xs font-semibold border inline-block',
                                                     b.perlu_npo
                                                         ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                                                        : 'bg-slate-100 text-slate-700 border-slate-200'
                                                 ]"
                                             >
                                                 {{ b.perlu_npo ? 'Perlu NPO' : 'Tanpa NPO' }}
@@ -2374,46 +2387,45 @@ function rejectPo() {
         >
             <div
                 v-if="editingSupplierPo"
-                class="bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 text-slate-800 flex flex-col max-h-[90vh]"
+                class="bg-white rounded-2xl overflow-hidden shadow-lg border border-slate-200 text-slate-800 flex flex-col max-h-[90vh]"
             >
-                <!-- Modal Header -->
                 <div
-                    class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between shrink-0"
+                    class="p-4 sm:p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0"
                 >
                     <div class="flex items-center gap-3">
                         <div
-                            class="h-10 w-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0 shadow-xs"
+                            class="h-10 w-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0"
                         >
-                            <Store class="h-5 w-5" />
+                            <Store class="h-5 w-5" aria-hidden="true" />
                         </div>
                         <div>
                             <div class="flex items-center gap-2 flex-wrap">
-                                <h3 class="text-base font-black text-slate-900">
+                                <h3 class="text-base font-bold text-slate-900">
                                     Tentukan Supplier Rekanan & Jenis Transaksi
                                 </h3>
                                 <Badge
                                     variant="outline"
-                                    class="bg-blue-50 text-blue-700 border-blue-200 text-xs font-bold font-mono"
+                                    class="bg-blue-50 text-blue-800 border-blue-200 text-xs font-bold font-mono"
                                 >
                                     {{ editingSupplierPo.wo_id || editingSupplierPo.id }}
                                 </Badge>
                                 <Badge
                                     v-if="isAllSupplierRowsFilled"
                                     variant="outline"
-                                    class="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-bold"
+                                    class="bg-emerald-50 text-emerald-800 border-emerald-200 text-xs font-semibold"
                                 >
                                     Siap Diterbitkan ke Transaksi
                                 </Badge>
                                 <Badge
                                     v-else
                                     variant="outline"
-                                    class="bg-amber-50 text-amber-700 border-amber-200 text-xs font-bold"
+                                    class="bg-amber-50 text-amber-900 border-amber-200 text-xs font-semibold"
                                 >
                                     {{ unassignedSupplierCount }} Bahan Belum Lengkap
                                 </Badge>
                             </div>
-                            <p class="text-xs text-slate-500 mt-0.5">
-                                Menu: <strong class="text-slate-700">{{ editingSupplierPo.menu }}</strong> • 
+                            <p class="text-xs text-slate-600 mt-0.5">
+                                Menu: <strong class="text-slate-800">{{ editingSupplierPo.menu }}</strong> • 
                                 Tanggal: {{ formatTanggalIndo(editingSupplierPo.tanggal) }} • 
                                 Sasaran: {{ Number(editingSupplierPo.total_porsi || 0).toLocaleString("id-ID") }} PM
                             </p>
@@ -2422,31 +2434,37 @@ function rejectPo() {
                     <button
                         type="button"
                         @click="closeSupplierModal"
-                        class="h-8 w-8 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+                        aria-label="Tutup modal penetapan supplier"
+                        class="h-10 w-10 rounded-lg hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer transition-colors"
                     >
-                        <X class="h-5 w-5" />
+                        <X class="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- Modal Body -->
                 <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
-                    <!-- Info Alert -->
+                    <div
+                        v-if="supplierAlert"
+                        role="alert"
+                        class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
+                    >
+                        {{ supplierAlert }}
+                    </div>
+
                     <div
                         v-if="!isAllSupplierRowsFilled"
-                        class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-800"
+                        class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900"
                     >
-                        <AlertTriangle class="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                        <AlertTriangle class="h-4 w-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
                         <div class="leading-relaxed">
                             <strong>Penetapan Supplier Diperlukan:</strong> PO ini telah diverifikasi. Tentukan supplier rekanan untuk tiap baris bahan agar PO dapat resmi diterbitkan dan masuk ke pembukuan Transaksi Keuangan. Anda juga dapat menggunakan toolbar di bawah untuk menerapkan cepat ke seluruh baris.
                         </div>
                     </div>
 
-                    <!-- Toolbar Terapkan Cepat -->
                     <div
                         class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                     >
-                        <div class="flex items-center gap-2 text-slate-700 font-bold">
-                            <Sparkles class="w-4 h-4 text-emerald-600 shrink-0" />
+                        <div class="flex items-center gap-2 text-slate-800 font-bold">
+                            <Layers class="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
                             <span>Terapkan Cepat ke Seluruh Baris:</span>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">

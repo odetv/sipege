@@ -13,7 +13,7 @@ import {
     Loader2,
     CheckCircle2,
     AlertTriangle,
-    Sparkles,
+    Layers,
     Clock,
     Building2,
     Store,
@@ -603,15 +603,15 @@ onBeforeUnmount(() => {
 
     <div class="min-h-screen bg-slate-100 text-slate-900 pb-12 overflow-x-hidden">
         <!-- Header Unit SPPG -->
-        <header class="bg-gradient-to-br from-emerald-700 via-emerald-800 to-slate-900 text-white shadow-md">
+        <header class="bg-emerald-800 text-white shadow-sm">
             <div class="max-w-3xl mx-auto px-3.5 sm:px-4 py-4 sm:py-5 space-y-3">
                 <div class="flex items-start justify-between gap-3 min-w-0">
                     <div class="flex items-start sm:items-center gap-3 min-w-0">
                         <div class="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-                            <PackageCheck class="h-5 w-5 sm:h-6 sm:w-6 text-emerald-200" />
+                            <PackageCheck class="h-5 w-5 sm:h-6 sm:w-6 text-emerald-100" />
                         </div>
                         <div class="min-w-0">
-                            <span class="inline-block px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-300/30 text-[10px] font-bold uppercase tracking-wider text-emerald-100">
+                            <span class="inline-block px-2 py-0.5 rounded-md bg-emerald-900/60 border border-emerald-400/40 text-[10px] font-bold text-emerald-100">
                                 Formulir Mandiri Penerimaan Barang
                             </span>
                             <h1 class="text-sm sm:text-lg font-extrabold tracking-tight mt-0.5 leading-snug break-words">
@@ -645,7 +645,7 @@ onBeforeUnmount(() => {
                     <CheckCircle2 class="h-5 w-5 text-emerald-600 shrink-0" />
                     <span>{{ successMessage }}</span>
                 </div>
-                <button type="button" @click="successMessage = ''" class="text-emerald-700 cursor-pointer">
+                <button type="button" @click="successMessage = ''" aria-label="Tutup pesan berhasil" class="text-emerald-700 cursor-pointer">
                     <X class="h-4 w-4" />
                 </button>
             </div>
@@ -659,7 +659,7 @@ onBeforeUnmount(() => {
                     <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
                     <span>{{ formError }}</span>
                 </div>
-                <button type="button" @click="formError = ''" class="text-rose-600 cursor-pointer shrink-0">
+                <button type="button" @click="formError = ''" aria-label="Tutup pesan galat" class="text-rose-700 cursor-pointer shrink-0">
                     <X class="h-4 w-4" />
                 </button>
             </div>
@@ -668,10 +668,10 @@ onBeforeUnmount(() => {
                 <!-- 1. INFORMASI PENERIMAAN -->
                 <div class="rounded-2xl bg-white border border-slate-200 shadow-xs p-3.5 sm:p-4 space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-1 border-b border-slate-100 pb-2">
-                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                        <span class="text-xs font-extrabold text-slate-700">
                             1. Informasi Penerimaan
                         </span>
-                        <span class="text-[10.5px] text-slate-400">Wajib diisi</span>
+                        <span class="text-[11px] text-slate-600">Wajib diisi</span>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -693,7 +693,7 @@ onBeforeUnmount(() => {
                                 v-if="!useCustomSupplier && suppliersList.length > 0"
                                 v-model="formData.supplier_id"
                                 @change="onSupplierSelectChange"
-                                class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none cursor-pointer"
+                                class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none cursor-pointer"
                             >
                                 <option value="">-- Pilih Supplier --</option>
                                 <option v-for="s in suppliersList" :key="s.id" :value="String(s.id)">
@@ -705,7 +705,7 @@ onBeforeUnmount(() => {
                                 v-model="formData.supplier_nama"
                                 type="text"
                                 placeholder="Ketik nama toko / supplier..."
-                                class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                             />
                         </div>
 
@@ -727,7 +727,7 @@ onBeforeUnmount(() => {
                                 v-if="!useCustomPenerima && petugasList.length > 0"
                                 v-model="formData.penerima_petugas_id"
                                 @change="onPetugasSelectChange"
-                                class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none cursor-pointer"
+                                class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none cursor-pointer"
                             >
                                 <option value="">-- Pilih Petugas Penerima --</option>
                                 <option v-for="p in petugasList" :key="p.id" :value="String(p.id)">
@@ -739,7 +739,7 @@ onBeforeUnmount(() => {
                                 v-model="formData.penerima_nama"
                                 type="text"
                                 placeholder="Ketik nama petugas penerima..."
-                                class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                             />
                         </div>
                     </div>
@@ -752,7 +752,7 @@ onBeforeUnmount(() => {
                             <input
                                 v-model="formData.tanggal_terima"
                                 type="date"
-                                class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                             />
                         </div>
                         <div class="min-w-0 sm:col-span-3 space-y-1">
@@ -762,20 +762,20 @@ onBeforeUnmount(() => {
                             <input
                                 v-model="formData.waktu_terima"
                                 type="time"
-                                class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                             />
                         </div>
                         <div class="min-w-0 min-[420px]:col-span-2 sm:col-span-5 space-y-1">
                             <label class="block text-[11px] font-bold text-slate-700">
-                                Kaitkan Work Order <span class="text-slate-400 font-normal">(Opsional)</span>
+                                Kaitkan Work Order <span class="text-slate-600 font-normal">(Opsional)</span>
                             </label>
                             <select
                                 v-model="formData.work_order_id"
-                                class="w-full min-w-0 h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none truncate cursor-pointer"
+                                class="w-full min-w-0 h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none truncate cursor-pointer"
                             >
                                 <option value="">-- Tidak Dikaitkan ke WO --</option>
                                 <option v-for="wo in workOrdersList" :key="wo.id" :value="String(wo.id)">
-                                    {{ wo.nomor_wo }} • {{ wo.tanggal_distribusi }} ({{ wo.nama_menu }})
+                                    {{ wo.nomor_wo }} &bull; {{ wo.tanggal_distribusi }} ({{ wo.nama_menu }})
                                 </option>
                             </select>
                         </div>
@@ -786,10 +786,10 @@ onBeforeUnmount(() => {
                 <div class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2 px-1">
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                            <span class="text-xs font-extrabold text-slate-700">
                                 2. Daftar Bahan / Barang Masuk
                             </span>
-                            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10.5px] font-extrabold shrink-0">
+                            <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10.5px] font-extrabold shrink-0">
                                 {{ formData.items.length }} Item
                             </span>
                         </div>
@@ -835,7 +835,7 @@ onBeforeUnmount(() => {
                                     v-model="row.nama_barang"
                                     type="text"
                                     placeholder="Contoh: Beras Premium, Daging Ayam, Sabun Cuci..."
-                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                                 />
                             </div>
 
@@ -845,7 +845,7 @@ onBeforeUnmount(() => {
                                 </label>
                                 <select
                                     v-model="row.kategori"
-                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none cursor-pointer"
+                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none cursor-pointer"
                                 >
                                     <option value="Bahan Baku">Bahan Baku</option>
                                     <option value="Operasional">Operasional</option>
@@ -862,7 +862,7 @@ onBeforeUnmount(() => {
                                     step="0.01"
                                     min="0.01"
                                     placeholder="0"
-                                    class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold font-mono text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                    class="w-full min-w-0 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold font-mono text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                                 />
                             </div>
 
@@ -883,7 +883,7 @@ onBeforeUnmount(() => {
                                     v-if="!row.useCustomSatuan"
                                     :value="row.satuan"
                                     @change="onRowSatuanChange(row, $event.target.value)"
-                                    class="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none cursor-pointer"
+                                    class="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none cursor-pointer"
                                 >
                                     <option v-for="s in SATUAN_LIST" :key="s.value" :value="s.value">
                                         {{ s.value }}
@@ -896,7 +896,7 @@ onBeforeUnmount(() => {
                                     type="text"
                                     maxlength="40"
                                     placeholder="Misal: Dus, Karung, Ikat..."
-                                    class="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
+                                    class="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none"
                                 />
                             </div>
 
@@ -906,7 +906,7 @@ onBeforeUnmount(() => {
                                 </label>
                                 <select
                                     v-model="row.kondisi"
-                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none cursor-pointer"
+                                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none cursor-pointer"
                                 >
                                     <option v-for="k in kondisiPresets" :key="k" :value="k">
                                         {{ k }}
@@ -989,13 +989,14 @@ onBeforeUnmount(() => {
                                         :key="p.id"
                                         class="relative aspect-[4/3] rounded-lg overflow-hidden border border-slate-200 bg-white"
                                     >
-                                        <img :src="p.url" :alt="p.name" class="w-full h-full object-cover" />
+                                        <img :src="p.url" :alt="p.name" width="120" height="90" class="w-full h-full object-cover" />
                                         <span class="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold">
                                             {{ formatFileSize(p.size) }}
                                         </span>
                                         <button
                                             type="button"
                                             @click="removeRowPhoto(row, p.id)"
+                                            aria-label="Hapus foto ini"
                                             class="absolute top-1 right-1 h-5 w-5 rounded bg-rose-600 text-white flex items-center justify-center cursor-pointer"
                                         >
                                             <X class="h-3 w-3" />
@@ -1003,7 +1004,7 @@ onBeforeUnmount(() => {
                                     </div>
                                 </div>
 
-                                <p class="text-center text-[10.5px] text-slate-500">
+                                <p class="text-center text-[11px] text-slate-600">
                                     Klik <strong>Foto Langsung</strong> / <strong>Pilih Galeri</strong> atau seret foto ke sini (Min. 1, Maks. 10 foto &bull; Maks. 100 KB/foto).
                                 </p>
                             </div>
@@ -1022,14 +1023,15 @@ onBeforeUnmount(() => {
 
                 <!-- Catatan Tambahan -->
                 <div class="rounded-2xl bg-white border border-slate-200 shadow-xs p-4 space-y-1.5">
-                    <label class="block text-[11px] font-bold text-slate-700">
-                        Catatan / Keterangan <span class="text-slate-400 font-normal">(Opsional)</span>
+                    <label for="public-penerimaan-notes" class="block text-[11px] font-bold text-slate-700">
+                        Catatan / Keterangan <span class="text-slate-600 font-normal">(Opsional)</span>
                     </label>
                     <textarea
+                        id="public-penerimaan-notes"
                         v-model="formData.keterangan"
                         rows="2"
                         placeholder="Catatan kondisi pengiriman, nomor surat jalan, dll..."
-                        class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none resize-none"
+                        class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus-visible:outline-none resize-none"
                     />
                 </div>
 
@@ -1045,7 +1047,7 @@ onBeforeUnmount(() => {
                         </span>
                         <span>{{ queueProgress.percent }}%</span>
                     </div>
-                    <div class="h-2 w-full rounded-full bg-white overflow-hidden">
+                    <div class="h-2 w-full rounded-md bg-white overflow-hidden">
                         <div class="h-full bg-blue-600 transition-all" :style="{ width: `${queueProgress.percent}%` }" />
                     </div>
                     <div class="flex items-center justify-between text-[10.5px]">
@@ -1097,19 +1099,19 @@ onBeforeUnmount(() => {
                             <h2 class="text-xs sm:text-sm font-extrabold text-slate-900 break-words leading-snug">
                                 Riwayat Hari Ini ({{ formatTanggalIndo(todayDate) }})
                             </h2>
-                            <p v-if="!showRecentHistory" class="text-[10.5px] text-slate-500 mt-0.5">
+                            <p v-if="!showRecentHistory" class="text-[11px] text-slate-600 mt-0.5">
                                 Klik untuk menampilkan riwayat &amp; foto bukti hari ini
                             </p>
                         </div>
                     </div>
                     <div class="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0 pt-0.5 sm:pt-0">
-                        <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10.5px] font-bold">
+                        <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10.5px] font-bold">
                             {{ recentToday.length }} Catatan
                         </span>
                         <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 shadow-2xs">
                             <span>{{ showRecentHistory ? "Sembunyikan" : "Tampilkan" }}</span>
                             <ChevronDown
-                                class="h-3.5 w-3.5 text-slate-500 transition-transform duration-200"
+                                class="h-3.5 w-3.5 text-slate-600 transition-transform duration-200"
                                 :class="showRecentHistory ? 'rotate-180' : ''"
                             />
                         </span>
@@ -1119,7 +1121,7 @@ onBeforeUnmount(() => {
                 <template v-if="showRecentHistory">
                     <Deferred data="recentToday">
                         <template #fallback>
-                            <div class="p-4 space-y-3 animate-pulse">
+                            <div class="p-4 space-y-3">
                                 <div v-for="i in 3" :key="i" class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
                                     <div class="flex items-center justify-between">
                                         <div class="h-4 w-40 rounded bg-slate-200"></div>
@@ -1133,7 +1135,7 @@ onBeforeUnmount(() => {
                             </div>
                         </template>
 
-                        <div v-if="recentToday.length === 0" class="p-6 text-center text-xs text-slate-400">
+                        <div v-if="recentToday.length === 0" class="p-6 text-center text-xs text-slate-600">
                             Belum ada penerimaan barang tercatat pada hari ini.
                         </div>
 
@@ -1167,11 +1169,11 @@ onBeforeUnmount(() => {
 
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
                             <span class="inline-flex items-center gap-1 min-w-0 break-words">
-                                <Store class="h-3 w-3 text-slate-400 shrink-0" />
+                                <Store class="h-3 w-3 text-slate-600 shrink-0" />
                                 {{ item.supplier_nama }}
                             </span>
                             <span class="inline-flex items-center gap-1 min-w-0 break-words">
-                                <UserCheck class="h-3 w-3 text-emerald-500 shrink-0" />
+                                <UserCheck class="h-3 w-3 text-emerald-600 shrink-0" />
                                 {{ item.penerima_nama }}
                             </span>
                         </div>
@@ -1201,14 +1203,16 @@ onBeforeUnmount(() => {
                                 >
                                     <div
                                         v-if="isMediaPending(foto.stream_url)"
-                                        class="absolute inset-0 bg-slate-200/80 animate-pulse flex items-center justify-center"
+                                        class="absolute inset-0 bg-slate-200 flex items-center justify-center"
                                     >
-                                        <Camera class="h-4 w-4 text-slate-300" />
+                                        <Camera class="h-4 w-4 text-slate-600" />
                                     </div>
                                     <img
                                         :ref="(el) => syncCachedMediaEl(el, foto.stream_url)"
                                         :src="foto.stream_url"
                                         :alt="foto.original_name"
+                                        width="160"
+                                        height="120"
                                         loading="lazy"
                                         :class="[
                                             'w-full h-full object-cover transition-all duration-200 group-hover:scale-105',
@@ -1218,7 +1222,7 @@ onBeforeUnmount(() => {
                                         @error="markMediaError(foto.stream_url)"
                                     />
                                     <div class="pointer-events-none absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/25 transition-colors flex items-center justify-center">
-                                        <span class="opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
+                                        <span class="opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6 rounded-md bg-slate-900/75 text-white flex items-center justify-center">
                                             <ZoomIn class="h-3 w-3" />
                                         </span>
                                     </div>
@@ -1242,15 +1246,19 @@ onBeforeUnmount(() => {
         <Teleport to="body">
             <div
                 v-if="queueCompressionPrompt"
-                class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="public-compress-title"
+                @keydown.esc="queueCompressionPrompt = null"
+                class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60"
             >
-                <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden text-xs">
+                <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden text-xs">
                     <div class="px-5 py-4 bg-amber-50 border-b border-amber-200 flex items-start gap-3">
                         <div class="p-2 rounded-xl bg-amber-100 text-amber-700">
-                            <Sparkles class="h-5 w-5" />
+                            <Layers class="h-5 w-5" />
                         </div>
                         <div>
-                            <h3 class="text-sm font-extrabold text-slate-900">Ukuran Foto Melebihi 100 KB</h3>
+                            <h3 id="public-compress-title" class="text-sm font-extrabold text-slate-900">Ukuran Foto Melebihi 100 KB</h3>
                             <p class="text-[11px] text-slate-600 mt-0.5">
                                 Terdapat {{ queueCompressionPrompt.oversizedFiles.length }} foto melebihi batas 100 KB. Kompres otomatis sebelum dikirim?
                             </p>
@@ -1299,12 +1307,16 @@ onBeforeUnmount(() => {
         <Teleport to="body">
             <div
                 v-if="previewContext && activePreviewFile"
-                class="fixed inset-0 z-[80] flex flex-col bg-slate-950/90 backdrop-blur-sm"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Pratinjau foto riwayat penerimaan"
+                @keydown.esc="closeHistoryPreview"
+                class="fixed inset-0 z-[80] flex flex-col bg-slate-950/95"
                 @click.self="closeHistoryPreview"
             >
-                <div class="flex items-center justify-between gap-3 px-4 py-3 bg-slate-900/80 border-b border-white/10 text-white">
+                <div class="flex items-center justify-between gap-3 px-4 py-3 bg-slate-900 border-b border-white/10 text-white">
                     <div class="min-w-0 flex items-center gap-2.5">
-                        <span class="px-2.5 py-1 rounded-lg bg-emerald-600 text-xs font-extrabold shrink-0">
+                        <span class="px-2.5 py-1 rounded-lg bg-emerald-700 text-xs font-extrabold shrink-0">
                             {{ previewContext.index + 1 }} / {{ previewContext.item.dokumentasi_files.length }}
                         </span>
                         <div class="min-w-0">
@@ -1319,6 +1331,7 @@ onBeforeUnmount(() => {
                     <button
                         type="button"
                         @click="closeHistoryPreview"
+                        aria-label="Tutup pratinjau foto"
                         class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
                         title="Tutup Pratinjau (Esc)"
                     >
@@ -1333,8 +1346,9 @@ onBeforeUnmount(() => {
                     <button
                         v-if="previewContext.item.dokumentasi_files.length > 1"
                         type="button"
+                        aria-label="Foto sebelumnya"
                         @click.stop="prevHistoryPreview"
-                        class="absolute left-2 sm:left-6 z-10 h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+                        class="absolute left-2 sm:left-6 z-10 h-9 w-9 sm:h-10 sm:w-10 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
                     >
                         <ChevronLeft class="h-5 w-5" />
                     </button>
@@ -1342,14 +1356,17 @@ onBeforeUnmount(() => {
                     <img
                         :src="activePreviewFile.stream_url"
                         :alt="activePreviewFile.original_name"
-                        class="max-h-full max-w-full object-contain rounded-xl shadow-2xl border border-white/10 select-none"
+                        width="1200"
+                        height="900"
+                        class="max-h-full max-w-full object-contain rounded-xl shadow-lg border border-white/10 select-none"
                     />
 
                     <button
                         v-if="previewContext.item.dokumentasi_files.length > 1"
                         type="button"
+                        aria-label="Foto berikutnya"
                         @click.stop="nextHistoryPreview"
-                        class="absolute right-2 sm:right-6 z-10 h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+                        class="absolute right-2 sm:right-6 z-10 h-9 w-9 sm:h-10 sm:w-10 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
                     >
                         <ChevronRight class="h-5 w-5" />
                     </button>
@@ -1357,12 +1374,13 @@ onBeforeUnmount(() => {
 
                 <div
                     v-if="previewContext.item.dokumentasi_files.length > 1"
-                    class="px-4 py-3 bg-slate-900/80 border-t border-white/10 flex items-center justify-center gap-2 overflow-x-auto"
+                    class="px-4 py-3 bg-slate-900 border-t border-white/10 flex items-center justify-center gap-2 overflow-x-auto"
                 >
                     <button
                         v-for="(thumb, tIdx) in previewContext.item.dokumentasi_files"
                         :key="thumb.uuid"
                         type="button"
+                        :aria-label="`Pilih foto ${tIdx + 1}`"
                         @click="previewContext.index = tIdx"
                         :class="[
                             'h-12 w-16 rounded-lg overflow-hidden border-2 transition-all shrink-0 cursor-pointer',
@@ -1371,7 +1389,7 @@ onBeforeUnmount(() => {
                                 : 'border-white/20 opacity-60 hover:opacity-100',
                         ]"
                     >
-                        <img :src="thumb.stream_url" :alt="thumb.original_name" class="w-full h-full object-cover" />
+                        <img :src="thumb.stream_url" :alt="thumb.original_name" width="64" height="48" class="w-full h-full object-cover" />
                     </button>
                 </div>
             </div>

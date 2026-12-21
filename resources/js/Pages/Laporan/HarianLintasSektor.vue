@@ -30,7 +30,7 @@ import {
     Image as ImageIcon,
     X,
     Loader2,
-    Sparkles,
+    Palette,
 } from "lucide-vue-next";
 import Button from "@/Components/ui/Button.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
@@ -1272,6 +1272,10 @@ const varianAlergiList = computed(() => {
 
 // Generator Narasi Teks Otomatis Persis Format yang Diminta
 const defaultNarasiText = computed(() => {
+    if (!props.workOrder) {
+        return "";
+    }
+
     const tglIndo = formatTanggalIndo(
         props.selectedDate || props.workOrder?.tanggal_distribusi,
     );
@@ -1552,6 +1556,7 @@ const isCopied = ref(false);
 let copyTimeout = null;
 
 async function copyToClipboard() {
+    if (!props.workOrder || !activeNarasiText.value) return;
     try {
         await navigator.clipboard.writeText(activeNarasiText.value);
         isCopied.value = true;
@@ -1597,12 +1602,14 @@ const waSelectedPhotos = computed(() =>
 );
 
 function openWhatsAppTextOnly() {
+    if (!props.workOrder || !activeNarasiText.value) return;
     const textEncoded = encodeURIComponent(activeNarasiText.value);
     const waUrl = `https://api.whatsapp.com/send?text=${textEncoded}`;
     window.open(waUrl, "_blank");
 }
 
 function shareToWhatsApp() {
+    if (!props.workOrder || !activeNarasiText.value) return;
     waShareStatus.value = "";
     waShareError.value = "";
 
@@ -1803,6 +1810,7 @@ async function copySinglePhotoToClipboard(foto) {
 
 // Unduh Teks Berkas .txt
 function downloadTxtFile() {
+    if (!props.workOrder || !activeNarasiText.value) return;
     const filename = `Laporan_Harian_MBG_${props.selectedDate || "hari_ini"}.txt`;
     const element = document.createElement("a");
     const file = new Blob([activeNarasiText.value], { type: "text/plain" });
@@ -2047,9 +2055,9 @@ function getWoDokumentasiCount(cWo) {
 
 function getDokumentasiStatusText(cWo) {
     const cnt = getWoDokumentasiCount(cWo);
-    if (cnt === 0) return `⚠ Belum Isi (0/${MIN_PHOTO_COUNT})`;
-    if (cnt < MIN_PHOTO_COUNT) return `⚠ Kurang (${cnt}/${MIN_PHOTO_COUNT})`;
-    return `✓ Lengkap (${cnt}/8)`;
+    if (cnt === 0) return `Belum Isi (0/${MIN_PHOTO_COUNT})`;
+    if (cnt < MIN_PHOTO_COUNT) return `Kurang (${cnt}/${MIN_PHOTO_COUNT})`;
+    return `Lengkap (${cnt}/8)`;
 }
 
 const showAllIncompleteDates = ref(false);
@@ -2181,24 +2189,17 @@ function scrollToDokumentasiSection() {
             </template>
 
             <div class="space-y-6 pb-8">
-            <!-- HERO HEADER BANNER (SELARAS DENGAN RANCANG MENU MBG) -->
+            <!-- HERO HEADER BANNER -->
             <div
-                class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 p-5 sm:p-6 text-white shadow-sm border border-slate-800"
+                class="relative overflow-hidden rounded-2xl bg-slate-900 p-5 sm:p-6 text-white shadow-sm border border-slate-800"
             >
-                <div
-                    class="absolute -right-10 -top-10 h-64 w-64 rounded-full bg-blue-500/10 blur-3xl pointer-events-none"
-                ></div>
-                <div
-                    class="absolute right-32 bottom-0 h-48 w-48 rounded-full bg-indigo-500/10 blur-2xl pointer-events-none"
-                ></div>
-
                 <div
                     class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
                 >
                     <div class="space-y-2 max-w-2xl">
                         <div class="flex items-center gap-2 flex-wrap">
                             <span
-                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 backdrop-blur-xs"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-900/60 text-emerald-200 border border-emerald-400/30"
                             >
                                 <FileText class="w-3.5 h-3.5" />
                                 <span>Laporan Resmi MBG</span>
@@ -2233,7 +2234,10 @@ function scrollToDokumentasiSection() {
                     </div>
 
                     <!-- Tombol Cepat Salin di Header -->
-                    <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
+                    <div
+                        v-if="workOrder"
+                        class="flex items-center gap-2.5 shrink-0 flex-wrap"
+                    >
                         <Button
                             type="button"
                             @click="copyToClipboard"
@@ -2260,7 +2264,7 @@ function scrollToDokumentasiSection() {
                             type="button"
                             variant="outline"
                             @click="shareToWhatsApp"
-                            class="h-10 px-3.5 rounded-xl font-bold bg-white/10 hover:bg-white/15 text-white border-white/20 cursor-pointer gap-2 backdrop-blur-xs text-xs sm:text-sm"
+                            class="h-10 px-3.5 rounded-xl font-bold bg-white/10 hover:bg-white/15 text-white border-white/20 cursor-pointer gap-2 text-xs sm:text-sm"
                             title="Bagikan Teks Langsung ke WhatsApp"
                         >
                             <Send class="w-3.5 h-3.5 text-emerald-400" />
@@ -2271,7 +2275,7 @@ function scrollToDokumentasiSection() {
                             type="button"
                             variant="outline"
                             @click="downloadTxtFile"
-                            class="h-10 px-3.5 rounded-xl font-bold bg-white/10 hover:bg-white/15 text-white border-white/20 cursor-pointer gap-2 backdrop-blur-xs text-xs sm:text-sm"
+                            class="h-10 px-3.5 rounded-xl font-bold bg-white/10 hover:bg-white/15 text-white border-white/20 cursor-pointer gap-2 text-xs sm:text-sm"
                             title="Unduh Berkas .txt"
                         >
                             <Download class="w-3.5 h-3.5 text-sky-400" />
@@ -2308,14 +2312,14 @@ function scrollToDokumentasiSection() {
                             id="laporanQuickSelectWo"
                             :value="currentWoSelectValue"
                             @change="(e) => handleSelectDate(e.target.value)"
-                            class="w-full sm:w-auto min-w-0 h-9 sm:h-10 px-3 text-xs font-bold rounded-xl border border-emerald-300 hover:border-emerald-500 text-slate-800 bg-white shadow-2xs max-w-full sm:max-w-xs md:max-w-[340px] truncate outline-none cursor-pointer focus:ring-2 focus:ring-emerald-500/20 shrink"
+                            class="w-full sm:w-auto min-w-0 h-9 sm:h-10 px-3 text-xs font-bold rounded-xl border border-emerald-300 hover:border-emerald-500 text-slate-800 bg-white shadow-2xs max-w-full sm:max-w-xs md:max-w-[340px] truncate focus-visible:outline-none cursor-pointer focus:ring-2 focus:ring-emerald-500/20 shrink"
                         >
                             <option
                                 v-for="cWo in filteredCalendarWorkOrders"
                                 :key="cWo.id"
                                 :value="cWo.tanggal"
                             >
-                                {{ formatTanggalIndo(cWo.tanggal) }} — {{ cWo.nama_menu }} ({{
+                                {{ formatTanggalIndo(cWo.tanggal) }} - {{ cWo.nama_menu }} ({{
                                     cWo.total_pm
                                 }} Porsi) [{{ getDokumentasiStatusText(cWo) }}]
                             </option>
@@ -2323,7 +2327,7 @@ function scrollToDokumentasiSection() {
                     </div>
                     <div
                         v-else
-                        class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-medium border border-slate-200 whitespace-nowrap"
+                        class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-medium border border-slate-200 whitespace-nowrap"
                     >
                         Tidak ada WO di rentang ini
                     </div>
@@ -2332,6 +2336,7 @@ function scrollToDokumentasiSection() {
 
             <!-- TABS PILIHAN TAMPILAN: TEKS NARASI VS RINGKASAN VISUAL -->
             <div
+                v-if="workOrder"
                 class="flex items-center justify-between border-b border-slate-200 pb-2 flex-wrap gap-3"
             >
                 <div class="flex items-center gap-2">
@@ -2400,7 +2405,7 @@ function scrollToDokumentasiSection() {
                         title="Buat atau Edit Desain Gambar Menu Harian (Portrait 4:5 • 1080 × 1350 .JPG)"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors cursor-pointer"
                     >
-                        <Sparkles class="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                        <Palette class="w-3.5 h-3.5 shrink-0 text-amber-700" />
                         <span>{{ (localDokumentasiWorkOrder || workOrder)?.desain_menu_config?.poster_file_uuid ? "Edit Desain Menu" : "Desain Menu (.JPG)" }}</span>
                     </button>
 
@@ -2621,29 +2626,40 @@ function scrollToDokumentasiSection() {
                 </div>
             </div>
 
-            <!-- ALERT PERINGATAN JIKA TIDAK ADA WORK ORDER DI TANGGAL TERPILIH -->
+            <!-- EMPTY STATE JIKA TIDAK ADA WORK ORDER DI TANGGAL TERPILIH -->
             <div
                 v-if="!workOrder"
-                class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3 text-xs"
+                class="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center shadow-2xs"
             >
-                <AlertCircle class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                <div class="space-y-1">
-                    <p class="font-bold">
-                        Belum ada data Work Order (Rancangan Menu) pada tanggal
-                        {{ formatTanggalIndo(selectedDate) }}.
-                    </p>
-                    <p class="text-amber-800 leading-relaxed">
-                        Teks narasi di bawah ini menggunakan template standar
-                        SPPG. Anda dapat memilih tanggal lain yang memiliki Work
-                        Order melalui kalender di atas atau menyusun rancangan
-                        menu terlebih dahulu melalui menu
-                        <strong>Gizi &gt; Rancang Menu</strong>.
-                    </p>
+                <div class="mx-auto flex max-w-md flex-col items-center space-y-3">
+                    <div
+                        class="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 border border-slate-200"
+                    >
+                        <FileText class="h-6 w-6" aria-hidden="true" />
+                    </div>
+                    <div class="space-y-1">
+                        <h2 class="text-base font-bold text-slate-900">
+                            Belum Ada Work Order pada Tanggal Ini
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Tidak ada data Work Order (Rancangan Menu) pada tanggal
+                            <strong class="text-slate-800">{{ formatTanggalIndo(selectedDate) }}</strong>.
+                            Silakan pilih tanggal lain melalui filter di atas atau buat rancangan menu terlebih dahulu.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="openWorkOrderInRancangMenu"
+                        class="mt-1 inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer"
+                    >
+                        <Edit3 class="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Buat di Rancang Menu</span>
+                    </button>
                 </div>
             </div>
 
             <!-- KONTEN UTAMA (FULL WIDTH) + DOKUMENTASI FOTO DI SAMPING KANAN -->
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 <div
                     :class="
                         localDokumentasiWorkOrder
@@ -2662,10 +2678,10 @@ function scrollToDokumentasiSection() {
                     >
                         <div class="flex items-center gap-2">
                             <span
-                                class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"
+                                class="w-2.5 h-2.5 rounded-sm bg-emerald-600"
                             ></span>
                             <span
-                                class="text-xs font-black text-slate-800 uppercase tracking-wider"
+                                class="text-xs font-black text-slate-800"
                             >
                                 Narasi Siap di Salin
                             </span>
@@ -3601,17 +3617,21 @@ function scrollToDokumentasiSection() {
         <Teleport to="body">
             <div
                 v-if="waShareModalOpen"
-                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="wa-share-modal-title"
+                @keydown.esc="!isPreparingWaShare && (waShareModalOpen = false)"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
                 @click.self="!isPreparingWaShare && (waShareModalOpen = false)"
             >
-                <div class="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+                <div class="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden flex flex-col max-h-[90vh]">
                     <div class="px-5 py-4 bg-emerald-50/90 border-b border-emerald-200/80 flex items-start justify-between gap-3 shrink-0">
                         <div class="flex items-start gap-2.5">
                             <div class="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
                                 <Send class="h-4 w-4" />
                             </div>
                             <div>
-                                <h3 class="text-sm font-extrabold text-slate-900">
+                                <h3 id="wa-share-modal-title" class="text-sm font-extrabold text-slate-900">
                                     Kirim Laporan &amp; Dokumentasi ke WhatsApp
                                 </h3>
                                 <p class="text-[11px] text-slate-600 mt-0.5">
@@ -3622,8 +3642,9 @@ function scrollToDokumentasiSection() {
                         <button
                             type="button"
                             @click="waShareModalOpen = false"
+                            aria-label="Tutup modal kirim WhatsApp"
                             :disabled="isPreparingWaShare"
-                            class="text-slate-400 hover:text-slate-700 cursor-pointer disabled:opacity-50"
+                            class="text-slate-600 hover:text-slate-900 cursor-pointer disabled:opacity-50"
                         >
                             <X class="h-4 w-4" />
                         </button>
@@ -3675,36 +3696,44 @@ function scrollToDokumentasiSection() {
                                 <div
                                     v-for="foto in waAvailablePhotos"
                                     :key="foto.uuid"
-                                    @click="toggleWaPhotoSelection(foto.uuid)"
                                     :class="[
-                                        'relative aspect-[4/3] rounded-xl overflow-hidden border-2 cursor-pointer transition-all group',
+                                        'relative aspect-[4/3] rounded-xl overflow-hidden border-2 transition-all group',
                                         waSelectedUuids.includes(foto.uuid)
                                             ? 'border-emerald-500 ring-2 ring-emerald-500/25'
-                                            : 'border-slate-200 opacity-65 hover:opacity-100',
+                                            : 'border-slate-200 opacity-75 hover:opacity-100',
                                     ]"
                                 >
-                                    <img
-                                        :src="foto.stream_url"
-                                        :alt="foto.original_name"
-                                        class="w-full h-full object-cover"
-                                    />
-                                    <span
-                                        :class="[
-                                            'absolute top-1.5 left-1.5 h-5 w-5 rounded-md flex items-center justify-center text-white text-[10px] font-bold shadow-xs',
-                                            waSelectedUuids.includes(foto.uuid)
-                                                ? 'bg-emerald-600'
-                                                : 'bg-slate-900/55 border border-white/40',
-                                        ]"
+                                    <button
+                                        type="button"
+                                        @click="toggleWaPhotoSelection(foto.uuid)"
+                                        :aria-label="`Pilih foto ${foto.original_name}`"
+                                        class="w-full h-full block cursor-pointer"
                                     >
-                                        <Check v-if="waSelectedUuids.includes(foto.uuid)" class="h-3 w-3" />
-                                    </span>
+                                        <img
+                                            :src="foto.stream_url"
+                                            :alt="foto.original_name"
+                                            width="200"
+                                            height="150"
+                                            class="w-full h-full object-cover"
+                                        />
+                                        <span
+                                            :class="[
+                                                'absolute top-1.5 left-1.5 h-5 w-5 rounded-md flex items-center justify-center text-white text-[10px] font-bold shadow-xs',
+                                                waSelectedUuids.includes(foto.uuid)
+                                                    ? 'bg-emerald-600'
+                                                    : 'bg-slate-900/65 border border-white/40',
+                                            ]"
+                                        >
+                                            <Check v-if="waSelectedUuids.includes(foto.uuid)" class="h-3 w-3" />
+                                        </span>
+                                    </button>
 
                                     <button
                                         type="button"
                                         @click.stop="copySinglePhotoToClipboard(foto)"
                                         :disabled="copyingPhotoUuid === foto.uuid"
                                         title="Salin gambar untuk Ctrl+V di chat WhatsApp"
-                                        class="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-slate-900/80 hover:bg-slate-900 text-white text-[9.5px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-xs"
+                                        class="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-slate-900/85 hover:bg-slate-900 text-white text-[9.5px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-xs"
                                     >
                                         <Loader2 v-if="copyingPhotoUuid === foto.uuid" class="h-2.5 w-2.5 animate-spin" />
                                         <Check v-else-if="copiedPhotoUuid === foto.uuid" class="h-2.5 w-2.5 text-emerald-400" />
@@ -3734,7 +3763,7 @@ function scrollToDokumentasiSection() {
                             <pre class="max-h-32 overflow-y-auto rounded-xl bg-slate-50 border border-slate-200 p-3 font-mono text-[11px] text-slate-700 whitespace-pre-wrap">{{ activeNarasiText }}</pre>
                         </div>
 
-                        <p class="text-[11px] text-slate-500 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
+                        <p class="text-[11px] text-slate-600 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
                             <strong>Tips:</strong> Pada HP Android/iOS, tombol <strong>Bagikan Langsung</strong> mengirim teks &amp; foto sekaligus ke aplikasi WhatsApp. Pada Laptop/Desktop, gunakan <strong>Unduh Foto &amp; Buka WhatsApp</strong> (narasi otomatis terisi di WhatsApp, lalu tinggal lampirkan foto yang terunduh) atau klik <strong>Salin Foto</strong> lalu tekan <kbd class="px-1 py-0.5 bg-white border border-slate-300 rounded text-[10px]">Ctrl+V</kbd> di chat WhatsApp.
                         </p>
                     </div>

@@ -37,7 +37,6 @@ import {
     ChevronRight,
     History,
     ListChecks,
-    Sparkles,
     Truck,
     Camera,
     X,
@@ -550,9 +549,9 @@ onBeforeUnmount(() => {
             "
         />
 
-        <!-- COMMAND CENTER HEADER (Tema Biru Langit Elegan Berkontras Tinggi Seperti Lapor Keamanan) -->
+        <!-- Command Center Header -->
         <header
-            class="bg-gradient-to-r from-sky-900 via-sky-800 to-blue-900 text-white shadow-md border-b-4 border-sky-500 sticky top-0 z-30"
+            class="bg-sky-900 text-white shadow-sm border-b-4 border-sky-600 sticky top-0 z-30"
         >
             <div class="w-full px-3 sm:px-6 lg:px-8 py-3 sm:py-4">
                 <div
@@ -561,20 +560,11 @@ onBeforeUnmount(() => {
                     <!-- Title & SPPG -->
                     <div class="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
                         <div
-                            class="relative h-9 w-9 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0 shadow-xs overflow-hidden"
+                            class="relative h-9 w-9 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl bg-sky-800 border border-sky-700 text-white flex items-center justify-center shrink-0 shadow-xs overflow-hidden"
                             title="Live Streaming Monitoring Aktif"
                         >
-                            <!-- Animated Streaming Radar / Pulse Ripple Effect -->
-                            <span
-                                class="absolute inset-0 rounded-xl sm:rounded-2xl bg-emerald-400/20 animate-ping opacity-60"
-                            ></span>
-                            <span
-                                class="absolute inset-1 rounded-lg sm:rounded-xl bg-emerald-400/10 animate-pulse"
-                            ></span>
-
-                            <!-- Streaming Broadcast Icon -->
                             <Radio
-                                class="h-4.5 w-4.5 sm:h-6 sm:w-6 text-emerald-300 relative z-10 animate-pulse shrink-0 drop-shadow-[0_0_8px_rgba(52,211,153,0.7)]"
+                                class="h-4.5 w-4.5 sm:h-6 sm:w-6 text-emerald-300 shrink-0"
                             />
                         </div>
                         <div class="min-w-0 flex-1">
@@ -594,13 +584,12 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
 
-                    <!-- Live Clock & Control Actions (Glassmorphism Elegan pada Background Biru) -->
+                    <!-- Live Clock & Control Actions -->
                     <div
                         class="w-full md:w-auto flex items-stretch gap-1.5 sm:gap-2.5 pt-2.5 md:pt-0 border-t border-white/15 md:border-none"
                     >
-                        <!-- Digital Clock & Hari / Tanggal (Simetris & Rapi, tanggal tidak terpotong di HP) -->
                         <div
-                            class="flex-1 md:flex-initial min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 shadow-xs flex items-center gap-2 sm:gap-2.5 transition-colors min-w-0"
+                            class="flex-1 md:flex-initial min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-sky-800 border border-sky-700 shadow-xs flex items-center gap-2 sm:gap-2.5 transition-colors min-w-0"
                         >
                             <div
                                 class="h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0"
@@ -974,35 +963,28 @@ onBeforeUnmount(() => {
                                 Siklus 24 Jam Telah Selesai
                             </div>
                             <div
-                                class="text-[10px] sm:text-[10.5px] font-semibold text-slate-600 mt-1"
+                                class="text-[11px] font-semibold text-slate-600 mt-1"
                             >
-                                🗓️ {{ formattedHariPertama }}
+                                Tanggal: {{ formattedHariPertama }}
                             </div>
                         </div>
-                        <div class="mt-2 text-[10.5px] sm:text-[11px] font-bold text-slate-600">
+                        <div class="mt-2 text-[11px] font-bold text-slate-600">
                             Menampilkan riwayat laporan tanggal lampau (06.00 - 06.00 WITA).
                         </div>
                     </template>
                     <template v-else>
                         <div>
                             <div
-                                class="flex items-center justify-between text-xs text-slate-500 mb-1"
+                                class="flex items-center justify-between text-xs text-slate-600 mb-1"
                             >
                                 <span
-                                    class="font-bold uppercase tracking-wider text-[10px] text-emerald-800 flex items-center gap-1.5"
+                                    class="font-bold text-xs text-emerald-800 flex items-center gap-1.5"
                                 >
-                                    <span class="relative flex h-2 w-2">
-                                        <span
-                                            class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"
-                                        ></span>
-                                        <span
-                                            class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"
-                                        ></span>
-                                    </span>
+                                    <span class="relative inline-block h-2 w-2 rounded-sm bg-emerald-600"></span>
                                     <span>Sesi Jam Aktif Saat Ini</span>
                                 </span>
                                 <span
-                                    class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                    class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300"
                                 >
                                     WITA
                                 </span>
@@ -1014,15 +996,15 @@ onBeforeUnmount(() => {
                             </div>
                             <div
                                 v-if="activeSessionItem"
-                                class="text-[10px] sm:text-[10.5px] font-semibold text-slate-600 flex items-center gap-1.5 mt-1"
+                                class="text-[10.5px] sm:text-[11px] font-semibold text-slate-600 flex items-center gap-1.5 mt-1"
                             >
                                 <span
                                     v-if="activeSessionItem.is_next_day"
-                                    class="px-1 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[9px] font-black uppercase tracking-wider"
+                                    class="px-1 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[9.5px] font-black uppercase tracking-wider"
                                 >
                                     Hari Berikutnya
                                 </span>
-                                <span>🗓️ {{ activeSessionItem.hari_tanggal }}</span>
+                                <span>{{ activeSessionItem.hari_tanggal }}</span>
                             </div>
                         </div>
 
@@ -1116,7 +1098,7 @@ onBeforeUnmount(() => {
                                             pet.status_keberadaan ===
                                                 'Sedang Keluar'
                                         "
-                                        class="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[10px] sm:text-[10.5px] font-black bg-amber-50 text-amber-700 border border-amber-200 animate-pulse"
+                                        class="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[10px] sm:text-[10.5px] font-black bg-amber-50 text-amber-800 border border-amber-200"
                                         :title="
                                             'Sedang dinas luar ke: ' +
                                             (pet.posisi_terkini ||
@@ -1835,14 +1817,7 @@ onBeforeUnmount(() => {
                             class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
                             title="Buka rincian sesi jam yang sedang aktif saat ini"
                         >
-                            <span class="relative flex h-2 w-2">
-                                <span
-                                    class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"
-                                ></span>
-                                <span
-                                    class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"
-                                ></span>
-                            </span>
+                            <span class="h-2 w-2 rounded-xs bg-emerald-500 shrink-0"></span>
                             <span>Buka Sesi Aktif</span>
                         </button>
                         <button
@@ -1878,10 +1853,11 @@ onBeforeUnmount(() => {
                                     : 'border-slate-200/70 opacity-90',
                         ]"
                     >
-                        <!-- HEADER BAR SESI (RESPONSIVE ANTI-NUMPUK DI HP) -->
-                        <div
+                        <!-- Header Bar Sesi -->
+                        <button
+                            type="button"
                             @click="toggleSession(sesi.jam)"
-                            class="p-3 sm:p-4 grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:items-center sm:justify-between gap-x-2 gap-y-2.5 sm:gap-3 cursor-pointer select-none transition-colors"
+                            class="w-full text-left p-3 sm:p-4 grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:items-center sm:justify-between gap-x-2 gap-y-2.5 sm:gap-3 cursor-pointer transition-colors"
                             :class="[
                                 isSesiActive(sesi)
                                     ? 'bg-emerald-50/50 hover:bg-emerald-50/80'
@@ -1898,10 +1874,10 @@ onBeforeUnmount(() => {
                                     class="h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 mt-0.5 sm:mt-0"
                                     :class="
                                         isSesiActive(sesi)
-                                            ? 'bg-emerald-600 text-white shadow-2xs'
+                                            ? 'bg-emerald-700 text-white shadow-2xs'
                                             : sesi.report_count > 0
                                               ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                              : 'bg-slate-100 text-slate-400'
+                                              : 'bg-slate-100 text-slate-600'
                                     "
                                 >
                                     <Clock class="h-4 w-4" />
@@ -1917,14 +1893,10 @@ onBeforeUnmount(() => {
                                             {{ sesi.jam }}
                                         </span>
 
-                                        <!-- Badge Sesi Aktif Saat Ini (hanya tampil pada tanggal hari ini) -->
                                         <span
                                             v-if="isSesiActive(sesi)"
-                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-emerald-500 text-white shadow-2xs shrink-0 whitespace-nowrap sm:order-3"
+                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-700 text-white shadow-2xs shrink-0 whitespace-nowrap sm:order-3"
                                         >
-                                            <span
-                                                class="h-1.5 w-1.5 rounded-full bg-white animate-ping"
-                                            ></span>
                                             <span>Sesi Aktif</span>
                                         </span>
 
@@ -1997,29 +1969,28 @@ onBeforeUnmount(() => {
                                     </span>
                                 </template>
 
-                                <!-- Badge Jumlah Laporan -->
                                 <span
                                     v-if="sesi.is_klarifikasi_only"
-                                    class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-orange-100 text-orange-800 border border-orange-300 shadow-2xs whitespace-nowrap"
+                                    class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-black bg-orange-100 text-orange-800 border border-orange-300 shadow-2xs whitespace-nowrap"
                                 >
                                     <span>{{ sesi.report_count }} Klarifikasi</span>
                                 </span>
                                 <span
                                     v-else-if="sesi.report_count > 0"
-                                    class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full text-[10px] sm:text-[11px] font-black bg-blue-50 text-blue-800 border border-blue-200 shadow-2xs whitespace-nowrap"
+                                    class="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-black bg-blue-50 text-blue-800 border border-blue-200 shadow-2xs whitespace-nowrap"
                                 >
                                     <span>{{ sesi.report_count }} Laporan</span>
                                 </span>
                                 <span
                                     v-else
-                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[10.5px] font-medium bg-slate-100 text-slate-400 whitespace-nowrap"
+                                    class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-slate-100 text-slate-600 whitespace-nowrap"
                                 >
                                     <span>0 Laporan</span>
                                 </span>
 
                                 <!-- Tombol Chevron Collapse / Expand -->
                                 <div
-                                    class="h-7 w-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-900 transition-colors shrink-0"
+                                    class="h-7 w-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 transition-colors shrink-0"
                                 >
                                     <ChevronUp
                                         v-if="expandedSessions[sesi.jam]"
@@ -2029,7 +2000,7 @@ onBeforeUnmount(() => {
                                 </div>
                             </div>
 
-                            <!-- Strip Thumbnail Foto Langsung per Jam (Baris Tersendiri di HP agar tidak menimpa teks tanggal/jam) -->
+                            <!-- Strip Thumbnail Foto Langsung per Jam -->
                             <div
                                 v-if="getSessionPhotos(sesi).length > 0"
                                 class="col-span-2 pt-2 border-t border-slate-200/70 sm:col-span-1 sm:pt-0 sm:border-none sm:order-2 flex items-center gap-1.5 flex-wrap shrink-0"
@@ -2044,12 +2015,14 @@ onBeforeUnmount(() => {
                                 >
                                     <div
                                         v-if="isMediaPending(pr.foto_url)"
-                                        class="absolute inset-0 bg-slate-200 animate-pulse"
+                                        class="absolute inset-0 bg-slate-200"
                                     ></div>
                                     <img
                                         :ref="(el) => syncCachedMediaEl(el, pr.foto_url)"
                                         :src="pr.foto_url"
                                         :alt="`Foto ${pr.petugas_nama || 'Petugas'}`"
+                                        width="44"
+                                        height="44"
                                         class="w-full h-full object-cover"
                                         @load="markMediaLoaded(pr.foto_url)"
                                         @error="markMediaError(pr.foto_url)"
@@ -2061,11 +2034,11 @@ onBeforeUnmount(() => {
                                 >
                                     +{{ getSessionPhotos(sesi).length - 3 }}
                                 </span>
-                                <span class="sm:hidden text-[10px] font-semibold text-slate-500 ml-1">
+                                <span class="sm:hidden text-[10px] font-semibold text-slate-600 ml-1">
                                     Ketuk foto untuk memperbesar
                                 </span>
                             </div>
-                        </div>
+                        </button>
 
                         <!-- BODY SESI (LENGKAP SEMUA LAPORAN DI SESI INI) -->
                         <div
@@ -2452,7 +2425,7 @@ onBeforeUnmount(() => {
                                         >
                                             <div
                                                 v-if="isMediaPending(rep.foto_url)"
-                                                class="absolute inset-0 bg-slate-200 animate-pulse flex flex-col items-center justify-center gap-1 text-slate-400"
+                                                class="absolute inset-0 bg-slate-200 flex flex-col items-center justify-center gap-1 text-slate-600"
                                             >
                                                 <Camera class="h-5 w-5" />
                                                 <span class="text-[10px] font-semibold">Memuat foto...</span>
@@ -2461,12 +2434,14 @@ onBeforeUnmount(() => {
                                                 :ref="(el) => syncCachedMediaEl(el, rep.foto_url)"
                                                 :src="rep.foto_url"
                                                 :alt="`Foto ${rep.petugas_nama || 'Petugas'}`"
+                                                width="256"
+                                                height="176"
                                                 class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                                                 @load="markMediaLoaded(rep.foto_url)"
                                                 @error="markMediaError(rep.foto_url)"
                                             />
-                                            <span class="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-950/75 text-white text-[10px] font-bold backdrop-blur-xs">
-                                                <Camera class="h-3 w-3 text-emerald-400" />
+                                            <span class="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-950/85 text-white text-[10px] font-bold">
+                                                <Camera class="h-3 w-3 text-emerald-300" />
                                                 Perbesar Foto
                                             </span>
                                         </button>
@@ -2601,11 +2576,15 @@ onBeforeUnmount(() => {
         <Teleport to="body">
             <div
                 v-if="activeFotoLightbox.show"
-                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Pratinjau foto dokumentasi keamanan"
+                @keydown.esc="activeFotoLightbox.show = false"
+                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/85"
                 style="z-index: 100010;"
                 @click.self="activeFotoLightbox.show = false"
             >
-                <div class="w-full max-w-xl bg-slate-900 text-white rounded-2xl border border-white/15 shadow-2xl overflow-hidden">
+                <div class="w-full max-w-xl bg-slate-900 text-white rounded-2xl border border-white/15 shadow-lg overflow-hidden">
                     <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
                         <span class="text-xs font-bold flex items-center gap-2 truncate">
                             <Camera class="h-4 w-4 text-emerald-400 shrink-0" />
@@ -2614,6 +2593,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             @click="activeFotoLightbox.show = false"
+                            aria-label="Tutup pratinjau foto keamanan"
                             class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
                         >
                             <X class="h-4 w-4" />
@@ -2622,15 +2602,17 @@ onBeforeUnmount(() => {
                     <div class="p-3 bg-black flex items-center justify-center relative min-h-[260px]">
                         <div
                             v-if="isMediaPending(activeFotoLightbox.url)"
-                            class="w-full max-w-md h-64 rounded-lg bg-slate-800 animate-pulse flex flex-col items-center justify-center gap-2 text-slate-400"
+                            class="w-full max-w-md h-64 rounded-lg bg-slate-800 flex flex-col items-center justify-center gap-2 text-slate-300"
                         >
-                            <Camera class="h-8 w-8 text-slate-500" />
+                            <Camera class="h-8 w-8 text-slate-300" />
                             <span class="text-xs font-semibold">Memuat foto dokumentasi...</span>
                         </div>
                         <img
                             :ref="(el) => syncCachedMediaEl(el, activeFotoLightbox.url)"
                             :src="activeFotoLightbox.url"
                             :alt="activeFotoLightbox.title"
+                            width="800"
+                            height="600"
                             :class="[
                                 'max-h-[75vh] w-auto object-contain rounded-lg transition-opacity duration-200',
                                 isMediaPending(activeFotoLightbox.url) ? 'opacity-0 absolute' : 'opacity-100',

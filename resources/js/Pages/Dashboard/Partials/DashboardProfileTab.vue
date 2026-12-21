@@ -852,11 +852,11 @@ async function copyKtpToDomisili() {
                         <div
                             class="p-3.5 rounded-lg bg-slate-50 border border-slate-100"
                         >
-                            <span class="text-slate-500 font-medium block"
+                            <span class="text-slate-600 font-medium block"
                                 >Hak Akses</span
                             >
                             <span
-                                class="text-sm font-semibold text-slate-900 capitalize"
+                                class="text-sm font-semibold text-slate-900 uppercase"
                                 >{{ user.role || "-" }}</span
                             >
                         </div>

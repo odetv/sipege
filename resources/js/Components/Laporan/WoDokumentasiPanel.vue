@@ -10,7 +10,7 @@ import {
     AlertTriangle,
     Loader2,
     CheckCircle2,
-    Sparkles,
+    Minimize2,
     X,
     ZoomIn,
     ChevronLeft,
@@ -315,7 +315,7 @@ async function confirmCompressAndUpload() {
             const res = await compressImageFile(rawFile, MAX_PHOTO_SIZE_BYTES);
             compressedFiles.push(res.file);
             summaries.push(
-                `${rawFile.name} (${formatFileSize(res.originalSize)} → ${formatFileSize(res.finalSize)})`,
+                `${rawFile.name} (${formatFileSize(res.originalSize)} menjadi ${formatFileSize(res.finalSize)})`,
             );
             setOperationProgress({
                 tone: "amber",
@@ -368,7 +368,7 @@ async function handleCompressSingleStored(foto) {
             MAX_PHOTO_SIZE_BYTES,
             props.replaceRouteName,
         );
-        localSuccess.value = `Foto "${result.name}" berhasil dikompresi (${formatFileSize(result.originalSize)} → ${formatFileSize(result.finalSize)}) dan disimpan ulang.`;
+        localSuccess.value = `Foto "${result.name}" berhasil dikompresi (${formatFileSize(result.originalSize)} menjadi ${formatFileSize(result.finalSize)}) dan disimpan ulang.`;
         notifyFilesChanged();
     } catch (err) {
         localError.value =
@@ -427,7 +427,7 @@ async function handleCompressAllStored() {
             });
         }
         storedCompressionModal.value = false;
-        localSuccess.value = `${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} → ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`;
+        localSuccess.value = `${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} menjadi ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`;
         notifyFilesChanged();
     } catch (err) {
         localError.value =
@@ -640,7 +640,7 @@ const {
         <div class="flex items-center justify-between gap-2">
             <div class="min-w-0 flex items-center gap-2 flex-wrap">
                 <span
-                    class="text-xs font-bold uppercase tracking-wider text-slate-400"
+                    class="text-xs font-bold text-slate-700"
                 >
                     {{ itemTitle }} ({{ files.length }}/{{ effectiveMaxPhotos }})
                 </span>
@@ -738,7 +738,8 @@ const {
             <button
                 type="button"
                 @click="localSuccess = ''"
-                class="text-emerald-600 hover:text-emerald-800 cursor-pointer shrink-0"
+                aria-label="Tutup pesan sukses"
+                class="text-emerald-700 hover:text-emerald-900 cursor-pointer shrink-0"
             >
                 <X class="h-3 w-3" />
             </button>
@@ -755,7 +756,8 @@ const {
             <button
                 type="button"
                 @click="localError = ''"
-                class="text-rose-500 hover:text-rose-700 cursor-pointer shrink-0"
+                aria-label="Tutup pesan galat"
+                class="text-rose-700 hover:text-rose-900 cursor-pointer shrink-0"
             >
                 <X class="h-3 w-3" />
             </button>
@@ -786,14 +788,14 @@ const {
                     {{ operationProgress.percent }}%
                 </span>
             </div>
-            <div class="h-1.5 w-full rounded-full bg-white/80 overflow-hidden border border-black/5">
+            <div class="h-1.5 w-full rounded-md bg-white overflow-hidden border border-black/5">
                 <div
                     :class="[
-                        'h-full transition-all duration-200 rounded-full',
+                        'h-full transition-all duration-200 rounded-md',
                         operationProgress.tone === 'rose'
                             ? 'bg-rose-600'
                             : operationProgress.tone === 'amber'
-                              ? 'bg-amber-500'
+                              ? 'bg-amber-600'
                               : operationProgress.tone === 'sky'
                                 ? 'bg-sky-600'
                                 : 'bg-blue-600',
@@ -813,7 +815,7 @@ const {
             class="rounded-xl bg-sky-50 border border-sky-200/90 px-3 py-2.5 text-[11px] text-sky-950 flex flex-wrap items-center justify-between gap-2"
         >
             <div class="flex items-start gap-2 min-w-0">
-                <Sparkles class="h-3.5 w-3.5 text-sky-600 shrink-0 mt-0.5" />
+                <Minimize2 class="h-3.5 w-3.5 text-sky-700 shrink-0 mt-0.5" />
                 <span>
                     Terdapat
                     <strong>{{ oversizedStoredFiles.length }} foto tersimpan</strong>
@@ -824,13 +826,13 @@ const {
                 type="button"
                 @click="storedCompressionModal = true"
                 :disabled="isCompressingAllStored"
-                class="h-7 px-2.5 rounded-lg text-[11px] font-bold gap-1 shrink-0 cursor-pointer bg-sky-600 hover:bg-sky-700 text-white"
+                class="h-7 px-2.5 rounded-lg text-[11px] font-bold gap-1 shrink-0 cursor-pointer bg-sky-700 hover:bg-sky-800 text-white"
             >
                 <Loader2
                     v-if="isCompressingAllStored"
                     class="h-3 w-3 animate-spin"
                 />
-                <Sparkles v-else class="h-3 w-3" />
+                <Minimize2 v-else class="h-3 w-3" />
                 <span>Tinjau &amp; Kompres</span>
             </Button>
         </div>
@@ -862,50 +864,58 @@ const {
                 <div
                     v-for="(foto, fIdx) in files"
                     :key="foto.uuid"
-                    @click="openPreview(fIdx)"
-                    title="Klik untuk pratinjau foto"
                     :class="[
-                        'relative aspect-[4/3] rounded-lg overflow-hidden border bg-slate-100 group cursor-zoom-in',
+                        'relative aspect-[4/3] rounded-lg overflow-hidden border bg-slate-100 group',
                         Number(foto.size_bytes || 0) > MAX_PHOTO_SIZE_BYTES
                             ? 'border-amber-400 ring-1 ring-amber-300'
                             : 'border-slate-200',
                     ]"
                 >
-                    <div
-                        v-if="isMediaPending(foto.stream_url)"
-                        class="absolute inset-0 bg-slate-200/80 animate-pulse flex items-center justify-center"
+                    <button
+                        type="button"
+                        @click="openPreview(fIdx)"
+                        :aria-label="`Pratinjau foto ${foto.original_name}`"
+                        title="Klik untuk pratinjau foto"
+                        class="w-full h-full block cursor-zoom-in relative"
                     >
-                        <Camera class="h-5 w-5 text-slate-300" />
-                    </div>
-                    <img
-                        :ref="(el) => syncCachedMediaEl(el, foto.stream_url)"
-                        :src="foto.stream_url"
-                        :alt="foto.original_name"
-                        loading="lazy"
-                        decoding="async"
-                        :class="[
-                            'w-full h-full object-cover transition-all duration-200 group-hover:scale-105',
-                            isMediaPending(foto.stream_url) ? 'opacity-0' : 'opacity-100',
-                        ]"
-                        @load="markMediaLoaded(foto.stream_url)"
-                        @error="markMediaError(foto.stream_url)"
-                    />
-                    <div
-                        class="pointer-events-none absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/20 transition-colors flex items-center justify-center"
-                    >
-                        <span
-                            class="opacity-0 group-hover:opacity-100 transition-opacity h-7 w-7 rounded-full bg-slate-900/70 text-white flex items-center justify-center shadow-sm"
+                        <div
+                            v-if="isMediaPending(foto.stream_url)"
+                            class="absolute inset-0 bg-slate-200 flex items-center justify-center"
                         >
-                            <ZoomIn class="h-3.5 w-3.5" />
-                        </span>
-                    </div>
+                            <Camera class="h-5 w-5 text-slate-600" />
+                        </div>
+                        <img
+                            :ref="(el) => syncCachedMediaEl(el, foto.stream_url)"
+                            :src="foto.stream_url"
+                            :alt="foto.original_name"
+                            width="240"
+                            height="180"
+                            loading="lazy"
+                            decoding="async"
+                            :class="[
+                                'w-full h-full object-cover transition-all duration-200 group-hover:scale-105',
+                                isMediaPending(foto.stream_url) ? 'opacity-0' : 'opacity-100',
+                            ]"
+                            @load="markMediaLoaded(foto.stream_url)"
+                            @error="markMediaError(foto.stream_url)"
+                        />
+                        <div
+                            class="pointer-events-none absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/20 transition-colors flex items-center justify-center"
+                        >
+                            <span
+                                class="opacity-0 group-hover:opacity-100 transition-opacity h-7 w-7 rounded-md bg-slate-900/75 text-white flex items-center justify-center shadow-sm"
+                            >
+                                <ZoomIn class="h-3.5 w-3.5" />
+                            </span>
+                        </div>
+                    </button>
                     <span
                         v-if="foto.size_bytes"
                         :class="[
-                            'absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[9px] font-bold backdrop-blur-xs',
+                            'pointer-events-none absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[9px] font-bold',
                             Number(foto.size_bytes) > MAX_PHOTO_SIZE_BYTES
-                                ? 'bg-amber-600/90 text-white'
-                                : 'bg-slate-900/65 text-white',
+                                ? 'bg-amber-700 text-white'
+                                : 'bg-slate-900/80 text-white',
                         ]"
                     >
                         {{ formatFileSize(foto.size_bytes) }}
@@ -918,23 +928,24 @@ const {
                             isPanelBusy ||
                             compressingStoredUuid === foto.uuid
                         "
-                        title="Kompres foto ke ≤ 100 KB"
-                        class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-sky-600/95 hover:bg-sky-700 text-white text-[9px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                        title="Kompres foto ke <= 100 KB"
+                        class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-sky-700 hover:bg-sky-800 text-white text-[9px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <Loader2
                             v-if="compressingStoredUuid === foto.uuid"
                             class="h-2.5 w-2.5 animate-spin"
                         />
-                        <Sparkles v-else class="h-2.5 w-2.5" />
+                        <Minimize2 v-else class="h-2.5 w-2.5" />
                         <span>Kompres</span>
                     </button>
                     <button
                         v-if="!readOnly"
                         type="button"
                         @click.stop="handleDeletePhoto(foto.uuid)"
+                        aria-label="Hapus foto dokumentasi"
                         :disabled="isPanelBusy || deletingFileUuid === foto.uuid"
                         title="Hapus Foto"
-                        class="absolute top-1 right-1 h-6 w-6 rounded-md bg-rose-600/90 hover:bg-rose-700 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        class="absolute top-1 right-1 h-6 w-6 rounded-md bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                         <Trash2 class="h-3 w-3" />
                     </button>
@@ -943,13 +954,13 @@ const {
 
             <div
                 v-if="readOnly && files.length === 0"
-                class="py-4 text-center text-xs text-slate-400 italic"
+                class="py-4 text-center text-xs text-slate-600 italic"
             >
                 Belum ada foto bukti penerimaan yang diunggah.
             </div>
             <p
                 v-else-if="readOnly"
-                class="text-[10.5px] text-slate-400 text-center"
+                class="text-[11px] text-slate-600 text-center"
             >
                 {{ itemSubtitle }}
             </p>
@@ -960,10 +971,10 @@ const {
                 :class="[
                     'flex flex-col items-center justify-center py-2.5 px-3 rounded-lg text-center transition-colors',
                     isPanelBusy
-                        ? 'text-slate-400 cursor-not-allowed opacity-70'
+                        ? 'text-slate-500 cursor-not-allowed opacity-70'
                         : isDraggingOver
                           ? 'text-blue-700 cursor-pointer'
-                          : 'text-slate-500 hover:text-blue-700 hover:bg-white/80 cursor-pointer',
+                          : 'text-slate-600 hover:text-blue-700 hover:bg-white/80 cursor-pointer',
                 ]"
             >
                 <div class="flex items-center gap-1.5 text-[11px] font-semibold">
@@ -971,7 +982,7 @@ const {
                         v-if="isUploading || isCompressing"
                         class="h-3.5 w-3.5 animate-spin text-blue-600"
                     />
-                    <ImageIcon v-else class="h-3.5 w-3.5 text-slate-400" />
+                    <ImageIcon v-else class="h-3.5 w-3.5 text-slate-600" />
                     <span>
                         {{
                             isUploading || isCompressing
@@ -982,7 +993,7 @@ const {
                         }}
                     </span>
                 </div>
-                <span class="text-[10px] text-slate-400 mt-0.5">
+                <span class="text-[10.5px] text-slate-600 mt-0.5">
                     {{ itemSubtitle }}
                 </span>
                 <input
@@ -1000,11 +1011,15 @@ const {
         <Teleport to="body">
             <div
                 v-if="compressionPrompt"
-                class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="wo-dok-compress-title"
+                @keydown.esc="cancelCompressionPrompt"
+                class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/60 p-4"
                 @click.self="cancelCompressionPrompt"
             >
                 <div
-                    class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+                    class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden"
                 >
                     <div
                         class="px-5 py-4 bg-amber-50/80 border-b border-amber-200/70 flex items-start justify-between gap-3"
@@ -1016,7 +1031,7 @@ const {
                                 <AlertTriangle class="h-5 w-5" />
                             </div>
                             <div>
-                                <h3 class="text-sm font-extrabold text-slate-900">
+                                <h3 id="wo-dok-compress-title" class="text-sm font-extrabold text-slate-900">
                                     Ukuran Foto Melebihi 100 KB
                                 </h3>
                                 <p class="text-[11px] text-slate-600 mt-0.5">
@@ -1030,8 +1045,9 @@ const {
                         <button
                             type="button"
                             @click="cancelCompressionPrompt"
+                            aria-label="Tutup dialog kompresi foto"
                             :disabled="isCompressing"
-                            class="text-slate-400 hover:text-slate-700 cursor-pointer disabled:opacity-50"
+                            class="text-slate-600 hover:text-slate-900 cursor-pointer disabled:opacity-50"
                         >
                             <X class="h-4 w-4" />
                         </button>
@@ -1131,7 +1147,7 @@ const {
                                 v-if="isCompressing"
                                 class="h-3.5 w-3.5 animate-spin"
                             />
-                            <Sparkles v-else class="h-3.5 w-3.5" />
+                            <Minimize2 v-else class="h-3.5 w-3.5" />
                             <span>{{
                                 isCompressing
                                     ? "Mengompres & Mengunggah..."
@@ -1149,13 +1165,17 @@ const {
                 v-if="
                     storedCompressionModal && oversizedStoredFiles.length > 0
                 "
-                class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="wo-dok-stored-compress-title"
+                @keydown.esc="!isCompressingAllStored && (storedCompressionModal = false)"
+                class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/60 p-4"
                 @click.self="
                     !isCompressingAllStored && (storedCompressionModal = false)
                 "
             >
                 <div
-                    class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+                    class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden"
                 >
                     <div
                         class="px-5 py-4 bg-sky-50/90 border-b border-sky-200/80 flex items-start justify-between gap-3"
@@ -1164,10 +1184,10 @@ const {
                             <div
                                 class="h-9 w-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0"
                             >
-                                <Sparkles class="h-5 w-5" />
+                                <Minimize2 class="h-5 w-5" />
                             </div>
                             <div>
-                                <h3 class="text-sm font-extrabold text-slate-900">
+                                <h3 id="wo-dok-stored-compress-title" class="text-sm font-extrabold text-slate-900">
                                     Kompres Foto Tersimpan (&gt; 100 KB)
                                 </h3>
                                 <p class="text-[11px] text-slate-600 mt-0.5">
@@ -1180,15 +1200,16 @@ const {
                                     >
                                     yang sudah tersimpan namun ukurannya masih
                                     melebihi 100 KB. Kompres dan ganti ke versi
-                                    ≤ 100 KB?
+                                    &le; 100 KB?
                                 </p>
                             </div>
                         </div>
                         <button
                             type="button"
                             @click="storedCompressionModal = false"
+                            aria-label="Tutup modal kompresi foto tersimpan"
                             :disabled="isCompressingAllStored"
-                            class="text-slate-400 hover:text-slate-700 cursor-pointer disabled:opacity-50"
+                            class="text-slate-600 hover:text-slate-900 cursor-pointer disabled:opacity-50"
                         >
                             <X class="h-4 w-4" />
                         </button>
@@ -1260,7 +1281,7 @@ const {
                                 v-if="isCompressingAllStored"
                                 class="h-3.5 w-3.5 animate-spin"
                             />
-                            <Sparkles v-else class="h-3.5 w-3.5" />
+                            <Minimize2 v-else class="h-3.5 w-3.5" />
                             <span>{{
                                 isCompressingAllStored
                                     ? "Mengompres & Menyimpan..."
@@ -1277,11 +1298,14 @@ const {
             <div
                 v-if="previewIndex !== null && activePreviewFoto"
                 data-wo-lightbox="1"
-                class="fixed inset-0 z-[80] flex flex-col bg-slate-950/90 backdrop-blur-sm"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Pratinjau gambar dokumentasi"
+                class="fixed inset-0 z-[80] flex flex-col bg-slate-950/95"
                 @click.self="closePreview"
             >
                 <div
-                    class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 bg-slate-900/70 border-b border-white/10 text-white"
+                    class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 bg-slate-900 border-b border-white/10 text-white"
                 >
                     <div class="min-w-0 flex items-center gap-3">
                         <span
@@ -1307,11 +1331,11 @@ const {
                         <span
                             v-if="activePreviewFoto.size_bytes"
                             :class="[
-                                'px-2 py-0.5 rounded-full text-[10.5px] font-bold shrink-0',
+                                'px-2 py-0.5 rounded-md text-[10.5px] font-bold shrink-0',
                                 Number(activePreviewFoto.size_bytes) >
                                 MAX_PHOTO_SIZE_BYTES
-                                    ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
-                                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40',
+                                    ? 'bg-amber-900/60 text-amber-200 border border-amber-400/40'
+                                    : 'bg-emerald-900/60 text-emerald-200 border border-emerald-400/40',
                             ]"
                         >
                             {{ formatFileSize(activePreviewFoto.size_bytes) }}
@@ -1334,7 +1358,7 @@ const {
                                     activePreviewFoto.uuid ||
                                 isCompressingAllStored
                             "
-                            class="h-8 px-3 rounded-lg text-xs font-bold gap-1.5 bg-sky-600 hover:bg-sky-500 text-white cursor-pointer"
+                            class="h-8 px-3 rounded-lg text-xs font-bold gap-1.5 bg-sky-700 hover:bg-sky-600 text-white cursor-pointer"
                         >
                             <Loader2
                                 v-if="
@@ -1343,12 +1367,13 @@ const {
                                 "
                                 class="h-3.5 w-3.5 animate-spin"
                             />
-                            <Sparkles v-else class="h-3.5 w-3.5" />
-                            <span>Kompres ≤ 100 KB</span>
+                            <Minimize2 v-else class="h-3.5 w-3.5" />
+                            <span>Kompres &le; 100 KB</span>
                         </Button>
                         <button
                             type="button"
                             @click="closePreview"
+                            aria-label="Tutup pratinjau gambar"
                             class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
                             title="Tutup Pratinjau (Esc)"
                         >
@@ -1365,8 +1390,9 @@ const {
                         v-if="files.length > 1"
                         type="button"
                         @click.stop="prevPreview"
-                        title="Foto Sebelumnya (←)"
-                        class="absolute left-3 sm:left-6 z-10 h-10 w-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-xs cursor-pointer transition-colors"
+                        aria-label="Foto sebelumnya"
+                        title="Foto Sebelumnya"
+                        class="absolute left-3 sm:left-6 z-10 h-10 w-10 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition-colors"
                     >
                         <ChevronLeft class="h-5 w-5" />
                     </button>
@@ -1374,15 +1400,18 @@ const {
                     <img
                         :src="activePreviewFoto.stream_url"
                         :alt="activePreviewFoto.original_name"
-                        class="max-h-full max-w-full object-contain rounded-xl shadow-2xl border border-white/10 select-none"
+                        width="1200"
+                        height="900"
+                        class="max-h-full max-w-full object-contain rounded-xl shadow-lg border border-white/10 select-none"
                     />
 
                     <button
                         v-if="files.length > 1"
                         type="button"
                         @click.stop="nextPreview"
-                        title="Foto Berikutnya (→)"
-                        class="absolute right-3 sm:right-6 z-10 h-10 w-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-xs cursor-pointer transition-colors"
+                        aria-label="Foto berikutnya"
+                        title="Foto Berikutnya"
+                        class="absolute right-3 sm:right-6 z-10 h-10 w-10 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition-colors"
                     >
                         <ChevronRight class="h-5 w-5" />
                     </button>
@@ -1390,12 +1419,13 @@ const {
 
                 <div
                     v-if="files.length > 1"
-                    class="px-4 py-3 bg-slate-900/70 border-t border-white/10 flex items-center justify-center gap-2 overflow-x-auto"
+                    class="px-4 py-3 bg-slate-900 border-t border-white/10 flex items-center justify-center gap-2 overflow-x-auto"
                 >
                     <button
                         v-for="(thumb, tIdx) in files"
                         :key="thumb.uuid"
                         type="button"
+                        :aria-label="`Lihat foto ${tIdx + 1}`"
                         @click="previewIndex = tIdx"
                         :class="[
                             'h-12 w-16 rounded-lg overflow-hidden border-2 transition-all shrink-0 cursor-pointer',
@@ -1407,6 +1437,8 @@ const {
                         <img
                             :src="thumb.stream_url"
                             :alt="thumb.original_name"
+                            width="64"
+                            height="48"
                             loading="lazy"
                             decoding="async"
                             class="w-full h-full object-cover"
@@ -1420,11 +1452,15 @@ const {
         <Teleport to="body">
             <div
                 v-if="confirmDeleteAllModal && files.length > 0"
-                class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="wo-dok-delete-all-title"
+                @keydown.esc="!isDeletingAll && (confirmDeleteAllModal = false)"
+                class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/60 p-4"
                 @click.self="!isDeletingAll && (confirmDeleteAllModal = false)"
             >
                 <div
-                    class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+                    class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden"
                 >
                     <div
                         class="px-5 py-4 bg-rose-50/90 border-b border-rose-200/80 flex items-start justify-between gap-3"
@@ -1436,7 +1472,7 @@ const {
                                 <Trash2 class="h-5 w-5" />
                             </div>
                             <div>
-                                <h3 class="text-sm font-extrabold text-slate-900">
+                                <h3 id="wo-dok-delete-all-title" class="text-sm font-extrabold text-slate-900">
                                     Hapus Semua Foto Dokumentasi?
                                 </h3>
                                 <p class="text-[11px] text-slate-600 mt-0.5">
@@ -1454,8 +1490,9 @@ const {
                         <button
                             type="button"
                             @click="confirmDeleteAllModal = false"
+                            aria-label="Tutup dialog konfirmasi hapus semua foto"
                             :disabled="isDeletingAll"
-                            class="text-slate-400 hover:text-slate-700 cursor-pointer disabled:opacity-50"
+                            class="text-slate-600 hover:text-slate-900 cursor-pointer disabled:opacity-50"
                         >
                             <X class="h-4 w-4" />
                         </button>

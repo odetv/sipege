@@ -37,7 +37,6 @@ import {
     FolderOpen,
     HardDrive,
     Minimize2,
-    Sparkles,
     Cloud,
 } from "lucide-vue-next";
 import {
@@ -489,7 +488,7 @@ async function compressAndReplaceExistingItem(item, { reloadAfter = true } = {})
         if (reloadAfter) {
             showToast(
                 "success",
-                `"${item.title}" dikompres dari ${formatBytesReadable(compressedRes.originalBytes)} → ${formatBytesReadable(compressedRes.compressedBytes)}.`,
+                `"${item.title}" dikompres dari ${formatBytesReadable(compressedRes.originalBytes)} menjadi ${formatBytesReadable(compressedRes.compressedBytes)}.`,
             );
             isRefreshingAset.value = true;
             router.reload({
@@ -1262,7 +1261,7 @@ const pageTitle = computed(() => {
                     <CheckCircle2 v-else class="h-4 w-4 text-emerald-600 shrink-0" />
                     <span>{{ toastFeedback.message }}</span>
                 </div>
-                <button type="button" @click="toastFeedback = null" class="opacity-70 hover:opacity-100 cursor-pointer">
+                <button type="button" @click="toastFeedback = null" aria-label="Tutup notifikasi" class="opacity-70 hover:opacity-100 cursor-pointer">
                     <X class="h-4 w-4" />
                 </button>
             </div>
@@ -1290,13 +1289,13 @@ const pageTitle = computed(() => {
             >
                 <div class="space-y-2 max-w-2xl">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold border border-primary/20">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary/10 text-primary text-[11px] font-bold border border-primary/20">
                             <Layers class="w-3.5 h-3.5" />
                             <span>Aset Digital Terisolasi Per SPPG</span>
                         </span>
                         <span
                             v-if="unitSppg?.id"
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200"
                         >
                             <Building2 class="w-3.5 h-3.5 text-indigo-600" />
                             <span>{{ unitSppg.nama }}</span>
@@ -1307,19 +1306,19 @@ const pageTitle = computed(() => {
                         <h1 class="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
                             Aset Digital SPPG
                         </h1>
-                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold border border-indigo-200">
+                        <span class="text-xs px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-bold border border-indigo-200">
                             {{ statsData.total_all || 0 }} Berkas Milik SPPG
                         </span>
-                        <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
+                        <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
                             <Globe class="w-3 h-3" />
                             <span>{{ statsData.total_public || 0 }} Publik</span>
                         </span>
-                        <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold border border-amber-200">
+                        <span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-700 font-bold border border-amber-200">
                             <Lock class="w-3 h-3" />
                             <span>{{ statsData.total_private || 0 }} Pribadi</span>
                         </span>
                     </div>
-                    <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
                         Setiap SPPG memiliki koleksi aset digital tersendiri (Logo, Denah, Struktur, Plang Ruangan, Poster, dan Lainnya) yang tersimpan otomatis sebagai berkas <strong>Pribadi</strong> SPPG, terpisah dari SPPG lain, sementara Logo bawaan sistem tersedia sebagai aset <strong>Publik</strong>.
                     </p>
                 </div>
@@ -1383,15 +1382,15 @@ const pageTitle = computed(() => {
                     <div class="flex items-center gap-2 flex-wrap text-xs font-extrabold text-slate-800">
                         <HardDrive class="w-4 h-4 text-primary shrink-0" />
                         <span>Kuota Penyimpanan SPPG</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                            File Unlimited • Maks. {{ quotaData.max_mb }} MB per SPPG
+                        <span class="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                            File Unlimited | Maks. {{ quotaData.max_mb }} MB per SPPG
                         </span>
-                        <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                            Gambar ≤ 100 KB • PDF ≤ 5 MB
+                        <span class="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            Gambar <= 100 KB | PDF <= 5 MB
                         </span>
                         <span
                             :class="[
-                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold border',
+                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border',
                                 quotaData.is_cloud_active
                                     ? 'bg-sky-50 text-sky-700 border-sky-200'
                                     : 'bg-slate-100 text-slate-600 border-slate-200',
@@ -1408,7 +1407,7 @@ const pageTitle = computed(() => {
                     >
                         <AlertTriangle class="w-3.5 h-3.5 shrink-0" />
                         <span>
-                            Kapasitas tercapai ({{ quotaData.max_mb }} MB Penuh) — hapus atau kompres berkas lama untuk mengunggah baru
+                            Kapasitas tercapai ({{ quotaData.max_mb }} MB Penuh) - hapus atau kompres berkas lama untuk mengunggah baru
                         </span>
                     </span>
                 </div>
@@ -1427,7 +1426,7 @@ const pageTitle = computed(() => {
                                 </span>
                             </div>
                         </div>
-                        <p class="text-[10.5px] text-slate-500">
+                        <p class="text-[10.5px] text-slate-600">
                             Mencakup berkas Aset Digital dan unggahan dari fitur lainnya. Jumlah file tidak dibatasi, hanya mengikuti batas kapasitas penyimpanan.
                         </p>
                     </div>
@@ -1447,7 +1446,7 @@ const pageTitle = computed(() => {
                                 :style="{ width: `${quotaData.size_percent}%` }"
                             ></div>
                         </div>
-                        <p class="text-[10.5px] text-slate-500">
+                        <p class="text-[10.5px] text-slate-600">
                             Tersisa <strong>{{ quotaData.remaining_mb }} MB</strong> lagi
                         </p>
                     </div>
@@ -1491,7 +1490,7 @@ const pageTitle = computed(() => {
                             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-2xs cursor-pointer transition disabled:opacity-60"
                         >
                             <Loader2 v-if="bulkCompressProgress.active" class="w-3.5 h-3.5 animate-spin" />
-                            <Sparkles v-else class="w-3.5 h-3.5" />
+                            <Minimize2 v-else class="w-3.5 h-3.5" />
                             <span>
                                 {{
                                     bulkCompressProgress.active
@@ -1537,7 +1536,7 @@ const pageTitle = computed(() => {
                     <span>{{ tab.label }}</span>
                     <span
                         :class="[
-                            'px-2 py-0.5 text-[11px] font-extrabold rounded-full',
+                            'px-2 py-0.5 text-[11px] font-extrabold rounded-md',
                             currentTab === tab.id
                                 ? 'bg-white/20 text-white'
                                 : 'bg-slate-100 text-slate-600 border border-slate-200',
@@ -1547,7 +1546,7 @@ const pageTitle = computed(() => {
                     </span>
                     <span
                         v-if="tab.id === 'logo' && !slotComplianceSummary.allRequiredReady"
-                        class="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-extrabold rounded-full bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-extrabold rounded-md bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
                         :title="`${slotComplianceSummary.missingRequired.length} slot logo wajib ekspor belum diisi`"
                     >
                         <AlertTriangle class="w-3 h-3 text-rose-600" />
@@ -1558,131 +1557,137 @@ const pageTitle = computed(() => {
 
             <!-- ─── 3. METRIC CARDS ───────────────────────────────────────────────── -->
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-                <div
+                <button
+                    type="button"
                     @click="switchTab('logo')"
                     :class="[
-                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         currentTab === 'logo'
                             ? 'bg-blue-50/70 border-blue-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Logo</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Logo</span>
                         <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
                             <ImageIcon class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_logo || 0 }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Logo milik SPPG</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Logo milik SPPG</p>
                     </div>
-                </div>
+                </button>
 
-                <div
+                <button
+                    type="button"
                     @click="switchTab('denah')"
                     :class="[
-                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         currentTab === 'denah'
                             ? 'bg-emerald-50/70 border-emerald-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Denah</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Denah</span>
                         <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
                             <MapIcon class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_denah || 0 }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Layout dapur</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Layout dapur</p>
                     </div>
-                </div>
+                </button>
 
-                <div
+                <button
+                    type="button"
                     @click="switchTab('struktur')"
                     :class="[
-                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         currentTab === 'struktur'
                             ? 'bg-indigo-50/70 border-indigo-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Struktur</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Struktur</span>
                         <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
                             <Network class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_struktur || 0 }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Bagan organisasi</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Bagan organisasi</p>
                     </div>
-                </div>
+                </button>
 
-                <div
+                <button
+                    type="button"
                     @click="switchTab('plang-ruangan')"
                     :class="[
-                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         currentTab === 'plang-ruangan'
                             ? 'bg-amber-50/70 border-amber-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Plang Ruangan</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Plang Ruangan</span>
                         <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
                             <Signpost class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_plang || 0 }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Signage ruangan</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Signage ruangan</p>
                     </div>
-                </div>
+                </button>
 
-                <div
+                <button
+                    type="button"
                     @click="switchTab('poster')"
                     :class="[
-                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         currentTab === 'poster'
                             ? 'bg-purple-50/70 border-purple-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Poster</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Poster</span>
                         <div class="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100">
                             <FileImage class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_poster || 0 }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Poster &amp; SOP</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Poster &amp; SOP</p>
                     </div>
-                </div>
+                </button>
 
-                <div
+                <button
+                    type="button"
                     @click="switchTab('lainnya')"
                     :class="[
-                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         currentTab === 'lainnya'
                             ? 'bg-teal-50/70 border-teal-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
                     ]"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Lainnya</span>
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Lainnya</span>
                         <div class="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100">
                             <FolderOpen class="w-4 h-4" />
                         </div>
                     </div>
                     <div class="mt-3">
                         <div class="text-xl sm:text-2xl font-black text-slate-900">{{ statsData.total_lainnya || 0 }}</div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">Berkas lainnya</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Berkas lainnya</p>
                     </div>
-                </div>
+                </button>
             </div>
 
             <!-- ─── 3B. SLOT KHUSUS LOGO EKSPOR DOKUMEN, KOP, LABEL & TAMPILAN WEB (TAB LOGO) ───── -->
@@ -1706,7 +1711,7 @@ const pageTitle = computed(() => {
                             </h2>
                             <span
                                 :class="[
-                                    'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border',
+                                    'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold border',
                                     slotComplianceSummary.allRequiredReady
                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                         : 'bg-rose-50 text-rose-700 border-rose-200',
@@ -1715,7 +1720,7 @@ const pageTitle = computed(() => {
                                 {{ slotComplianceSummary.filled }} / {{ slotComplianceSummary.total }} Slot Terisi
                             </span>
                         </div>
-                        <p class="text-[11px] sm:text-xs text-slate-500">
+                        <p class="text-[11px] sm:text-xs text-slate-600">
                             Pilih logo dari koleksi (<strong class="text-emerald-700">Publik</strong> / <strong class="text-amber-700">Pribadi</strong>) atau unggah logo baru (otomatis menjadi aset <strong class="text-amber-700">Pribadi</strong> SPPG). Bila slot ekspor belum diisi, akan tampil konfirmasi sebelum unduhan dan hasil dokumen tetap bersih/clear tanpa logo.
                         </p>
                     </div>
@@ -1754,7 +1759,7 @@ const pageTitle = computed(() => {
                                 <span
                                     v-if="resolvedLogosData?.[slotMeta.key]?.is_filled"
                                     :class="[
-                                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0',
+                                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-bold border shrink-0',
                                         resolvedLogosData[slotMeta.key].source === 'private_tenant'
                                             ? 'bg-amber-50 text-amber-800 border-amber-200'
                                             : 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -1762,12 +1767,12 @@ const pageTitle = computed(() => {
                                 >
                                     <Lock v-if="resolvedLogosData[slotMeta.key].source === 'private_tenant'" class="w-2.5 h-2.5" />
                                     <Globe v-else class="w-2.5 h-2.5" />
-                                    <span>{{ resolvedLogosData[slotMeta.key].source === 'private_tenant' ? 'Terisi • Pribadi' : 'Terisi • Publik' }}</span>
+                                    <span>{{ resolvedLogosData[slotMeta.key].source === 'private_tenant' ? 'Terisi - Pribadi' : 'Terisi - Publik' }}</span>
                                 </span>
                                 <span
                                     v-else
                                     :class="[
-                                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0',
+                                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-bold border shrink-0',
                                         slotMeta.required_for_export !== false
                                             ? 'bg-rose-100 text-rose-800 border-rose-300'
                                             : 'bg-amber-100 text-amber-800 border-amber-300',
@@ -1789,13 +1794,15 @@ const pageTitle = computed(() => {
                                 >
                                     <div
                                         v-if="resolvedLogosData?.[slotMeta.key]?.is_filled && resolvedLogosData?.[slotMeta.key]?.url && isImagePending(resolvedLogosData[slotMeta.key].url)"
-                                        class="absolute inset-0 bg-slate-200/80 animate-pulse"
+                                        class="absolute inset-0 bg-slate-200/80"
                                     ></div>
                                     <img
                                         v-if="resolvedLogosData?.[slotMeta.key]?.is_filled && resolvedLogosData?.[slotMeta.key]?.url"
                                         :ref="(el) => syncCachedImageEl(el, resolvedLogosData[slotMeta.key].url)"
                                         :src="resolvedLogosData[slotMeta.key].url"
                                         :alt="slotMeta.short_label"
+                                        width="44"
+                                        height="44"
                                         :class="[
                                             'max-h-full max-w-full object-contain transition-opacity duration-200',
                                             isImagePending(resolvedLogosData[slotMeta.key].url) ? 'opacity-0' : 'opacity-100',
@@ -1819,13 +1826,13 @@ const pageTitle = computed(() => {
                                     >
                                         {{ resolvedLogosData?.[slotMeta.key]?.is_filled ? (resolvedLogosData?.[slotMeta.key]?.title || '-') : 'Belum Diisi' }}
                                     </div>
-                                    <div class="text-[10px] font-mono text-slate-400 truncate" :title="resolvedLogosData?.[slotMeta.key]?.filename">
+                                    <div class="text-[10px] font-mono text-slate-600 truncate" :title="resolvedLogosData?.[slotMeta.key]?.filename">
                                         {{ resolvedLogosData?.[slotMeta.key]?.is_filled ? (resolvedLogosData?.[slotMeta.key]?.filename || '-') : 'Pilih atau unggah logo' }}
                                     </div>
                                 </div>
                             </div>
 
-                            <p class="text-[10.5px] text-slate-500 leading-snug">
+                            <p class="text-[10.5px] text-slate-600 leading-snug">
                                 {{ slotMeta.description }}
                             </p>
                         </div>
@@ -1852,6 +1859,7 @@ const pageTitle = computed(() => {
                                 type="button"
                                 :disabled="isSavingSlot"
                                 @click="resetLogoSlotToDefault(slotMeta.key)"
+                                aria-label="Reset logo slot ke bawaan"
                                 class="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 border border-slate-200 transition cursor-pointer disabled:opacity-50"
                                 :title="slotMeta.key === 'web_logo' ? 'Kembalikan ke BGN_LOGO_MAIN.png' : 'Kosongkan slot ini'"
                             >
@@ -1866,18 +1874,20 @@ const pageTitle = computed(() => {
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
                 <div class="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
                     <div class="relative w-full sm:w-72">
-                        <Search class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <Search class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                         <input
                             type="text"
                             v-model="searchQuery"
+                            aria-label="Cari berkas aset digital"
                             :placeholder="`Cari berkas ${activeTabInfo.label.toLowerCase()}...`"
-                            class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                            class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                         />
                         <button
                             v-if="searchQuery"
                             type="button"
                             @click="searchQuery = ''"
-                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                            aria-label="Bersihkan pencarian"
+                            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 cursor-pointer"
                         >
                             <X class="w-3.5 h-3.5" />
                         </button>
@@ -1964,8 +1974,10 @@ const pageTitle = computed(() => {
                         class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between overflow-hidden group"
                     >
                         <!-- Visual Preview Area -->
-                        <div
-                            class="h-44 sm:h-48 bg-slate-50 border-b border-slate-100 flex items-center justify-center p-3 relative overflow-hidden select-none cursor-pointer"
+                        <button
+                            type="button"
+                            aria-label="Pratinjau aset"
+                            class="h-44 sm:h-48 w-full bg-slate-50 border-b border-slate-100 flex items-center justify-center p-3 relative overflow-hidden select-none cursor-pointer text-left"
                             @click="openPreview(item)"
                         >
                             <div
@@ -1973,12 +1985,12 @@ const pageTitle = computed(() => {
                                 class="absolute inset-0 opacity-[0.03] bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:12px_12px]"
                             ></div>
 
-                            <!-- Skeleton shimmer while image streams from R2 / cloud -->
+                            <!-- Skeleton placeholder while image streams from R2 / cloud -->
                             <div
                                 v-if="item.is_image && isImagePending(item.url)"
-                                class="absolute inset-3 rounded-xl bg-slate-200/80 animate-pulse flex items-center justify-center"
+                                class="absolute inset-3 rounded-xl bg-slate-200/80 flex items-center justify-center"
                             >
-                                <ImageIcon class="w-8 h-8 text-slate-300" />
+                                <ImageIcon class="w-8 h-8 text-slate-400" />
                             </div>
 
                             <img
@@ -1986,6 +1998,8 @@ const pageTitle = computed(() => {
                                 :ref="(el) => syncCachedImageEl(el, item.url)"
                                 :src="item.url"
                                 :alt="item.title"
+                                width="180"
+                                height="180"
                                 :class="[
                                     'max-h-full max-w-full object-contain mx-auto transition-all duration-300 group-hover:scale-105',
                                     isImagePending(item.url) ? 'opacity-0' : 'opacity-100',
@@ -2017,7 +2031,7 @@ const pageTitle = computed(() => {
                             <!-- Flag Visibilitas (Global/Publik vs Pribadi Milik Unit) -->
                             <span
                                 v-if="item.visibility === 'public' || !item.is_tenant_owned"
-                                class="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border shadow-2xs backdrop-blur-xs bg-emerald-50/95 text-emerald-700 border-emerald-200"
+                                class="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border shadow-2xs bg-emerald-50 text-emerald-700 border-emerald-200"
                                 :title="!item.is_tenant_owned ? 'Aset Publik Global (hanya dapat dilihat dan diunduh)' : 'Aset Publik SPPG'"
                             >
                                 <Globe class="w-3 h-3" />
@@ -2025,17 +2039,17 @@ const pageTitle = computed(() => {
                             </span>
                             <span
                                 v-else
-                                class="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border shadow-2xs backdrop-blur-xs bg-amber-50/95 text-amber-800 border-amber-200"
+                                class="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border shadow-2xs bg-amber-50 text-amber-800 border-amber-200"
                                 title="Aset Pribadi SPPG"
                             >
                                 <Lock class="w-3 h-3" />
                                 <span>Pribadi</span>
                             </span>
 
-                            <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-white/90 backdrop-blur-xs text-slate-700 text-[10px] font-extrabold border border-slate-200/80 shadow-2xs">
+                            <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-white text-slate-700 text-[10px] font-extrabold border border-slate-200/80 shadow-2xs">
                                 {{ item.extension }}
                             </span>
-                        </div>
+                        </button>
 
                         <!-- Card Info & Actions -->
                         <div class="p-4 space-y-3 flex-1 flex flex-col justify-between">
@@ -2117,6 +2131,7 @@ const pageTitle = computed(() => {
                                                 : 'text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50',
                                         ]"
                                         title="Salin Tautan Publik"
+                                        aria-label="Salin tautan publik"
                                     >
                                         <Check v-if="copiedUuid === item.id" class="w-3.5 h-3.5" />
                                         <Link2 v-else class="w-3.5 h-3.5" />
@@ -2125,7 +2140,8 @@ const pageTitle = computed(() => {
                                         v-if="item.is_tenant_owned && !item.is_readonly"
                                         type="button"
                                         @click="openEditModal(item)"
-                                        class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 transition cursor-pointer"
+                                        aria-label="Edit judul, kategori, atau visibilitas aset"
+                                        class="p-1.5 rounded-lg text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 transition cursor-pointer"
                                         title="Edit Judul, Kategori, / Visibilitas"
                                     >
                                         <Pencil class="w-3.5 h-3.5" />
@@ -2134,7 +2150,8 @@ const pageTitle = computed(() => {
                                         v-if="item.is_tenant_owned && !item.is_readonly"
                                         type="button"
                                         @click="openDeleteModal(item)"
-                                        class="p-1.5 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                                        aria-label="Hapus aset"
+                                        class="p-1.5 rounded-lg text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
                                         title="Hapus Aset"
                                     >
                                         <Trash2 class="w-3.5 h-3.5" />
@@ -2142,7 +2159,8 @@ const pageTitle = computed(() => {
                                     <button
                                         type="button"
                                         @click="openPreview(item)"
-                                        class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                                        aria-label="Pratinjau detail aset"
+                                        class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
                                         title="Pratinjau Detail"
                                     >
                                         <Maximize2 class="w-3.5 h-3.5" />
@@ -2186,17 +2204,19 @@ const pageTitle = computed(() => {
                                     :key="item.id"
                                     class="hover:bg-slate-50/70 transition"
                                 >
-                                    <td class="py-2.5 px-4 text-center cursor-pointer" @click="openPreview(item)">
-                                        <div class="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden mx-auto relative">
+                                    <td class="py-2.5 px-4 text-center">
+                                        <button type="button" aria-label="Pratinjau gambar aset" class="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden mx-auto relative cursor-pointer" @click="openPreview(item)">
                                             <div
                                                 v-if="item.is_image && isImagePending(item.url)"
-                                                class="absolute inset-0 bg-slate-200/80 animate-pulse"
+                                                class="absolute inset-0 bg-slate-200/80"
                                             ></div>
                                             <img
                                                 v-if="item.is_image"
                                                 :ref="(el) => syncCachedImageEl(el, item.url)"
                                                 :src="item.url"
                                                 :alt="item.title"
+                                                width="40"
+                                                height="40"
                                                 :class="[
                                                     'max-h-full max-w-full object-contain transition-opacity duration-200',
                                                     isImagePending(item.url) ? 'opacity-0' : 'opacity-100',
@@ -2206,16 +2226,17 @@ const pageTitle = computed(() => {
                                                 @error="markImageError(item.url)"
                                             />
                                             <FileText v-else class="w-5 h-5 text-slate-500" />
-                                        </div>
+                                        </button>
                                     </td>
                                     <td class="py-2.5 px-4">
                                         <div class="flex flex-wrap items-center gap-1 mb-0.5">
-                                            <div
-                                                class="font-bold text-slate-900 hover:text-primary cursor-pointer transition"
+                                            <button
+                                                type="button"
+                                                class="font-bold text-slate-900 hover:text-primary cursor-pointer transition text-left"
                                                 @click="openPreview(item)"
                                             >
                                                 {{ item.title }}
-                                            </div>
+                                            </button>
                                             <span
                                                 v-if="item.is_external_source && item.source_label"
                                                 class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9.5px] font-extrabold"
@@ -2254,7 +2275,7 @@ const pageTitle = computed(() => {
                                     <td class="py-2.5 px-4">
                                         <span
                                             v-if="item.visibility === 'public' || !item.is_tenant_owned"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10.5px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
                                             :title="!item.is_tenant_owned ? 'Aset Publik Global (hanya dapat dilihat dan diunduh)' : 'Aset Publik SPPG'"
                                         >
                                             <Globe class="w-3 h-3" />
@@ -2262,7 +2283,7 @@ const pageTitle = computed(() => {
                                         </span>
                                         <span
                                             v-else
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border bg-amber-50 text-amber-800 border-amber-200"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10.5px] font-bold border bg-amber-50 text-amber-800 border-amber-200"
                                             title="Aset Pribadi SPPG"
                                         >
                                             <Lock class="w-3 h-3" />
@@ -2300,6 +2321,7 @@ const pageTitle = computed(() => {
                                                         : 'text-emerald-600 hover:bg-emerald-50 border-emerald-200',
                                                 ]"
                                                 title="Salin Tautan Publik"
+                                                aria-label="Salin tautan publik"
                                             >
                                                 <Check v-if="copiedUuid === item.id" class="w-3.5 h-3.5" />
                                                 <Link2 v-else class="w-3.5 h-3.5" />
@@ -2307,6 +2329,7 @@ const pageTitle = computed(() => {
                                             <button
                                                 type="button"
                                                 @click="openPreview(item)"
+                                                aria-label="Pratinjau aset"
                                                 class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer"
                                                 title="Pratinjau"
                                             >
@@ -2316,6 +2339,7 @@ const pageTitle = computed(() => {
                                                 v-if="item.is_tenant_owned && !item.is_readonly"
                                                 type="button"
                                                 @click="openEditModal(item)"
+                                                aria-label="Edit aset"
                                                 class="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 border border-indigo-200 cursor-pointer"
                                                 title="Edit"
                                             >
@@ -2325,6 +2349,7 @@ const pageTitle = computed(() => {
                                                 v-if="item.is_tenant_owned && !item.is_readonly"
                                                 type="button"
                                                 @click="openDeleteModal(item)"
+                                                aria-label="Hapus aset"
                                                 class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 border border-rose-200 cursor-pointer"
                                                 title="Hapus"
                                             >
@@ -2389,11 +2414,15 @@ const pageTitle = computed(() => {
         <Teleport to="body">
             <div
                 v-if="isUploadModalOpen"
-                @click.self="closeUploadModal"
-                class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeUploadModal"
+                class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
                 style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             >
-                <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
+                <button type="button" aria-label="Tutup modal unggah" tabindex="-1" class="fixed inset-0 cursor-default" @click="closeUploadModal"></button>
+                <div class="relative z-10 bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-lg overflow-hidden my-auto flex flex-col max-h-[92vh]">
                     <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
                         <div class="flex items-center gap-2.5">
                             <div class="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
@@ -2401,7 +2430,7 @@ const pageTitle = computed(() => {
                             </div>
                             <div>
                                 <h3 class="text-sm font-bold text-slate-900">Unggah Aset Digital SPPG</h3>
-                                <p class="text-xs text-slate-500">
+                                <p class="text-xs text-slate-600">
                                     Tersimpan otomatis sebagai aset <strong>Pribadi</strong> untuk <strong>{{ unitSppg?.nama }}</strong> ({{ unitSppg?.id_sppg }}).
                                 </p>
                             </div>
@@ -2410,7 +2439,8 @@ const pageTitle = computed(() => {
                             type="button"
                             :disabled="isUploadingAsset"
                             @click="closeUploadModal"
-                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-40"
+                            aria-label="Tutup modal unggah aset"
+                            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-40"
                         >
                             <X class="h-5 w-5" />
                         </button>
@@ -2449,8 +2479,9 @@ const pageTitle = computed(() => {
                             class="hidden"
                             @change="onUploadFileSelect"
                         />
-                        <div
-                            class="border-2 border-dashed rounded-2xl p-6 text-center transition-all cursor-pointer"
+                        <button
+                            type="button"
+                            class="w-full border-2 border-dashed rounded-2xl p-6 text-center transition-all cursor-pointer"
                             :class="isDraggingOver ? 'border-primary bg-primary/5' : 'border-slate-300 hover:border-primary bg-slate-50/50'"
                             @click="!isUploadingAsset && uploadFileInputRef?.click()"
                             @dragover.prevent="isDraggingOver = true"
@@ -2464,11 +2495,11 @@ const pageTitle = computed(() => {
                                 <p class="font-bold text-slate-800">
                                     Tarik &amp; lepas berkas ke sini, atau klik untuk memilih
                                 </p>
-                                <p class="text-[11px] text-slate-500">
-                                    Format: PNG, JPG, JPEG, WEBP, SVG, PDF • Gambar maks. <strong>100 KB</strong> • PDF maks. <strong>5 MB</strong> • Sisa kapasitas: {{ Math.max(0, (remainingQuotaBytes - queuedBytesTotal) / (1024 * 1024)).toFixed(2) }} MB
+                                <p class="text-[11px] text-slate-600">
+                                    Format: PNG, JPG, JPEG, WEBP, SVG, PDF | Gambar maks. <strong>100 KB</strong> | PDF maks. <strong>5 MB</strong> | Sisa kapasitas: {{ Math.max(0, (remainingQuotaBytes - queuedBytesTotal) / (1024 * 1024)).toFixed(2) }} MB
                                 </p>
                             </div>
-                        </div>
+                        </button>
 
                         <!-- Error Validation -->
                         <div v-if="uploadError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2">
@@ -2500,7 +2531,7 @@ const pageTitle = computed(() => {
                                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shadow-2xs cursor-pointer shrink-0 disabled:opacity-60"
                                 >
                                     <Loader2 v-if="isCompressingUploadQueue" class="w-3.5 h-3.5 animate-spin" />
-                                    <Sparkles v-else class="w-3.5 h-3.5" />
+                                    <Minimize2 v-else class="w-3.5 h-3.5" />
                                     <span>{{ isCompressingUploadQueue ? "Mengompres..." : "Kompres Semua" }}</span>
                                 </button>
                             </div>
@@ -2562,7 +2593,7 @@ const pageTitle = computed(() => {
                                     class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-3"
                                 >
                                     <div class="w-11 h-11 rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                                        <img v-if="q.isImage && q.previewUrl" :src="q.previewUrl" class="max-h-full max-w-full object-contain" />
+                                        <img v-if="q.isImage && q.previewUrl" :src="q.previewUrl" :alt="q.title || q.file.name" width="44" height="44" class="max-h-full max-w-full object-contain" />
                                         <FileText v-else class="w-5 h-5 text-rose-600" />
                                     </div>
                                     <div class="flex-1 min-w-0 space-y-1">
@@ -2571,14 +2602,15 @@ const pageTitle = computed(() => {
                                             v-model="q.title"
                                             :disabled="isUploadingAsset"
                                             maxlength="160"
+                                            aria-label="Judul tampilan aset"
                                             placeholder="Judul tampilan aset (wajib)..."
-                                            class="w-full px-2.5 py-1 rounded-lg border text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-primary/20"
+                                            class="w-full px-2.5 py-1 rounded-lg border text-xs font-semibold bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20"
                                             :class="!String(q.title || '').trim() ? 'border-rose-400' : 'border-slate-300'"
                                         />
-                                        <p class="text-[10.5px] text-slate-500 font-mono truncate">
-                                            {{ q.file.name }} • {{ q.sizeText }} • {{ q.extension }}
+                                        <p class="text-[10.5px] text-slate-600 font-mono truncate">
+                                            {{ q.file.name }} | {{ q.sizeText }} | {{ q.extension }}
                                             <span v-if="q.compressedFromText" class="text-emerald-700 font-sans font-bold">
-                                                • Dikompres dari {{ q.compressedFromText }}
+                                                | Dikompres dari {{ q.compressedFromText }}
                                             </span>
                                         </p>
                                     </div>
@@ -2586,7 +2618,8 @@ const pageTitle = computed(() => {
                                         type="button"
                                         :disabled="isUploadingAsset"
                                         @click="removeFromQueue(idx)"
-                                        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-40"
+                                        aria-label="Hapus berkas dari daftar unggah"
+                                        class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-40"
                                         title="Hapus dari daftar"
                                     >
                                         <Trash2 class="w-4 h-4" />
@@ -2674,11 +2707,15 @@ const pageTitle = computed(() => {
         <Teleport to="body">
             <div
                 v-if="isEditModalOpen && editingItem"
-                @click.self="closeEditModal"
-                class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeEditModal"
+                class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
                 style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             >
-                <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden my-auto text-xs">
+                <button type="button" aria-label="Tutup modal edit" tabindex="-1" class="fixed inset-0 cursor-default" @click="closeEditModal"></button>
+                <div class="relative z-10 bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-lg overflow-hidden my-auto text-xs">
                     <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
                         <div class="flex items-center gap-2.5">
                             <div class="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
@@ -2686,14 +2723,15 @@ const pageTitle = computed(() => {
                             </div>
                             <div>
                                 <h3 class="text-sm font-bold text-slate-900">Edit Informasi Aset</h3>
-                                <p class="text-[11px] font-mono text-slate-500 truncate max-w-[280px]">{{ editingItem.filename }}</p>
+                                <p class="text-[11px] font-mono text-slate-600 truncate max-w-[280px]">{{ editingItem.filename }}</p>
                             </div>
                         </div>
                         <button
                             type="button"
                             :disabled="isSavingEdit"
                             @click="closeEditModal"
-                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            aria-label="Tutup modal edit"
+                            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                         >
                             <X class="h-5 w-5" />
                         </button>
@@ -2800,10 +2838,14 @@ const pageTitle = computed(() => {
             >
                 <div
                     v-if="selectedPreviewItem"
-                    class="fixed inset-0 z-[999999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
-                    @click.self="closePreview"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closePreview"
+                    class="fixed inset-0 z-[999999] bg-slate-950/80 flex items-center justify-center p-4 sm:p-6"
                 >
-                    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+                    <button type="button" aria-label="Tutup modal pratinjau" tabindex="-1" class="fixed inset-0 cursor-default" @click="closePreview"></button>
+                    <div class="relative z-10 bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-lg border border-slate-200 overflow-hidden">
                         <div class="p-4 sm:px-6 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-4 bg-slate-50/70">
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2 flex-wrap">
@@ -2900,7 +2942,8 @@ const pageTitle = computed(() => {
                                 <button
                                     type="button"
                                     @click="closePreview"
-                                    class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
+                                    aria-label="Tutup modal pratinjau aset"
+                                    class="p-1.5 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
                                 >
                                     <X class="w-5 h-5" />
                                 </button>
@@ -2974,11 +3017,15 @@ const pageTitle = computed(() => {
         <Teleport to="body">
             <div
                 v-if="isDeleteModalOpen && itemToDelete"
-                @click.self="closeDeleteModal"
-                class="fixed inset-0 z-[999999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeDeleteModal"
+                class="fixed inset-0 z-[999999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
                 style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             >
-                <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl p-5 space-y-4 my-auto text-xs">
+                <button type="button" aria-label="Tutup modal hapus" tabindex="-1" class="fixed inset-0 cursor-default" @click="closeDeleteModal"></button>
+                <div class="relative z-10 bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-lg p-5 space-y-4 my-auto text-xs">
                     <div class="flex items-start justify-between border-b border-slate-100 pb-3">
                         <div class="flex items-center gap-2.5 text-rose-600">
                             <div class="p-2 rounded-xl bg-rose-100 shrink-0">
@@ -2986,14 +3033,15 @@ const pageTitle = computed(() => {
                             </div>
                             <div>
                                 <h3 class="text-sm font-bold text-slate-900">Hapus Aset Digital?</h3>
-                                <p class="text-[11px] text-slate-500">Berkas akan dihapus permanen dari penyimpanan SPPG.</p>
+                                <p class="text-[11px] text-slate-600">Berkas akan dihapus permanen dari penyimpanan SPPG.</p>
                             </div>
                         </div>
                         <button
                             type="button"
                             :disabled="isDeletingAsset"
                             @click="closeDeleteModal"
-                            class="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                            aria-label="Tutup modal konfirmasi hapus"
+                            class="p-1 text-slate-500 hover:text-slate-700 rounded-lg cursor-pointer"
                         >
                             <X class="h-5 w-5" />
                         </button>
@@ -3003,12 +3051,15 @@ const pageTitle = computed(() => {
                         <div class="w-12 h-12 rounded-lg bg-white border border-rose-200 flex items-center justify-center overflow-hidden shrink-0 relative">
                             <div
                                 v-if="itemToDelete.is_image && isImagePending(itemToDelete.url)"
-                                class="absolute inset-0 bg-rose-100 animate-pulse"
+                                class="absolute inset-0 bg-rose-100"
                             ></div>
                             <img
                                 v-if="itemToDelete.is_image"
                                 :ref="(el) => syncCachedImageEl(el, itemToDelete.url)"
                                 :src="itemToDelete.url"
+                                :alt="itemToDelete.title"
+                                width="48"
+                                height="48"
                                 :class="[
                                     'max-h-full max-w-full object-contain transition-opacity duration-200',
                                     isImagePending(itemToDelete.url) ? 'opacity-0' : 'opacity-100',
@@ -3055,11 +3106,15 @@ const pageTitle = computed(() => {
         <Teleport to="body">
             <div
                 v-if="isSlotModalOpen && activeSlotMeta"
-                @click.self="closeSlotModal"
-                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                role="dialog"
+                aria-modal="true"
+                tabindex="-1"
+                @keydown.esc="closeSlotModal"
+                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
                 style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             >
-                <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh] text-xs">
+                <button type="button" aria-label="Tutup modal slot logo" tabindex="-1" class="fixed inset-0 cursor-default" @click="closeSlotModal"></button>
+                <div class="relative z-10 bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-lg overflow-hidden my-auto flex flex-col max-h-[92vh] text-xs">
                     <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
                         <div class="flex items-center gap-2.5">
                             <div class="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
@@ -3067,14 +3122,15 @@ const pageTitle = computed(() => {
                             </div>
                             <div>
                                 <h3 class="text-sm font-bold text-slate-900">Atur {{ activeSlotMeta.label }}</h3>
-                                <p class="text-[11px] text-slate-500">{{ activeSlotMeta.description }}</p>
+                                <p class="text-[11px] text-slate-600">{{ activeSlotMeta.description }}</p>
                             </div>
                         </div>
                         <button
                             type="button"
                             :disabled="isSavingSlot"
                             @click="closeSlotModal"
-                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            aria-label="Tutup modal pengaturan slot logo"
+                            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                         >
                             <X class="h-5 w-5" />
                         </button>
@@ -3141,11 +3197,14 @@ const pageTitle = computed(() => {
                                         <div class="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1 relative overflow-hidden flex items-center justify-center">
                                             <div
                                                 v-if="isImagePending(opt.url)"
-                                                class="absolute inset-0 bg-slate-200/80 animate-pulse"
+                                                class="absolute inset-0 bg-slate-200/80"
                                             ></div>
                                             <img
                                                 :ref="(el) => syncCachedImageEl(el, opt.url)"
                                                 :src="opt.url"
+                                                :alt="opt.title"
+                                                width="40"
+                                                height="40"
                                                 :class="[
                                                     'max-w-full max-h-full object-contain transition-opacity duration-200',
                                                     isImagePending(opt.url) ? 'opacity-0' : 'opacity-100',
@@ -3187,11 +3246,14 @@ const pageTitle = computed(() => {
                                         <div class="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1 relative overflow-hidden flex items-center justify-center">
                                             <div
                                                 v-if="isImagePending(opt.url)"
-                                                class="absolute inset-0 bg-slate-200/80 animate-pulse"
+                                                class="absolute inset-0 bg-slate-200/80"
                                             ></div>
                                             <img
                                                 :ref="(el) => syncCachedImageEl(el, opt.url)"
                                                 :src="opt.url"
+                                                :alt="opt.title"
+                                                width="40"
+                                                height="40"
                                                 :class="[
                                                     'max-w-full max-h-full object-contain transition-opacity duration-200',
                                                     isImagePending(opt.url) ? 'opacity-0' : 'opacity-100',
@@ -3230,11 +3292,14 @@ const pageTitle = computed(() => {
                                         <div class="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 shrink-0 p-1 relative overflow-hidden flex items-center justify-center">
                                             <div
                                                 v-if="isImagePending(opt.url)"
-                                                class="absolute inset-0 bg-slate-200/80 animate-pulse"
+                                                class="absolute inset-0 bg-slate-200/80"
                                             ></div>
                                             <img
                                                 :ref="(el) => syncCachedImageEl(el, opt.url)"
                                                 :src="opt.url"
+                                                :alt="opt.title"
+                                                width="40"
+                                                height="40"
                                                 :class="[
                                                     'max-w-full max-h-full object-contain transition-opacity duration-200',
                                                     isImagePending(opt.url) ? 'opacity-0' : 'opacity-100',
@@ -3261,21 +3326,22 @@ const pageTitle = computed(() => {
                                 class="hidden"
                                 @change="onSlotUploadFileChange"
                             />
-                            <div
-                                class="border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-2xl p-5 text-center bg-slate-50/60 cursor-pointer transition"
+                            <button
+                                type="button"
+                                class="w-full border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-2xl p-5 text-center bg-slate-50/60 cursor-pointer transition"
                                 @click="!isSavingSlot && slotUploadInputRef?.click()"
                             >
                                 <div v-if="slotUploadPreviewUrl" class="flex flex-col items-center gap-2">
-                                    <img :src="slotUploadPreviewUrl" class="h-20 w-auto object-contain rounded-lg bg-white p-1.5 border border-slate-200 shadow-2xs" />
+                                    <img :src="slotUploadPreviewUrl" :alt="slotUploadFile?.name || 'Pratinjau logo'" width="80" height="80" class="h-20 w-auto object-contain rounded-lg bg-white p-1.5 border border-slate-200 shadow-2xs" />
                                     <span class="font-bold text-slate-800">{{ slotUploadFile?.name }}</span>
                                     <span class="text-[10.5px] text-indigo-600 font-semibold">Klik untuk mengganti gambar</span>
                                 </div>
                                 <div v-else class="space-y-1.5">
                                     <UploadCloud class="w-8 h-8 text-indigo-500 mx-auto" />
                                     <p class="font-bold text-slate-800">Klik untuk memilih gambar logo baru</p>
-                                    <p class="text-[10.5px] text-slate-500">PNG, JPG, JPEG, WEBP, atau SVG (Maks. 100 KB)</p>
+                                    <p class="text-[10.5px] text-slate-600">PNG, JPG, JPEG, WEBP, atau SVG (Maks. 100 KB)</p>
                                 </div>
-                            </div>
+                            </button>
 
                             <!-- Offer Kompresi Langsung Slot Logo jika > 100 KB -->
                             <div
@@ -3312,8 +3378,8 @@ const pageTitle = computed(() => {
                                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-60"
                                     >
                                         <Loader2 v-if="isCompressingSlotFile" class="w-3.5 h-3.5 animate-spin" />
-                                        <Sparkles v-else class="w-3.5 h-3.5" />
-                                        <span>{{ isCompressingSlotFile ? "Mengompres..." : "Kompres Otomatis (≤ 100 KB)" }}</span>
+                                        <Minimize2 v-else class="w-3.5 h-3.5" />
+                                        <span>{{ isCompressingSlotFile ? "Mengompres..." : "Kompres Otomatis (<= 100 KB)" }}</span>
                                     </button>
                                 </div>
                             </div>

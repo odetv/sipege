@@ -751,6 +751,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                         <div v-if="canManage" class="flex items-center gap-1 shrink-0">
                             <button
                                 type="button"
+                                aria-label="Edit klasifikasi surat"
                                 @click="openEditKlasifikasi(k)"
                                 class="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-primary cursor-pointer"
                                 title="Edit Klasifikasi"
@@ -760,8 +761,9 @@ function updateMyDisposisiStatus(d, nextStatus) {
                             <button
                                 v-if="klasifikasiList.length > 1"
                                 type="button"
+                                aria-label="Hapus klasifikasi surat"
                                 @click="deleteKlasifikasi(k)"
-                                class="p-1.5 rounded-lg border border-slate-200 bg-white text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                class="p-1.5 rounded-lg border border-slate-200 bg-white text-rose-600 hover:bg-rose-50 cursor-pointer"
                                 title="Hapus Klasifikasi"
                             >
                                 <Trash2 class="w-3.5 h-3.5" />
@@ -803,11 +805,12 @@ function updateMyDisposisiStatus(d, nextStatus) {
 
                         <select
                             v-model="filterKategori"
+                            aria-label="Filter klasifikasi surat"
                             class="rounded-xl border-slate-300 text-xs"
                         >
                             <option value="semua">Semua Klasifikasi</option>
                             <option v-for="k in klasifikasiList" :key="k.id" :value="k.kode">
-                                {{ k.kode }} — {{ k.nama }}
+                                {{ k.kode }} - {{ k.nama }}
                             </option>
                         </select>
 
@@ -1098,6 +1101,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                                     <div class="inline-flex items-center justify-end gap-1">
                                         <button
                                             type="button"
+                                            aria-label="Lihat detail dan disposisi surat"
                                             @click="openDetail(s)"
                                             class="p-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer"
                                             title="Detail & Disposisi"
@@ -1107,6 +1111,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                                         <button
                                             v-if="s.mode_pembuatan === 'generator' || s.file_uuid"
                                             type="button"
+                                            aria-label="Download PDF atau berkas surat"
                                             @click="downloadSinglePdf(s)"
                                             class="p-2 rounded-lg border border-slate-200 bg-white text-indigo-600 hover:bg-indigo-50 cursor-pointer"
                                             title="Download PDF / Berkas"
@@ -1116,6 +1121,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                                         <button
                                             v-if="canManage && s.status !== 'selesai'"
                                             type="button"
+                                            aria-label="Tandai surat selesai"
                                             @click="quickMarkDone(s)"
                                             class="p-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer"
                                             title="Tandai Selesai"
@@ -1125,6 +1131,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                                         <button
                                             v-if="canManage"
                                             type="button"
+                                            aria-label="Edit agenda surat"
                                             @click="openEdit(s)"
                                             class="p-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-primary cursor-pointer"
                                             title="Edit Surat"
@@ -1134,6 +1141,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                                         <button
                                             v-if="canManage"
                                             type="button"
+                                            aria-label="Hapus agenda surat"
                                             @click="confirmDelete(s)"
                                             class="p-2 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 cursor-pointer"
                                             title="Hapus Surat"
@@ -1183,15 +1191,20 @@ function updateMyDisposisiStatus(d, nextStatus) {
         <Teleport to="body">
             <div
                 v-if="deleteTarget"
-                class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="delete-surat-modal-title"
+                @keydown.esc="deleteTarget = null"
+                @click.self="deleteTarget = null"
+                class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/65"
             >
-            <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 space-y-4">
+            <div class="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-5 space-y-4">
                 <div class="flex items-start gap-3">
                     <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                         <ShieldAlert class="w-5 h-5" />
                     </div>
                     <div>
-                        <h3 class="text-base font-bold text-slate-900">Hapus Agenda Surat?</h3>
+                        <h3 id="delete-surat-modal-title" class="text-base font-bold text-slate-900">Hapus Agenda Surat?</h3>
                         <p class="text-xs text-slate-600 mt-1">
                             Surat <strong>{{ deleteTarget.nomor_surat }}</strong> ({{ deleteTarget.perihal }}) beserta file arsip digital dan disposisinya akan dihapus.
                         </p>
@@ -1222,17 +1235,23 @@ function updateMyDisposisiStatus(d, nextStatus) {
         <Teleport to="body">
             <div
                 v-if="showKlasModal"
-                class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="klas-surat-modal-title"
+                @keydown.esc="showKlasModal = false"
+                @click.self="showKlasModal = false"
+                class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/65"
             >
-            <div class="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 space-y-4">
+            <div class="w-full max-w-lg bg-white rounded-2xl shadow-lg border border-slate-200 p-5 space-y-4">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <h3 class="text-base font-bold text-slate-900">
+                    <h3 id="klas-surat-modal-title" class="text-base font-bold text-slate-900">
                         {{ klasForm.id ? `Edit Klasifikasi (${klasForm.kode})` : "Tambah Klasifikasi Surat" }}
                     </h3>
                     <button
                         type="button"
+                        aria-label="Tutup modal klasifikasi surat"
                         @click="showKlasModal = false"
-                        class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                        class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer"
                     >
                         <X class="w-4 h-4" />
                     </button>

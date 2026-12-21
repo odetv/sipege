@@ -28,20 +28,21 @@ function formatTanggalIndo(tgl) {
                 <History class="h-4 w-4 text-indigo-600 shrink-0" />
                 <div class="min-w-0">
                     <span class="font-bold text-slate-800">Tinjau Kondisi Riil Per Tanggal</span>
-                    <span class="hidden sm:inline text-slate-500 ml-1">
-                        &mdash; lihat komposisi {{ entityLabel }} yang berlaku pada tanggal tertentu di masa lalu
+                    <span class="hidden sm:inline text-slate-600 ml-1">
+                        - lihat komposisi {{ entityLabel }} yang berlaku pada tanggal tertentu di masa lalu
                     </span>
                 </div>
             </div>
 
             <div class="flex items-center gap-1.5 w-full sm:w-auto">
                 <div class="relative flex-1 sm:flex-initial">
-                    <Calendar class="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Calendar class="h-3.5 w-3.5 text-slate-600 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                         :value="asOfDate || ''"
+                        aria-label="Pilih tanggal peninjauan historis"
                         @change="emit('change', $event.target.value)"
                         type="date"
-                        class="w-full sm:w-40 h-8 pl-8 pr-2.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none"
+                        class="w-full sm:w-40 h-8 pl-8 pr-2.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus-visible:outline-none"
                     />
                 </div>
                 <button

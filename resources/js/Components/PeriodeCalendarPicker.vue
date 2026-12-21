@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from "vue";
-import { ChevronLeft, ChevronRight, Zap, Check, AlertCircle, Calendar } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Check, AlertCircle, Calendar } from "lucide-vue-next";
 
 const props = defineProps({
     modelValue: {
@@ -369,11 +369,11 @@ const selectedDaysCount = computed(() => {
 
 <template>
     <div class="space-y-3.5 select-none text-slate-800">
-        <!-- ─── OPSI CEPAT PRESET (+2 MINGGU) ────────────────────────── -->
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 rounded-xl bg-gradient-to-r from-emerald-50 via-teal-50/70 to-emerald-50/40 border border-emerald-200/80 shadow-2xs">
+        <!-- Opsi Cepat Preset (+2 Minggu) -->
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 shadow-2xs">
             <div class="flex items-center gap-2">
-                <div class="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                    <Zap class="h-4 w-4" />
+                <div class="h-8 w-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                    <Calendar class="h-4 w-4" />
                 </div>
                 <div>
                     <p class="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
@@ -417,9 +417,10 @@ const selectedDaysCount = computed(() => {
                     <div class="flex items-center justify-between gap-1 pb-2.5 border-b border-slate-100">
                         <div class="flex items-center gap-1.5">
                             <select
+                                aria-label="Pilih bulan pertama"
                                 :value="currentMonth1"
                                 @change="onMonth1Change"
-                                class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none cursor-pointer"
+                                class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                             >
                                 <option v-for="(mName, idx) in monthNames" :key="idx" :value="idx">
                                     {{ mName }}
@@ -427,9 +428,10 @@ const selectedDaysCount = computed(() => {
                             </select>
 
                             <select
+                                aria-label="Pilih tahun pertama"
                                 :value="currentYear1"
                                 @change="onYear1Change"
-                                class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none cursor-pointer"
+                                class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                             >
                                 <option v-for="y in years" :key="y" :value="y">
                                     {{ y }}
@@ -441,6 +443,7 @@ const selectedDaysCount = computed(() => {
                         <div class="flex items-center gap-1">
                             <button
                                 type="button"
+                                aria-label="Bulan sebelumnya"
                                 @click="prevMonth"
                                 class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                                 title="Bulan Sebelumnya"
@@ -449,6 +452,7 @@ const selectedDaysCount = computed(() => {
                             </button>
                             <button
                                 type="button"
+                                aria-label="Bulan berikutnya"
                                 @click="nextMonth"
                                 class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer sm:hidden"
                                 title="Bulan Berikutnya"
@@ -463,7 +467,7 @@ const selectedDaysCount = computed(() => {
                         <div
                             v-for="day in dayHeaders"
                             :key="day"
-                            class="h-6 flex items-center justify-center text-[10px] font-bold text-slate-400 uppercase"
+                            class="h-6 flex items-center justify-center text-[10px] font-bold text-slate-600 uppercase"
                         >
                             {{ day }}
                         </div>
@@ -471,10 +475,12 @@ const selectedDaysCount = computed(() => {
 
                     <!-- Days Grid Bulan 1 -->
                     <div class="grid grid-cols-7 text-center text-xs">
-                        <div
+                        <button
                             v-for="(item, idx) in month1Days"
                             :key="idx"
-                            class="relative h-9 flex items-center justify-center select-none"
+                            type="button"
+                            :disabled="!!item.occupied"
+                            class="relative w-full h-9 flex items-center justify-center select-none"
                             :class="[
                                 item.occupied ? 'cursor-not-allowed opacity-60' : 'cursor-pointer group',
                             ]"
@@ -513,37 +519,38 @@ const selectedDaysCount = computed(() => {
                                 :class="[
                                     'relative z-10 w-8 h-8 flex flex-col items-center justify-center text-xs transition-all select-none',
                                     item.occupied
-                                        ? 'text-slate-400 font-semibold'
+                                        ? 'text-slate-600 font-semibold'
                                         : isStart(item.dateStr) || isEnd(item.dateStr)
                                         ? 'bg-[#0e1f38] text-white font-black rounded-lg shadow-xs scale-105'
                                         : isStrictMiddle(item.dateStr)
                                         ? 'text-emerald-950 font-bold'
                                         : item.isCurrentMonth
                                         ? 'text-slate-800 hover:bg-slate-200/80 rounded-lg font-medium'
-                                        : 'text-slate-300 font-normal hover:bg-slate-100 rounded-lg',
+                                        : 'text-slate-500 font-normal hover:bg-slate-100 rounded-lg',
                                 ]"
                             >
                                 <span class="leading-none">{{ item.dayNum }}</span>
                                 <span
                                     v-if="item.occupied"
-                                    class="text-[7.5px] leading-none font-bold text-slate-400 mt-0.5 tracking-tighter"
+                                    class="text-[7.5px] leading-none font-bold text-slate-600 mt-0.5 tracking-tighter"
                                 >
                                     P{{ item.occupied.nomor_periode }}
                                 </span>
                             </div>
-                        </div>
+                        </button>
                     </div>
                 </div>
 
-                <!-- ─── BULAN 2 (KANAN - Tampil di Tablet & Desktop) ────────── -->
+                <!-- Bulan 2 (Kanan) -->
                 <div class="hidden sm:block w-full">
                     <!-- Header Bulan 2 -->
                     <div class="flex items-center justify-between gap-1 pb-2.5 border-b border-slate-100">
                         <div class="flex items-center gap-1.5">
                             <select
+                                aria-label="Pilih bulan kedua"
                                 :value="currentMonth2"
                                 @change="onMonth2Change"
-                                class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none cursor-pointer"
+                                class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                             >
                                 <option v-for="(mName, idx) in monthNames" :key="idx" :value="idx">
                                     {{ mName }}
@@ -551,9 +558,10 @@ const selectedDaysCount = computed(() => {
                             </select>
 
                             <select
+                                aria-label="Pilih tahun kedua"
                                 :value="currentYear2"
                                 @change="onYear2Change"
-                                class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none cursor-pointer"
+                                class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                             >
                                 <option v-for="y in years" :key="y" :value="y">
                                     {{ y }}
@@ -564,6 +572,7 @@ const selectedDaysCount = computed(() => {
                         <!-- Next Chevron -->
                         <button
                             type="button"
+                            aria-label="Bulan berikutnya"
                             @click="nextMonth"
                             class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                             title="Bulan Berikutnya"
@@ -577,7 +586,7 @@ const selectedDaysCount = computed(() => {
                         <div
                             v-for="day in dayHeaders"
                             :key="day"
-                            class="h-6 flex items-center justify-center text-[10px] font-bold text-slate-400 uppercase"
+                            class="h-6 flex items-center justify-center text-[10px] font-bold text-slate-600 uppercase"
                         >
                             {{ day }}
                         </div>
@@ -585,10 +594,12 @@ const selectedDaysCount = computed(() => {
 
                     <!-- Days Grid Bulan 2 -->
                     <div class="grid grid-cols-7 text-center text-xs">
-                        <div
+                        <button
                             v-for="(item, idx) in month2Days"
                             :key="idx"
-                            class="relative h-9 flex items-center justify-center select-none"
+                            type="button"
+                            :disabled="!!item.occupied"
+                            class="relative w-full h-9 flex items-center justify-center select-none"
                             :class="[
                                 item.occupied ? 'cursor-not-allowed opacity-60' : 'cursor-pointer group',
                             ]"
@@ -627,33 +638,33 @@ const selectedDaysCount = computed(() => {
                                 :class="[
                                     'relative z-10 w-8 h-8 flex flex-col items-center justify-center text-xs transition-all select-none',
                                     item.occupied
-                                        ? 'text-slate-400 font-semibold'
+                                        ? 'text-slate-600 font-semibold'
                                         : isStart(item.dateStr) || isEnd(item.dateStr)
                                         ? 'bg-[#0e1f38] text-white font-black rounded-lg shadow-xs scale-105'
                                         : isStrictMiddle(item.dateStr)
                                         ? 'text-emerald-950 font-bold'
                                         : item.isCurrentMonth
                                         ? 'text-slate-800 hover:bg-slate-200/80 rounded-lg font-medium'
-                                        : 'text-slate-300 font-normal hover:bg-slate-100 rounded-lg',
+                                        : 'text-slate-500 font-normal hover:bg-slate-100 rounded-lg',
                                 ]"
                             >
                                 <span class="leading-none">{{ item.dayNum }}</span>
                                 <span
                                     v-if="item.occupied"
-                                    class="text-[7.5px] leading-none font-bold text-slate-400 mt-0.5 tracking-tighter"
+                                    class="text-[7.5px] leading-none font-bold text-slate-600 mt-0.5 tracking-tighter"
                                 >
                                     P{{ item.occupied.nomor_periode }}
                                 </span>
                             </div>
-                        </div>
+                        </button>
                     </div>
                 </div>
             </div>
 
-            <!-- ─── FOOTER & LEGEND ──────────────────────────────────────── -->
+            <!-- Footer & Legend -->
             <div class="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs">
                 <!-- Legend -->
-                <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
                     <span class="flex items-center gap-1.5">
                         <span class="w-3 h-3 rounded-md bg-[#0e1f38]"></span>
                         <span>Terpilih</span>
@@ -670,14 +681,14 @@ const selectedDaysCount = computed(() => {
 
                 <!-- Durasi Info -->
                 <div class="flex items-center gap-1.5 font-bold text-slate-700">
-                    <span class="text-slate-400 font-normal">Durasi:</span>
+                    <span class="text-slate-600 font-normal">Durasi:</span>
                     <span
                         v-if="selectedDaysCount > 0"
                         class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs"
                     >
                         {{ selectedDaysCount }} Hari ({{ Math.ceil(selectedDaysCount / 7) }} Minggu)
                     </span>
-                    <span v-else class="text-slate-400 italic font-normal text-xs">Pilih tanggal awal & akhir</span>
+                    <span v-else class="text-slate-500 italic font-normal text-xs">Pilih tanggal awal & akhir</span>
                 </div>
             </div>
         </div>

@@ -16,7 +16,6 @@ import {
     Utensils,
     Layers,
     X,
-    Sparkles,
     Info,
 } from "lucide-vue-next";
 
@@ -207,11 +206,11 @@ function getPaguBadgeClass(pagu) {
                         <div>
                             <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
                                 Kategori Kelompok Penerima Manfaat (KPM)
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                <span class="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                                     Pagu Standar BGN
                                 </span>
                             </h1>
-                            <p class="text-xs sm:text-sm text-slate-500">
+                            <p class="text-xs sm:text-sm text-slate-600">
                                 Kelola kategori sasaran penerima manfaat beserta pagu anggaran per porsi operasional SPPG.
                             </p>
                         </div>
@@ -248,9 +247,9 @@ function getPaguBadgeClass(pagu) {
                         <Layers class="h-5 w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Total Kategori</p>
+                        <p class="text-[10px] font-medium text-slate-600 uppercase tracking-wider">Total Kategori</p>
                         <p class="text-base font-bold text-slate-900 leading-tight">
-                            {{ summary.total_kategori ?? 0 }} <span class="text-xs font-normal text-slate-500">kelompok</span>
+                            {{ summary.total_kategori ?? 0 }} <span class="text-xs font-normal text-slate-600">kelompok</span>
                         </p>
                     </div>
                 </div>
@@ -286,14 +285,14 @@ function getPaguBadgeClass(pagu) {
                 <!-- Card 4: Rata-rata Pagu -->
                 <div class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
                     <div class="p-2.5 rounded-lg bg-amber-50 text-amber-600">
-                        <Sparkles class="h-5 w-5" />
+                        <DollarSign class="h-5 w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Rata-rata Pagu</p>
+                        <p class="text-[10px] font-medium text-slate-600 uppercase tracking-wider">Rata-rata Pagu</p>
                         <p class="text-base font-bold text-amber-900 leading-tight truncate">
                             {{ formatRupiah(summary.rata_rata_pagu ?? 0) }}
                         </p>
-                        <p class="text-[9.5px] text-slate-400 mt-0.5">Per porsi makanan</p>
+                        <p class="text-[9.5px] text-slate-600 mt-0.5">Per porsi makanan</p>
                     </div>
                 </div>
             </div>
@@ -301,16 +300,17 @@ function getPaguBadgeClass(pagu) {
             <!-- ─── BARIS PENCARIAN ─── -->
             <div class="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div class="relative w-full sm:w-80">
-                    <Search class="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Search class="h-4 w-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                         v-model="searchQuery"
                         type="text"
+                        aria-label="Cari kategori KPM atau nominal pagu"
                         placeholder="Cari kategori KPM atau nominal pagu..."
                         class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:ring-1 focus:ring-primary focus:border-primary"
                     />
                 </div>
 
-                <div class="text-xs text-slate-500">
+                <div class="text-xs text-slate-600">
                     Total: <strong class="text-slate-800">{{ filteredKategori.length }}</strong> kategori sasaran
                 </div>
             </div>
@@ -337,7 +337,7 @@ function getPaguBadgeClass(pagu) {
                                 :key="k.id"
                                 class="hover:bg-slate-50/80 transition-colors"
                             >
-                                <td class="py-2.5 px-3 text-center font-medium text-slate-500 border-r border-slate-200">
+                                <td class="py-2.5 px-3 text-center font-medium text-slate-600 border-r border-slate-200">
                                     {{ idx + 1 }}
                                 </td>
 
@@ -364,10 +364,10 @@ function getPaguBadgeClass(pagu) {
                                 <td class="py-2.5 px-2 text-center border-r border-slate-200">
                                     <span
                                         :class="[
-                                            'px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                                            'px-2 py-0.5 rounded-md text-[10px] font-bold border',
                                             k.status === 'Aktif'
                                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                : 'bg-slate-100 text-slate-500 border-slate-200',
+                                                : 'bg-slate-100 text-slate-600 border-slate-200',
                                         ]"
                                     >
                                         {{ k.status }}
@@ -379,7 +379,8 @@ function getPaguBadgeClass(pagu) {
                                         <button
                                             type="button"
                                             @click="openEditModal(k)"
-                                            class="p-1 rounded-md text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+                                            aria-label="Ubah Kategori"
+                                            class="p-1 rounded-md text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
                                             title="Ubah Kategori"
                                         >
                                             <Edit3 class="h-3.5 w-3.5" />
@@ -387,7 +388,8 @@ function getPaguBadgeClass(pagu) {
                                         <button
                                             type="button"
                                             @click="openDeleteModal(k)"
-                                            class="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                            aria-label="Hapus Kategori"
+                                            class="p-1 rounded-md text-slate-600 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                                             title="Hapus Kategori"
                                         >
                                             <Trash2 class="h-3.5 w-3.5" />
@@ -397,8 +399,8 @@ function getPaguBadgeClass(pagu) {
                             </tr>
 
                             <tr v-if="filteredKategori.length === 0">
-                                <td colspan="7" class="py-10 text-center text-slate-500">
-                                    <Tag class="h-8 w-8 mx-auto text-slate-300 mb-2" />
+                                <td colspan="7" class="py-10 text-center text-slate-600">
+                                    <Tag class="h-8 w-8 mx-auto text-slate-400 mb-2" />
                                     <p class="text-xs font-semibold">Tidak ada kategori KPM yang cocok.</p>
                                 </td>
                             </tr>
@@ -406,7 +408,7 @@ function getPaguBadgeClass(pagu) {
                     </table>
                 </div>
 
-                <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+                <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
                     <div>
                         Standar Nasional BGN: <span class="font-bold text-slate-700">Rp 8.000</span> (PAUD/SD Bawah/Balita) & <span class="font-bold text-slate-700">Rp 10.000</span> (SD Atas/SMP/SMA/Bumil/Menyusui)
                     </div>
@@ -419,10 +421,14 @@ function getPaguBadgeClass(pagu) {
             <Teleport to="body">
                 <div
                     v-if="isModalOpen"
-                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closeModal"
+                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-4"
                 >
-                    <div class="relative w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
-                        <div class="px-5 py-4 bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex items-center justify-between">
+                    <div class="relative w-full max-w-md rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+                        <div class="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between">
                             <div class="flex items-center gap-2">
                                 <Tag class="h-5 w-5 text-emerald-200" />
                                 <div>
@@ -435,6 +441,7 @@ function getPaguBadgeClass(pagu) {
                             <button
                                 type="button"
                                 @click="closeModal"
+                                aria-label="Tutup modal kategori"
                                 class="p-1 rounded-lg text-emerald-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                             >
                                 <X class="h-4 w-4" />
@@ -465,7 +472,7 @@ function getPaguBadgeClass(pagu) {
                                     Pagu Anggaran per Porsi (Rp) <span class="text-rose-500">*</span>
                                 </label>
                                 <div class="relative">
-                                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">Rp</span>
+                                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-600">Rp</span>
                                     <input
                                         v-model.number="form.pagu_per_porsi"
                                         type="number"
@@ -565,16 +572,20 @@ function getPaguBadgeClass(pagu) {
             <Teleport to="body">
                 <div
                     v-if="isResetModalOpen"
-                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closeResetModal"
+                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-4"
                 >
-                    <div class="relative w-full max-w-sm rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+                    <div class="relative w-full max-w-sm rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
                         <div class="p-5 text-center space-y-3">
-                            <div class="h-12 w-12 rounded-full bg-amber-50 text-amber-600 mx-auto flex items-center justify-center border border-amber-200">
+                            <div class="h-12 w-12 rounded-xl bg-amber-50 text-amber-600 mx-auto flex items-center justify-center border border-amber-200">
                                 <RotateCcw class="h-6 w-6" />
                             </div>
                             <div>
                                 <h3 class="text-sm font-bold text-slate-900">Reset ke Default BGN?</h3>
-                                <p class="text-xs text-slate-500 mt-1">
+                                <p class="text-xs text-slate-600 mt-1">
                                     Daftar kategori KPM akan dikembalikan ke 11 standar resmi BGN (PAUD s.d. Balita dengan pagu Rp 8.000 & Rp 10.000).
                                 </p>
                             </div>
@@ -605,16 +616,20 @@ function getPaguBadgeClass(pagu) {
             <Teleport to="body">
                 <div
                     v-if="isDeleteModalOpen && deletingItem"
-                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    tabindex="-1"
+                    @keydown.esc="closeDeleteModal"
+                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-4"
                 >
-                    <div class="relative w-full max-w-sm rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+                    <div class="relative w-full max-w-sm rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
                         <div class="p-5 text-center space-y-3">
-                            <div class="h-12 w-12 rounded-full bg-rose-50 text-rose-600 mx-auto flex items-center justify-center border border-rose-200">
+                            <div class="h-12 w-12 rounded-xl bg-rose-50 text-rose-600 mx-auto flex items-center justify-center border border-rose-200">
                                 <Trash2 class="h-6 w-6" />
                             </div>
                             <div>
                                 <h3 class="text-sm font-bold text-slate-900">Hapus Kategori KPM?</h3>
-                                <p class="text-xs text-slate-500 mt-1">
+                                <p class="text-xs text-slate-600 mt-1">
                                     Kategori <strong>{{ deletingItem.nama }}</strong> dengan pagu {{ formatRupiah(deletingItem.pagu_per_porsi) }} akan dihapus dari daftar.
                                 </p>
                             </div>

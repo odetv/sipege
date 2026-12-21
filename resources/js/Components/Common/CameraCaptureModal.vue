@@ -451,13 +451,17 @@ onBeforeUnmount(() => {
     <Teleport to="body">
         <div
             v-if="show"
+            role="dialog"
+            aria-modal="true"
+            tabindex="-1"
+            @keydown.esc="handleClose"
             :class="[
-                'fixed inset-0 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs',
+                'fixed inset-0 flex items-center justify-center p-4 bg-slate-950/80',
                 zIndexClass,
             ]"
-            @click.self="handleClose"
         >
-            <div class="w-full max-w-lg rounded-2xl bg-slate-900 border border-white/15 shadow-2xl overflow-hidden text-white">
+            <button type="button" aria-label="Tutup kamera" tabindex="-1" class="fixed inset-0 cursor-default" @click="handleClose"></button>
+            <div class="relative z-10 w-full max-w-lg rounded-2xl bg-slate-900 border border-white/15 shadow-lg overflow-hidden text-white">
                 <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
                     <div class="flex items-center gap-2 min-w-0">
                         <Camera class="h-4 w-4 text-emerald-400 shrink-0" />
@@ -466,13 +470,14 @@ onBeforeUnmount(() => {
                     <div class="flex items-center gap-2 shrink-0">
                         <span
                             v-if="showTimemarkOverlay && !errorMsg && !isStarting"
-                            class="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-semibold text-amber-300"
+                            class="px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-[10px] font-semibold text-amber-300"
                         >
                             {{ orientationLabel }}
                         </span>
                         <button
                             type="button"
                             @click="handleClose"
+                            aria-label="Tutup kamera"
                             class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
                         >
                             <X class="h-4 w-4" />
@@ -522,6 +527,8 @@ onBeforeUnmount(() => {
                             <img
                                 v-else-if="capturedPreviewUrl"
                                 :src="capturedPreviewUrl"
+                                width="480"
+                                height="360"
                                 class="w-full h-full object-contain"
                                 alt="Hasil Foto"
                             />
@@ -550,6 +557,8 @@ onBeforeUnmount(() => {
                                         <img
                                             :src="liveTimemarkData.logoUrl"
                                             alt="Logo BGN"
+                                            width="32"
+                                            height="32"
                                             class="h-full w-full object-contain rounded-full"
                                         />
                                     </div>

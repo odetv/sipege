@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from "vue";
+import { computed, onMounted, onUnmounted } from "vue";
 import { X, History, Calendar, UserCheck, ArrowRight, Layers } from "lucide-vue-next";
 
 const props = defineProps({
@@ -11,6 +11,16 @@ const props = defineProps({
 });
 
 const emit = defineEmits(["close"]);
+
+function handleKeydown(e) {
+    if (props.show && e.key === "Escape") {
+        e.preventDefault();
+        emit("close");
+    }
+}
+
+onMounted(() => document.addEventListener("keydown", handleKeydown));
+onUnmounted(() => document.removeEventListener("keydown", handleKeydown));
 
 function formatTanggal(tgl) {
     if (!tgl) return "Sekarang";
@@ -42,26 +52,30 @@ const sortedHistories = computed(() => {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="history-timeline-title"
+            class="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 overflow-y-auto"
             @click.self="emit('close')"
         >
-            <div class="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
+            <div class="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden my-auto max-h-[90vh] flex flex-col">
                 <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200/80 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        <div class="p-2 rounded-xl bg-indigo-100 text-indigo-700 border border-indigo-200 shrink-0">
-                            <History class="h-4 w-4" />
+                        <div class="p-2 rounded-lg bg-blue-100 text-blue-800 border border-blue-200 shrink-0">
+                            <History class="h-4 w-4" aria-hidden="true" />
                         </div>
                         <div class="min-w-0">
-                            <h3 class="text-sm font-extrabold text-slate-900 truncate">{{ title }}</h3>
-                            <p v-if="subtitle" class="text-[11px] text-slate-500 truncate">{{ subtitle }}</p>
+                            <h3 id="history-timeline-title" class="text-sm font-extrabold text-slate-900 truncate">{{ title }}</h3>
+                            <p v-if="subtitle" class="text-[11px] text-slate-600 truncate">{{ subtitle }}</p>
                         </div>
                     </div>
                     <button
                         type="button"
                         @click="emit('close')"
-                        class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white cursor-pointer shrink-0"
+                        aria-label="Tutup dialog riwayat"
+                        class="h-9 w-9 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white flex items-center justify-center cursor-pointer shrink-0"
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -107,9 +121,9 @@ const sortedHistories = computed(() => {
 
                             <span
                                 v-if="h.changed_by_user?.nama || h.changed_by_user?.name"
-                                class="inline-flex items-center gap-1 text-[10.5px] text-slate-500 font-medium"
+                                class="inline-flex items-center gap-1 text-[10.5px] text-slate-600 font-medium"
                             >
-                                <UserCheck class="h-3 w-3 text-slate-400" />
+                                <UserCheck class="h-3 w-3 text-slate-500" />
                                 {{ h.changed_by_user.nama || h.changed_by_user.name }}
                             </span>
                         </div>
@@ -121,7 +135,7 @@ const sortedHistories = computed(() => {
                         <!-- Ringkasan Snapshot Petugas -->
                         <div v-if="entityType === 'petugas'" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
                             <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Nama & Status</span>
+                                <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Nama &amp; Status</span>
                                 <span class="font-bold text-slate-800 block truncate">{{ h.nama }}</span>
                                 <span
                                     :class="[
@@ -133,19 +147,19 @@ const sortedHistories = computed(() => {
                                 </span>
                             </div>
                             <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Jabatan & Jam</span>
+                                <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Jabatan &amp; Jam</span>
                                 <span class="font-bold text-slate-800 block break-words">{{ h.jabatan || "-" }}</span>
-                                <span class="text-[10px] text-slate-500">{{ h.jam_kerja || "-" }}</span>
+                                <span class="text-[10px] text-slate-600">{{ h.jam_kerja || "-" }}</span>
                             </div>
                             <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Gaji Harian / Bonus</span>
+                                <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Gaji Harian / Bonus</span>
                                 <span class="font-bold text-slate-900 font-mono block">{{ formatRupiah(h.gaji_harian_bgn) }}</span>
-                                <span class="text-[10px] text-slate-500 font-mono">Bonus: {{ formatRupiah(h.bonus_harian_mitra) }}</span>
+                                <span class="text-[10px] text-slate-600 font-mono">Bonus: {{ formatRupiah(h.bonus_harian_mitra) }}</span>
                             </div>
                             <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">BPJS TK & Bank</span>
+                                <span class="text-[9.5px] font-bold text-slate-600 uppercase block">BPJS TK &amp; Bank</span>
                                 <span class="font-bold text-slate-800 font-mono block">{{ formatRupiah(h.iuran_bpjs_tk) }}</span>
-                                <span class="text-[10px] text-slate-500 truncate block">{{ h.jenis_bank }} {{ h.nomor_rekening }}</span>
+                                <span class="text-[10px] text-slate-600 truncate block">{{ h.jenis_bank }} {{ h.nomor_rekening }}</span>
                             </div>
                         </div>
 
@@ -153,7 +167,7 @@ const sortedHistories = computed(() => {
                         <div v-else-if="entityType === 'kpm'" class="space-y-2 pt-1 text-[11px]">
                             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                                 <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                    <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Kelompok & Status</span>
+                                    <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Kelompok &amp; Status</span>
                                     <span class="font-bold text-slate-800 block break-words">{{ h.nama_kelompok }}</span>
                                     <span
                                         :class="[
@@ -165,19 +179,19 @@ const sortedHistories = computed(() => {
                                     </span>
                                 </div>
                                 <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                    <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Total PM</span>
+                                    <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Total PM</span>
                                     <span class="font-black text-slate-900 text-sm font-mono block">{{ h.total_penerima }}</span>
-                                    <span class="text-[10px] text-slate-500">L: {{ h.total_laki_laki }} &bull; P: {{ h.total_perempuan }}</span>
+                                    <span class="text-[10px] text-slate-600">L: {{ h.total_laki_laki }} &bull; P: {{ h.total_perempuan }}</span>
                                 </div>
                                 <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                    <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Porsi Kecil / Besar</span>
+                                    <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Porsi Kecil / Besar</span>
                                     <span class="font-bold text-slate-800 font-mono block">PK: {{ h.total_porsi_kecil }} &bull; PB: {{ h.total_porsi_besar }}</span>
-                                    <span v-if="h.kategori === 'Posyandu'" class="text-[10px] text-slate-500">Kader: {{ h.jumlah_kader || 0 }}</span>
+                                    <span v-if="h.kategori === 'Posyandu'" class="text-[10px] text-slate-600">Kader: {{ h.jumlah_kader || 0 }}</span>
                                 </div>
                                 <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                    <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Alergi & Rincian</span>
+                                    <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Alergi &amp; Rincian</span>
                                     <span class="font-bold text-slate-800 block">Alergi: {{ (h.alergi_porsi_kecil || 0) + (h.alergi_porsi_besar || 0) }}</span>
-                                    <span class="text-[10px] text-slate-500 inline-flex items-center gap-1">
+                                    <span class="text-[10px] text-slate-600 inline-flex items-center gap-1">
                                         <Layers class="h-3 w-3" /> {{ (h.rincian_snapshot || []).length }} Sub-kategori
                                     </span>
                                 </div>
@@ -187,7 +201,7 @@ const sortedHistories = computed(() => {
                         <!-- Ringkasan Snapshot Supplier -->
                         <div v-else-if="entityType === 'supplier'" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
                             <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Usaha & Status</span>
+                                <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Usaha &amp; Status</span>
                                 <span class="font-bold text-slate-800 block break-words">{{ h.nama_usaha }}</span>
                                 <span
                                     :class="[
@@ -199,28 +213,28 @@ const sortedHistories = computed(() => {
                                 </span>
                             </div>
                             <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Pemilik & Telp</span>
+                                <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Pemilik &amp; Telp</span>
                                 <span class="font-bold text-slate-800 block truncate">{{ h.nama_pemilik || "-" }}</span>
-                                <span class="text-[10px] text-slate-500 font-mono">{{ h.no_telp || "-" }}</span>
+                                <span class="text-[10px] text-slate-600 font-mono">{{ h.no_telp || "-" }}</span>
                             </div>
                             <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Legalitas (NIB / NPWP)</span>
+                                <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Legalitas (NIB / NPWP)</span>
                                 <span class="font-bold text-slate-800 font-mono block truncate">{{ h.nib || "-" }}</span>
                                 <span class="text-[10px] text-slate-600 block truncate">{{ h.nama_sesuai_nib || "-" }}</span>
-                                <span class="text-[10px] text-slate-500 font-mono block truncate">NPWP: {{ h.npwp || "-" }}</span>
+                                <span class="text-[10px] text-slate-600 font-mono block truncate">NPWP: {{ h.npwp || "-" }}</span>
                             </div>
                             <div class="bg-slate-50 rounded-lg p-2 border border-slate-100">
-                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Rekening Bank</span>
+                                <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Rekening Bank</span>
                                 <span class="font-bold text-slate-800 block truncate">{{ h.nama_bank || "-" }}</span>
                                 <span class="text-[10px] text-slate-700 font-mono block truncate">{{ h.nomor_rekening || "-" }}</span>
-                                <span class="text-[10px] text-slate-500 block truncate">a.n. {{ h.nama_pemilik_rekening || "-" }}</span>
+                                <span class="text-[10px] text-slate-600 block truncate">a.n. {{ h.nama_pemilik_rekening || "-" }}</span>
                             </div>
                             <div class="bg-slate-50 rounded-lg p-2 border border-slate-100 col-span-2 sm:col-span-4">
-                                <span class="text-[9.5px] font-bold text-slate-400 uppercase block">Komoditas & Alamat</span>
+                                <span class="text-[9.5px] font-bold text-slate-600 uppercase block">Komoditas &amp; Alamat</span>
                                 <span class="font-semibold text-slate-800 block break-words">
                                     {{ Array.isArray(h.komoditas) && h.komoditas.length > 0 ? h.komoditas.join(", ") : "-" }}
                                 </span>
-                                <span class="text-[10px] text-slate-500 block break-words">{{ h.alamat_lengkap || "-" }}</span>
+                                <span class="text-[10px] text-slate-600 block break-words">{{ h.alamat_lengkap || "-" }}</span>
                             </div>
                         </div>
                     </div>

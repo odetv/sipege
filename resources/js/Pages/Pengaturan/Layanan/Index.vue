@@ -8,17 +8,13 @@ import {
     Database,
     HardDrive,
     Mail,
-    Bot,
     KeyRound,
-    Sparkles,
     CheckCircle2,
     AlertCircle,
     Loader2,
     ExternalLink,
     Eye,
     EyeOff,
-    Cpu,
-    Zap,
     ShieldCheck,
     RefreshCw,
     HelpCircle,
@@ -525,7 +521,11 @@ async function runTestAiConnection(isManual = true) {
     const hasSavedKey = Boolean(props.savedConfigs[formAi.provider]?.has_api_key);
     if ((!formAi.api_key || formAi.api_key.trim().length < 6) && !hasSavedKey) {
         if (isManual) {
-            alert("Harap masukkan API Key terlebih dahulu untuk diuji.");
+            aiTestResult.value = {
+                success: false,
+                status: "gagal",
+                message: "Harap masukkan API Key terlebih dahulu untuk diuji.",
+            };
         }
         return;
     }
@@ -570,7 +570,6 @@ async function runTestAiConnection(isManual = true) {
             formAi.pesan_koneksi = response.data.message;
         }
     } catch (err) {
-        console.error("Test AI Error:", err);
         const errMsg =
             err.response?.data?.message ||
             err.message ||
@@ -805,11 +804,11 @@ onMounted(() => {
                             <h1 class="text-base sm:text-xl font-bold text-slate-900 tracking-tight leading-tight break-words">
                                 Layanan Sistem & Integrasi
                             </h1>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                            <span class="px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
                                 Global Database
                             </span>
                         </div>
-                        <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5 break-words sm:truncate">
+                        <p class="text-[11px] sm:text-xs text-slate-600 mt-0.5 break-words sm:truncate">
                             Kelola konfigurasi layanan terpadu: Database RDBMS, Penyimpanan (Lokal / Cloudflare R2), Mail Server (Google SMTP), dan Kecerdasan Buatan (AI)
                         </p>
                     </div>
@@ -921,7 +920,7 @@ onMounted(() => {
                     ]"
                 >
                     <div class="flex items-center gap-2 truncate">
-                        <Bot class="h-3.5 w-3.5 shrink-0" />
+                        <Server class="h-3.5 w-3.5 shrink-0" />
                         <span class="truncate">AI</span>
                     </div>
                     <span
@@ -949,7 +948,7 @@ onMounted(() => {
                             <Database class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         </div>
                         <div class="flex items-center gap-2 mt-1 min-w-0">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+                            <span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 shrink-0"></span>
                             <span class="text-sm sm:text-lg font-bold text-slate-900 capitalize truncate">{{ databaseInfo.status }}</span>
                         </div>
                         <p class="text-[10px] text-emerald-600 font-semibold mt-0.5 truncate">
@@ -1375,7 +1374,7 @@ onMounted(() => {
                                 Konfigurasi Variabel Cloudflare R2
                             </h3>
                         </div>
-                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                        <span class="text-[10px] px-2 py-0.5 rounded-md font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
                             Global Sistem
                         </span>
                     </div>
@@ -1610,7 +1609,7 @@ onMounted(() => {
                                 <FolderKanban class="h-4 w-4 text-blue-600 shrink-0" />
                                 <span class="break-words">Status Kesehatan Direktori Storage Lokal</span>
                             </h3>
-                            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                            <span class="text-[10px] px-2 py-0.5 rounded-md font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
                                 Mode Lokal Aktif
                             </span>
                         </div>
@@ -1771,7 +1770,7 @@ onMounted(() => {
                                 Konfigurasi Google Mail SMTP (Gratis)
                             </h3>
                         </div>
-                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                        <span class="text-[10px] px-2 py-0.5 rounded-md font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
                             Global Sistem
                         </span>
                     </div>
@@ -1977,7 +1976,7 @@ onMounted(() => {
                                 Mode Simulasi Log Lokal (Development & Testing)
                             </h3>
                         </div>
-                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                        <span class="text-[10px] px-2 py-0.5 rounded-md font-bold bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
                             Driver: Log
                         </span>
                     </div>
@@ -2039,8 +2038,8 @@ onMounted(() => {
                             </div>
                             <div class="min-w-0 flex-1">
                                 <h3 class="font-bold text-xs sm:text-sm text-slate-900 flex items-center gap-1.5 flex-wrap">
-                                    <span>Kustomisasi Format & Isi Pesan Email Pengguna</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-indigo-100 text-indigo-700 shrink-0">HTML Modern</span>
+                                    <span>Kustomisasi Format &amp; Isi Pesan Email Pengguna</span>
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-indigo-100 text-indigo-700 shrink-0">HTML Modern</span>
                                 </h3>
                                 <p class="text-[11px] text-slate-500 break-words">
                                     Atur subjek, teks pembuka, tombol, dan gaya pesan email resmi yang diterima pengguna saat mendaftar atau lupa sandi.
@@ -2086,7 +2085,7 @@ onMounted(() => {
                             <!-- Info Tag Variabel -->
                             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/90 text-xs space-y-1.5">
                                 <span class="font-bold text-slate-700 flex items-center gap-1.5 text-[11px]">
-                                    <Sparkles class="h-3.5 w-3.5 text-amber-500" />
+                                    <Info class="h-3.5 w-3.5 text-amber-600" />
                                     <span>Variabel Tag Dinamis (Otomatis Diisi Sistem):</span>
                                 </span>
                                 <div class="flex flex-wrap gap-1.5">
@@ -2212,8 +2211,8 @@ onMounted(() => {
                                 <!-- Email Body Container -->
                                 <div class="p-3 bg-slate-100/60">
                                     <div class="rounded-xl overflow-hidden bg-white border border-slate-200/90 shadow-2xs">
-                                        <!-- Header Gradient -->
-                                        <div class="bg-gradient-to-r from-indigo-700 via-indigo-600 to-blue-600 p-4 text-center text-white">
+                                        <!-- Header Email -->
+                                        <div class="bg-indigo-700 p-4 text-center text-white">
                                             <div class="inline-block px-3 py-1 rounded-xl bg-white/20 border border-white/30 text-xs font-black tracking-wider uppercase mb-1">
                                                 SIPEGE
                                             </div>
@@ -2236,7 +2235,7 @@ onMounted(() => {
 
                                             <!-- CTA Button -->
                                             <div class="text-center py-2">
-                                                <span class="inline-block px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-bold text-xs shadow-md shadow-indigo-600/30 cursor-pointer">
+                                                <span class="inline-block px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs shadow-sm cursor-pointer">
                                                     {{ formMail.templates[activeTemplateTab].button_text }}
                                                 </span>
                                             </div>
@@ -2272,7 +2271,8 @@ onMounted(() => {
                                         v-model="previewTargetEmail"
                                         type="email"
                                         placeholder="Ketik email penerima uji..."
-                                        class="w-full min-w-0 sm:flex-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs font-mono text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                        aria-label="Email penerima uji pratinjau"
+                                        class="w-full min-w-0 sm:flex-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs font-mono text-slate-800 focus-visible:outline-none focus:ring-1 focus:ring-indigo-500"
                                     />
                                     <button
                                         type="button"
@@ -2309,42 +2309,42 @@ onMounted(() => {
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 w-full min-w-0">
                     <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                         <div class="flex items-center justify-between gap-1.5">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Platform AI Aktif</p>
-                            <Bot class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider truncate min-w-0">Platform AI Aktif</p>
+                            <Server class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         </div>
                         <p class="text-sm sm:text-lg font-bold text-slate-900 mt-1 truncate">
                             {{ activeConfigSummary.platformName }}
                         </p>
-                        <p class="text-[10px] text-emerald-600 font-medium mt-0.5 truncate">
+                        <p class="text-[10px] text-emerald-700 font-medium mt-0.5 truncate">
                             Oleh {{ activeConfigSummary.company }}
                         </p>
                     </div>
 
                     <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                         <div class="flex items-center justify-between gap-1.5">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Status Koneksi</p>
-                            <Zap class="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider truncate min-w-0">Status Koneksi</p>
+                            <Activity class="h-3.5 w-3.5 text-amber-600 shrink-0" />
                         </div>
                         <div class="flex items-center gap-1.5 mt-1 min-w-0">
                             <span
                                 :class="[
-                                    'h-2 w-2 rounded-full shrink-0',
-                                    isAiActiveAndConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500',
+                                    'h-2 w-2 rounded-xs shrink-0',
+                                    isAiActiveAndConnected ? 'bg-emerald-500' : 'bg-amber-500',
                                 ]"
                             ></span>
                             <span class="text-sm sm:text-lg font-bold text-slate-900 truncate">
                                 {{ isAiActiveAndConnected ? "Terhubung" : "Belum Dites" }}
                             </span>
                         </div>
-                        <p class="text-[10px] text-slate-500 font-medium mt-0.5 truncate">
-                            Validasi token & respon endpoint
+                        <p class="text-[10px] text-slate-600 font-medium mt-0.5 truncate">
+                            Validasi token &amp; respon endpoint
                         </p>
                     </div>
 
                     <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                         <div class="flex items-center justify-between gap-1.5">
-                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider truncate min-w-0">Model LLM</p>
-                            <Cpu class="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                            <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider truncate min-w-0">Model LLM</p>
+                            <Sliders class="h-3.5 w-3.5 text-indigo-600 shrink-0" />
                         </div>
                         <p class="text-xs sm:text-sm font-bold text-slate-900 truncate font-mono mt-1">
                             {{ activeConfigSummary.activeModel }}
@@ -2395,14 +2395,14 @@ onMounted(() => {
                         >
                             <span
                                 v-if="savedConfigs[prov.id]?.is_active"
-                                class="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-emerald-500 ring-1 ring-white"
+                                class="absolute top-1 right-1 h-1.5 w-1.5 rounded-xs bg-emerald-500 ring-1 ring-white"
                                 title="Platform Aktif"
                             ></span>
 
                             <span class="text-xs font-bold leading-tight truncate w-full">
                                 {{ prov.name }}
                             </span>
-                            <span class="text-[10px] text-slate-400 font-normal leading-tight truncate w-full">
+                            <span class="text-[10px] text-slate-600 font-normal leading-tight truncate w-full">
                                 {{ prov.company }}
                             </span>
                         </button>
@@ -2446,17 +2446,18 @@ onMounted(() => {
                             <input
                                 v-model="formAi.api_key"
                                 :type="showApiKey ? 'text' : 'password'"
-                                :placeholder="savedConfigs[selectedProviderId]?.has_api_key ? `Tersimpan (${savedConfigs[selectedProviderId].api_key_masked}) — kosongkan jika tidak diubah` : selectedProviderMeta.key_placeholder"
+                                :placeholder="savedConfigs[selectedProviderId]?.has_api_key ? `Tersimpan (${savedConfigs[selectedProviderId].api_key_masked}) - kosongkan jika tidak diubah` : selectedProviderMeta.key_placeholder"
                                 class="w-full pl-3 pr-20 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono"
                             />
                             <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                                <span v-if="isDebouncing" class="text-[10px] text-slate-400 animate-pulse flex items-center gap-1">
+                                <span v-if="isDebouncing" class="text-[10px] text-slate-500 flex items-center gap-1">
                                     <Loader2 class="h-3 w-3 animate-spin" />
                                 </span>
                                 <button
                                     type="button"
                                     @click="showApiKey = !showApiKey"
-                                    class="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                    aria-label="Tampilkan atau sembunyikan kunci API"
+                                    class="p-1 text-slate-500 hover:text-slate-700 cursor-pointer"
                                 >
                                     <EyeOff v-if="showApiKey" class="h-3.5 w-3.5" />
                                     <Eye v-else class="h-3.5 w-3.5" />
@@ -2559,7 +2560,7 @@ onMounted(() => {
                             class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors cursor-pointer disabled:opacity-40"
                         >
                             <Loader2 v-if="isAiTesting" class="h-3.5 w-3.5 animate-spin" />
-                            <Sparkles v-else class="h-3.5 w-3.5 text-amber-500" />
+                            <RefreshCw v-else class="h-3.5 w-3.5 text-amber-600" />
                             <span>{{ isAiTesting ? 'Menguji Token Live...' : 'Uji Koneksi Token' }}</span>
                         </button>
 

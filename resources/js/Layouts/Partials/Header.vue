@@ -15,11 +15,12 @@ import {
 } from "lucide-vue-next";
 import Button from "@/Components/ui/Button.vue";
 import { formatNamaLengkap } from "@/Services/wilayah";
+import { cleanHeaderTitle, resolvePageMeta } from "@/Services/pageMeta";
 
 const props = defineProps({
     title: {
         type: String,
-        default: "Dashboard",
+        default: "",
     },
     subtitle: {
         type: String,
@@ -43,6 +44,15 @@ defineEmits(["toggleCollapse", "openMobile"]);
 
 const page = usePage();
 const isProfileMenuOpen = ref(false);
+
+const resolvedPageMeta = computed(() => resolvePageMeta(page));
+const breadcrumbItems = computed(() => {
+    const trail = resolvedPageMeta.value?.trail;
+    if (Array.isArray(trail) && trail.length > 0) {
+        return trail;
+    }
+    return [cleanHeaderTitle(props.title) || "Dashboard"];
+});
 
 const currentUser = computed(() => {
     return props.user?.nama || props.user?.name
@@ -140,15 +150,27 @@ function logout() {
 
             <!-- Breadcrumbs -->
             <slot name="breadcrumbs">
-                <div class="flex items-center gap-2 text-sm text-slate-600 min-w-0">
-                    <span class="font-bold text-slate-900 truncate">{{ title }}</span>
-                    <template v-if="subtitle || unitSppg?.nama">
-                        <ChevronRight class="h-3.5 w-3.5 text-slate-400 hidden sm:inline shrink-0" />
-                        <span class="text-xs text-slate-500 hidden sm:inline truncate">
-                            {{ subtitle || unitSppg?.nama }}
+                <nav
+                    aria-label="Navigasi halaman aktif"
+                    class="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-600 min-w-0 overflow-hidden"
+                >
+                    <template v-for="(item, idx) in breadcrumbItems" :key="idx">
+                        <ChevronRight
+                            v-if="idx > 0"
+                            class="h-3.5 w-3.5 text-slate-400 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <span
+                            :class="
+                                idx === breadcrumbItems.length - 1
+                                    ? 'font-bold text-slate-900 truncate'
+                                    : 'font-medium text-slate-600 truncate max-w-[110px] sm:max-w-none'
+                            "
+                        >
+                            {{ item }}
                         </span>
                     </template>
-                </div>
+                </nav>
             </slot>
         </div>
 
@@ -171,18 +193,19 @@ function logout() {
                     :title="fullName"
                     aria-label="Menu Profil Akun"
                     :aria-expanded="isProfileMenuOpen"
-                    class="relative z-[9991] flex items-center gap-1.5 p-1 pr-2 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 shadow-2xs transition-all cursor-pointer"
+                    class="relative z-[9991] flex items-center gap-1.5 h-10 p-1 pr-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 shadow-2xs transition-colors cursor-pointer"
                 >
                     <div
-                        class="h-8 w-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs"
+                        class="h-8 w-8 rounded-lg bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0"
                     >
                         {{ userInitials }}
                     </div>
                     <ChevronDown
                         :class="[
-                            'h-3.5 w-3.5 text-slate-500 transition-transform duration-200',
+                            'h-3.5 w-3.5 text-slate-600 transition-transform duration-200',
                             isProfileMenuOpen ? 'rotate-180 text-primary' : '',
                         ]"
+                        aria-hidden="true"
                     />
                 </button>
 
@@ -197,12 +220,12 @@ function logout() {
                 >
                     <div
                         v-show="isProfileMenuOpen"
-                        class="absolute right-0 mt-2 w-72 sm:w-80 rounded-2xl bg-white border border-slate-200/90 shadow-xl z-[9992] p-3 space-y-2.5 origin-top-right"
+                        class="absolute right-0 mt-2 w-72 sm:w-80 rounded-2xl bg-white border border-slate-200/90 shadow-lg z-[9992] p-3 space-y-2.5 origin-top-right"
                     >
                         <!-- Info Akun -->
-                        <div class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/70">
+                        <div class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
                             <div
-                                class="h-10 w-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-xs"
+                                class="h-10 w-10 rounded-lg bg-blue-600 text-white font-bold text-sm flex items-center justify-center shrink-0"
                             >
                                 {{ userInitials }}
                             </div>
@@ -210,23 +233,23 @@ function logout() {
                                 <p class="text-xs font-bold text-slate-900 leading-snug break-words">
                                     {{ fullName }}
                                 </p>
-                                <p class="text-[11px] text-slate-500 leading-tight mt-0.5 truncate">
+                                <p class="text-[11px] text-slate-600 leading-tight mt-0.5 truncate">
                                     {{ currentUser.email }}
                                 </p>
                                 <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                                     <span
                                         v-if="userJabatan"
                                         title="Jabatan"
-                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide rounded bg-blue-50 text-blue-700 border border-blue-200/80"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-blue-50 text-blue-800 border border-blue-200/80"
                                     >
-                                        <Briefcase class="h-2.5 w-2.5 text-blue-600 shrink-0" />
+                                        <Briefcase class="h-2.5 w-2.5 text-blue-700 shrink-0" aria-hidden="true" />
                                         {{ userJabatan }}
                                     </span>
                                     <span
                                         title="Hak Akses"
-                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-white text-slate-700 border border-slate-200/80"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-white text-slate-700 border border-slate-200/80 uppercase"
                                     >
-                                        <Shield class="h-2.5 w-2.5 text-slate-500 shrink-0" />
+                                        <Shield class="h-2.5 w-2.5 text-slate-600 shrink-0" aria-hidden="true" />
                                         {{ formatRole(currentUser.role) }}
                                     </span>
                                 </div>
@@ -240,9 +263,9 @@ function logout() {
                                 @click="closeProfileMenu"
                                 title="Halaman Utama"
                                 aria-label="Halaman Utama"
-                                class="flex items-center justify-center h-9 w-10 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 shadow-2xs transition-all cursor-pointer shrink-0"
+                                class="flex items-center justify-center h-10 w-10 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
                             >
-                                <Home class="h-4 w-4 text-slate-600" />
+                                <Home class="h-4 w-4 text-slate-600" aria-hidden="true" />
                             </Link>
 
                             <Link
@@ -250,9 +273,9 @@ function logout() {
                                 @click="closeProfileMenu"
                                 title="Dashboard"
                                 aria-label="Dashboard"
-                                class="flex items-center justify-center h-9 w-10 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 shadow-2xs transition-all cursor-pointer shrink-0"
+                                class="flex items-center justify-center h-10 w-10 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
                             >
-                                <LayoutDashboard class="h-4 w-4 text-primary" />
+                                <LayoutDashboard class="h-4 w-4 text-primary" aria-hidden="true" />
                             </Link>
 
                             <Button
@@ -260,9 +283,9 @@ function logout() {
                                 variant="outline"
                                 @click="logout"
                                 title="Keluar"
-                                class="flex-1 h-9 px-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 bg-white shadow-2xs cursor-pointer transition-all rounded-lg"
+                                class="flex-1 h-10 px-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800 bg-white cursor-pointer transition-colors rounded-lg"
                             >
-                                <LogOut class="h-4 w-4 shrink-0" />
+                                <LogOut class="h-4 w-4 shrink-0" aria-hidden="true" />
                                 <span>Keluar</span>
                             </Button>
                         </div>

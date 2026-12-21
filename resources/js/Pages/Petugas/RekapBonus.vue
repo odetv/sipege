@@ -17,7 +17,6 @@ import {
     Building2,
     CreditCard,
     DollarSign,
-    Sparkles,
     Save,
     AlertCircle,
     Clock,
@@ -347,8 +346,7 @@ function handleSimpanBonus() {
                     isSaving.value = false;
                     showToast("Data presensi & bonus petugas berhasil disimpan ke database!");
                 },
-                onError: (errors) => {
-                    console.error("Gagal simpan bonus:", errors);
+                onError: () => {
                     isSaving.value = false;
                     showToast("Gagal menyimpan data bonus: Silakan periksa kembali data.");
                 },
@@ -357,8 +355,7 @@ function handleSimpanBonus() {
                 },
             }
         );
-    } catch (e) {
-        console.error("Error simpan bonus:", e);
+    } catch {
         showToast("Terjadi kesalahan saat menyimpan data bonus.");
         isSaving.value = false;
     }
@@ -784,7 +781,6 @@ async function downloadHariIniDirect() {
 
         showToast(`Buku Tanda Terima Bonus Hari Ini (${formatTanggalIndo(todayStr.value)}) berhasil didownload!`);
     } catch (e) {
-        console.error("Gagal export bonus hari ini:", e);
         showToast("Gagal mengunduh file Excel: " + (e?.message || e));
     } finally {
         isExporting.value = false;
@@ -870,7 +866,6 @@ async function handleExecuteExport() {
 
         closeExportModal();
     } catch (e) {
-        console.error("Gagal export:", e);
         showToast("Gagal mengunduh file: " + (e?.message || e));
     } finally {
         isExporting.value = false;
@@ -912,7 +907,6 @@ async function downloadSlipBonusDirect() {
         const labelHasil = days === 1 ? `Hari Ini (${formatTanggalIndo(startStr)})` : `${days} Hari`;
         showToast(`Slip Bonus Mitra PDF (${labelHasil}) berhasil didownload!`);
     } catch (e) {
-        console.error("Gagal export Slip Bonus PDF:", e);
         showToast("Gagal mengunduh Slip Bonus PDF: " + (e?.message || e));
     } finally {
         isExporting.value = false;
@@ -986,18 +980,18 @@ async function downloadSlipBonusSinglePetugas(p) {
                             </h1>
                             <span
                                 v-if="isDirty"
-                                class="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200 animate-pulse"
+                                class="px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200"
                             >
                                 Belum Disimpan
                             </span>
                             <span
                                 v-else
-                                class="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                class="px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200"
                             >
                                 Tersimpan
                             </span>
                         </div>
-                        <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5 truncate">
+                        <p class="text-[11px] sm:text-xs text-slate-600 mt-0.5 truncate">
                             Otomatis sinkron dengan Rekap Kehadiran, dapat disesuaikan per hari dan disimpan
                         </p>
                     </div>
@@ -1033,6 +1027,7 @@ async function downloadSlipBonusSinglePetugas(p) {
                             type="button"
                             @click="isExportMenuOpen = !isExportMenuOpen"
                             :disabled="isExporting"
+                            aria-label="Opsi pilihan unduh rekap bonus"
                             class="inline-flex items-center px-1.5 sm:px-2 rounded-r-lg bg-emerald-700 hover:bg-emerald-800 text-white border-l border-emerald-500/60 text-xs transition-colors cursor-pointer disabled:opacity-50"
                             title="Opsi Pilihan Download"
                         >
@@ -1334,38 +1329,37 @@ async function downloadSlipBonusSinglePetugas(p) {
 
                 <!-- Mobile Swipe Hint -->
                 <div class="sm:hidden px-3.5 py-1.5 bg-emerald-50/70 border-b border-emerald-100 flex items-center justify-between text-[11px] text-emerald-800 font-medium">
-                    <span>👉 Geser tabel ke kanan untuk melihat rincian tanggal & honor</span>
+                    <span>Geser tabel ke kanan untuk melihat rincian tanggal &amp; honor</span>
                 </div>
 
                 <!-- Kontainer Tabel Horizontal Scroll -->
                 <div class="overflow-x-auto relative">
                     <table class="w-full text-left text-xs border-collapse min-w-[1100px]">
-                        <!-- Table Head: Baris 1 Visualisasi Rentang Terpilih -->
+                        <!-- Table Head -->
                         <thead class="sticky top-0 z-20">
-                            <!-- Strip Indikator Rentang Tanggal Terpilih Menyatu di Header -->
+                            <!-- Strip Indikator Rentang Tanggal Terpilih -->
                             <tr class="border-b border-emerald-700/60 text-white">
-                                <th colspan="3" class="py-1 px-3 bg-slate-800 text-slate-200 text-[10px] font-bold uppercase tracking-wider sticky left-0 z-30 border-r border-slate-700">
+                                <th colspan="3" class="py-1 px-3 bg-slate-800 text-slate-200 text-[10px] font-bold sticky left-0 z-30 border-r border-slate-700">
                                     Informasi Personil
                                 </th>
                                 <th
                                     :colspan="dateColumns.length"
-                                    class="py-1 px-2 text-center bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800 text-[11px] font-black tracking-wider uppercase border-r border-emerald-600 shadow-inner"
+                                    class="py-1 px-2 text-center bg-emerald-700 text-[11px] font-black border-r border-emerald-600"
                                 >
-                                    Rentang Kalender Terpilih: {{ formatTanggalIndo(tanggalMulai) }} – {{ formatTanggalIndo(tanggalSelesai) }} ({{ dateColumns.length }} Hari Kerja)
+                                    Rentang Kalender Terpilih: {{ formatTanggalIndo(tanggalMulai) }} - {{ formatTanggalIndo(tanggalSelesai) }} ({{ dateColumns.length }} Hari Kerja)
                                 </th>
-                                <th colspan="10" class="py-1 px-2 text-center bg-slate-800 text-slate-200 text-[10px] font-bold uppercase tracking-wider">
-                                    Rekapitulasi Akumulasi & Hak Honor
+                                <th colspan="10" class="py-1 px-2 text-center bg-slate-800 text-slate-200 text-[10px] font-bold">
+                                    Rekapitulasi Akumulasi &amp; Hak Honor
                                 </th>
                             </tr>
 
-                            <!-- Baris 2: Kolom Header Utama -->
+                            <!-- Kolom Header Utama -->
                             <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
-                                <!-- Kolom Tetap Kiri: No, Personil & Divisi, Tarif -->
                                 <th class="py-2.5 px-2.5 w-9 text-center sticky left-0 bg-slate-100 z-30 border-r border-slate-200 font-bold">
                                     No
                                 </th>
                                 <th class="py-2.5 px-3 min-w-[170px] sm:min-w-[210px] sticky left-9 bg-slate-100 z-30 border-r border-slate-200 font-bold">
-                                    Personil & Divisi
+                                    Personil &amp; Divisi
                                 </th>
                                 <th class="py-2.5 px-3 text-right min-w-[100px] border-r border-slate-200 font-bold">
                                     Tarif Harian
@@ -1376,20 +1370,20 @@ async function downloadSlipBonusSinglePetugas(p) {
                                     v-for="dt in dateColumns"
                                     :key="dt.dateStr"
                                     :class="[
-                                        'py-2 px-1 text-center min-w-[38px] max-w-[42px] border-r select-none group transition-colors',
+                                        'py-2 px-1 text-center min-w-[38px] max-w-[42px] border-r group transition-colors',
                                         dt.dateStr === todayStr
                                             ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
                                             : (dt.isWeekend ? 'bg-amber-50/70 border-amber-200/60 text-slate-700' : 'bg-emerald-50/50 border-emerald-200/50 text-slate-700'),
                                     ]"
-                                    :title="`${dt.dayName}, ${dt.dateStr}${dt.dateStr === todayStr ? ' (HARI INI)' : ''} (Klik tanggal untuk ganti status: H ➜ ½ ➜ L ➜ I ➜ S ➜ TK ➜ Kosong)`"
+                                    :title="`${dt.dayName}, ${dt.dateStr}${dt.dateStr === todayStr ? ' (HARI INI)' : ''} (Klik tanggal untuk ganti status)`"
                                 >
                                     <div class="flex flex-col items-center">
                                         <span
                                             :class="[
-                                                'text-[9px] font-bold uppercase tracking-tight',
+                                                'text-[10px] font-bold',
                                                 dt.dateStr === todayStr
                                                     ? 'text-emerald-100 font-black'
-                                                    : (dt.isSunday ? 'text-rose-600' : 'text-slate-500'),
+                                                    : (dt.isSunday ? 'text-rose-700' : 'text-slate-600'),
                                             ]"
                                         >
                                             {{ dt.dayName }}
@@ -1403,7 +1397,7 @@ async function downloadSlipBonusSinglePetugas(p) {
                                                     ? 'bg-white text-emerald-800 hover:bg-emerald-100 ring-2 ring-emerald-300'
                                                     : 'hover:bg-emerald-200/70 hover:text-emerald-900',
                                             ]"
-                                            :title="`Klik tanggal ${dt.dayNum} untuk ganti status seluruh personil: H ➜ ½ ➜ L ➜ I ➜ S ➜ TK ➜ Kosong`"
+                                            :title="`Klik tanggal ${dt.dayNum} untuk ganti status seluruh personil`"
                                         >
                                             {{ dt.dayNum }}
                                         </button>
@@ -1457,12 +1451,13 @@ async function downloadSlipBonusSinglePetugas(p) {
                                     ]"
                                 >
                                     <!-- No (Sticky Left) -->
-                                    <td class="py-2.5 px-2 text-center font-medium text-slate-500 sticky left-0 bg-white z-10 border-r border-slate-200 text-xs">
+                                    <td class="py-2.5 px-2 text-center font-medium text-slate-600 sticky left-0 bg-white z-10 border-r border-slate-200 text-xs">
                                         <div class="flex items-center justify-center gap-0.5">
                                             <button
                                                 type="button"
                                                 @click="toggleExpandPetugas(p.id)"
-                                                class="p-0.5 rounded hover:bg-emerald-100 text-slate-400 hover:text-emerald-700 transition-colors cursor-pointer"
+                                                aria-label="Buka atau tutup rincian log harian bonus"
+                                                class="p-0.5 rounded hover:bg-emerald-100 text-slate-500 hover:text-emerald-700 transition-colors cursor-pointer"
                                                 :title="isPetugasExpanded(p.id) ? 'Tutup Rincian Harian' : 'Buka Rincian Log Harian Bonus'"
                                             >
                                                 <ChevronDown
@@ -1478,13 +1473,14 @@ async function downloadSlipBonusSinglePetugas(p) {
                                     <td class="py-2.5 px-3 sticky left-9 bg-white z-10 border-r border-slate-200">
                                         <div class="min-w-0">
                                             <div class="flex items-center justify-between gap-1">
-                                                <p
-                                                    class="font-bold text-slate-900 truncate leading-snug text-xs cursor-pointer hover:text-emerald-700 transition-colors"
+                                                <button
+                                                    type="button"
+                                                    class="font-bold text-slate-900 truncate leading-snug text-xs cursor-pointer hover:text-emerald-700 transition-colors text-left"
                                                     @click="toggleExpandPetugas(p.id)"
                                                     :title="isPetugasExpanded(p.id) ? 'Klik untuk tutup rincian harian' : 'Klik untuk lihat rincian log per hari'"
                                                 >
                                                     {{ p.nama }}
-                                                </p>
+                                                </button>
                                                 <span
                                                     v-if="isPetugasExpanded(p.id)"
                                                     class="px-1.5 py-0.2 rounded text-[8.5px] font-bold bg-emerald-100 text-emerald-800 shrink-0"
@@ -1615,16 +1611,18 @@ async function downloadSlipBonusSinglePetugas(p) {
                                         <div class="flex items-center justify-center gap-1">
                                             <button
                                                 type="button"
+                                                aria-label="Toggle rincian log harian bonus"
                                                 @click="toggleExpandPetugas(p.id)"
-                                                class="p-1 rounded-md text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+                                                class="p-1 rounded-md text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
                                                 :title="isPetugasExpanded(p.id) ? 'Tutup Rincian Harian' : 'Buka Rincian Log Harian Bonus'"
                                             >
                                                 <ChevronDown class="h-3.5 w-3.5 transition-transform" :class="{ 'rotate-180 text-emerald-600': isPetugasExpanded(p.id) }" />
                                             </button>
                                             <button
                                                 type="button"
+                                                aria-label="Lihat rincian slip bonus petugas"
                                                 @click="openDetailModal(p)"
-                                                class="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                                                class="p-1 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                                                 title="Rincian Slip Bonus Petugas"
                                             >
                                                 <Eye class="h-4 w-4" />
@@ -1636,12 +1634,12 @@ async function downloadSlipBonusSinglePetugas(p) {
                                 <!-- Baris Accordion Rincian Harian Bonus Petugas -->
                                 <tr
                                     v-if="isPetugasExpanded(p.id)"
-                                    class="bg-gradient-to-r from-emerald-50/40 via-teal-50/20 to-slate-50 border-b-2 border-emerald-300"
+                                    class="bg-slate-50 border-b-2 border-emerald-300"
                                 >
                                     <td :colspan="10 + dateColumns.length" class="p-3 sm:p-4">
                                         <div class="bg-white rounded-xl border border-emerald-200 shadow-xs overflow-hidden">
                                             <!-- Header Box Accordion -->
-                                            <div class="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex flex-wrap items-center justify-between gap-2">
+                                            <div class="px-4 py-2.5 bg-emerald-700 text-white flex flex-wrap items-center justify-between gap-2">
                                                 <div class="flex items-center gap-2">
                                                     <Coins class="h-4 w-4 text-emerald-200 shrink-0" />
                                                     <span class="font-bold text-xs">
@@ -1839,7 +1837,7 @@ async function downloadSlipBonusSinglePetugas(p) {
 
                 <!-- Mobile Swipe Hint -->
                 <div class="sm:hidden px-3.5 py-1.5 bg-amber-50/70 border-b border-amber-100 flex items-center justify-between text-[11px] text-amber-800 font-medium">
-                    <span>👉 Geser tabel ke kanan untuk melihat rincian snapshot bonus</span>
+                    <span>Geser tabel ke kanan untuk melihat rincian snapshot bonus</span>
                 </div>
 
                 <div class="overflow-x-auto max-h-[600px] overflow-y-auto">
@@ -1920,22 +1918,27 @@ async function downloadSlipBonusSinglePetugas(p) {
                 </div>
             </div>
 
-            <!-- ─── MODAL EXPORT DOKUMEN EXCEL REKAP BONUS ─────────────────── -->
+            <!-- MODAL EXPORT DOKUMEN EXCEL REKAP BONUS -->
             <Teleport to="body">
                 <div
                     v-if="isExportModalOpen"
-                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="rekap-bonus-export-title"
+                    @keydown.esc="closeExportModal"
+                    @click.self="closeExportModal"
+                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/80 flex items-center justify-center p-4"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+                    <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
                         <!-- Modal Header -->
-                        <div class="px-5 py-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-teal-700 text-white flex items-center justify-between">
+                        <div class="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between">
                             <div class="flex items-center gap-2.5">
-                                <div class="p-2 rounded-xl bg-white/10 backdrop-blur-xs">
+                                <div class="p-2 rounded-xl bg-emerald-800 border border-emerald-600">
                                     <FileSpreadsheet class="h-5 w-5 text-emerald-200" />
                                 </div>
                                 <div>
-                                    <h3 class="text-sm font-bold leading-tight">
+                                    <h3 id="rekap-bonus-export-title" class="text-sm font-bold leading-tight">
                                         {{ exportDocType === 'ttd_harian' ? 'Download Buku Tanda Terima Bonus Harian' : 'Download Rekapitulasi Hak Bonus Petugas' }}
                                     </h3>
                                     <p class="text-[11px] text-emerald-100">
@@ -1945,17 +1948,17 @@ async function downloadSlipBonusSinglePetugas(p) {
                             </div>
                             <button
                                 type="button"
+                                aria-label="Tutup modal unduh excel rekap bonus"
                                 @click="closeExportModal"
-                                class="p-1 rounded-lg text-emerald-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                                class="p-1 rounded-lg text-emerald-100 hover:text-white hover:bg-emerald-800 transition-colors cursor-pointer"
                             >
                                 <X class="h-4 w-4" />
                             </button>
                         </div>
 
                         <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
-                            <!-- Pilihan Jenis Dokumen Excel -->
                             <div class="space-y-1.5">
-                                <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                                <label class="text-xs font-bold text-slate-700">
                                     Pilih Jenis Dokumen Excel
                                 </label>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2143,26 +2146,32 @@ async function downloadSlipBonusSinglePetugas(p) {
                 </div>
             </Teleport>
 
-            <!-- ─── MODAL DETAIL SLIP BONUS PETUGAS ───────────────────────── -->
+            <!-- MODAL DETAIL SLIP BONUS PETUGAS -->
             <Teleport to="body">
                 <div
                     v-if="isDetailModalOpen && detailPetugas"
-                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="detail-slip-bonus-title"
+                    @keydown.esc="closeDetailModal"
+                    @click.self="closeDetailModal"
+                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/80 flex items-center justify-center p-4"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
-                        <div class="px-5 py-4 bg-gradient-to-r from-amber-600 to-emerald-700 text-white flex items-center justify-between">
+                    <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
+                        <div class="px-5 py-4 bg-emerald-800 text-white flex items-center justify-between">
                             <div class="flex items-center gap-2.5">
                                 <Coins class="h-5 w-5 text-amber-200" />
                                 <div>
-                                    <h3 class="text-sm font-bold">Rincian Slip Hak Bonus Petugas</h3>
-                                    <p class="text-[11px] text-amber-100">Slip perhitungan insentif operasional personil SPPG</p>
+                                    <h3 id="detail-slip-bonus-title" class="text-sm font-bold">Rincian Slip Hak Bonus Petugas</h3>
+                                    <p class="text-[11px] text-emerald-100">Slip perhitungan insentif operasional personil SPPG</p>
                                 </div>
                             </div>
                             <button
                                 type="button"
+                                aria-label="Tutup modal rincian slip bonus"
                                 @click="closeDetailModal"
-                                class="p-1 rounded-lg text-amber-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                                class="p-1 rounded-lg text-emerald-100 hover:text-white hover:bg-emerald-700 transition-colors cursor-pointer"
                             >
                                 <X class="h-4 w-4" />
                             </button>

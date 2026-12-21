@@ -56,7 +56,7 @@ function getCategoryBadge(kategori) {
             <table class="w-full text-left border-collapse">
                 <thead>
                     <tr
-                        class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500"
+                        class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600"
                     >
                         <th class="py-3 px-3 text-center w-12">No</th>
                         <th class="py-3 px-4 min-w-[200px]">Kelompok & NPSN</th>
@@ -79,7 +79,7 @@ function getCategoryBadge(kategori) {
                         class="hover:bg-slate-50/80 transition-colors"
                     >
                         <td
-                            class="py-3 px-3 text-center font-medium text-slate-400"
+                            class="py-3 px-3 text-center font-medium text-slate-600"
                         >
                             {{ index + 1 }}
                         </td>
@@ -90,16 +90,16 @@ function getCategoryBadge(kategori) {
                                 {{ item.nama_kelompok }}
                             </div>
                             <div
-                                class="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5"
+                                class="text-[11px] text-slate-600 flex items-center gap-1.5 mt-0.5"
                             >
-                                <span class="font-semibold text-slate-600"
+                                <span class="font-semibold text-slate-700"
                                     >{{ item.tipe_identitas || "NPSN" }}:</span
                                 >
                                 <span>{{ item.kode_identitas || "-" }}</span>
                                 <span
                                     v-if="item.jenis_kepemilikan"
-                                    class="text-slate-400"
-                                    >• {{ item.jenis_kepemilikan }}</span
+                                    class="text-slate-500"
+                                    >/ {{ item.jenis_kepemilikan }}</span
                                 >
                             </div>
                         </td>
@@ -123,7 +123,7 @@ function getCategoryBadge(kategori) {
                                 :title="item.alamat_lengkap"
                             >
                                 <MapPin
-                                    class="h-3 w-3 text-slate-400 shrink-0"
+                                    class="h-3 w-3 text-slate-500 shrink-0"
                                 />
                                 <span class="truncate">{{
                                     item.desa_kelurahan || "-"
@@ -136,8 +136,8 @@ function getCategoryBadge(kategori) {
                             <div class="font-bold text-slate-800">
                                 {{ formatNumber(item.total_penerima) }}
                             </div>
-                            <div class="text-[10px] text-slate-400">
-                                L: {{ item.total_laki_laki }} • P:
+                            <div class="text-[10px] text-slate-600">
+                                L: {{ item.total_laki_laki }} / P:
                                 {{ item.total_perempuan }}
                             </div>
                         </td>
@@ -178,7 +178,7 @@ function getCategoryBadge(kategori) {
                                 {{ item.nama_pic || "-" }}
                             </div>
                             <div
-                                class="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5"
+                                class="text-[11px] text-slate-600 flex items-center gap-1 mt-0.5"
                             >
                                 <Phone
                                     class="h-3 w-3 text-emerald-600 shrink-0"
@@ -191,7 +191,7 @@ function getCategoryBadge(kategori) {
                                 >
                                     {{ item.telepon_pic }}
                                 </a>
-                                <span v-else class="text-slate-400">-</span>
+                                <span v-else class="text-slate-500">-</span>
                             </div>
                         </td>
 
@@ -199,7 +199,7 @@ function getCategoryBadge(kategori) {
                         <td class="py-3 px-3 text-center">
                             <span
                                 :class="[
-                                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border',
                                     item.status_distribusi === 'Terkirim'
                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                         : 'bg-blue-50 text-blue-700 border-blue-200',
@@ -218,9 +218,10 @@ function getCategoryBadge(kategori) {
                         <td class="py-3 px-3 text-center">
                             <button
                                 type="button"
+                                aria-label="Lihat rincian kelompok"
                                 @click="$emit('openDetail', item)"
                                 title="Lihat Rincian Kelompok"
-                                class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-emerald-700 transition-colors cursor-pointer"
+                                class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-emerald-700 transition-colors cursor-pointer"
                             >
                                 <Eye class="h-4 w-4" />
                             </button>
@@ -231,18 +232,18 @@ function getCategoryBadge(kategori) {
                     <tr v-if="!items || items.length === 0">
                         <td
                             colspan="12"
-                            class="py-12 text-center text-slate-400"
+                            class="py-12 text-center text-slate-600"
                         >
                             <div
                                 class="flex flex-col items-center justify-center gap-2"
                             >
-                                <Building2 class="h-10 w-10 text-slate-300" />
+                                <Building2 class="h-10 w-10 text-slate-400" />
                                 <div
-                                    class="text-sm font-semibold text-slate-600"
+                                    class="text-sm font-semibold text-slate-700"
                                 >
                                     Tidak ada data distribusi ditemukan
                                 </div>
-                                <div class="text-xs text-slate-400">
+                                <div class="text-xs text-slate-600">
                                     Coba ubah kata kunci pencarian atau
                                     sesuaikan filter rentang tanggal.
                                 </div>

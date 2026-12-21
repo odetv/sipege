@@ -85,13 +85,13 @@ function formatNumber(num) {
                 <Users class="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div class="min-w-0 flex-1">
-                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">
                     Penerima Terpilih
                 </p>
                 <p class="text-base sm:text-xl font-black text-slate-900 leading-tight">
-                    {{ displaySelected }} <span class="text-xs font-normal text-slate-400">/ {{ displayTotalRows }} Titik</span>
+                    {{ displaySelected }} <span class="text-xs font-normal text-slate-600">/ {{ displayTotalRows }} Titik</span>
                 </p>
-                <p class="text-[9.5px] sm:text-[10px] text-slate-500 mt-0.5 truncate">
+                <p class="text-[9.5px] sm:text-[10px] text-slate-600 mt-0.5 truncate">
                     Total {{ formatNumber(displayJiwa) }} PM Terlayani
                 </p>
             </div>
@@ -103,13 +103,13 @@ function formatNumber(num) {
                 <Building2 class="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div class="min-w-0 flex-1">
-                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">
                     Satuan Pendidikan
                 </p>
                 <p class="text-xs sm:text-base font-bold text-slate-900 leading-tight truncate">
                     {{ formatRupiah(displaySekolah) }}
                 </p>
-                <p class="text-[9.5px] sm:text-[10px] text-blue-600 font-medium mt-0.5 truncate">
+                <p class="text-[9.5px] sm:text-[10px] text-blue-700 font-medium mt-0.5 truncate">
                     {{ props.stats?.total_sekolah ?? 0 }} Satuan Pendidikan
                 </p>
             </div>
@@ -121,7 +121,7 @@ function formatNumber(num) {
                 <HeartPulse class="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div class="min-w-0 flex-1">
-                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">
                     Kader Posyandu
                 </p>
                 <p class="text-xs sm:text-base font-bold text-slate-900 leading-tight truncate">

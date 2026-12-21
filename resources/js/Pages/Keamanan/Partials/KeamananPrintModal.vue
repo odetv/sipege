@@ -72,33 +72,37 @@ const securitySigners = computed(() => {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/70 backdrop-blur-xs overflow-y-auto print:p-0 print:bg-white print:static"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="keamanan-print-modal-title"
+            @keydown.esc="emit('close')"
+            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 overflow-y-auto print:p-0 print:bg-white print:static"
             style="z-index: 99999;"
         >
             <div
-                class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden my-auto flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-none print:w-full print:rounded-none"
+                class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-4xl overflow-hidden my-auto flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-none print:w-full print:rounded-none"
             >
-                <!-- Modal Bar (Hidden on print) -->
                 <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0 print:hidden">
                     <div class="flex items-center gap-2">
-                        <Printer class="h-4 w-4 text-emerald-400" />
-                        <span class="text-sm font-bold">Cetak Berita Acara &amp; Jurnal Mutasi Keamanan SPPG (24 Jam)</span>
+                        <Printer class="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                        <span id="keamanan-print-modal-title" class="text-sm font-bold">Cetak Berita Acara &amp; Jurnal Mutasi Keamanan SPPG (24 Jam)</span>
                     </div>
                     <div class="flex items-center gap-2">
                         <button
                             type="button"
                             @click="printDocument"
-                            class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                            class="h-9 px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
                         >
-                            <Printer class="h-3.5 w-3.5" />
+                            <Printer class="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Cetak Sekarang</span>
                         </button>
                         <button
                             type="button"
+                            aria-label="Tutup jendela cetak"
                             @click="emit('close')"
-                            class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                            class="h-9 w-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                         >
-                            <X class="h-4 w-4" />
+                            <X class="h-4 w-4" aria-hidden="true" />
                         </button>
                     </div>
                 </div>

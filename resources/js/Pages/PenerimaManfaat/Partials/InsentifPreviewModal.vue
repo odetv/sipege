@@ -35,18 +35,22 @@ function formatRupiah(val) {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="insentif-preview-modal-title"
+            @keydown.esc="$emit('close')"
+            class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
             style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
         >
-        <div class="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[85vh]">
+        <div class="relative w-full max-w-3xl bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
             <!-- Modal Header -->
-            <div class="px-6 py-4 bg-gradient-to-r from-slate-900 to-emerald-900 text-white flex items-center justify-between shrink-0">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
                 <div class="flex items-center gap-3">
-                    <div class="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center backdrop-blur-md">
+                    <div class="h-10 w-10 rounded-xl bg-slate-800 flex items-center justify-center border border-slate-700">
                         <CreditCard class="h-5 w-5 text-emerald-300" />
                     </div>
                     <div>
-                        <h3 class="text-base font-bold tracking-tight">Pratinjau Batch BNI Direct (Inhouse)</h3>
+                        <h3 id="insentif-preview-modal-title" class="text-base font-bold tracking-tight">Pratinjau Batch BNI Direct (Inhouse)</h3>
                         <p class="text-xs text-slate-300">
                             Verifikasi parameter transfer sebelum mengunduh file format .CSV
                         </p>
@@ -55,6 +59,7 @@ function formatRupiah(val) {
                 <button
                     type="button"
                     @click="$emit('close')"
+                    aria-label="Tutup modal pratinjau batch BNI Direct"
                     class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                 >
                     <X class="h-5 w-5" />
@@ -66,19 +71,19 @@ function formatRupiah(val) {
                 <!-- Summary Parameters Box -->
                 <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                     <div>
-                        <div class="text-[10px] font-bold uppercase text-slate-400">Rekening Debet</div>
+                        <div class="text-[11px] font-bold text-slate-600">Rekening Debet</div>
                         <div class="font-mono font-bold text-slate-800 mt-0.5">{{ rekDebet || '-' }}</div>
                     </div>
                     <div>
-                        <div class="text-[10px] font-bold uppercase text-slate-400">Tgl Transaksi</div>
+                        <div class="text-[11px] font-bold text-slate-600">Tgl Transaksi</div>
                         <div class="font-semibold text-slate-800 mt-0.5">{{ tglTransaksi || '-' }}</div>
                     </div>
                     <div>
-                        <div class="text-[10px] font-bold uppercase text-slate-400">Total Transaksi</div>
+                        <div class="text-[11px] font-bold text-slate-600">Total Transaksi</div>
                         <div class="font-bold text-slate-800 mt-0.5">{{ items.length }} Records</div>
                     </div>
                     <div>
-                        <div class="text-[10px] font-bold uppercase text-slate-400">Total Amount</div>
+                        <div class="text-[11px] font-bold text-slate-600">Total Amount</div>
                         <div class="font-extrabold text-emerald-700 mt-0.5">{{ formatRupiah(totalAmount) }}</div>
                     </div>
                 </div>
@@ -96,7 +101,7 @@ function formatRupiah(val) {
                 <div class="border border-slate-200 rounded-xl overflow-hidden">
                     <div class="max-h-64 overflow-y-auto">
                         <table class="w-full text-left border-collapse text-xs">
-                            <thead class="bg-slate-100/80 sticky top-0 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-600">
+                            <thead class="bg-slate-100 sticky top-0 border-b border-slate-200 text-xs font-bold text-slate-700">
                                 <tr>
                                     <th class="py-2 px-3 text-center w-8">No</th>
                                     <th class="py-2 px-3">Rekening Tujuan</th>
@@ -107,7 +112,7 @@ function formatRupiah(val) {
                             </thead>
                             <tbody class="divide-y divide-slate-100">
                                 <tr v-for="(it, idx) in items" :key="idx" class="hover:bg-slate-50">
-                                    <td class="py-2 px-3 text-center text-slate-400">{{ idx + 1 }}</td>
+                                    <td class="py-2 px-3 text-center text-slate-600">{{ idx + 1 }}</td>
                                     <td class="py-2 px-3 font-mono font-medium text-slate-800">{{ it.nomor_rekening }}</td>
                                     <td class="py-2 px-3 font-semibold text-slate-800">{{ it.nama_pemilik_rekening || it.nama_pic }}</td>
                                     <td class="py-2 px-3 text-slate-600">{{ it.nama_kelompok }} ({{ it.tipe_penerima }})</td>
@@ -121,7 +126,7 @@ function formatRupiah(val) {
 
             <!-- Modal Footer -->
             <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
-                <div class="text-xs text-slate-500">
+                <div class="text-xs text-slate-600">
                     Format file sesuai standard BNI Direct Upload Inhouse (20 kolom, CRLF).
                 </div>
                 <div class="flex items-center gap-2">

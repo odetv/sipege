@@ -8,7 +8,6 @@ import {
     Filter,
     Building2,
     Truck,
-    Sparkles,
 } from "lucide-vue-next";
 import DateRangePicker from "@/Components/DateRangePicker.vue";
 
@@ -64,18 +63,17 @@ function handleDateRangeChange(range) {
 <template>
     <div class="space-y-4">
         <!-- Top Banner Header -->
-        <div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-700 via-teal-700 to-cyan-800 p-6 shadow-lg text-white">
-            <div class="absolute -right-8 -top-8 h-40 w-40 rounded-full bg-white/10 blur-2xl pointer-events-none"></div>
-            <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="rounded-2xl bg-emerald-800 p-6 shadow-sm text-white">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div class="space-y-1.5">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold tracking-wide text-emerald-100 border border-white/20">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-white/15 text-xs font-semibold tracking-wide text-emerald-100 border border-white/20">
                         <Truck class="h-3.5 w-3.5" />
                         <span>Sistem Logistik & Distribusi MBG</span>
                     </div>
                     <h1 class="text-2xl lg:text-3xl font-extrabold tracking-tight">
                         Rekapitulasi Distribusi Penerima Manfaat
                     </h1>
-                    <p class="text-sm text-emerald-100/90 max-w-2xl">
+                    <p class="text-sm text-emerald-100 max-w-2xl">
                         Monitoring alokasi porsi harian dan periodik untuk Satuan Pendidikan (TK, SD, SMP, dsb.) dan Posyandu secara presisi.
                     </p>
                 </div>
@@ -119,7 +117,7 @@ function handleDateRangeChange(range) {
                 <div class="flex flex-wrap items-center gap-2.5">
                     <!-- Single Date (Hari Ini) -->
                     <div v-if="mode === 'hari_ini'" class="flex items-center gap-2">
-                        <span class="text-xs font-semibold text-slate-500">Tanggal:</span>
+                        <span class="text-xs font-semibold text-slate-600">Tanggal:</span>
                         <input
                             type="date"
                             :value="tanggalMulai"
@@ -130,7 +128,7 @@ function handleDateRangeChange(range) {
 
                     <!-- Periode Selector -->
                     <div v-else-if="mode === 'periodik' || mode === 'bulanan'" class="flex items-center gap-2">
-                        <span class="text-xs font-semibold text-slate-500">Siklus Periode:</span>
+                        <span class="text-xs font-semibold text-slate-600">Siklus Periode:</span>
                         <select
                             :value="periodeId"
                             @change="$emit('update:periodeId', $event.target.value); $emit('applyFilters')"
@@ -160,9 +158,10 @@ function handleDateRangeChange(range) {
 
                     <button
                         type="button"
+                        aria-label="Reset filter"
                         @click="$emit('resetFilters')"
                         title="Reset Filter"
-                        class="p-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors cursor-pointer"
+                        class="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-800 transition-colors cursor-pointer"
                     >
                         <RefreshCw class="h-4 w-4" />
                     </button>
@@ -179,7 +178,7 @@ function handleDateRangeChange(range) {
                         type="button"
                         @click="$emit('update:kategori', pill.id); $emit('applyFilters')"
                         :class="[
-                            'px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer',
+                            'px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
                             kategori === pill.id
                                 ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-transparent',
@@ -191,13 +190,14 @@ function handleDateRangeChange(range) {
 
                 <!-- Instant Search Input -->
                 <div class="relative w-full sm:w-72">
-                    <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                    <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
                     <input
                         type="text"
                         :value="search"
                         @input="$emit('update:search', $event.target.value)"
                         placeholder="Cari sekolah, posyandu, PIC..."
-                        class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                        aria-label="Cari sekolah, posyandu, atau PIC"
+                        class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder-slate-500 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                     />
                 </div>
             </div>

@@ -13,7 +13,6 @@ import Modal from "@/Components/Modal.vue";
 import {
     FileSpreadsheet,
     Calendar,
-    Sparkles,
     ShieldAlert,
     AlertTriangle,
     AlertCircle,
@@ -819,9 +818,9 @@ function parsePastedSubMenuText(text) {
     return rawItems
         .map((item) => {
             let str = item.trim();
-            // Bersihkan format numbering seperti "1.", "1)", "1 -", atau bullets "- ", "* ", "• "
+            // Bersihkan format numbering dan bullet
             str = str
-                .replace(/^([0-9]+[\.\)\-]\s*|[\-\*\•\–\—]\s*)/, "")
+                .replace(/^([0-9]+[\.\)\-]\s*|[\-\*\u2022\u2013\u2014]\s*)/, "")
                 .trim();
             return str;
         })
@@ -881,11 +880,8 @@ async function handleQuickPasteButtonClick() {
                 }
             }
         }
-    } catch (err) {
-        console.warn(
-            "Clipboard read blocked or not permitted, opening modal fallback:",
-            err,
-        );
+    } catch {
+        // Clipboard read blocked; fallback to manual paste dialog
     }
 
     pasteModalInputText.value = "";
@@ -3499,10 +3495,22 @@ function handleEditPerencanaan(wo) {
     updateUrlId(wo.uuid || wo.id);
 }
 
+const showDeleteWoConfirmModal = ref(false);
+const woToDeleteConfirm = ref(null);
+
 function handleDeleteWo(wo) {
-    if (!confirm(`Hapus Work Order ${wo.nomor_wo} (${wo.nama_menu})?`)) return;
-    router.delete(route("work-order.destroy", wo.id), {
+    woToDeleteConfirm.value = wo;
+    showDeleteWoConfirmModal.value = true;
+}
+
+function executeDeleteWoConfirm() {
+    if (!woToDeleteConfirm.value) return;
+    router.delete(route("work-order.destroy", woToDeleteConfirm.value.id), {
         preserveScroll: true,
+        onSuccess: () => {
+            showDeleteWoConfirmModal.value = false;
+            woToDeleteConfirm.value = null;
+        },
     });
 }
 
@@ -3736,33 +3744,32 @@ onUnmounted(() => {
             </div>
             <button
                 type="button"
+                aria-label="Tutup notifikasi berhasil"
                 @click="showSubmitSuccessAlert = false"
-                class="text-emerald-700 hover:text-emerald-900"
+                class="p-1.5 rounded-lg text-emerald-700 hover:text-emerald-900 cursor-pointer"
             >
-                <X class="h-4 w-4" />
+                <X class="h-4 w-4" aria-hidden="true" />
             </button>
         </div>
 
         <div
             v-if="showSubmitErrorAlert"
-            class="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-bold flex items-center justify-between gap-2 shadow-2xs animate-in fade-in"
+            class="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-bold flex items-center justify-between gap-2 shadow-2xs"
         >
             <div class="flex items-center gap-2">
-                <AlertCircle class="h-5 w-5 text-rose-600 shrink-0" />
+                <AlertCircle class="h-5 w-5 text-rose-600 shrink-0" aria-hidden="true" />
                 <span>{{ submitErrorMessage }}</span>
             </div>
             <button
                 type="button"
+                aria-label="Tutup notifikasi error"
                 @click="showSubmitErrorAlert = false"
-                class="text-rose-700 hover:text-rose-900"
+                class="p-1.5 rounded-lg text-rose-700 hover:text-rose-900 cursor-pointer"
             >
-                <X class="h-4 w-4" />
+                <X class="h-4 w-4" aria-hidden="true" />
             </button>
         </div>
 
-        <!-- ========================================================================= -->
-        <!-- 1. JIKA BELUM ADA WORK ORDER TERPILIH: TAMPILKAN PEMILIH WORK ORDER MANUAL -->
-        <!-- ========================================================================= -->
         <div v-if="!hasActiveManualWo" class="space-y-6">
             <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-2xs space-y-5">
                 <div class="flex items-center justify-between flex-wrap gap-3">
@@ -4141,16 +4148,16 @@ onUnmounted(() => {
                                     </div>
                                 </div>
 
-                                <!-- Input Trigger & Kalender Dropdown Popover -->
                                 <div class="relative">
-                                    <div
+                                    <button
+                                        type="button"
                                         @click="toggleDatePickerPopover"
-                                        class="w-full h-11 flex items-center justify-between gap-2 text-xs font-bold rounded-xl border px-3.5 bg-white cursor-pointer transition select-none shadow-2xs hover:border-primary/60"
+                                        class="w-full h-11 flex items-center justify-between gap-2 text-xs font-semibold rounded-xl border px-3.5 bg-white cursor-pointer transition-colors shadow-2xs hover:border-blue-400 text-left"
                                         :class="[
                                             validationErrors.tanggalRencana ||
                                             currentDateConflict
-                                                ? 'border-rose-400 ring-2 ring-rose-200 bg-rose-50/20 text-rose-950'
-                                                : 'border-slate-300 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 text-slate-800',
+                                                ? 'border-rose-400 ring-2 ring-rose-200 bg-rose-50/30 text-rose-950'
+                                                : 'border-slate-300 text-slate-800',
                                         ]"
                                         title="Klik untuk membuka kalender pemilihan tanggal"
                                     >
@@ -4161,12 +4168,13 @@ onUnmounted(() => {
                                                 class="h-4 w-4 shrink-0"
                                                 :class="
                                                     currentDateConflict
-                                                        ? 'text-rose-500'
-                                                        : 'text-primary'
+                                                        ? 'text-rose-600'
+                                                        : 'text-blue-700'
                                                 "
+                                                aria-hidden="true"
                                             />
                                             <span
-                                                class="font-extrabold truncate"
+                                                class="font-bold truncate"
                                             >
                                                 {{
                                                     formatTanggalIndo(
@@ -4175,7 +4183,7 @@ onUnmounted(() => {
                                                 }}
                                             </span>
                                             <span
-                                                class="text-[10px] text-slate-400 font-mono hidden sm:inline"
+                                                class="text-xs text-slate-600 font-mono hidden sm:inline"
                                             >
                                                 ({{ tanggalRencana }})
                                             </span>
@@ -4185,66 +4193,65 @@ onUnmounted(() => {
                                         >
                                             <span
                                                 v-if="currentDateConflict"
-                                                class="text-[9.5px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300"
+                                                class="text-xs font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300"
                                             >
                                                 Sudah Ada WO
                                             </span>
                                             <span
                                                 v-else
-                                                class="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                                class="text-xs font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300"
                                             >
                                                 Tersedia
                                             </span>
                                             <ChevronDown
-                                                class="h-3.5 w-3.5 text-slate-400 transition-transform duration-200"
+                                                class="h-3.5 w-3.5 text-slate-600 transition-transform duration-200"
                                                 :class="
                                                     showDatePickerPopover
-                                                        ? 'rotate-180 text-primary'
+                                                        ? 'rotate-180 text-blue-700'
                                                         : ''
                                                 "
+                                                aria-hidden="true"
                                             />
                                         </div>
-                                    </div>
+                                    </button>
 
-                                    <!-- Native date input fallback -->
                                     <input
                                         type="date"
                                         v-model="tanggalRencana"
                                         @change="onNativeDateChange"
                                         class="sr-only"
-                                        tabindex="-1"
-                                        aria-hidden="true"
+                                        aria-label="Pilih tanggal distribusi"
                                     />
 
-                                    <!-- POPOVER KALENDER INTERAKTIF DENGAN TANDA WO -->
                                     <div
                                         v-if="showDatePickerPopover"
-                                        class="absolute z-50 top-full left-0 mt-2 w-[320px] sm:w-[350px] bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 space-y-3 animate-in fade-in zoom-in-95 duration-150"
+                                        class="absolute z-50 top-full left-0 mt-2 w-[320px] sm:w-[350px] bg-white rounded-2xl shadow-lg border border-slate-200 p-4 space-y-3"
                                     >
-                                        <!-- Header Bulan & Navigasi -->
                                         <div
                                             class="flex items-center justify-between pb-2 border-b border-slate-100"
                                         >
                                             <button
                                                 type="button"
+                                                aria-label="Bulan sebelumnya"
                                                 @click.stop="prevPickerMonth"
-                                                class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 transition cursor-pointer"
+                                                class="p-2 rounded-lg hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
                                                 title="Bulan Sebelumnya"
                                             >
-                                                <ChevronLeft class="h-4 w-4" />
+                                                <ChevronLeft class="h-4 w-4" aria-hidden="true" />
                                             </button>
                                             <div
-                                                class="text-xs font-black text-slate-800 tracking-wide"
+                                                class="text-xs font-bold text-slate-800"
                                             >
                                                 {{ pickerMonthLabel }}
                                             </div>
                                             <button
                                                 type="button"
+                                                aria-label="Bulan berikutnya"
                                                 @click.stop="nextPickerMonth"
-                                                class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 transition cursor-pointer"
+                                                class="p-2 rounded-lg hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
                                                 title="Bulan Berikutnya"
                                             >
-                                                <ChevronRight class="h-4 w-4" />
+                                                <ChevronRight class="h-4 w-4" aria-hidden="true" />
                                             </button>
                                         </div>
 
@@ -4454,8 +4461,8 @@ onUnmounted(() => {
                                         class="text-[10.5px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer shrink-0 truncate max-w-[150px]"
                                         title="Gunakan Contoh"
                                     >
-                                        <Sparkles
-                                            class="h-3 w-3 shrink-0 text-amber-500"
+                                        <FileText
+                                            class="h-3 w-3 shrink-0 text-amber-600"
                                         />
                                         <span class="truncate"
                                             >Gunakan Contoh</span
@@ -4581,9 +4588,9 @@ onUnmounted(() => {
                                         >
                                     </div>
                                     <span
-                                        class="text-[10px] font-bold text-slate-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200 shrink-0"
+                                        class="text-xs font-semibold text-slate-800 bg-amber-100 px-2 py-0.5 rounded-md border border-amber-200 shrink-0"
                                     >
-                                        ⚡ Realtime Deteksi Alergi
+                                        Deteksi Alergi Langsung
                                     </span>
                                 </div>
                                 <div class="space-y-2">
@@ -4592,30 +4599,30 @@ onUnmounted(() => {
                                             al, alIdx
                                         ) in realTimeAllergyAlerts"
                                         :key="alIdx"
-                                        class="p-2.5 sm:px-3 sm:py-2 rounded-xl border bg-white shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-all"
+                                        class="p-2.5 sm:px-3 sm:py-2 rounded-xl border bg-white shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                                         :class="
                                             al.hasReplacement
-                                                ? 'border-emerald-300 bg-emerald-50/20'
-                                                : 'border-rose-300 bg-rose-50/20'
+                                                ? 'border-emerald-300 bg-emerald-50/30'
+                                                : 'border-rose-300 bg-rose-50/30'
                                         "
                                     >
-                                        <!-- Bagian Kiri/Atas: Sub Menu & Menu & Alergi -->
                                         <div
-                                            class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] min-w-0"
+                                            class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs min-w-0"
                                         >
                                             <span
-                                                class="font-black text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md text-[10px] shrink-0"
+                                                class="font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-md text-xs shrink-0"
                                             >
                                                 {{ al.subLabel }}
                                             </span>
                                             <span
-                                                class="font-extrabold text-slate-800 text-xs truncate max-w-[150px] sm:max-w-none"
+                                                class="font-bold text-slate-800 text-xs truncate max-w-[150px] sm:max-w-none"
                                             >
                                                 "{{ al.menuName }}"
                                             </span>
                                             <span
-                                                class="text-slate-400 font-bold shrink-0"
-                                                >➔</span
+                                                class="text-slate-600 font-bold shrink-0"
+                                                aria-hidden="true"
+                                                >/</span
                                             >
                                             <span
                                                 class="font-extrabold text-rose-700 bg-rose-100/70 border border-rose-200 px-2 py-0.5 rounded-md text-[10.5px] shrink-0"
@@ -4930,17 +4937,19 @@ onUnmounted(() => {
                                                 </select>
                                                 <button
                                                     type="button"
+                                                    aria-label="Hapus opsi alergi"
                                                     @click="
                                                         removePenggantiAlergi(
                                                             subKey,
                                                             alIdx,
                                                         )
                                                     "
-                                                    class="h-5 w-5 shrink-0 rounded bg-white hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center cursor-pointer"
+                                                    class="h-6 w-6 shrink-0 rounded bg-white hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center cursor-pointer"
                                                     title="Hapus opsi ini"
                                                 >
                                                     <Trash2
-                                                        class="h-2.5 w-2.5"
+                                                        class="h-3 w-3"
+                                                        aria-hidden="true"
                                                     />
                                                 </button>
                                             </div>
@@ -5080,30 +5089,29 @@ onUnmounted(() => {
                                         >
                                     </span>
 
-                                    <!-- Tombol Set Jam Default -->
                                     <button
                                         type="button"
                                         @click="resetJadwalOperasionalToDefault"
-                                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition-colors shadow-2xs cursor-pointer shrink-0"
+                                        class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors shadow-2xs cursor-pointer shrink-0"
                                         title="Isi seluruh jam kegiatan dengan jadwal standar operasional secara otomatis"
                                     >
-                                        <Sparkles
-                                            class="h-3.5 w-3.5 text-amber-500"
+                                        <Clock
+                                            class="h-3.5 w-3.5 text-amber-700"
+                                            aria-hidden="true"
                                         />
                                         <span>Gunakan Jam Default</span>
                                     </button>
                                 </div>
                             </div>
 
-                            <!-- Pengaturan Jumlah Sesi Operasional (Fleksibel) -->
-                            <div class="p-3.5 bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/50 rounded-xl border border-indigo-100 shadow-2xs space-y-2.5 text-xs">
+                            <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 shadow-2xs space-y-2.5 text-xs">
                                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                     <div class="flex items-center gap-2">
-                                        <Layers class="h-4 w-4 text-indigo-600 shrink-0" />
+                                        <Layers class="h-4 w-4 text-blue-700 shrink-0" aria-hidden="true" />
                                         <span class="font-bold text-slate-900">Pengaturan Jumlah Sesi:</span>
-                                        <span class="text-[11px] text-slate-500 hidden md:inline">Tambah atau kurangi sesi sesuai kebutuhan SPPG (1 sesi, 2 sesi, 3 sesi, dst).</span>
+                                        <span class="text-xs text-slate-600 hidden md:inline">Tambah atau kurangi sesi sesuai kebutuhan SPPG (1 sesi, 2 sesi, 3 sesi, dst).</span>
                                     </div>
-                                    <span class="text-[11px] text-indigo-700 font-bold bg-indigo-100/70 px-2 py-0.5 rounded-full shrink-0">
+                                    <span class="text-xs text-blue-800 font-semibold bg-blue-100 px-2 py-0.5 rounded-md shrink-0">
                                         Total {{ totalJadwalTarget }} Tahapan Operasional
                                     </span>
                                 </div>
@@ -5569,7 +5577,7 @@ onUnmounted(() => {
                                     @click="resetJadwalOperasionalToDefault"
                                     class="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-rose-100 text-xs font-extrabold text-indigo-700 border border-indigo-200 rounded-lg shrink-0 cursor-pointer shadow-2xs"
                                 >
-                                    <Sparkles class="h-3 w-3 text-amber-500" />
+                                    <Clock class="h-3 w-3 text-amber-600" />
                                     <span
                                         >Klik untuk Isi Jam Default
                                         Otomatis</span
@@ -5594,47 +5602,44 @@ onUnmounted(() => {
                                 </div>
                             </div>
 
-                            <!-- 4 Metric Cards Kuota PM Fix -->
                             <div
                                 class="grid grid-cols-2 sm:grid-cols-4 gap-3.5"
                             >
-                                <!-- Total PM -->
                                 <div
-                                    class="p-4 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100/60 border border-blue-200/80 space-y-1 shadow-2xs"
+                                    class="p-4 rounded-2xl bg-blue-50 border border-blue-200 space-y-1 shadow-2xs"
                                 >
                                     <p
-                                        class="text-[11px] font-bold text-blue-700 uppercase tracking-wider"
+                                        class="text-xs font-semibold text-blue-800"
                                     >
                                         Total PM
                                     </p>
                                     <h3
-                                        class="text-2xl font-black text-blue-950"
+                                        class="text-2xl font-bold text-blue-950 tabular-nums"
                                     >
                                         {{ totalPM.toLocaleString("id-ID") }}
                                         <span
-                                            class="text-xs font-semibold text-blue-700"
+                                            class="text-xs font-semibold text-blue-800"
                                             >Porsi</span
                                         >
                                     </h3>
                                     <p
-                                        class="text-[10.5px] text-blue-600 font-medium"
+                                        class="text-xs text-blue-700 font-medium"
                                     >
                                         {{ persentasePmMenerima }}% Kuota
                                         Distribusi Harian
                                     </p>
                                 </div>
 
-                                <!-- Porsi Kecil -->
                                 <div
-                                    class="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-amber-100/60 border border-amber-200/80 space-y-1 shadow-2xs"
+                                    class="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-1 shadow-2xs"
                                 >
                                     <p
-                                        class="text-[11px] font-bold text-slate-700 uppercase tracking-wider"
+                                        class="text-xs font-semibold text-slate-700"
                                     >
                                         Porsi Kecil (PK)
                                     </p>
                                     <h3
-                                        class="text-2xl font-black text-amber-950"
+                                        class="text-2xl font-bold text-amber-950 tabular-nums"
                                     >
                                         {{ totalPK.toLocaleString("id-ID") }}
                                         <span
@@ -5643,49 +5648,47 @@ onUnmounted(() => {
                                         >
                                     </h3>
                                     <p
-                                        class="text-[10.5px] text-amber-700 font-medium"
+                                        class="text-xs text-amber-800 font-medium"
                                     >
                                         TK/RA, PAUD, SD/MI 1-3 & Balita
                                     </p>
                                 </div>
 
-                                <!-- Porsi Besar -->
                                 <div
-                                    class="p-4 rounded-2xl bg-gradient-to-br from-indigo-50 to-indigo-100/60 border border-indigo-200/80 space-y-1 shadow-2xs"
+                                    class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1 shadow-2xs"
                                 >
                                     <p
-                                        class="text-[11px] font-bold text-indigo-800 uppercase tracking-wider"
+                                        class="text-xs font-semibold text-slate-700"
                                     >
                                         Porsi Besar (PB)
                                     </p>
                                     <h3
-                                        class="text-2xl font-black text-indigo-950"
+                                        class="text-2xl font-bold text-slate-900 tabular-nums"
                                     >
                                         {{ totalPB.toLocaleString("id-ID") }}
                                         <span
-                                            class="text-xs font-semibold text-indigo-800"
+                                            class="text-xs font-semibold text-slate-700"
                                             >Porsi</span
                                         >
                                     </h3>
                                     <p
-                                        class="text-[10.5px] text-indigo-700 font-medium"
+                                        class="text-xs text-slate-600 font-medium"
                                     >
                                         SD/MI 4-6, SMP/MTs, SMA/SMK/MA, Guru,
                                         Tendik, Bumil & Busui
                                     </p>
                                 </div>
 
-                                <!-- Varian Khusus Alergi -->
                                 <div
-                                    class="p-4 rounded-2xl bg-gradient-to-br from-rose-50 to-rose-100/60 border border-rose-200/80 space-y-1 shadow-2xs"
+                                    class="p-4 rounded-2xl bg-rose-50 border border-rose-200 space-y-1 shadow-2xs"
                                 >
                                     <p
-                                        class="text-[11px] font-bold text-rose-800 uppercase tracking-wider"
+                                        class="text-xs font-semibold text-rose-800"
                                     >
                                         Varian Alergi Khusus
                                     </p>
                                     <h3
-                                        class="text-2xl font-black text-rose-950"
+                                        class="text-2xl font-bold text-rose-950 tabular-nums"
                                     >
                                         {{
                                             (
@@ -6184,6 +6187,7 @@ onUnmounted(() => {
                                                     >
                                                         <button
                                                             type="button"
+                                                            aria-label="Edit detail PM kelompok"
                                                             :disabled="
                                                                 k.status_menerima ===
                                                                 false
@@ -6196,9 +6200,9 @@ onUnmounted(() => {
                                                             :class="[
                                                                 k.status_menerima ===
                                                                 false
-                                                                    ? 'opacity-30 cursor-not-allowed bg-slate-100 text-slate-300 border-slate-200 pointer-events-none'
-                                                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-200/80 cursor-pointer shadow-2xs',
-                                                                'h-8 w-8 rounded-lg border flex items-center justify-center transition-colors',
+                                                                    ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200 pointer-events-none'
+                                                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200 cursor-pointer shadow-2xs',
+                                                                'h-9 w-9 rounded-lg border flex items-center justify-center transition-colors',
                                                             ]"
                                                             :title="
                                                                 k.status_menerima ===
@@ -6209,6 +6213,7 @@ onUnmounted(() => {
                                                         >
                                                             <Edit3
                                                                 class="h-4 w-4"
+                                                                aria-hidden="true"
                                                             />
                                                         </button>
 
@@ -6218,33 +6223,37 @@ onUnmounted(() => {
                                                                 false
                                                             "
                                                             type="button"
+                                                            aria-label="Tandai kelompok tidak menerima menu"
                                                             @click="
                                                                 handleToggleStatusMenerima(
                                                                     k,
                                                                     false,
                                                                 )
                                                             "
-                                                            class="h-8 w-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                                            class="h-9 w-9 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                                             title="Tandai TIDAK MENERIMA Menu Hari Ini"
                                                         >
                                                             <UserX
                                                                 class="h-4 w-4"
+                                                                aria-hidden="true"
                                                             />
                                                         </button>
                                                         <button
                                                             v-else
                                                             type="button"
+                                                            aria-label="Aktifkan kembali penerimaan"
                                                             @click="
                                                                 handleToggleStatusMenerima(
                                                                     k,
                                                                     true,
                                                                 )
                                                             "
-                                                            class="h-8 w-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                                            class="h-9 w-9 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                                             title="Aktifkan Kembali Penerimaan"
                                                         >
                                                             <RotateCcw
                                                                 class="h-4 w-4"
+                                                                aria-hidden="true"
                                                             />
                                                         </button>
                                                     </div>
@@ -6305,7 +6314,7 @@ onUnmounted(() => {
                                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-colors shadow-2xs cursor-pointer"
                                         title="Terapkan contoh isian standar (Organoleptik PB = KPM aktif * 1, Sampel PK 2 PB 2, Buffer PK 10 PB 10)"
                                     >
-                                        <Sparkles class="h-3.5 w-3.5" />
+                                        <Layers class="h-3.5 w-3.5" />
                                         <span>Gunakan Contoh</span>
                                     </button>
                                     <button
@@ -7030,10 +7039,11 @@ onUnmounted(() => {
                             </div>
                             <button
                                 type="button"
+                                aria-label="Tutup modal edit rincian PM"
                                 @click="showModalEditPm = false"
-                                class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                                class="text-slate-600 hover:text-slate-900 p-2 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
                             >
-                                <X class="h-5 w-5" />
+                                <X class="h-5 w-5" aria-hidden="true" />
                             </button>
                         </div>
 
@@ -7518,10 +7528,11 @@ onUnmounted(() => {
                                 >
                                     <div>
                                         <h4
-                                            class="text-sm font-black text-blue-950 flex items-center gap-1.5"
+                                            class="text-sm font-bold text-blue-950 flex items-center gap-1.5"
                                         >
-                                            <Sparkles
-                                                class="h-4 w-4 text-blue-600"
+                                            <Utensils
+                                                class="h-4 w-4 text-blue-700"
+                                                aria-hidden="true"
                                             />
                                             <span
                                                 >Porsi Kecil (PK) - Normal</span
@@ -7796,10 +7807,11 @@ onUnmounted(() => {
                                 >
                                     <div>
                                         <h4
-                                            class="text-sm font-black text-emerald-950 flex items-center gap-1.5"
+                                            class="text-sm font-bold text-emerald-950 flex items-center gap-1.5"
                                         >
-                                            <Sparkles
-                                                class="h-4 w-4 text-emerald-600"
+                                            <Utensils
+                                                class="h-4 w-4 text-emerald-700"
+                                                aria-hidden="true"
                                             />
                                             <span
                                                 >Porsi Besar (PB) - Normal</span
@@ -8114,10 +8126,11 @@ onUnmounted(() => {
                                     >
                                         <div>
                                             <h5
-                                                class="text-xs font-black text-amber-950 flex items-center gap-1.5"
+                                                class="text-xs font-bold text-amber-950 flex items-center gap-1.5"
                                             >
-                                                <Sparkles
-                                                    class="h-3.5 w-3.5 text-amber-600"
+                                                <ShieldAlert
+                                                    class="h-3.5 w-3.5 text-amber-700"
+                                                    aria-hidden="true"
                                                 />
                                                 <span
                                                     >Porsi Kecil (PK) Alergi:
@@ -8212,10 +8225,11 @@ onUnmounted(() => {
                                     >
                                         <div>
                                             <h5
-                                                class="text-xs font-black text-amber-950 flex items-center gap-1.5"
+                                                class="text-xs font-bold text-amber-950 flex items-center gap-1.5"
                                             >
-                                                <Sparkles
-                                                    class="h-3.5 w-3.5 text-amber-600"
+                                                <ShieldAlert
+                                                    class="h-3.5 w-3.5 text-amber-700"
+                                                    aria-hidden="true"
                                                 />
                                                 <span
                                                     >Porsi Besar (PB) Alergi:
@@ -8383,7 +8397,9 @@ onUnmounted(() => {
                             <Lightbulb
                                 class="h-3.5 w-3.5 text-amber-500 shrink-0"
                             />
-                            <span>Cara Kerja Cerdas:</span>
+                            <span
+                                >Cara Kerja:</span
+                            >
                         </p>
                         <ul
                             class="list-disc list-inside space-y-0.5 text-slate-600 pl-1 text-[10.5px]"

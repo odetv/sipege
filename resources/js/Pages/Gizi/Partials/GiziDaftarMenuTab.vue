@@ -41,7 +41,6 @@ import {
     School,
     ShieldAlert,
     X,
-    Sparkles,
     Lock,
     XCircle,
     Calendar,
@@ -574,20 +573,18 @@ function openDetailModal(m) {
     showDetailModal.value = true;
 }
 
+const daftarMenuAlert = ref("");
+
 function handleEditWo(m) {
+    daftarMenuAlert.value = "";
     if (m.status_wo === "Diajukan ke Keuangan") {
-        alert(
-            "Rancangan menu ini sedang dalam proses verifikasi Keuangan dan tidak dapat diedit saat ini.",
-        );
+        daftarMenuAlert.value = "Rancangan menu ini sedang dalam proses verifikasi Keuangan dan tidak dapat diedit saat ini.";
         return;
     }
     if (m.status_wo === "Siap Produksi" || m.status_wo === "Terverifikasi") {
-        alert(
-            "Rancangan menu ini telah disetujui/terverifikasi oleh Keuangan dan tidak dapat diedit lagi.",
-        );
+        daftarMenuAlert.value = "Rancangan menu ini telah disetujui/terverifikasi oleh Keuangan dan tidak dapat diedit lagi.";
         return;
     }
-    // Jika Work Order bertipe manual, arahkan ke tampilan rancang-menu-manual
     if (m.metode_wo === "manual" || m.raw?.metode_wo === "manual") {
         const targetId = m.uuid || m.raw?.uuid || m.db_id || m.raw?.id;
         router.visit(route("gizi.rancang-menu-manual", { id: targetId }));
@@ -601,13 +598,12 @@ function handleEditWo(m) {
 }
 
 function confirmDeleteWo(m) {
+    daftarMenuAlert.value = "";
     const statusLower = (m.status_wo || "").toLowerCase();
     const canDelete =
         statusLower === "draft" || statusLower.includes("ditolak");
     if (!canDelete) {
-        alert(
-            `Menu berstatus "${m.status_wo}" tidak dapat dihapus. Hanya menu yang belum siap produksi / belum di-ACC (Draft atau Ditolak) yang dapat dihapus.`,
-        );
+        daftarMenuAlert.value = `Menu berstatus "${m.status_wo}" tidak dapat dihapus. Hanya menu yang belum siap produksi / belum disetujui (Draft atau Ditolak) yang dapat dihapus.`;
         return;
     }
     menuToDelete.value = m;
@@ -633,10 +629,10 @@ function executeDeleteWo() {
     }
 }
 
-// ==========================================
-// Kalender Pemilihan Tanggal Duplikat Work Order
-// Aturan: 1 tanggal hanya boleh 1 Work Order
-// ==========================================
+/*
+ * Kalender Pemilihan Tanggal Duplikat Work Order
+ * Aturan: 1 tanggal hanya boleh 1 Work Order
+ */
 const existingWoDatesMap = computed(() => {
     const map = {};
     (props.workOrdersList || []).forEach((w) => {
@@ -1049,32 +1045,36 @@ function executeDuplicateWo() {
             class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs"
         >
             <div class="flex flex-1 items-center gap-2.5 flex-wrap">
-                <!-- Search Box -->
                 <div class="relative flex-1 min-w-[220px]">
                     <Search
-                        class="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400"
+                        class="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500"
+                        aria-hidden="true"
                     />
+                    <label class="sr-only" for="gizi-daftar-search">Cari daftar menu</label>
                     <input
+                        id="gizi-daftar-search"
                         v-model="searchDaftarMenu"
                         type="text"
                         placeholder="Cari menu, sub menu, kode WO, atau tanggal..."
-                        class="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-slate-200 focus:border-primary focus:ring-2 focus:ring-primary/20 bg-slate-50/60 hover:bg-white transition-all text-slate-800 placeholder-slate-400 font-medium"
+                        class="w-full h-10 pl-9 pr-8 text-xs rounded-xl border border-slate-200 bg-slate-50 hover:bg-white transition-colors text-slate-800 placeholder-slate-500 font-medium"
                     />
                     <button
                         v-if="searchDaftarMenu"
                         @click="searchDaftarMenu = ''"
                         type="button"
-                        class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full cursor-pointer"
+                        aria-label="Hapus pencarian menu"
+                        class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 p-1 rounded-md cursor-pointer"
                     >
-                        <X class="h-3.5 w-3.5" />
+                        <X class="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- Status Filter -->
                 <div class="w-full sm:w-auto">
+                    <label class="sr-only" for="gizi-daftar-status">Filter status WO</label>
                     <select
+                        id="gizi-daftar-status"
                         v-model="statusFilterDaftarMenu"
-                        class="w-full sm:w-auto px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 text-slate-700 transition-all cursor-pointer"
+                        class="w-full sm:w-auto h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-slate-700 transition-colors cursor-pointer"
                     >
                         <option value="semua">Semua Status WO</option>
                         <option value="Draft">Draft</option>
@@ -1106,7 +1106,7 @@ function executeDuplicateWo() {
 
                     <div
                         v-if="showRekapDropdown"
-                        class="origin-top-right absolute right-0 mt-1.5 w-52 rounded-xl shadow-xl bg-white ring-1 ring-black/5 divide-y divide-slate-100 z-50 text-xs py-1"
+                        class="origin-top-right absolute right-0 mt-1.5 w-52 rounded-xl shadow-lg bg-white ring-1 ring-black/5 divide-y divide-slate-100 z-50 text-xs py-1"
                     >
                         <div class="px-3 py-1.5 bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
                             <span>Format Rekap</span>
@@ -1321,9 +1321,10 @@ function executeDuplicateWo() {
                                     <span
                                         v-for="(al, alIdx) in getAlergiRingkasan(menu)"
                                         :key="alIdx"
-                                        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200"
                                     >
-                                        ⚠️ {{ al.jenis }}: {{ al.jumlah }} PM
+                                        <AlertTriangle class="h-3 w-3 text-amber-700" aria-hidden="true" />
+                                        {{ al.jenis }}: {{ al.jumlah }} PM
                                     </span>
                                 </div>
                             </td>
@@ -1422,28 +1423,28 @@ function executeDuplicateWo() {
                                         class="h-4 w-px bg-slate-200 mx-0.5 shrink-0"
                                     ></span>
 
-                                    <!-- Tombol Download Dropdown -->
                                     <div class="relative shrink-0">
                                         <button
                                             type="button"
+                                            aria-label="Unduh dokumen menu (Excel, Word, PDF)"
                                             @click.stop="toggleDownloadMenu(menu, $event)"
-                                            class="h-8 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200/80 flex items-center gap-1 shadow-2xs transition-colors cursor-pointer shrink-0"
+                                            class="h-9 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1 shadow-2xs transition-colors cursor-pointer shrink-0"
                                             :class="{ 'bg-slate-200 text-slate-900 border-slate-400': openDownloadMenuId === menu.id }"
                                             title="Unduh Dokumen (Excel, Word, PDF)"
                                         >
-                                            <Download class="h-3.5 w-3.5" />
-                                            <ChevronDown class="h-3 w-3 opacity-60" />
+                                            <Download class="h-3.5 w-3.5" aria-hidden="true" />
+                                            <ChevronDown class="h-3 w-3 opacity-70" aria-hidden="true" />
                                         </button>
                                     </div>
 
-                                    <!-- Tombol Cetak Langsung (Icon Printer) -->
                                     <button
                                         type="button"
+                                        aria-label="Cetak menu langsung"
                                         @click="printWorkOrder(menu)"
-                                        class="h-8 w-8 shrink-0 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        class="h-9 w-9 shrink-0 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                         title="Cetak Menu Langsung (Print Preview)"
                                     >
-                                        <Printer class="h-3.5 w-3.5" />
+                                        <Printer class="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
                                 </div>
                             </td>
@@ -1505,10 +1506,11 @@ function executeDuplicateWo() {
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal duplikat"
                         @click="showDuplicateModal = false"
-                        class="h-8 w-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                        class="h-9 w-9 rounded-lg hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer"
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -1570,68 +1572,68 @@ function executeDuplicateWo() {
                             </div>
                         </div>
 
-                        <!-- Bar Pemicu Kalender -->
-                        <div
+                        <button
+                            type="button"
                             @click="toggleDuplicateDatePickerPopover"
-                            class="w-full flex items-center justify-between gap-2 text-xs font-bold rounded-xl border p-2.5 bg-white cursor-pointer transition select-none shadow-2xs hover:border-indigo-400"
+                            class="w-full flex items-center justify-between gap-2 text-xs font-semibold rounded-xl border p-2.5 bg-white cursor-pointer transition-colors shadow-2xs hover:border-blue-400 text-left"
                             :class="[
                                 currentDuplicateDateConflict
-                                    ? 'border-rose-400 ring-2 ring-rose-200 bg-rose-50/20 text-rose-950'
-                                    : 'border-slate-300 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 text-slate-800'
+                                    ? 'border-rose-400 ring-2 ring-rose-200 bg-rose-50/30 text-rose-950'
+                                    : 'border-slate-300 text-slate-800'
                             ]"
                             title="Klik untuk membuka/menutup kalender pemilihan tanggal"
                         >
                             <div class="flex items-center gap-2 truncate">
-                                <Calendar class="h-4 w-4 shrink-0" :class="currentDuplicateDateConflict ? 'text-rose-500' : 'text-indigo-600'" />
-                                <span class="font-extrabold truncate">
+                                <Calendar class="h-4 w-4 shrink-0" :class="currentDuplicateDateConflict ? 'text-rose-600' : 'text-blue-700'" aria-hidden="true" />
+                                <span class="font-bold truncate">
                                     {{ formatTanggalIndo(duplicateForm.tanggal_distribusi) }}
                                 </span>
-                                <span class="text-[10px] text-slate-400 font-mono hidden sm:inline">
+                                <span class="text-xs text-slate-600 font-mono hidden sm:inline">
                                     ({{ duplicateForm.tanggal_distribusi }})
                                 </span>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">
                                 <span
                                     v-if="currentDuplicateDateConflict"
-                                    class="text-[9.5px] font-black uppercase px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300"
+                                    class="text-xs font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300"
                                 >
                                     Sudah Ada WO
                                 </span>
                                 <span
                                     v-else
-                                    class="text-[9.5px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                    class="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300"
                                 >
                                     Tersedia
                                 </span>
-                                <ChevronDown class="h-3.5 w-3.5 text-slate-400 transition-transform duration-200" :class="showDuplicateDatePickerPopover ? 'rotate-180 text-indigo-600' : ''" />
+                                <ChevronDown class="h-3.5 w-3.5 text-slate-600 transition-transform duration-200" :class="showDuplicateDatePickerPopover ? 'rotate-180 text-blue-700' : ''" aria-hidden="true" />
                             </div>
-                        </div>
+                        </button>
 
-                        <!-- Panel Kalender Interaktif MBG (Visual Status WO) -->
                         <div
                             v-if="showDuplicateDatePickerPopover"
-                            class="mt-2.5 bg-slate-50/80 rounded-2xl border border-slate-200 p-3.5 space-y-3 shadow-inner"
+                            class="mt-2.5 bg-slate-50 rounded-2xl border border-slate-200 p-3.5 space-y-3"
                         >
-                            <!-- Header Bulan & Navigasi -->
-                            <div class="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                            <div class="flex items-center justify-between pb-2 border-b border-slate-200">
                                 <button
                                     type="button"
+                                    aria-label="Bulan sebelumnya"
                                     @click.stop="prevDuplicatePickerMonth"
-                                    class="p-1.5 rounded-lg hover:bg-slate-200/80 text-slate-600 transition cursor-pointer"
+                                    class="p-2 rounded-lg hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
                                     title="Bulan Sebelumnya"
                                 >
-                                    <ChevronLeft class="h-4 w-4" />
+                                    <ChevronLeft class="h-4 w-4" aria-hidden="true" />
                                 </button>
-                                <div class="text-xs font-black text-slate-800 tracking-wide">
+                                <div class="text-xs font-bold text-slate-800">
                                     {{ duplicatePickerMonthLabel }}
                                 </div>
                                 <button
                                     type="button"
+                                    aria-label="Bulan berikutnya"
                                     @click.stop="nextDuplicatePickerMonth"
-                                    class="p-1.5 rounded-lg hover:bg-slate-200/80 text-slate-600 transition cursor-pointer"
+                                    class="p-2 rounded-lg hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
                                     title="Bulan Berikutnya"
                                 >
-                                    <ChevronRight class="h-4 w-4" />
+                                    <ChevronRight class="h-4 w-4" aria-hidden="true" />
                                 </button>
                             </div>
 
@@ -1842,12 +1844,15 @@ function executeDuplicateWo() {
         <Teleport to="body">
             <template v-if="openDownloadMenuId && activeMenuForDownload">
                 <!-- Overlay transparan untuk tutup dropdown -->
-                <div
-                    class="fixed inset-0 z-[9998]"
+                <button
+                    type="button"
+                    aria-label="Tutup menu unduhan"
+                    tabindex="-1"
+                    class="fixed inset-0 z-[9998] cursor-default"
                     @click="closeDownloadMenu()"
-                ></div>
+                ></button>
                 <div
-                    class="fixed z-[9999] bg-white border border-slate-200 rounded-xl shadow-2xl w-44 overflow-hidden text-left"
+                    class="fixed z-[9999] bg-white border border-slate-200 rounded-xl shadow-lg w-44 overflow-hidden text-left"
                     :style="{
                         top: `${downloadDropdownPos.top}px`,
                         right: `${downloadDropdownPos.right}px`,
@@ -1888,12 +1893,15 @@ function executeDuplicateWo() {
         <Teleport to="body">
             <template v-if="openActionMenuId && activeMenuForAction">
                 <!-- Overlay transparan untuk tutup dropdown -->
-                <div
-                    class="fixed inset-0 z-[9998]"
+                <button
+                    type="button"
+                    aria-label="Tutup menu aksi"
+                    tabindex="-1"
+                    class="fixed inset-0 z-[9998] cursor-default"
                     @click="closeActionMenu()"
-                ></div>
+                ></button>
                 <div
-                    class="fixed z-[9999] bg-white border border-slate-200 rounded-xl shadow-2xl w-48 overflow-hidden text-left"
+                    class="fixed z-[9999] bg-white border border-slate-200 rounded-xl shadow-lg w-48 overflow-hidden text-left"
                     :style="{
                         top: `${actionDropdownPos.top}px`,
                         right: `${actionDropdownPos.right}px`,

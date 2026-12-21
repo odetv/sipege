@@ -179,10 +179,15 @@ async function downloadGeneratedPdf() {
     <Teleport to="body">
         <div
             v-if="show && surat"
-            class="fixed inset-0 z-[10000] flex items-center justify-center p-2 sm:p-4 bg-slate-900/65 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Detail dan Disposisi Surat"
+            tabindex="-1"
+            @keydown.esc="emit('close')"
+            class="fixed inset-0 z-[10000] flex items-center justify-center p-2 sm:p-4 bg-slate-900/65"
         >
         <div
-            class="relative w-full max-w-4xl max-h-[94vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+            class="relative w-full max-w-4xl max-h-[94vh] flex flex-col bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden"
         >
             <!-- Header -->
             <div
@@ -192,7 +197,7 @@ async function downloadGeneratedPdf() {
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span
                             :class="[
-                                'px-2 py-0.5 rounded-full text-[11px] font-bold uppercase',
+                                'px-2 py-0.5 rounded-md text-[11px] font-bold uppercase',
                                 surat.jenis_surat === 'masuk'
                                     ? 'bg-emerald-100 text-emerald-800'
                                     : 'bg-blue-100 text-blue-800',
@@ -200,10 +205,10 @@ async function downloadGeneratedPdf() {
                         >
                             Surat {{ surat.jenis_surat }}
                         </span>
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/80 text-slate-700">
-                            {{ surat.kategori_kode }} — {{ surat.kategori_nama }}
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-200/80 text-slate-700">
+                            {{ surat.kategori_kode }} - {{ surat.kategori_nama }}
                         </span>
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-mono bg-white border border-slate-200 text-slate-700">
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-white border border-slate-200 text-slate-700">
                             {{ surat.nomor_surat }}
                         </span>
                     </div>
@@ -213,8 +218,9 @@ async function downloadGeneratedPdf() {
                 </div>
                 <button
                     type="button"
+                    aria-label="Tutup modal detail surat"
                     @click="emit('close')"
-                    class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 cursor-pointer shrink-0"
+                    class="p-2 rounded-lg text-slate-600 hover:text-slate-800 hover:bg-slate-200/70 cursor-pointer shrink-0"
                 >
                     <X class="w-5 h-5" />
                 </button>
@@ -302,6 +308,8 @@ async function downloadGeneratedPdf() {
                             v-if="isImageAttachment"
                             :src="fileStreamUrl"
                             alt="Lampiran Surat"
+                            width="640"
+                            height="480"
                             class="max-h-80 w-auto mx-auto object-contain"
                         />
                         <iframe
@@ -381,7 +389,7 @@ async function downloadGeneratedPdf() {
                             >
                                 <option value="">-- Pilih Petugas SPPG --</option>
                                 <option v-for="p in petugasList" :key="p.id" :value="p.id">
-                                    {{ p.nama }} — {{ p.jabatan || "Petugas" }}
+                                    {{ p.nama }} - {{ p.jabatan || "Petugas" }}
                                 </option>
                             </select>
 
@@ -433,7 +441,7 @@ async function downloadGeneratedPdf() {
                                         <span class="text-xs font-bold text-slate-900">Kepada: {{ d.ke_nama }}</span>
                                         <span
                                             :class="[
-                                                'px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase',
+                                                'px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase',
                                                 dispStatusBadgeMap[d.status_disposisi]?.cls || 'bg-slate-100 text-slate-700',
                                             ]"
                                         >
@@ -448,8 +456,9 @@ async function downloadGeneratedPdf() {
                                 <button
                                     v-if="canManage"
                                     type="button"
+                                    aria-label="Hapus disposisi"
                                     @click="deleteDisposisi(d)"
-                                    class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                    class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
                                     title="Hapus Disposisi"
                                 >
                                     <Trash2 class="w-3.5 h-3.5" />

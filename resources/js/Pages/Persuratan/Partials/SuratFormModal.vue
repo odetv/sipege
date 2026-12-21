@@ -7,13 +7,11 @@ import {
     X,
     FileText,
     UploadCloud,
-    Sparkles,
     AlertCircle,
     Loader2,
     RefreshCw,
     CheckCircle2,
     Download,
-    Wand2,
     RotateCcw,
     UserPlus,
 } from "lucide-vue-next";
@@ -283,7 +281,7 @@ function insertPetugasToEditor() {
     );
     if (!p) return;
     richEditorRef.value.insertHtmlSnippet(
-        `<p><strong>${p.nama}</strong> (${p.jabatan || "Petugas SPPG"})${p.no_telp ? ` — Telp: ${p.no_telp}` : ""}</p>`,
+        `<p><strong>${p.nama}</strong> (${p.jabatan || "Petugas SPPG"})${p.no_telp ? ` - Telp: ${p.no_telp}` : ""}</p>`,
     );
     selectedInsertPetugasId.value = "";
 }
@@ -322,7 +320,7 @@ async function handleFileInput(event) {
         );
         selectedFile.value = res.file;
         removeExistingFile.value = false;
-        compressionMessage.value = `Terkompresi: ${formatBytesReadable(res.originalSize)} → ${formatBytesReadable(res.finalSize)}`;
+        compressionMessage.value = `Terkompresi: ${formatBytesReadable(res.originalSize)} -> ${formatBytesReadable(res.finalSize)}`;
     } catch (err) {
         compressionError.value = err?.message || "Gagal mengompres file. Pilih file yang lebih kecil.";
         selectedFile.value = null;
@@ -461,10 +459,15 @@ async function handleSubmit() {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-[10000] flex items-center justify-center p-2 sm:p-4 bg-slate-900/65 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Form Surat Menyurat"
+            tabindex="-1"
+            @keydown.esc="emit('close')"
+            class="fixed inset-0 z-[10000] flex items-center justify-center p-2 sm:p-4 bg-slate-900/65"
         >
         <div
-            class="relative w-full max-w-5xl max-h-[95vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+            class="relative w-full max-w-5xl max-h-[95vh] flex flex-col bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden"
         >
             <!-- Header Modal -->
             <div
@@ -493,8 +496,9 @@ async function handleSubmit() {
                 </div>
                 <button
                     type="button"
+                    aria-label="Tutup form surat"
                     @click="emit('close')"
-                    class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                    class="p-2 rounded-lg text-slate-600 hover:text-slate-800 hover:bg-slate-200/70 transition-colors cursor-pointer"
                 >
                     <X class="w-5 h-5" />
                 </button>
@@ -559,7 +563,7 @@ async function handleSubmit() {
                                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50',
                                 ]"
                             >
-                                <Wand2 class="w-3.5 h-3.5" />
+                                <FileText class="w-3.5 h-3.5" />
                                 Editor Teks (Kop Resmi)
                             </button>
                             <button
@@ -596,7 +600,7 @@ async function handleSubmit() {
                                     :key="k.id"
                                     :value="k.kode"
                                 >
-                                    {{ k.kode }} — {{ k.nama }}
+                                    {{ k.kode }} - {{ k.nama }}
                                 </option>
                             </select>
                         </div>
@@ -724,7 +728,7 @@ async function handleSubmit() {
                 >
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-indigo-100 pb-3">
                         <div class="flex items-center gap-2">
-                            <Sparkles class="w-4 h-4 text-indigo-600 shrink-0" />
+                            <FileText class="w-4 h-4 text-indigo-600 shrink-0" />
                             <div>
                                 <h4 class="text-sm font-bold text-slate-900">
                                     Editor Teks Surat Resmi Ber-Kop SPPG
@@ -844,11 +848,11 @@ async function handleSubmit() {
                             class="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-slate-300 hover:border-primary bg-slate-50/70 transition-colors cursor-pointer text-center"
                         >
                             <Loader2 v-if="compressingFile" class="w-6 h-6 text-primary animate-spin mb-1" />
-                            <UploadCloud v-else class="w-6 h-6 text-slate-400 mb-1" />
+                            <UploadCloud v-else class="w-6 h-6 text-slate-600 mb-1" />
                             <span class="text-xs font-semibold text-slate-700">
                                 {{ selectedFile ? selectedFile.name : "Klik untuk pilih PDF atau Foto Scan" }}
                             </span>
-                            <span class="text-[11px] text-slate-500 mt-0.5">
+                            <span class="text-[11px] text-slate-600 mt-0.5">
                                 Otomatis dikompres jika melebihi batas ukuran
                             </span>
                             <input

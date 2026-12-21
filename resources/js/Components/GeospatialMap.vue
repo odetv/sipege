@@ -23,7 +23,6 @@ import {
     School,
     Users,
     MapPin,
-    Sparkles,
     Utensils,
     Layers,
     Filter,
@@ -120,13 +119,13 @@ let resizeObserver = null;
 
 const kelompokMarkerMap = new Map();
 
-// ================= MAP THEMES (BASEMAP) =================
+// Basemap themes configuration
 const mapThemes = [
     {
         id: "google_roadmap",
         name: "Google Jalan",
         shortName: "Jalan",
-        icon: "🗺️",
+        icon: "JLN",
         url: "https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
         subdomains: ["mt0", "mt1", "mt2", "mt3"],
         maxZoom: 20,
@@ -135,7 +134,7 @@ const mapThemes = [
         id: "google_hybrid",
         name: "Google Satelit",
         shortName: "Satelit",
-        icon: "🛰️",
+        icon: "STL",
         url: "https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
         subdomains: ["mt0", "mt1", "mt2", "mt3"],
         maxZoom: 20,
@@ -144,7 +143,7 @@ const mapThemes = [
         id: "google_terrain",
         name: "Google Medan",
         shortName: "Medan",
-        icon: "⛰️",
+        icon: "MDN",
         url: "https://{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}",
         subdomains: ["mt0", "mt1", "mt2", "mt3"],
         maxZoom: 20,
@@ -153,7 +152,7 @@ const mapThemes = [
         id: "carto_light",
         name: "Terang Bersih",
         shortName: "Terang",
-        icon: "☀️",
+        icon: "TRG",
         url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
         subdomains: ["a", "b", "c", "d"],
         maxZoom: 20,
@@ -162,7 +161,7 @@ const mapThemes = [
         id: "carto_dark",
         name: "Mode Gelap",
         shortName: "Gelap",
-        icon: "🌙",
+        icon: "GLP",
         url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
         subdomains: ["a", "b", "c", "d"],
         maxZoom: 20,
@@ -171,7 +170,7 @@ const mapThemes = [
         id: "osm",
         name: "OpenStreetMap",
         shortName: "OSM",
-        icon: "🌐",
+        icon: "OSM",
         url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
         subdomains: ["a", "b", "c"],
         maxZoom: 19,
@@ -199,12 +198,10 @@ function switchMapTheme(themeId) {
     baseTileLayer.bringToBack();
 }
 
-// ================= ROUTE MODE STATE =================
-// 'road' = Jalan Riil (Navigasi / Driving Route OSRM)
-// 'straight' = Garis Tegak Lurus / Geodesik
+// Route display mode ('road' or 'straight')
 const routeMode = ref("straight");
 
-// ================= FILTER STATE =================
+// Layer visibility state
 // Default: munculkan semua koneksi & titik (Radius Bulat & Radius Riil default MATI)
 const filterSettings = ref({
     showUnit: true,
@@ -551,7 +548,7 @@ function initMap() {
         icon: createDomisiliIcon(props.domisiliLabel),
     }).bindPopup(`
       <div style="padding: 4px; font-family: inherit;">
-        <strong style="color: #2563eb; font-size: 13px; display: block; margin-bottom: 2px;">📍 ${props.domisiliLabel}</strong>
+        <strong style="color: #2563eb; font-size: 13px; display: block; margin-bottom: 2px;">${props.domisiliLabel}</strong>
         <p style="margin: 0; font-size: 11px; color: #475569;">${props.domisiliAddress || "Lokasi domisili penanggung jawab"}</p>
         <span style="font-family: monospace; font-size: 10px; color: #64748b; margin-top: 4px; display: block;">${lat1.toFixed(6)}, ${lng1.toFixed(6)}</span>
       </div>
@@ -572,7 +569,7 @@ function initMap() {
         icon: createUnitIcon(props.unitLabel),
     }).bindPopup(`
       <div style="padding: 4px; font-family: inherit;">
-        <strong style="color: #059669; font-size: 13px; display: block; margin-bottom: 2px;">🏢 ${props.unitLabel} (Pusat SPPG)</strong>
+        <strong style="color: #059669; font-size: 13px; display: block; margin-bottom: 2px;">${props.unitLabel} (Pusat SPPG)</strong>
         <p style="margin: 0; font-size: 11px; color: #475569;">${props.unitAddress || "Lokasi operasional unit SPPG"}</p>
         <span style="font-family: monospace; font-size: 10px; color: #64748b; margin-top: 4px; display: block;">${lat2.toFixed(6)}, ${lng2.toFixed(6)}</span>
       </div>
@@ -589,7 +586,7 @@ function initMap() {
         fillOpacity: 0.05,
     }).bindPopup(`
       <div style="padding: 4px; font-family: inherit; text-align: center;">
-        <strong style="color: #059669; font-size: 12.5px; display: block; margin-bottom: 2px;">⭕ Radius Bulat SPPG: 6.0 km</strong>
+        <strong style="color: #059669; font-size: 12.5px; display: block; margin-bottom: 2px;">Radius Bulat SPPG: 6.0 km</strong>
         <p style="margin: 0; font-size: 11px; color: #475569;">Batas radius lingkaran garis lurus (geodesik) 6 km dari Unit SPPG.</p>
       </div>
     `);
@@ -613,7 +610,7 @@ function initMap() {
     setTimeout(safeInvalidateSize, 300);
 }
 
-// ================= KEPALA SPPG -> UNIT SPPG ROUTE =================
+// Route from Kepala SPPG to Unit SPPG
 function renderHeadRoute() {
     if (!map || !routeLayerGroup) return;
 
@@ -649,13 +646,13 @@ function renderHeadRoute() {
         routeLayerGroup.addLayer(roadPolyline);
 
         const durationText = formattedDuration.value
-            ? ` • ${formattedDuration.value}`
+            ? ` | ${formattedDuration.value}`
             : "";
         roadPolyline.bindPopup(`
       <div style="text-align: center; padding: 5px; font-family: inherit;">
         <span style="font-size: 10px; color: #1e40af; font-weight: 700; text-transform: uppercase;">Rute Jalan Riil</span>
-        <strong style="font-size: 13px; color: #1d4ed8; display: block; margin: 2px 0;">🚗 ${formattedRoadDistance.value}${durationText}</strong>
-        <span style="font-size: 11px; color: #64748b;">Kepala SPPG ➔ Unit SPPG</span>
+        <strong style="font-size: 13px; color: #1d4ed8; display: block; margin: 2px 0;">${formattedRoadDistance.value}${durationText}</strong>
+        <span style="font-size: 11px; color: #64748b;">Kepala SPPG ke Unit SPPG</span>
       </div>
     `);
 
@@ -670,8 +667,7 @@ function renderHeadRoute() {
             const iconMidpoint = L.divIcon({
                 className: "custom-distance-badge",
                 html: `
-            <div style="background: #ffffff; color: #1e3a8a; border: 2px solid #2563eb; border-radius: 9999px; padding: 3px 10px; font-size: 11px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); display: inline-flex; align-items: center; gap: 5px; transform: translate(-50%, -50%); width: max-content;">
-              <span style="font-size: 11px;">🚗</span>
+            <div style="background: #ffffff; color: #1e3a8a; border: 2px solid #2563eb; border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); display: inline-flex; align-items: center; gap: 5px; transform: translate(-50%, -50%); width: max-content;">
               <span style="color: #1e3a8a; font-weight: 800;">${formattedRoadDistance.value}</span>
               ${formattedDuration.value ? `<span style="color: #475569; font-weight: 600; font-size: 10px; margin-left: 2px;">(${formattedDuration.value})</span>` : ""}
             </div>
@@ -705,8 +701,8 @@ function renderHeadRoute() {
         straightPolyline.bindPopup(`
       <div style="text-align: center; padding: 5px; font-family: inherit;">
         <span style="font-size: 10px; color: #4338ca; font-weight: 700; text-transform: uppercase;">Jarak Garis Lurus</span>
-        <strong style="font-size: 13px; color: #4f46e5; display: block; margin: 2px 0;">📏 ${formattedStraightDistance.value}</strong>
-        <span style="font-size: 11px; color: #64748b;">Kepala SPPG ➔ Unit SPPG</span>
+        <strong style="font-size: 13px; color: #4f46e5; display: block; margin: 2px 0;">${formattedStraightDistance.value}</strong>
+        <span style="font-size: 11px; color: #64748b;">Kepala SPPG ke Unit SPPG</span>
       </div>
     `);
         routeLayerGroup.addLayer(straightPolyline);
@@ -717,8 +713,7 @@ function renderHeadRoute() {
             const iconStraight = L.divIcon({
                 className: "custom-distance-badge",
                 html: `
-            <div style="background: #ffffff; color: #3730a3; border: 2px solid #6366f1; border-radius: 9999px; padding: 3px 10px; font-size: 11px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35); display: inline-flex; align-items: center; gap: 5px; transform: translate(-50%, -50%); width: max-content;">
-              <span style="color: #6366f1; font-size: 11px;">📏</span>
+            <div style="background: #ffffff; color: #3730a3; border: 2px solid #6366f1; border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35); display: inline-flex; align-items: center; gap: 5px; transform: translate(-50%, -50%); width: max-content;">
               <span>${formattedStraightDistance.value}</span>
             </div>
           `,
@@ -765,17 +760,14 @@ async function fetchDrivingRoute() {
                 fitBounds();
             }
         }
-    } catch (err) {
-        console.warn(
-            "Gagal memuat rute jalan riil OSRM (Kepala -> Unit):",
-            err,
-        );
+    } catch {
+        // Silent fallback to straight-line route if OSRM is unreachable
     } finally {
         isRoutingLoading.value = false;
     }
 }
 
-// ================= PENJARINGAN RUTE JALAN RIIL 6 KM KE SEMUA ARAH (ISODISTANCE REACHABILITY) =================
+// 6 KM real-road reachability network helper
 async function fetchSppg6KmReachabilityNetwork() {
     const uLat = Number(props.unitLat);
     const uLng = Number(props.unitLng);
@@ -998,7 +990,7 @@ function renderSppg6KmReachability() {
         }).bindPopup(`
           <div style="text-align: center; padding: 5px; font-family: inherit;">
             <span style="font-size: 10px; color: #059669; font-weight: 800; text-transform: uppercase;">Analisis Geospasial Wilayah</span>
-            <strong style="color: #047857; font-size: 13px; display: block; margin: 2px 0;">🎯 Blok Cakupan Wilayah 6.0 KM (Jalan Riil)</strong>
+            <strong style="color: #047857; font-size: 13px; display: block; margin: 2px 0;">Blok Cakupan Wilayah 6.0 KM (Jalan Riil)</strong>
             <p style="margin: 0; font-size: 11px; color: #475569;">Batas wilayah jangkauan tempuh riil 6.0 km ke segala arah jaringan jalan dari Unit SPPG.</p>
           </div>
         `);
@@ -1026,7 +1018,7 @@ function renderSppg6KmReachability() {
             lineJoin: "round",
         }).bindPopup(`
           <div style="text-align: center; padding: 4px; font-family: inherit;">
-            <strong style="color: #047857; font-size: 12px; display: block;">🛣️ Jaringan Jalan Riil SPPG</strong>
+            <strong style="color: #047857; font-size: 12px; display: block;">Jaringan Jalan Riil SPPG</strong>
             <span style="font-size: 11px; color: #334155;">Jarak tempuh: maks. 6.0 km dari Unit SPPG</span>
           </div>
         `);
@@ -1034,7 +1026,7 @@ function renderSppg6KmReachability() {
     });
 }
 
-// ================= UNIT SPPG -> PENERIMA MANFAAT MULTI-ROUTES =================
+// Unit SPPG to KPM multi-routes helper
 async function fetchKelompokRoadRoute(kelompok) {
     const id = kelompok.id || kelompok.uid;
     if (kelompokRoadRoutes.value[id]) return kelompokRoadRoutes.value[id];
@@ -1068,11 +1060,8 @@ async function fetchKelompokRoadRoute(kelompok) {
             };
             return result;
         }
-    } catch (err) {
-        console.warn(
-            `Gagal memuat rute jalan riil OSRM untuk ${kelompok.nama_kelompok}:`,
-            err,
-        );
+    } catch {
+        return null;
     }
     return null;
 }
@@ -1153,12 +1142,12 @@ function renderPenerimaManfaatNetwork() {
                 }).addTo(kelompokLayerGroup);
 
                 const durationBadge = activeDurationFormatted
-                    ? ` • ~${activeDurationFormatted}`
+                    ? ` | ~${activeDurationFormatted}`
                     : "";
                 roadLine.bindPopup(`
           <div style="padding: 5px; font-family: inherit; text-align: center;">
             <span style="font-size: 10px; color: #92400e; font-weight: 700; text-transform: uppercase;">Rute Jalan Distribusi SPPG</span>
-            <strong style="color: #1e293b; font-size: 13px; display: block; margin: 2px 0;">🚗 Unit SPPG ➔ ${kelompok.nama_kelompok}</strong>
+            <strong style="color: #1e293b; font-size: 13px; display: block; margin: 2px 0;">Unit SPPG ke ${kelompok.nama_kelompok}</strong>
             <div style="display: flex; justify-content: center; gap: 6px; font-size: 11px; margin-top: 4px;">
               <span style="background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-weight: 700;">Jarak: ${activeDistFormatted}${durationBadge}</span>
               <span style="background: #e0f2fe; color: #0369a1; padding: 2px 6px; border-radius: 4px; font-weight: 700;">${kelompok.total_penerima} Penerima Manfaat</span>
@@ -1177,8 +1166,7 @@ function renderPenerimaManfaatNetwork() {
                     const distIcon = L.divIcon({
                         className: "custom-kelompok-dist-badge",
                         html: `
-                <div style="background: #ffffff; color: #92400e; border: 1.5px solid #f59e0b; border-radius: 9999px; padding: 2px 8px; font-size: 10px; font-weight: 800; white-space: nowrap; box-shadow: 0 3px 8px rgba(0,0,0,0.18); display: inline-flex; align-items: center; gap: 4px; transform: translate(-50%, -50%); width: max-content;">
-                  <span style="font-size: 10px;">🚗</span>
+                <div style="background: #ffffff; color: #92400e; border: 1.5px solid #f59e0b; border-radius: 6px; padding: 2px 8px; font-size: 10px; font-weight: 800; white-space: nowrap; box-shadow: 0 3px 8px rgba(0,0,0,0.18); display: inline-flex; align-items: center; gap: 4px; transform: translate(-50%, -50%); width: max-content;">
                   <span>${activeDistFormatted}</span>
                   ${activeDurationFormatted ? `<span style="color: #78350f; font-weight: 600; font-size: 9px; margin-left: 1px;">(~${activeDurationFormatted})</span>` : ""}
                 </div>
@@ -1226,7 +1214,7 @@ function renderPenerimaManfaatNetwork() {
                 line.bindPopup(`
           <div style="padding: 5px; font-family: inherit; text-align: center;">
             <span style="font-size: 10px; color: #92400e; font-weight: 700; text-transform: uppercase;">Jalur Lurus Distribusi SPPG</span>
-            <strong style="color: #1e293b; font-size: 13px; display: block; margin: 2px 0;">📏 Unit SPPG ➔ ${kelompok.nama_kelompok}</strong>
+            <strong style="color: #1e293b; font-size: 13px; display: block; margin: 2px 0;">Unit SPPG ke ${kelompok.nama_kelompok}</strong>
             <div style="display: flex; justify-content: center; gap: 8px; font-size: 11px; margin-top: 4px;">
               <span style="background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-weight: 700;">Jarak: ${straightDistFormatted}</span>
               <span style="background: #e0f2fe; color: #0369a1; padding: 2px 6px; border-radius: 4px; font-weight: 700;">${kelompok.total_penerima} Penerima Manfaat</span>
@@ -1240,8 +1228,7 @@ function renderPenerimaManfaatNetwork() {
                     const distIcon = L.divIcon({
                         className: "custom-kelompok-dist-badge",
                         html: `
-                <div style="background: #ffffff; color: #92400e; border: 1.5px solid #f59e0b; border-radius: 9999px; padding: 2px 8px; font-size: 10px; font-weight: 800; white-space: nowrap; box-shadow: 0 3px 8px rgba(0,0,0,0.18); display: inline-flex; align-items: center; gap: 4px; transform: translate(-50%, -50%); width: max-content;">
-                  <span style="font-size: 10px;">📏</span>
+                <div style="background: #ffffff; color: #92400e; border: 1.5px solid #f59e0b; border-radius: 6px; padding: 2px 8px; font-size: 10px; font-weight: 800; white-space: nowrap; box-shadow: 0 3px 8px rgba(0,0,0,0.18); display: inline-flex; align-items: center; gap: 4px; transform: translate(-50%, -50%); width: max-content;">
                   <span>${straightDistFormatted}</span>
                 </div>
               `,
@@ -1670,7 +1657,7 @@ onBeforeUnmount(() => {
                         <!-- Floating Counter Badge -->
                         <div
                             v-if="validKelompokList.length > 0"
-                            class="bg-white/95 backdrop-blur-xs border border-amber-300 text-amber-950 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg shadow-md flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold shrink-0"
+                            class="bg-white border border-amber-300 text-amber-950 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg shadow-md flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold shrink-0"
                         >
                             <School
                                 class="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-600 shrink-0"
@@ -1690,7 +1677,7 @@ onBeforeUnmount(() => {
                                 @click.stop="
                                     isFilterDropdownOpen = !isFilterDropdownOpen
                                 "
-                                class="h-7 sm:h-8 px-2.5 sm:px-3 rounded-lg bg-white/95 hover:bg-white border border-slate-300 shadow-md text-[11px] sm:text-xs font-bold text-slate-800 flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-all hover:border-primary shrink-0"
+                                class="h-7 sm:h-8 px-2.5 sm:px-3 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 shadow-md text-[11px] sm:text-xs font-bold text-slate-800 flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-all hover:border-primary shrink-0"
                                 :class="{
                                     'ring-2 ring-primary/30 border-primary text-primary':
                                         isFilterDropdownOpen,
@@ -1702,23 +1689,30 @@ onBeforeUnmount(() => {
                                 />
                                 <span>Filter</span>
                                 <span
-                                    class="bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-mono font-bold"
+                                    class="bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-mono font-bold"
                                 >
                                     {{ activeFilterCount }}
                                 </span>
                             </button>
 
                             <!-- Mobile Backdrop -->
-                            <div
+                            <button
                                 v-if="isFilterDropdownOpen"
-                                class="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-40 sm:hidden transition-opacity"
+                                type="button"
+                                aria-label="Tutup filter peta"
+                                tabindex="-1"
+                                class="fixed inset-0 bg-slate-900/40 z-40 sm:hidden transition-opacity cursor-default"
                                 @click="isFilterDropdownOpen = false"
-                            ></div>
+                            ></button>
 
                             <!-- Filter Panel Modal Dropdown -->
                             <div
                                 v-if="isFilterDropdownOpen"
-                                class="fixed sm:absolute left-4 right-4 top-1/2 -translate-y-1/2 sm:translate-y-0 sm:left-auto sm:right-0 sm:top-9.5 sm:w-80 bg-white rounded-2xl sm:rounded-xl shadow-2xl border border-slate-200 z-50 text-xs flex flex-col max-h-[80vh] sm:max-h-[460px] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+                                role="dialog"
+                                aria-modal="true"
+                                tabindex="-1"
+                                @keydown.esc="isFilterDropdownOpen = false"
+                                class="fixed sm:absolute left-4 right-4 top-1/2 -translate-y-1/2 sm:translate-y-0 sm:left-auto sm:right-0 sm:top-9.5 sm:w-80 bg-white rounded-2xl sm:rounded-xl shadow-lg border border-slate-200 z-50 text-xs flex flex-col max-h-[80vh] sm:max-h-[460px] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
                             >
                                 <!-- Header Sticky -->
                                 <div
@@ -1735,7 +1729,8 @@ onBeforeUnmount(() => {
                                     <button
                                         type="button"
                                         @click="isFilterDropdownOpen = false"
-                                        class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer inline-flex items-center justify-center -mr-1"
+                                        aria-label="Tutup filter peta"
+                                        class="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer inline-flex items-center justify-center -mr-1"
                                         title="Tutup Filter"
                                     >
                                         <X class="h-4 w-4" />
@@ -2054,7 +2049,7 @@ onBeforeUnmount(() => {
                                         class="pt-2 border-t border-slate-100 space-y-1"
                                     >
                                         <span
-                                            class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block px-1"
+                                            class="text-[10px] font-bold text-slate-600 uppercase tracking-wider block px-1"
                                             >Label Jarak Tempuh:</span
                                         >
 
@@ -2065,7 +2060,7 @@ onBeforeUnmount(() => {
                                             <div
                                                 class="flex items-center gap-2"
                                             >
-                                                <span class="text-xs">🚗</span>
+                                                <Car class="h-3.5 w-3.5 text-blue-600 shrink-0" />
                                                 <span
                                                     class="font-semibold text-slate-800 text-xs"
                                                     >Jarak Tempuh Unit SPPG ke
@@ -2088,7 +2083,7 @@ onBeforeUnmount(() => {
                                             <div
                                                 class="flex items-center gap-2"
                                             >
-                                                <span class="text-xs">🏷️</span>
+                                                <MapPin class="h-3.5 w-3.5 text-amber-600 shrink-0" />
                                                 <span
                                                     class="font-semibold text-slate-800 text-xs"
                                                     >Jarak Tempuh Unit SPPG ke
@@ -2114,7 +2109,7 @@ onBeforeUnmount(() => {
                                         class="pt-2.5 border-t border-slate-100 space-y-1.5"
                                     >
                                         <span
-                                            class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider block"
+                                            class="text-[10.5px] font-bold text-slate-600 uppercase tracking-wider block"
                                             >Kategori Penerima:</span
                                         >
                                         <div class="flex flex-wrap gap-1.5">
@@ -2131,7 +2126,7 @@ onBeforeUnmount(() => {
                                                         kat,
                                                     )
                                                         ? 'bg-amber-50 text-amber-900 border-amber-300 shadow-2xs'
-                                                        : 'bg-slate-100 text-slate-400 border-slate-200 line-through opacity-60',
+                                                        : 'bg-slate-100 text-slate-600 border-slate-200 line-through opacity-75',
                                                 ]"
                                             >
                                                 <Check
@@ -2168,10 +2163,10 @@ onBeforeUnmount(() => {
 
                     <div
                         v-if="isMapTilesLoading"
-                        class="absolute inset-0 bg-slate-100 animate-pulse flex flex-col items-center justify-center gap-2 z-10 pointer-events-none"
+                        class="absolute inset-0 bg-slate-100 flex flex-col items-center justify-center gap-2 z-10 pointer-events-none"
                     >
-                        <MapPin class="h-8 w-8 text-slate-300" />
-                        <span class="text-xs font-semibold text-slate-400">Memuat peta geospasial...</span>
+                        <MapPin class="h-8 w-8 text-slate-500" />
+                        <span class="text-xs font-semibold text-slate-600">Memuat peta geospasial...</span>
                     </div>
 
                     <!-- Leaflet Map Container -->
@@ -2316,7 +2311,7 @@ onBeforeUnmount(() => {
 
                 <!-- Card 3: Analisis Rute & Jarak Riil (Domisili -> Unit) -->
                 <div
-                    class="p-3.5 rounded-xl bg-gradient-to-br from-blue-50/80 via-indigo-50/40 to-white border border-blue-200 shadow-2xs space-y-2.5 transition-opacity shrink-0"
+                    class="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200 shadow-2xs space-y-2.5 transition-opacity shrink-0"
                     :class="{
                         'opacity-50 grayscale-50': !filterSettings.showRoute,
                     }"
@@ -2335,7 +2330,8 @@ onBeforeUnmount(() => {
                                     filterSettings.showRoute =
                                         !filterSettings.showRoute
                                 "
-                                class="p-1 rounded hover:bg-blue-100 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                aria-label="Tampilkan atau sembunyikan rute"
+                                class="p-1 rounded hover:bg-blue-100 text-slate-600 hover:text-slate-800 cursor-pointer"
                                 :title="
                                     filterSettings.showRoute
                                         ? 'Sembunyikan rute dari peta'
@@ -2348,11 +2344,11 @@ onBeforeUnmount(() => {
                                 />
                                 <EyeOff
                                     v-else
-                                    class="h-3.5 w-3.5 text-slate-400"
+                                    class="h-3.5 w-3.5 text-slate-500"
                                 />
                             </button>
                             <span
-                                class="text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1"
+                                class="text-[10px] font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1"
                                 :class="
                                     routeMode === 'road'
                                         ? 'text-blue-700 bg-blue-100/90'
@@ -2385,7 +2381,7 @@ onBeforeUnmount(() => {
                                 }}
                             </span>
                             <span
-                                class="text-[11px] text-slate-500 font-medium"
+                                class="text-[11px] text-slate-600 font-medium"
                             >
                                 {{
                                     routeMode === "road"
@@ -2406,7 +2402,7 @@ onBeforeUnmount(() => {
 
                 <!-- Card 4: Jaringan Distribusi Penerima Manfaat (Tarik Garis) -->
                 <div
-                    class="p-3.5 rounded-xl bg-gradient-to-br from-amber-50/70 via-orange-50/30 to-white border border-amber-200 shadow-2xs flex flex-col justify-between"
+                    class="p-3.5 rounded-xl bg-amber-50/40 border border-amber-200 shadow-2xs flex flex-col justify-between"
                     :class="
                         isFullscreen
                             ? 'flex-1 min-h-0 overflow-hidden'
@@ -2439,7 +2435,8 @@ onBeforeUnmount(() => {
                                         filterSettings.showConnections =
                                             !filterSettings.showConnections
                                     "
-                                    class="p-1 rounded hover:bg-amber-100 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                    aria-label="Tampilkan atau sembunyikan garis distribusi"
+                                    class="p-1 rounded hover:bg-amber-100 text-slate-600 hover:text-slate-800 cursor-pointer"
                                     :title="
                                         filterSettings.showConnections
                                             ? 'Sembunyikan garis distribusi'
@@ -2452,11 +2449,11 @@ onBeforeUnmount(() => {
                                     />
                                     <EyeOff
                                         v-else
-                                        class="h-3.5 w-3.5 text-slate-400"
+                                        class="h-3.5 w-3.5 text-slate-500"
                                     />
                                 </button>
                                 <span
-                                    class="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full"
+                                    class="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-md"
                                 >
                                     {{ visibleKelompokList.length }}/{{
                                         validKelompokList.length
@@ -2535,33 +2532,36 @@ onBeforeUnmount(() => {
                             <div
                                 v-for="k in validKelompokList"
                                 :key="k.id || k.uid"
-                                @click="focusKelompok(k)"
-                                class="w-full text-left p-2.5 rounded-lg border transition-all flex items-center justify-between text-xs cursor-pointer group shadow-2xs"
+                                class="w-full text-left p-2.5 rounded-lg border transition-all flex items-center justify-between text-xs group shadow-2xs"
                                 :class="[
                                     isKelompokVisible(k)
                                         ? 'bg-white/90 hover:bg-amber-50/80 border-amber-100/80'
                                         : 'bg-slate-100/70 border-slate-200 opacity-60',
                                 ]"
                             >
-                                <div class="min-w-0 flex-1 pr-2">
+                                <button
+                                    type="button"
+                                    @click="focusKelompok(k)"
+                                    class="min-w-0 flex-1 pr-2 text-left cursor-pointer"
+                                >
                                     <p
                                         class="font-bold leading-snug break-words"
                                         :class="
                                             isKelompokVisible(k)
                                                 ? 'text-slate-800 group-hover:text-amber-700'
-                                                : 'text-slate-500 line-through'
+                                                : 'text-slate-600 line-through'
                                         "
                                     >
                                         {{ k.nama_kelompok }}
                                     </p>
                                     <div
-                                        class="flex items-center gap-1.5 text-[10px] text-slate-500 flex-wrap mt-0.5"
+                                        class="flex items-center gap-1.5 text-[10px] text-slate-600 flex-wrap mt-0.5"
                                     >
                                         <span
                                             class="text-green-800 bg-green-100 px-1.5 py-0.2 rounded font-semibold border border-green-200/60"
                                             >{{ k.kategori }}</span
                                         >
-                                        <span class="text-slate-300">•</span>
+                                        <span class="text-slate-400">|</span>
                                         <span
                                             class="text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded font-semibold border border-amber-200/60"
                                             >PK: {{ k.total_porsi_kecil || 0 }}
@@ -2575,24 +2575,25 @@ onBeforeUnmount(() => {
                                             >Total: {{ k.total_penerima || 0 }}
                                         </span>
                                     </div>
-                                </div>
+                                </button>
 
                                 <div class="flex items-center gap-1.5 shrink-0">
                                     <span
                                         v-if="isKelompokVisible(k)"
                                         class="text-[10.5px] font-bold text-amber-700 bg-amber-50 group-hover:bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded"
                                     >
-                                        {{ routeMode === "road" ? "🚗" : "📏" }}
+                                        {{ routeMode === "road" ? "Rute" : "Lurus" }}
                                         {{ getKelompokDisplayDist(k) }}
                                     </span>
 
                                     <!-- Eye toggle button -->
                                     <button
                                         type="button"
-                                        @click.stop="
+                                        @click="
                                             toggleSingleKelompok(k.id || k.uid)
                                         "
-                                        class="p-1 rounded hover:bg-slate-200/80 text-slate-400 transition-colors cursor-pointer"
+                                        aria-label="Tampilkan atau sembunyikan titik kelompok"
+                                        class="p-1 rounded hover:bg-slate-200/80 text-slate-600 transition-colors cursor-pointer"
                                         :title="
                                             isKelompokVisible(k)
                                                 ? 'Sembunyikan titik ini dari peta'
@@ -2605,7 +2606,7 @@ onBeforeUnmount(() => {
                                         />
                                         <EyeOff
                                             v-else
-                                            class="h-3.5 w-3.5 text-slate-400"
+                                            class="h-3.5 w-3.5 text-slate-500"
                                         />
                                     </button>
                                 </div>
@@ -2613,7 +2614,7 @@ onBeforeUnmount(() => {
                         </div>
                         <p
                             v-else
-                            class="text-xs text-slate-400 italic text-center py-2 shrink-0"
+                            class="text-xs text-slate-600 italic text-center py-2 shrink-0"
                         >
                             Belum ada kelompok penerima manfaat dengan titik
                             koordinat terdaftar.
@@ -2621,7 +2622,7 @@ onBeforeUnmount(() => {
                     </div>
 
                     <p
-                        class="text-[10.5px] text-slate-500 leading-snug shrink-0 pt-2 border-t border-amber-100/60"
+                        class="text-[10.5px] text-slate-600 leading-snug shrink-0 pt-2 border-t border-amber-100/60"
                     >
                         Mode
                         {{

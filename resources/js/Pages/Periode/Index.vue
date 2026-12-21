@@ -26,7 +26,6 @@ import {
     Check,
     HelpCircle,
     Info,
-    Sparkles,
 } from "lucide-vue-next";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -43,25 +42,25 @@ const bulanId = [
 ];
 
 function formatTanggal(dateStr) {
-    if (!dateStr) return "—";
+    if (!dateStr) return "-";
     const [y, m, d] = dateStr.split("-");
     return `${parseInt(d)} ${bulanId[parseInt(m)]} ${y}`;
 }
 
 function formatRange(mulai, selesai) {
-    if (!mulai || !selesai) return "—";
+    if (!mulai || !selesai) return "-";
     const [ym, mm, dm] = mulai.split("-");
     const [ys, ms, ds] = selesai.split("-");
     if (mm === ms && ym === ys) {
-        return `${parseInt(dm)}–${parseInt(ds)} ${bulanId[parseInt(mm)]} ${ym}`;
+        return `${parseInt(dm)} - ${parseInt(ds)} ${bulanId[parseInt(mm)]} ${ym}`;
     }
-    return `${parseInt(dm)} ${bulanId[parseInt(mm)]} – ${parseInt(ds)} ${bulanId[parseInt(ms)]} ${ys}`;
+    return `${parseInt(dm)} ${bulanId[parseInt(mm)]} - ${parseInt(ds)} ${bulanId[parseInt(ms)]} ${ys}`;
 }
 
 const statusConfig = {
-    aktif:       { label: "Aktif",        bg: "bg-emerald-100", text: "text-emerald-700", dot: "bg-emerald-500" },
-    selesai:     { label: "Selesai",      bg: "bg-slate-100",   text: "text-slate-500",   dot: "bg-slate-400"   },
-    akan_datang: { label: "Akan Datang",  bg: "bg-blue-100",    text: "text-blue-600",    dot: "bg-blue-400"    },
+    aktif:       { label: "Aktif",        bg: "bg-emerald-100", text: "text-emerald-800", dot: "bg-emerald-600" },
+    selesai:     { label: "Selesai",      bg: "bg-slate-100",   text: "text-slate-700",   dot: "bg-slate-500"   },
+    akan_datang: { label: "Akan Datang",  bg: "bg-blue-100",    text: "text-blue-700",    dot: "bg-blue-600"    },
 };
 
 // Format jumlah hari menjadi "X tahun Y bulan Z hari" / "Y bulan Z hari" / "Z hari"
@@ -321,15 +320,15 @@ function doDelete() {
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <!-- Card 1: Periode Berlalu -->
             <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition-colors">
-                <div class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                <div class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
                     <History class="h-5 w-5" />
                 </div>
                 <div class="min-w-0">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Periode Berlalu</p>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Periode Berlalu</p>
                     <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-none">
                         {{ summary.periode_berlalu ?? 0 }}
                     </p>
-                    <p class="text-xs text-slate-500 mt-1">periode sudah selesai</p>
+                    <p class="text-xs text-slate-600 mt-1">periode sudah selesai</p>
                 </div>
             </div>
 
@@ -339,11 +338,11 @@ function doDelete() {
                     <CalendarDays class="h-5 w-5" />
                 </div>
                 <div class="min-w-0">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Awal Program</p>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Awal Program</p>
                     <p class="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
-                        {{ summary.tgl_awal_program ? formatTanggal(summary.tgl_awal_program) : '—' }}
+                        {{ summary.tgl_awal_program ? formatTanggal(summary.tgl_awal_program) : '-' }}
                     </p>
-                    <p class="text-xs text-slate-500 mt-1">mulai operasional SPPG</p>
+                    <p class="text-xs text-slate-600 mt-1">mulai operasional SPPG</p>
                 </div>
             </div>
 
@@ -353,35 +352,35 @@ function doDelete() {
                     <CalendarRange class="h-5 w-5" />
                 </div>
                 <div class="min-w-0">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Periode Aktif</p>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Periode Aktif</p>
                     <p class="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
-                        {{ summary.periode_aktif ?? '—' }}
+                        {{ summary.periode_aktif ?? '-' }}
                     </p>
-                    <p class="text-xs text-slate-500 mt-1">sedang berjalan</p>
+                    <p class="text-xs text-slate-600 mt-1">sedang berjalan</p>
                 </div>
             </div>
 
             <!-- Card 4: Umur Operasional -->
             <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition-colors">
-                <div class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-orange-50 text-orange-500 flex items-center justify-center shrink-0">
+                <div class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
                     <Hourglass class="h-5 w-5" />
                 </div>
                 <div class="min-w-0">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Hari Berjalan</p>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Hari Berjalan</p>
                     <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-none">
                         {{ summary.hari_sejak_awal ?? 0 }}
                     </p>
-                    <p class="text-xs text-slate-500 mt-1">
+                    <p class="text-xs text-slate-600 mt-1">
                         {{ formatDurasi(summary.hari_sejak_awal) }}
                     </p>
                 </div>
             </div>
         </div>
 
-        <!-- ═══════════════════ BANNER STATUS PENYESUAIAN ═══════════════════ -->
+        <!-- Banner Status Penyesuaian -->
         <div
             v-if="summary.total_penyesuaian > 0"
-            class="mb-6 p-4 rounded-2xl bg-gradient-to-r from-amber-50/90 via-amber-50/50 to-white border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
+            class="mb-6 p-4 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
         >
             <div class="flex items-start gap-3">
                 <div class="h-8 w-8 rounded-xl bg-amber-500/15 border border-amber-300 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
@@ -393,13 +392,13 @@ function doDelete() {
                             Fitur Penyesuaian Periode Awal Aktif ({{ summary.total_penyesuaian }} Periode)
                         </span>
                         <span
-                            class="px-2 py-0.5 rounded-full text-[10.5px] font-black border"
+                            class="px-2 py-0.5 rounded-md text-[10.5px] font-black border"
                             :class="summary.lampau_tampil_count > 0 ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-slate-100 text-slate-700 border-slate-300'"
                         >
-                            {{ summary.lampau_tampil_count > 0 ? '✓ Dimunculkan di List Dropdown' : '✗ Disembunyikan dari Dropdown' }}
+                            {{ summary.lampau_tampil_count > 0 ? 'Aktif di List Dropdown' : 'Disembunyikan dari Dropdown' }}
                         </span>
                     </div>
-                    <p class="text-slate-600 mt-1 text-[11.5px] leading-relaxed">
+                    <p class="text-slate-700 mt-1 text-[11.5px] leading-relaxed">
                         Terdapat <strong>{{ summary.total_penyesuaian }} periode penyesuaian</strong> yang tercatat di sistem agar urutan periode dan hari operasional tetap selaras dengan pembukuan fisik SPPG. Periode yang dibuat normal tetap berjalan terpisah secara normal.
                     </p>
                 </div>
@@ -414,14 +413,14 @@ function doDelete() {
             </button>
         </div>
 
-        <!-- ═══════════════════ HEADER TABEL & AKSI ═══════════════════ -->
+        <!-- Header Tabel & Aksi -->
         <div class="mb-5 flex flex-col items-start sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
                 <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                     <CalendarRange class="h-5 w-5 text-primary" />
                     Daftar Periode
                 </h2>
-                <p class="text-xs text-slate-500 mt-0.5">
+                <p class="text-xs text-slate-600 mt-0.5">
                     Status otomatis berdasarkan tanggal hari ini. Nomor periode terisi berurutan secara otomatis.
                 </p>
             </div>
@@ -458,7 +457,7 @@ function doDelete() {
                 :class="activeTab === 'semua' ? 'bg-slate-900 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
             >
                 <span>Semua Periode</span>
-                <span class="text-[10px] px-1.5 py-0.2 rounded-full font-bold" :class="activeTab === 'semua' ? 'bg-white/20' : 'bg-slate-200'">{{ periodes.length }}</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-md font-bold" :class="activeTab === 'semua' ? 'bg-white/20' : 'bg-slate-200'">{{ periodes.length }}</span>
             </button>
             <button
                 type="button"
@@ -467,7 +466,7 @@ function doDelete() {
                 :class="activeTab === 'aktif_berjalan' ? 'bg-primary text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
             >
                 <span>Periode Aplikasi</span>
-                <span class="text-[10px] px-1.5 py-0.2 rounded-full font-bold" :class="activeTab === 'aktif_berjalan' ? 'bg-white/20' : 'bg-slate-200'">{{ periodes.filter(p => !p.is_penyesuaian).length }}</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-md font-bold" :class="activeTab === 'aktif_berjalan' ? 'bg-white/20' : 'bg-slate-200'">{{ periodes.filter(p => !p.is_penyesuaian).length }}</span>
             </button>
             <button
                 v-if="summary.total_penyesuaian > 0"
@@ -477,7 +476,7 @@ function doDelete() {
                 :class="activeTab === 'penyesuaian' ? 'bg-amber-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
             >
                 <span>Penyesuaian Lampau</span>
-                <span class="text-[10px] px-1.5 py-0.2 rounded-full font-bold" :class="activeTab === 'penyesuaian' ? 'bg-white/20' : 'bg-slate-200'">{{ summary.total_penyesuaian }}</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-md font-bold" :class="activeTab === 'penyesuaian' ? 'bg-white/20' : 'bg-slate-200'">{{ summary.total_penyesuaian }}</span>
             </button>
             <button
                 type="button"
@@ -487,7 +486,7 @@ function doDelete() {
             >
                 <Eye class="h-3.5 w-3.5" />
                 <span>Muncul di List</span>
-                <span class="text-[10px] px-1.5 py-0.2 rounded-full font-bold" :class="activeTab === 'tampil_list' ? 'bg-white/20' : 'bg-slate-200'">{{ summary.total_tampil_list }}</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-md font-bold" :class="activeTab === 'tampil_list' ? 'bg-white/20' : 'bg-slate-200'">{{ summary.total_tampil_list }}</span>
             </button>
             <button
                 v-if="periodes.length > summary.total_tampil_list"
@@ -498,29 +497,29 @@ function doDelete() {
             >
                 <EyeOff class="h-3.5 w-3.5" />
                 <span>Disembunyikan</span>
-                <span class="text-[10px] px-1.5 py-0.2 rounded-full font-bold" :class="activeTab === 'sembunyi_list' ? 'bg-white/20' : 'bg-slate-200'">{{ periodes.length - summary.total_tampil_list }}</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-md font-bold" :class="activeTab === 'sembunyi_list' ? 'bg-white/20' : 'bg-slate-200'">{{ periodes.length - summary.total_tampil_list }}</span>
             </button>
         </div>
 
-        <!-- ═══════════════════ TABEL ═══════════════════ -->
+        <!-- Tabel -->
         <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
             <div class="overflow-x-auto">
             <table class="w-full text-sm min-w-[700px]">
                 <thead class="bg-slate-50 border-b border-slate-200">
                     <tr>
-                        <th class="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500 w-10">No</th>
-                        <th class="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Periode</th>
-                        <th class="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Tanggal Mulai</th>
-                        <th class="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Tanggal Selesai</th>
-                        <th class="px-5 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-slate-500">Status</th>
-                        <th class="px-5 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-slate-500">List Dropdown</th>
-                        <th class="px-5 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-slate-500">Aksi</th>
+                        <th class="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-600 w-10">No</th>
+                        <th class="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-600">Periode</th>
+                        <th class="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-600">Tanggal Mulai</th>
+                        <th class="px-5 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-600">Tanggal Selesai</th>
+                        <th class="px-5 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-slate-600">Status</th>
+                        <th class="px-5 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-slate-600">List Dropdown</th>
+                        <th class="px-5 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-slate-600">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     <tr v-if="!filteredPeriodes.length">
-                        <td colspan="7" class="py-16 text-center text-slate-400">
-                            <Calendar class="h-10 w-10 mx-auto mb-2 opacity-30" />
+                        <td colspan="7" class="py-16 text-center text-slate-600">
+                            <Calendar class="h-10 w-10 mx-auto mb-2 opacity-40" />
                             Belum ada data periode yang sesuai filter.
                         </td>
                     </tr>
@@ -533,7 +532,7 @@ function doDelete() {
                             p.is_penyesuaian ? 'bg-amber-50/15' : '',
                         ]"
                     >
-                        <td class="px-5 py-4 text-xs text-slate-400">{{ idx + 1 }}</td>
+                        <td class="px-5 py-4 text-xs text-slate-600">{{ idx + 1 }}</td>
 
                         <!-- Periode + Rentang + Badge Penyesuaian -->
                         <td class="px-5 py-4">
@@ -548,11 +547,11 @@ function doDelete() {
                                     Penyesuaian Lampau
                                 </span>
                             </div>
-                            <div class="flex items-center gap-1 mt-0.5 text-xs text-slate-500">
+                            <div class="flex items-center gap-1 mt-0.5 text-xs text-slate-600">
                                 <ChevronRight class="h-3 w-3 shrink-0" />
                                 {{ formatRange(p.tanggal_mulai, p.tanggal_selesai) }}
                             </div>
-                            <div v-if="p.keterangan" class="text-[10.5px] text-slate-400 italic mt-0.5 truncate max-w-xs">
+                            <div v-if="p.keterangan" class="text-[10.5px] text-slate-600 italic mt-0.5 truncate max-w-xs">
                                 {{ p.keterangan }}
                             </div>
                         </td>
@@ -566,14 +565,13 @@ function doDelete() {
                         <!-- Status (read-only, otomatis) -->
                         <td class="px-5 py-4 text-center">
                             <span
-                                class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
+                                class="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold"
                                 :class="[statusConfig[p.status]?.bg, statusConfig[p.status]?.text]"
                             >
                                 <span
-                                    class="h-1.5 w-1.5 rounded-full shrink-0"
+                                    class="h-1.5 w-1.5 rounded-sm shrink-0"
                                     :class="[
                                         statusConfig[p.status]?.dot,
-                                        p.status === 'aktif' ? 'animate-pulse' : '',
                                     ]"
                                 />
                                 {{ statusConfig[p.status]?.label }}
@@ -586,11 +584,11 @@ function doDelete() {
                                 type="button"
                                 @click="toggleVisibility(p)"
                                 class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs border"
-                                :class="p.tampilkan_di_list ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border-emerald-300' : 'bg-slate-100 text-slate-500 hover:bg-slate-200 border-slate-300'"
+                                :class="p.tampilkan_di_list ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border-emerald-300' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border-slate-300'"
                                 :title="p.tampilkan_di_list ? 'Klik untuk sembunyikan dari dropdown list periode' : 'Klik untuk tampilkan di dropdown list periode'"
                             >
                                 <Eye v-if="p.tampilkan_di_list" class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                                <EyeOff v-else class="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                <EyeOff v-else class="h-3.5 w-3.5 text-slate-600 shrink-0" />
                                 <span>{{ p.tampilkan_di_list ? 'Tampil di List' : 'Disembunyikan' }}</span>
                             </button>
                         </td>
@@ -599,13 +597,17 @@ function doDelete() {
                         <td class="px-5 py-4">
                             <div class="flex items-center justify-center gap-1.5">
                                 <button
+                                    type="button"
+                                    aria-label="Edit periode"
                                     @click="openEdit(p)"
-                                    class="h-8 w-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-600 border border-amber-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                    class="h-8 w-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                     title="Edit Tanggal & Status Periode"
                                 >
                                     <Pencil class="h-4 w-4" />
                                 </button>
                                 <button
+                                    type="button"
+                                    aria-label="Hapus periode"
                                     @click="confirmDelete(p)"
                                     class="h-8 w-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                     title="Hapus Periode"
@@ -620,28 +622,29 @@ function doDelete() {
             </div>
         </div>
 
-        <!-- ═══════════════════ MODAL PENYESUAIAN PERIODE LAMPAU ═══════════════════ -->
+        <!-- Modal Penyesuaian Periode Lampau -->
         <Teleport to="body">
-            <div v-if="showPenyesuaian" class="fixed inset-0 z-[99999] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-                <div class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity" @click="showPenyesuaian = false" />
-                <div class="relative w-full max-w-2xl lg:max-w-3xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh] my-auto animate-in fade-in zoom-in-95 duration-200">
+            <div v-if="showPenyesuaian" role="dialog" aria-modal="true" aria-label="Penyesuaian Periode Awal" tabindex="-1" @keydown.esc="showPenyesuaian = false" class="fixed inset-0 z-[99999] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+                <div class="absolute inset-0 bg-slate-950/75" @click="showPenyesuaian = false" />
+                <div class="relative w-full max-w-2xl lg:max-w-3xl bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[88vh] my-auto">
                     <!-- Header -->
-                    <div class="flex items-center justify-between px-7 sm:px-8 py-5.5 sm:py-6 border-b border-slate-100 bg-gradient-to-r from-amber-50/90 via-slate-50 to-white shrink-0 gap-4">
+                    <div class="flex items-center justify-between px-7 sm:px-8 py-5.5 sm:py-6 border-b border-slate-100 bg-amber-50/70 shrink-0 gap-4">
                         <div class="flex items-center gap-4 min-w-0 flex-1 pr-2">
                             <div class="h-12 w-12 rounded-2xl bg-amber-500/15 border border-amber-300 text-amber-700 flex items-center justify-center shadow-2xs shrink-0">
                                 <SlidersHorizontal class="h-6 w-6" />
                             </div>
                             <div class="min-w-0 flex-1">
                                 <h3 class="font-extrabold text-slate-900 text-base sm:text-lg leading-tight">Penyesuaian Periode Awal</h3>
-                                <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                                <p class="text-xs text-slate-600 mt-1 leading-relaxed">
                                     Tentukan urutan periode dan rentang tanggal untuk periode awal operasional SPPG
                                 </p>
                             </div>
                         </div>
                         <button
                             type="button"
+                            aria-label="Tutup modal penyesuaian periode"
                             @click="showPenyesuaian = false"
-                            class="h-9 w-9 rounded-xl bg-slate-100/80 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            class="h-9 w-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                             title="Tutup"
                         >
                             <X class="h-4.5 w-4.5" />
@@ -680,7 +683,7 @@ function doDelete() {
                                     required
                                 />
                             </div>
-                            <p class="text-[11px] text-slate-400">
+                            <p class="text-[11px] text-slate-600">
                                 Tentukan nomor urutan periode awal yang disesuaikan.
                             </p>
                         </div>
@@ -771,7 +774,7 @@ function doDelete() {
                                             <Eye class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                                             <span>Tampilkan di List Periode</span>
                                         </p>
-                                        <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                                        <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
                                             Periode penyesuaian ini akan muncul di daftar pilihan (dropdown) seluruh aplikasi (Work Order, Rekap Distribusi, Kas & Bank, Laporan, dll.).
                                         </p>
                                     </div>
@@ -793,7 +796,7 @@ function doDelete() {
                                             <EyeOff class="h-3.5 w-3.5 text-amber-600 shrink-0" />
                                             <span>Sembunyikan dari Dropdown</span>
                                         </p>
-                                        <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                                        <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
                                             Periode penyesuaian ini disembunyikan dari pilihan dropdown harian agar tetap ringkas, namun nomor urut & riwayatnya tetap tercatat.
                                         </p>
                                     </div>
@@ -804,7 +807,7 @@ function doDelete() {
                         <!-- 4. Keterangan / Catatan Penyesuaian (Opsional) -->
                         <div class="space-y-1.5 pt-1">
                             <label class="block font-bold text-slate-800 text-xs sm:text-sm">
-                                Keterangan / Catatan Penyesuaian <span class="text-slate-400 font-normal">(Opsional)</span>
+                                Keterangan / Catatan Penyesuaian <span class="text-slate-600 font-normal">(Opsional)</span>
                             </label>
                             <input
                                 type="text"
@@ -839,11 +842,11 @@ function doDelete() {
             </div>
         </Teleport>
 
-        <!-- ═══════════════════ MODAL TAMBAH ═══════════════════ -->
+        <!-- Modal Tambah -->
         <Teleport to="body">
-            <div v-if="showTambah" class="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4">
-                <div class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity" @click="showTambah = false" />
-                <div class="relative w-full max-w-2xl lg:max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
+            <div v-if="showTambah" role="dialog" aria-modal="true" aria-label="Tambah Periode Baru" tabindex="-1" @keydown.esc="showTambah = false" class="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4">
+                <div class="absolute inset-0 bg-slate-950/75" @click="showTambah = false" />
+                <div class="relative w-full max-w-2xl lg:max-w-3xl bg-white rounded-2xl shadow-lg border border-slate-200/90 overflow-hidden flex flex-col max-h-[92vh]">
                     <!-- Header -->
                     <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70 shrink-0">
                         <div class="flex items-center gap-3">
@@ -852,13 +855,14 @@ function doDelete() {
                             </div>
                             <div>
                                 <h3 class="font-bold text-slate-900 text-sm">Tambah Periode {{ nextNomor }}</h3>
-                                <p class="text-xs text-slate-500">Pilih rentang tanggal atau gunakan opsi cepat per 2 minggu</p>
+                                <p class="text-xs text-slate-600">Pilih rentang tanggal atau gunakan opsi cepat per 2 minggu</p>
                             </div>
                         </div>
                         <button
                             type="button"
+                            aria-label="Tutup modal tambah periode"
                             @click="showTambah = false"
-                            class="rounded-lg p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                            class="rounded-lg p-1 text-slate-600 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             <X class="h-5 w-5" />
                         </button>
@@ -873,11 +877,11 @@ function doDelete() {
                                     {{ nextNomor }}
                                 </div>
                                 <div>
-                                    <span class="text-[11px] text-slate-400 font-medium">Nomor Periode: </span>
+                                    <span class="text-[11px] text-slate-600 font-medium">Nomor Periode: </span>
                                     <span class="text-xs font-bold text-slate-900">Periode {{ nextNomor }}</span>
                                 </div>
                             </div>
-                            <span class="text-[10px] font-semibold text-slate-500 bg-slate-200/80 rounded px-2 py-0.5">Otomatis Terurut</span>
+                            <span class="text-[10px] font-semibold text-slate-600 bg-slate-200/80 rounded px-2 py-0.5">Otomatis Terurut</span>
                         </div>
 
                         <!-- Backend Error Alert if any -->
@@ -937,11 +941,11 @@ function doDelete() {
             </div>
         </Teleport>
 
-        <!-- ═══════════════════ MODAL EDIT ═══════════════════ -->
+        <!-- Modal Edit -->
         <Teleport to="body">
-            <div v-if="editTarget" class="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4">
-                <div class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity" @click="editTarget = null" />
-                <div class="relative w-full max-w-2xl lg:max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
+            <div v-if="editTarget" role="dialog" aria-modal="true" aria-label="Edit Periode" tabindex="-1" @keydown.esc="editTarget = null" class="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4">
+                <div class="absolute inset-0 bg-slate-950/75" @click="editTarget = null" />
+                <div class="relative w-full max-w-2xl lg:max-w-3xl bg-white rounded-2xl shadow-lg border border-slate-200/90 overflow-hidden flex flex-col max-h-[92vh]">
                     <!-- Header -->
                     <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70 shrink-0">
                         <div class="flex items-center gap-3">
@@ -950,13 +954,14 @@ function doDelete() {
                             </div>
                             <div>
                                 <h3 class="font-bold text-slate-900 text-sm">Edit Periode {{ editTarget?.nomor_periode }}</h3>
-                                <p class="text-xs text-slate-500">Ubah rentang tanggal & status visibilitas periode operasional</p>
+                                <p class="text-xs text-slate-600">Ubah rentang tanggal & status visibilitas periode operasional</p>
                             </div>
                         </div>
                         <button
                             type="button"
+                            aria-label="Tutup modal edit periode"
                             @click="editTarget = null"
-                            class="rounded-lg p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                            class="rounded-lg p-1 text-slate-600 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             <X class="h-5 w-5" />
                         </button>
@@ -971,11 +976,11 @@ function doDelete() {
                                     {{ editTarget?.nomor_periode }}
                                 </div>
                                 <div>
-                                    <span class="text-[11px] text-slate-400 font-medium">Nomor Periode: </span>
+                                    <span class="text-[11px] text-slate-600 font-medium">Nomor Periode: </span>
                                     <span class="text-xs font-bold text-slate-900">Periode {{ editTarget?.nomor_periode }}</span>
                                 </div>
                             </div>
-                            <span class="text-[10px] font-semibold text-slate-500 bg-slate-200/80 rounded px-2 py-0.5">Terkunci</span>
+                            <span class="text-[10px] font-semibold text-slate-600 bg-slate-200/80 rounded px-2 py-0.5">Terkunci</span>
                         </div>
 
                         <!-- Backend Error Alert if any -->
@@ -1060,19 +1065,19 @@ function doDelete() {
             </div>
         </Teleport>
 
-        <!-- ═══════════════════ MODAL HAPUS ═══════════════════ -->
+        <!-- Modal Hapus -->
         <Teleport to="body">
-            <div v-if="deleteTarget" class="fixed inset-0 z-[99999] flex items-center justify-center p-4">
-                <div class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity" @click="deleteTarget = null" />
-                <div class="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div v-if="deleteTarget" role="dialog" aria-modal="true" aria-label="Hapus Periode" tabindex="-1" @keydown.esc="deleteTarget = null" class="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+                <div class="absolute inset-0 bg-slate-950/75" @click="deleteTarget = null" />
+                <div class="relative w-full max-w-sm bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden">
                     <div class="p-6 text-center">
-                        <div class="h-12 w-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4 border border-rose-100">
+                        <div class="h-12 w-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4 border border-rose-100">
                             <AlertTriangle class="h-6 w-6" />
                         </div>
                         <h3 class="font-bold text-slate-900 text-base mb-1">
                             Hapus Periode {{ deleteTarget?.nomor_periode }}?
                         </h3>
-                        <p class="text-xs text-slate-500 mb-2">
+                        <p class="text-xs text-slate-600 mb-2">
                             Rentang: {{ formatRange(deleteTarget?.tanggal_mulai, deleteTarget?.tanggal_selesai) }}
                         </p>
                         <div class="bg-rose-50 border border-rose-100 rounded-xl p-2.5 mb-5 text-[11px] text-rose-600 font-medium leading-relaxed">

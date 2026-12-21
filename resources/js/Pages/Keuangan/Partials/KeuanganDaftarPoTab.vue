@@ -42,7 +42,6 @@ import {
     MapPin,
     Boxes,
     Briefcase,
-    Sparkles,
     AlertTriangle,
     Plus,
     Trash2,
@@ -489,7 +488,6 @@ function openCreatePoModal() {
 
         initManualPoForm();
     } catch (err) {
-        console.error("Error opening Create PO modal:", err);
         activeCreateMode.value = "manual";
         initManualPoForm();
     } finally {
@@ -617,9 +615,12 @@ function addManualItemRow() {
     });
 }
 
+const manualPoError = ref("");
+
 function removeManualItemRow(idx) {
+    manualPoError.value = "";
     if (formManualPo.items.length <= 1) {
-        alert("Minimal harus ada 1 baris bahan baku.");
+        manualPoError.value = "Minimal harus ada 1 baris bahan baku.";
         return;
     }
     formManualPo.items.splice(idx, 1);
@@ -701,37 +702,43 @@ function confirmDeletePo() {
 
         <!-- ─── TOOLBAR PENCARIAN & FILTER ─────────────────────────────────── -->
         <div
-            class="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col lg:flex-row gap-3 items-center justify-between"
+            class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col lg:flex-row gap-3 items-center justify-between"
         >
             <div class="relative w-full lg:w-96">
                 <Search
-                    class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"
+                    class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2"
+                    aria-hidden="true"
                 />
+                <label class="sr-only" for="daftar-po-search">Cari PO</label>
                 <input
+                    id="daftar-po-search"
                     v-model="searchQuery"
                     type="text"
                     placeholder="Cari No. PO, Menu, Supplier/Vendor..."
-                    class="w-full h-9 pl-10 pr-4 text-xs rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all placeholder:text-slate-400"
+                    class="w-full h-10 pl-10 pr-8 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white transition-colors placeholder:text-slate-500 text-slate-800"
                 />
                 <button
                     v-if="searchQuery"
+                    type="button"
+                    aria-label="Hapus pencarian"
                     @click="searchQuery = ''"
-                    class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 cursor-pointer"
                 >
-                    <X class="w-4 h-4" />
+                    <X class="w-4 h-4" aria-hidden="true" />
                 </button>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
-                <!-- Filter Jenis Transaksi -->
                 <div class="flex items-center gap-1.5">
-                    <span
-                        class="text-xs font-semibold text-slate-500 hidden sm:inline"
-                        >Transaksi:</span
+                    <label
+                        for="filter-po-jenis"
+                        class="text-xs font-semibold text-slate-600 hidden sm:inline"
+                        >Transaksi:</label
                     >
                     <select
+                        id="filter-po-jenis"
                         v-model="filterJenisTransaksi"
-                        class="h-9 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50/50 px-3 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 cursor-pointer"
+                        class="h-10 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 px-3 text-slate-700 cursor-pointer"
                     >
                         <option value="all">Semua Transaksi</option>
                         <option value="Bahan Baku">Bahan Baku</option>
@@ -739,18 +746,19 @@ function confirmDeletePo() {
                     </select>
                 </div>
 
-                <!-- Filter Supplier -->
                 <div
                     v-if="suppliers.length > 0"
                     class="flex items-center gap-1.5"
                 >
-                    <span
-                        class="text-xs font-semibold text-slate-500 hidden sm:inline"
-                        >Supplier:</span
+                    <label
+                        for="filter-po-supplier"
+                        class="text-xs font-semibold text-slate-600 hidden sm:inline"
+                        >Supplier:</label
                     >
                     <select
+                        id="filter-po-supplier"
                         v-model="filterSupplier"
-                        class="h-9 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50/50 px-3 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-700 max-w-[170px] truncate cursor-pointer"
+                        class="h-10 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 px-3 text-slate-700 max-w-[170px] truncate cursor-pointer"
                     >
                         <option value="all">Semua Supplier</option>
                         <option
@@ -1060,30 +1068,31 @@ function confirmDeletePo() {
                                     <button
                                         type="button"
                                         @click="openEditPoModal(po)"
-                                        class="h-8 w-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        aria-label="Edit dan tetapkan supplier PO"
+                                        class="h-9 w-9 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                         title="Edit & Tetapkan Supplier serta Jenis Transaksi"
                                     >
-                                        <Pencil class="h-4 w-4" />
+                                        <Pencil class="h-4 w-4" aria-hidden="true" />
                                     </button>
 
-                                    <!-- 2. Export Excel (Per Baris Transaksi) -->
                                     <button
                                         type="button"
                                         @click="exportPoExcel(po)"
-                                        class="h-8 w-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        aria-label="Unduh laporan Excel PO"
+                                        class="h-9 w-9 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                         title="Download Laporan Excel PO (.xlsx)"
                                     >
-                                        <FileSpreadsheet class="h-4 w-4" />
+                                        <FileSpreadsheet class="h-4 w-4" aria-hidden="true" />
                                     </button>
 
-                                    <!-- 3. Hapus PO (Rose) -->
                                     <button
                                         type="button"
                                         @click="openDeletePoModal(po)"
-                                        class="h-8 w-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        aria-label="Hapus Purchase Order"
+                                        class="h-9 w-9 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                         title="Hapus Purchase Order Ini"
                                     >
-                                        <Trash2 class="h-4 w-4" />
+                                        <Trash2 class="h-4 w-4" aria-hidden="true" />
                                     </button>
                                 </div>
                             </td>
@@ -1091,14 +1100,14 @@ function confirmDeletePo() {
                         <tr v-if="filteredPoList.length === 0">
                             <td
                                 colspan="8"
-                                class="p-12 text-center text-slate-400 font-medium"
+                                class="p-12 text-center text-slate-600 font-medium"
                             >
                                 <div
                                     class="flex flex-col items-center justify-center gap-2.5"
                                 >
-                                    <Receipt class="h-10 w-10 text-slate-300" />
+                                    <Receipt class="h-10 w-10 text-slate-400" aria-hidden="true" />
                                     <p
-                                        class="text-sm font-semibold text-slate-600"
+                                        class="text-sm font-semibold text-slate-700"
                                     >
                                         {{
                                             searchQuery ||
@@ -1108,7 +1117,7 @@ function confirmDeletePo() {
                                                 : "Belum ada Purchase Order (PO) resmi yang disetujui."
                                         }}
                                     </p>
-                                    <p class="text-xs text-slate-400 max-w-sm">
+                                    <p class="text-xs text-slate-600 max-w-sm">
                                         Silakan buka sub-menu
                                         <strong>Verifikasi PO</strong> untuk
                                         menyetujui pengajuan belanja dari Tim
@@ -1118,9 +1127,9 @@ function confirmDeletePo() {
                                     <button
                                         type="button"
                                         @click="openCreatePoModal()"
-                                        class="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                                        class="mt-2.5 inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                                     >
-                                        <Plus class="w-3.5 h-3.5" />
+                                        <Plus class="w-3.5 h-3.5" aria-hidden="true" />
                                         <span>Buat PO Baru Sekarang</span>
                                     </button>
                                 </div>
@@ -1131,7 +1140,6 @@ function confirmDeletePo() {
             </div>
         </div>
 
-        <!-- ─── MODAL EDIT PO & PENETAPAN SUPPLIER PER BARIS ITEM ────────────── -->
         <Modal
             :show="showEditPoModal"
             @close="closeEditPoModal"
@@ -1139,7 +1147,7 @@ function confirmDeletePo() {
         >
             <div
                 v-if="editingPo"
-                class="bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 text-slate-800 flex flex-col max-h-[90vh]"
+                class="bg-white rounded-2xl overflow-hidden shadow-lg border border-slate-200 text-slate-800 flex flex-col max-h-[90vh]"
             >
                 <!-- Modal Header -->
                 <div
@@ -1183,24 +1191,24 @@ function confirmDeletePo() {
                     <button
                         type="button"
                         @click="closeEditPoModal"
-                        class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                        aria-label="Tutup modal edit PO"
+                        class="h-10 w-10 flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
                     >
-                        <X class="h-5 w-5" />
+                        <X class="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- Modal Body -->
                 <div
                     class="p-5 sm:p-6 space-y-5 overflow-y-auto flex-1 text-xs sm:text-sm"
                 >
-                    <!-- Warning / Info jika master supplier kosong -->
                     <div
                         v-if="suppliers.length === 0"
-                        class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 flex items-start justify-between gap-3"
+                        class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start justify-between gap-3"
                     >
                         <div class="flex items-start gap-2.5">
                             <AlertCircle
-                                class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"
+                                class="w-5 h-5 text-amber-700 shrink-0 mt-0.5"
+                                aria-hidden="true"
                             />
                             <div>
                                 <h4 class="font-bold text-xs sm:text-sm">
@@ -1216,21 +1224,20 @@ function confirmDeletePo() {
                         </div>
                         <Link
                             :href="route('supplier.index')"
-                            class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0 inline-flex items-center gap-1.5 shadow-xs transition-colors"
+                            class="h-9 px-3.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-semibold text-xs shrink-0 inline-flex items-center gap-1.5 shadow-2xs transition-colors"
                         >
-                            <Plus class="w-3.5 h-3.5" /> Buka Menu Supplier
+                            <Plus class="w-3.5 h-3.5" aria-hidden="true" /> Buka Menu Supplier
                         </Link>
                     </div>
 
-                    <!-- Card Toolbar: TERAPKAN CEPAT KE SELURUH BARIS (BULK APPLY) -->
                     <div
                         v-if="suppliers.length > 0"
-                        class="p-4 rounded-xl bg-slate-50/90 border border-slate-200 space-y-3"
+                        class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
                     >
                         <div class="flex items-center gap-2">
-                            <Sparkles class="w-4 h-4 text-primary" />
+                            <Layers class="w-4 h-4 text-blue-700" aria-hidden="true" />
                             <span
-                                class="font-bold text-xs uppercase tracking-wider text-slate-700"
+                                class="font-bold text-xs text-slate-800"
                             >
                                 Terapkan Cepat ke Semua Baris Bahan (Opsional)
                             </span>
@@ -1239,15 +1246,16 @@ function confirmDeletePo() {
                         <div
                             class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center"
                         >
-                            <!-- Bulk Supplier -->
                             <div class="sm:col-span-6 space-y-1">
                                 <label
-                                    class="text-[11px] font-bold text-slate-600 block"
+                                    for="bulk-supplier-select"
+                                    class="text-xs font-semibold text-slate-700 block"
                                     >Pilih Supplier Rekanan Massal:</label
                                 >
                                 <select
+                                    id="bulk-supplier-select"
                                     v-model="bulkSupplierId"
-                                    class="w-full rounded-xl border border-slate-200 bg-white py-2 px-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                                    class="w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800"
                                 >
                                     <option value="">
                                         -- Pilih Supplier --
@@ -1323,10 +1331,11 @@ function confirmDeletePo() {
                             <div class="flex items-center gap-2">
                                 <span
                                     v-if="unassignedCount > 0"
-                                    class="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg flex items-center gap-1.5 animate-pulse"
+                                    class="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg flex items-center gap-1.5"
                                 >
                                     <AlertTriangle
-                                        class="w-3.5 h-3.5 text-amber-600"
+                                        class="w-3.5 h-3.5 text-amber-700"
+                                        aria-hidden="true"
                                     />
                                     {{ unassignedCount }} baris belum lengkap
                                     diisi
@@ -1666,18 +1675,17 @@ function confirmDeletePo() {
             @close="closeCreatePoModal"
             maxWidth="landscape"
         >
-            <div class="flex flex-col max-h-[92vh] bg-white rounded-2xl overflow-hidden shadow-2xl">
-                <!-- Modal Header -->
-                <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between shrink-0">
+            <div class="flex flex-col max-h-[92vh] bg-white rounded-2xl overflow-hidden shadow-lg">
+                <div class="p-4 sm:p-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
                     <div class="flex items-center gap-3">
-                        <div class="p-2 sm:p-2.5 rounded-xl bg-primary/10 text-primary border border-primary/20 shrink-0">
-                            <Plus class="w-5 h-5" />
+                        <div class="p-2 sm:p-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                            <Plus class="w-5 h-5" aria-hidden="true" />
                         </div>
                         <div>
                             <h3 class="font-bold text-sm sm:text-base text-slate-900 leading-tight">
                                 Buat Purchase Order (PO) Resmi
                             </h3>
-                            <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                            <p class="text-xs text-slate-600 mt-0.5">
                                 Pilih dari Work Order otomatis yang telah merancang bahan baku, atau tambah PO secara manual.
                             </p>
                         </div>
@@ -1685,32 +1693,32 @@ function confirmDeletePo() {
                     <button
                         type="button"
                         @click="closeCreatePoModal"
-                        class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                        aria-label="Tutup modal buat PO"
+                        class="h-10 w-10 flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
                     >
-                        <X class="w-5 h-5" />
+                        <X class="w-5 h-5" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- Tab Mode Switcher -->
-                <div class="px-5 pt-4 pb-2 border-b border-slate-100 bg-white shrink-0 flex items-center gap-2">
+                <div class="px-5 pt-4 pb-2 border-b border-slate-200 bg-white shrink-0 flex items-center gap-2">
                     <button
                         type="button"
                         @click="activeCreateMode = 'work_order'"
                         :class="[
-                            'inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer',
+                            'inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
                             activeCreateMode === 'work_order'
-                                ? 'bg-primary text-white shadow-xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                ? 'bg-blue-600 text-white shadow-2xs'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                         ]"
                     >
-                        <Sparkles class="w-4 h-4" />
-                        <span>Dari Work Order Otomatis</span>
+                        <Layers class="w-4 h-4" aria-hidden="true" />
+                        <span>Dari Work Order Sistem</span>
                         <span
                             :class="[
-                                'text-[10px] px-1.5 py-0.2 rounded-full font-bold',
+                                'text-xs px-1.5 py-0.5 rounded-md font-bold tabular-nums',
                                 activeCreateMode === 'work_order'
                                     ? 'bg-white/20 text-white'
-                                    : 'bg-slate-200 text-slate-700'
+                                    : 'bg-slate-200 text-slate-800'
                             ]"
                         >
                             {{ availableWorkOrders.length }}
@@ -1721,38 +1729,37 @@ function confirmDeletePo() {
                         type="button"
                         @click="activeCreateMode = 'manual'"
                         :class="[
-                            'inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer',
+                            'inline-flex items-center gap-2 h-10 px-3.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer',
                             activeCreateMode === 'manual'
-                                ? 'bg-primary text-white shadow-xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                ? 'bg-blue-600 text-white shadow-2xs'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                         ]"
                     >
-                        <FilePenLine class="w-4 h-4" />
+                        <FilePenLine class="w-4 h-4" aria-hidden="true" />
                         <span>Tambah Manual PO</span>
                     </button>
                 </div>
 
-                <!-- Modal Body -->
                 <div class="p-5 sm:p-6 space-y-5 overflow-y-auto flex-1 text-xs sm:text-sm">
-                    <!-- ══════════ MODE 1: DARI WORK ORDER OTOMATIS ══════════ -->
+                    <div v-if="manualPoError" role="alert" class="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
+                        {{ manualPoError }}
+                    </div>
                     <div v-if="activeCreateMode === 'work_order'" class="space-y-4">
-                        <!-- Banner info: Hanya WO Otomatis/Sistem ber-bahan baku -->
-                        <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80 text-indigo-900 flex items-start gap-2.5 text-xs">
-                            <Sparkles class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                        <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 flex items-start gap-2.5 text-xs">
+                            <Layers class="w-4 h-4 text-blue-700 shrink-0 mt-0.5" aria-hidden="true" />
                             <div class="leading-relaxed">
-                                <span class="font-bold">Otomatisasi Bahan Baku:</span>
-                                Sistem hanya menampilkan <strong>Work Order Otomatis</strong> yang telah memiliki kalkulasi kebutuhan bahan baku dari rancangan menu database pangan. Work Order manual tidak disertakan karena belum memiliki rincian bahan belanja.
+                                <span class="font-bold">Sumber Bahan Baku Terhitung:</span>
+                                Sistem menampilkan <strong>Work Order</strong> yang telah memiliki kalkulasi kebutuhan bahan baku dari rancangan menu database pangan. Work Order manual tidak disertakan karena belum memiliki rincian bahan belanja.
                             </div>
                         </div>
 
-                        <!-- Jika tidak ada WO otomatis yang tersedia -->
                         <div
                             v-if="availableWorkOrders.length === 0"
                             class="p-8 text-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 space-y-2.5"
                         >
-                            <Package class="w-10 h-10 text-slate-300 mx-auto" />
-                            <h4 class="font-bold text-slate-700">Belum Ada Work Order Otomatis</h4>
-                            <p class="text-xs text-slate-500 max-w-md mx-auto">
+                            <Package class="w-10 h-10 text-slate-400 mx-auto" aria-hidden="true" />
+                            <h4 class="font-bold text-slate-800">Belum Ada Work Order Sistem</h4>
+                            <p class="text-xs text-slate-600 max-w-md mx-auto">
                                 Belum ada Work Order sistem yang memiliki rancangan bahan baku. Silakan buat atau lengkapi menu di modul Work Order & Gizi, atau buat Purchase Order secara manual.
                             </p>
                             <button
@@ -1782,67 +1789,68 @@ function confirmDeletePo() {
                                         :key="wo.id"
                                         :value="wo.id"
                                     >
-                                        {{ wo.nomor_wo }} — {{ wo.nama_menu }} | Tgl: {{ formatTanggalIndo(wo.tanggal_distribusi) }} ({{ wo.items_count }} Bahan • {{ wo.total_pm }} PM{{ wo.has_official_po ? ' • Sudah Ada PO Resmi' : '' }})
+                                        {{ wo.nomor_wo }} - {{ wo.nama_menu }} | Tgl: {{ formatTanggalIndo(wo.tanggal_distribusi) }} ({{ wo.items_count }} Bahan • {{ wo.total_pm }} PM{{ wo.has_official_po ? ' • Sudah Ada PO Resmi' : '' }})
                                     </option>
                                 </select>
                             </div>
 
-                            <!-- Preview Ringkasan WO yang Dipilih -->
                             <div
                                 v-if="selectedWoData"
                                 class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs"
                             >
                                 <div>
-                                    <span class="text-slate-400 block text-[10.5px]">Nomor WO:</span>
-                                    <span class="font-bold text-primary">{{ selectedWoData.nomor_wo }}</span>
+                                    <span class="text-slate-600 block text-xs">Nomor WO:</span>
+                                    <span class="font-bold text-blue-700">{{ selectedWoData.nomor_wo }}</span>
                                 </div>
                                 <div>
-                                    <span class="text-slate-400 block text-[10.5px]">Nama Menu:</span>
-                                    <span class="font-bold text-slate-800 truncate block">{{ selectedWoData.nama_menu }}</span>
+                                    <span class="text-slate-600 block text-xs">Nama Menu:</span>
+                                    <span class="font-bold text-slate-900 truncate block">{{ selectedWoData.nama_menu }}</span>
                                 </div>
                                 <div>
-                                    <span class="text-slate-400 block text-[10.5px]">Tgl Distribusi:</span>
-                                    <span class="font-bold text-slate-800">{{ formatTanggalIndo(selectedWoData.tanggal_distribusi) }}</span>
+                                    <span class="text-slate-600 block text-xs">Tgl Distribusi:</span>
+                                    <span class="font-bold text-slate-900">{{ formatTanggalIndo(selectedWoData.tanggal_distribusi) }}</span>
                                 </div>
                                 <div>
-                                    <span class="text-slate-400 block text-[10.5px]">Total Sasaran PM:</span>
-                                    <span class="font-bold text-slate-800">{{ selectedWoData.total_pm }} Porsi ({{ selectedWoData.items_count }} Bahan)</span>
+                                    <span class="text-slate-600 block text-xs">Total Sasaran PM:</span>
+                                    <span class="font-bold text-slate-900">{{ selectedWoData.total_pm }} Porsi ({{ selectedWoData.items_count }} Bahan)</span>
                                 </div>
                             </div>
 
-                            <!-- Pengaturan Header Dokumen PO -->
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
-                                    <label class="block text-xs font-bold text-slate-700 mb-1">
-                                        Nomor PO Resmi: <span class="text-rose-500">*</span>
+                                    <label for="wo-po-nomor" class="block text-xs font-bold text-slate-700 mb-1">
+                                        Nomor PO Resmi: <span class="text-rose-600">*</span>
                                     </label>
                                     <input
+                                        id="wo-po-nomor"
                                         v-model="formWoPo.nomor_po"
                                         type="text"
-                                        class="w-full text-xs font-mono font-bold rounded-xl border border-slate-200 bg-white py-2 px-3 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-800"
+                                        class="w-full h-10 text-xs font-mono font-bold rounded-xl border border-slate-200 bg-white px-3 text-slate-800"
                                         placeholder="e.g. PO-20261104-001"
                                     />
-                                    <p v-if="formWoPo.errors.nomor_po" class="text-[11px] text-rose-500 mt-0.5">
+                                    <p v-if="formWoPo.errors.nomor_po" class="text-xs text-rose-600 mt-0.5">
                                         {{ formWoPo.errors.nomor_po }}
                                     </p>
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-bold text-slate-700 mb-1">
-                                        Tanggal Dokumen PO: <span class="text-rose-500">*</span>
+                                    <label for="wo-po-tanggal" class="block text-xs font-bold text-slate-700 mb-1">
+                                        Tanggal Dokumen PO: <span class="text-rose-600">*</span>
                                     </label>
                                     <input
+                                        id="wo-po-tanggal"
                                         v-model="formWoPo.tanggal"
                                         type="date"
-                                        class="w-full text-xs font-medium rounded-xl border border-slate-200 bg-white py-2 px-3 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-800"
+                                        class="w-full h-10 text-xs font-medium rounded-xl border border-slate-200 bg-white px-3 text-slate-800"
                                     />
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-bold text-slate-700 mb-1">
+                                    <label for="wo-po-status-bayar" class="block text-xs font-bold text-slate-700 mb-1">
                                         Status Pembayaran:
                                     </label>
                                     <select
+                                        id="wo-po-status-bayar"
                                         v-model="formWoPo.status_bayar"
-                                        class="w-full text-xs font-semibold rounded-xl border border-slate-200 bg-white py-2 px-3 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-800 cursor-pointer"
+                                        class="w-full h-10 text-xs font-semibold rounded-xl border border-slate-200 bg-white px-3 text-slate-800 cursor-pointer"
                                     >
                                         <option value="Belum Bayar">Belum Bayar</option>
                                         <option value="Lunas">Lunas</option>
@@ -1850,10 +1858,9 @@ function confirmDeletePo() {
                                 </div>
                             </div>
 
-                            <!-- Toolbar Terapkan Cepat Supplier & Jenis Transaksi -->
                             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                                <div class="flex items-center gap-2 text-slate-700 font-bold">
-                                    <Sparkles class="w-4 h-4 text-primary shrink-0" />
+                                <div class="flex items-center gap-2 text-slate-800 font-bold">
+                                    <Layers class="w-4 h-4 text-blue-700 shrink-0" aria-hidden="true" />
                                     <span>Terapkan Cepat ke Semua Bahan:</span>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-2">
@@ -2055,10 +2062,9 @@ function confirmDeletePo() {
                             </div>
                         </div>
 
-                        <!-- Toolbar Terapkan Cepat Manual -->
                         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                            <div class="flex items-center gap-2 text-slate-700 font-bold">
-                                <Sparkles class="w-4 h-4 text-emerald-600 shrink-0" />
+                            <div class="flex items-center gap-2 text-slate-800 font-bold">
+                                <Layers class="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
                                 <span>Terapkan Cepat ke Semua Baris:</span>
                             </div>
                             <div class="flex flex-wrap items-center gap-2">
@@ -2229,10 +2235,11 @@ function confirmDeletePo() {
                                                 <button
                                                     type="button"
                                                     @click="removeManualItemRow(idx)"
-                                                    class="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                                    aria-label="Hapus baris item"
+                                                    class="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
                                                     title="Hapus Baris"
                                                 >
-                                                    <X class="w-4 h-4" />
+                                                    <X class="w-4 h-4" aria-hidden="true" />
                                                 </button>
                                             </td>
                                         </tr>
@@ -2243,26 +2250,24 @@ function confirmDeletePo() {
                     </div>
                 </div>
 
-                <!-- Modal Footer -->
-                <div class="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between gap-3 shrink-0">
+                <div class="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
                     <button
                         type="button"
                         @click="closeCreatePoModal"
-                        class="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl cursor-pointer transition-colors"
+                        class="h-10 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-200 rounded-xl cursor-pointer transition-colors"
                     >
                         Batal
                     </button>
 
                     <div class="flex items-center gap-2">
-                        <!-- Submit untuk WO Otomatis -->
                         <button
                             v-if="activeCreateMode === 'work_order'"
                             type="button"
                             @click="submitWoPo"
                             :disabled="formWoPo.processing || availableWorkOrders.length === 0"
-                            class="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-primary/90 disabled:opacity-50 rounded-xl shadow-xs cursor-pointer transition-colors"
+                            class="inline-flex items-center gap-2 h-10 px-5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-xl shadow-2xs cursor-pointer transition-colors"
                         >
-                            <Sparkles class="w-4 h-4" />
+                            <Check class="w-4 h-4" aria-hidden="true" />
                             <span>{{ formWoPo.processing ? 'Menerbitkan PO...' : 'Terbitkan ke Daftar PO' }}</span>
                         </button>
 

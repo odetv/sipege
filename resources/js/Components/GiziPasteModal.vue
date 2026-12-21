@@ -5,9 +5,6 @@ import {
     ClipboardPaste,
     Lightbulb,
     Check,
-    AlertCircle,
-    Flame,
-    Sparkles,
 } from 'lucide-vue-next';
 import {
     NUTRISI_META,
@@ -73,48 +70,47 @@ function handleClose() {
                 </div>
                 <div class="space-y-1 min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <h3 class="text-base font-black text-slate-900 leading-snug">
+                        <h3 class="text-base font-bold text-slate-900 leading-snug">
                             Tempel Data Kandungan Gizi
                         </h3>
                         <span
-                            class="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-200"
+                            class="px-2 py-0.5 rounded-md text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200"
                         >
                             {{ targetTitle }}
                         </span>
                     </div>
-                    <p class="text-xs font-semibold text-slate-500">
+                    <p class="text-xs font-medium text-slate-600">
                         Salin 5 nilai zat gizi dari Excel, spreadsheet, tabel, atau teks dan tempel di sini.
                     </p>
                 </div>
             </div>
 
-            <!-- Textarea Input Paste -->
             <div class="space-y-2">
                 <div class="flex items-center justify-between">
-                    <label class="block text-xs font-bold text-slate-700">
+                    <label for="gizi-paste-textarea" class="block text-xs font-bold text-slate-700">
                         Tempel Teks / Data Excel di Sini:
                     </label>
                     <span
                         v-if="parseResult.count > 0"
-                        class="text-[11px] font-black text-emerald-600 flex items-center gap-1"
+                        class="text-xs font-bold text-emerald-700 flex items-center gap-1"
                     >
-                        <Check class="h-3.5 w-3.5" />
+                        <Check class="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{{ parseResult.count }} Nilai Gizi Terdeteksi</span>
                     </span>
                 </div>
 
                 <textarea
+                    id="gizi-paste-textarea"
                     v-model="inputText"
                     rows="4"
                     placeholder="Contoh dari sel Excel (1 baris/kolom):&#10;550&#10;18.5&#10;16&#10;75&#10;6.5&#10;&#10;Atau format teks:&#10;Energi: 550 kkal, Protein: 18.5 g, Lemak: 16 g, Karbohidrat: 75 g, Serat: 6.5 g"
-                    class="w-full text-xs font-medium rounded-xl border border-slate-300 p-3 text-slate-800 focus:ring-2 focus:ring-primary focus:border-primary outline-none transition-all resize-none shadow-2xs font-mono"
+                    class="w-full text-xs font-medium rounded-xl border border-slate-300 p-3 text-slate-800 transition-colors resize-none shadow-2xs font-mono"
                     autofocus
                 ></textarea>
             </div>
 
-            <!-- Live Preview Grid -->
             <div class="space-y-1.5">
-                <span class="text-[11px] font-black text-slate-600 uppercase tracking-wider block">
+                <span class="text-xs font-bold text-slate-700 block">
                     Pratinjau Nilai yang Terdeteksi:
                 </span>
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
@@ -122,22 +118,21 @@ function handleClose() {
                         v-for="item in NUTRISI_META"
                         :key="item.key"
                         :class="[
-                            'p-2 rounded-xl border text-center transition-all',
+                            'p-2 rounded-xl border text-center transition-colors',
                             parseResult.values[item.key] !== undefined
-                                ? 'bg-emerald-50/80 border-emerald-300 ring-1 ring-emerald-200 shadow-2xs'
-                                : 'bg-slate-50 border-slate-200 opacity-60',
+                                ? 'bg-emerald-50 border-emerald-300 ring-1 ring-emerald-200 shadow-2xs'
+                                : 'bg-slate-50 border-slate-200 opacity-75',
                         ]"
                     >
-                        <div class="text-sm">{{ item.icon }}</div>
-                        <div class="text-[10px] font-bold text-slate-600 truncate mt-0.5">
+                        <div class="text-xs font-semibold text-slate-700 truncate mt-0.5">
                             {{ item.label }}
                         </div>
-                        <div class="text-xs font-black text-slate-900 mt-0.5">
+                        <div class="text-xs font-bold text-slate-900 mt-0.5 tabular-nums">
                             <span v-if="parseResult.values[item.key] !== undefined">
                                 {{ parseResult.values[item.key] }}
                             </span>
-                            <span v-else class="text-slate-400 font-normal">-</span>
-                            <span class="text-[9px] text-slate-400 font-normal ml-0.5">
+                            <span v-else class="text-slate-600 font-normal">-</span>
+                            <span class="text-xs text-slate-600 font-normal ml-0.5">
                                 {{ item.unit }}
                             </span>
                         </div>
@@ -145,15 +140,14 @@ function handleClose() {
                 </div>
             </div>
 
-            <!-- Tips & Bantuan Cerdas -->
             <div
-                class="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-[11px] text-slate-600 space-y-1"
+                class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-1"
             >
                 <p class="font-bold text-slate-800 flex items-center gap-1.5">
-                    <Lightbulb class="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                    <Lightbulb class="h-3.5 w-3.5 text-amber-700 shrink-0" aria-hidden="true" />
                     <span>Format yang Didukung:</span>
                 </p>
-                <ul class="list-disc list-inside space-y-0.5 text-slate-600 pl-1 text-[10.5px]">
+                <ul class="list-disc list-inside space-y-0.5 text-slate-600 pl-1 text-xs">
                     <li>
                         Salin 5 sel dari Excel (kolom vertikal atau baris horizontal terpisah tab).
                     </li>
@@ -164,17 +158,16 @@ function handleClose() {
                         Mendukung koma desimal Indonesia (contoh: <code>18,5</code> otomatis menjadi <code>18.5</code>).
                     </li>
                     <li>
-                        <strong>Tips Praktis:</strong> Anda juga bisa langsung menekan <kbd class="px-1 py-0.5 bg-slate-200 rounded text-[9.5px] font-mono">Ctrl + V</kbd> pada kolom input gizi mana pun!
+                        <strong>Tips Praktis:</strong> Anda juga bisa langsung menekan <kbd class="px-1 py-0.5 bg-slate-200 rounded text-xs font-mono">Ctrl + V</kbd> pada kolom input gizi mana pun!
                     </li>
                 </ul>
             </div>
 
-            <!-- Footer Modal -->
-            <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
                 <button
                     type="button"
                     @click="handleClose"
-                    class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                    class="h-10 px-4 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                     Batal
                 </button>
@@ -182,9 +175,9 @@ function handleClose() {
                     type="button"
                     @click="handleApply"
                     :disabled="parseResult.count === 0"
-                    class="px-4 py-2.5 rounded-xl text-xs font-black bg-primary text-white hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
+                    class="h-10 px-4 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs transition-colors cursor-pointer flex items-center gap-1.5"
                 >
-                    <Check class="h-4 w-4" />
+                    <Check class="h-4 w-4" aria-hidden="true" />
                     <span>
                         Terapkan Nilai Gizi
                         <template v-if="parseResult.count > 0">

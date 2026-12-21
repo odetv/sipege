@@ -110,7 +110,7 @@ defineEmits([
                         3. Wilayah & Titik Lokasi Peta
                     </CardTitle>
                     <CardDescription
-                        className="text-xs text-slate-500 mt-0.5"
+                        className="text-xs text-slate-600 mt-0.5"
                     >
                         Alamat administrasi wilayah dan penentuan
                         titik koordinat geografis di peta.
@@ -146,7 +146,7 @@ defineEmits([
                                 @input="$emit('update:selectedProvinceCode', $event.target.value)"
                                 @change="$emit('provinceChange')"
                                 :disabled="isProvincesLoading"
-                                class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-800 cursor-pointer disabled:bg-slate-50 disabled:text-slate-400"
+                                class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-800 cursor-pointer disabled:bg-slate-50 disabled:text-slate-600"
                                 :class="{
                                     'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                         getFieldError('provinsi'),
@@ -204,7 +204,7 @@ defineEmits([
                                     isRegenciesLoading ||
                                     regencyList.length === 0
                                 "
-                                class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all disabled:bg-slate-50 disabled:text-slate-400 text-slate-800 cursor-pointer"
+                                class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all disabled:bg-slate-50 disabled:text-slate-600 text-slate-800 cursor-pointer"
                                 :class="{
                                     'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                         getFieldError('kabupaten'),
@@ -264,7 +264,7 @@ defineEmits([
                                     isDistrictsLoading ||
                                     districtList.length === 0
                                 "
-                                class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all disabled:bg-slate-50 disabled:text-slate-400 text-slate-800 cursor-pointer"
+                                class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all disabled:bg-slate-50 disabled:text-slate-600 text-slate-800 cursor-pointer"
                                 :class="{
                                     'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                         getFieldError('kecamatan'),
@@ -322,7 +322,7 @@ defineEmits([
                                     isVillagesLoading ||
                                     villageList.length === 0
                                 "
-                                class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all disabled:bg-slate-50 disabled:text-slate-400 text-slate-800 cursor-pointer"
+                                class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all disabled:bg-slate-50 disabled:text-slate-600 text-slate-800 cursor-pointer"
                                 :class="{
                                     'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                         getFieldError(
@@ -377,7 +377,7 @@ defineEmits([
                                 type="text"
                                 maxlength="5"
                                 placeholder="5 digit angka"
-                                class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900"
+                                class="w-full h-11 px-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900"
                                 :class="{
                                     'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                         getFieldError('kode_pos'),
@@ -415,7 +415,7 @@ defineEmits([
                             "
                             rows="3"
                             placeholder="Contoh: Jl. Mayor Metra No. 12, Banjar Dinas Anyar"
-                            class="w-full p-3.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900 leading-relaxed"
+                            class="w-full p-3.5 text-xs rounded-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900 leading-relaxed"
                             :class="{
                                 'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                     getFieldError('alamat_lengkap'),

@@ -312,9 +312,13 @@ function onSaldoAwalNominalInput(e) {
     saldoAwalForm.value.nominalDisplay = "Rp " + num.toLocaleString("id-ID");
 }
 
+const saldoErrorMsg = ref("");
+const formErrorMsg = ref("");
+
 function openSaldoAwalConfirm() {
+    saldoErrorMsg.value = "";
     if (!saldoAwalForm.value.nominal || Number(saldoAwalForm.value.nominal) < 0) {
-        alert("Silakan masukkan nominal saldo awal yang valid.");
+        saldoErrorMsg.value = "Silakan masukkan nominal saldo awal yang valid.";
         return;
     }
     showSaldoAwalConfirmModal.value = true;
@@ -377,8 +381,9 @@ function onEditSaldoAwalNominalInput(e) {
 }
 
 function submitUpdateSaldoAwal() {
+    saldoErrorMsg.value = "";
     if (editSaldoAwalForm.value.nominal === "" || Number(editSaldoAwalForm.value.nominal) < 0) {
-        alert("Silakan masukkan nominal saldo awal yang valid.");
+        saldoErrorMsg.value = "Silakan masukkan nominal saldo awal yang valid.";
         return;
     }
     isSubmittingEditSaldoAwal.value = true;
@@ -481,16 +486,17 @@ function openEditPenyesuaian(item) {
 }
 
 function submitPenyesuaian() {
+    formErrorMsg.value = "";
     if (!formPenyesuaian.value.tanggal) {
-        alert("Tanggal wajib diisi.");
+        formErrorMsg.value = "Tanggal wajib diisi.";
         return;
     }
     if (!formPenyesuaian.value.jumlah || Number(formPenyesuaian.value.jumlah) <= 0) {
-        alert("Jumlah nominal wajib diisi dan lebih dari 0.");
+        formErrorMsg.value = "Jumlah nominal wajib diisi dan lebih dari 0.";
         return;
     }
     if (!formPenyesuaian.value.alasan || !formPenyesuaian.value.alasan.trim()) {
-        alert("Alasan penyesuaian wajib diisi.");
+        formErrorMsg.value = "Alasan penyesuaian wajib diisi.";
         return;
     }
 
@@ -626,105 +632,100 @@ const totalSaldoBerjalan = computed(() => {
 
 <template>
     <div class="space-y-6">
-        <!-- ─── BANNER INFO: SALDO AWAL KAS / BANK TERPUSAT ─── -->
         <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
             <div class="flex items-center gap-3.5">
-                <div class="h-11 w-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-200 shadow-2xs">
-                    <Wallet class="h-5 w-5" />
+                <div class="h-11 w-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200 shadow-2xs">
+                    <Wallet class="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
                     <div class="flex items-center gap-2 flex-wrap">
-                        <span class="text-xs sm:text-sm font-bold text-slate-800">Saldo Awal Kas / Bank:</span>
-                        <span class="text-base sm:text-lg font-black text-emerald-700">{{ formatRupiah(props.saldoAwal?.nominal) }}</span>
-                        <span v-if="props.saldoAwal" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                            <CheckCircle2 class="h-3 w-3 text-emerald-600" /> Ditetapkan
+                        <h1 class="text-xs sm:text-sm font-bold text-slate-900">Saldo Awal Kas / Bank:</h1>
+                        <span class="text-base sm:text-lg font-bold text-emerald-700 font-mono tabular-nums">{{ formatRupiah(props.saldoAwal?.nominal) }}</span>
+                        <span v-if="props.saldoAwal" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            <CheckCircle2 class="h-3 w-3 text-emerald-700" aria-hidden="true" /> Ditetapkan
                         </span>
-                        <span v-else class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                        <span v-else class="px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300">
                             Belum Ditetapkan
                         </span>
                     </div>
-                    <p class="text-xs text-slate-500 mt-0.5">
-                        Fitur kelola Saldo Awal kini dikelola terpusat di menu <strong class="text-slate-700">Kas & Bank &gt; Saldo Awal</strong>. Halaman ini khusus untuk penyesuaian koreksi saldo.
+                    <p class="text-xs text-slate-600 mt-0.5">
+                        Fitur kelola Saldo Awal kini dikelola terpusat di menu <strong class="text-slate-800">Kas & Bank &gt; Saldo Awal</strong>. Halaman ini khusus untuk penyesuaian koreksi saldo.
                     </p>
                 </div>
             </div>
             <Link
                 :href="route('kas-bank.saldo-awal')"
-                class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer shrink-0"
+                class="inline-flex items-center justify-center gap-1.5 h-10 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-xl transition-colors shadow-2xs cursor-pointer shrink-0"
             >
                 <span>Kelola di Kas & Bank</span>
-                <ArrowUpRight class="h-4 w-4 text-slate-500" />
+                <ArrowUpRight class="h-4 w-4 text-slate-600" aria-hidden="true" />
             </Link>
         </div>
-        <!-- ─── SECTION 2: KPI SUMMARY CARDS ───────────────────────────────────── -->
+
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <!-- Card 1: Saldo Awal -->
-            <div class="p-5 rounded-2xl border border-slate-200 bg-white shadow-2xs select-none">
+            <div class="p-5 rounded-2xl border border-slate-200 bg-white shadow-2xs">
                 <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Saldo Awal</span>
-                    <div class="h-8 w-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
-                        <Lock class="h-4 w-4" />
+                    <span class="text-xs font-semibold text-slate-600">Saldo Awal</span>
+                    <div class="h-8 w-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                        <Lock class="h-4 w-4" aria-hidden="true" />
                     </div>
                 </div>
                 <div class="mt-3">
-                    <div class="text-xl font-black text-slate-900">
+                    <div class="text-xl font-bold text-slate-900 font-mono tabular-nums">
                         {{ formatRupiah(nominalSaldoAwal) }}
                     </div>
-                    <span class="text-[11px] text-slate-400 font-medium">
+                    <span class="text-xs text-slate-600 font-medium">
                         {{ props.saldoAwal ? 'Telah Ditetapkan' : 'Belum Ditetapkan' }}
                     </span>
                 </div>
             </div>
 
-            <!-- Card 2: Total Penyesuaian Masuk (+) -->
-            <div class="p-5 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-white to-emerald-50/30 shadow-2xs select-none">
+            <div class="p-5 rounded-2xl border border-emerald-200 bg-white shadow-2xs">
                 <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Penyesuaian Masuk (+)</span>
+                    <span class="text-xs font-semibold text-emerald-800">Penyesuaian Masuk (+)</span>
                     <div class="h-8 w-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                        <TrendingUp class="h-4 w-4" />
+                        <TrendingUp class="h-4 w-4" aria-hidden="true" />
                     </div>
                 </div>
                 <div class="mt-3">
-                    <div class="text-xl font-black text-emerald-700">
+                    <div class="text-xl font-bold text-emerald-700 font-mono tabular-nums">
                         {{ formatRupiah(totalMasuk.nominal) }}
                     </div>
-                    <span class="text-[11px] text-slate-500 font-medium">
+                    <span class="text-xs text-slate-600 font-medium">
                         {{ totalMasuk.count }} Catatan Uang Masuk
                     </span>
                 </div>
             </div>
 
-            <!-- Card 3: Total Penyesuaian Keluar (-) -->
-            <div class="p-5 rounded-2xl border border-rose-200/80 bg-gradient-to-br from-white to-rose-50/30 shadow-2xs select-none">
+            <div class="p-5 rounded-2xl border border-rose-200 bg-white shadow-2xs">
                 <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-rose-800">Penyesuaian Keluar (-)</span>
+                    <span class="text-xs font-semibold text-rose-800">Penyesuaian Keluar (-)</span>
                     <div class="h-8 w-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
-                        <TrendingDown class="h-4 w-4" />
+                        <TrendingDown class="h-4 w-4" aria-hidden="true" />
                     </div>
                 </div>
                 <div class="mt-3">
-                    <div class="text-xl font-black text-rose-700">
+                    <div class="text-xl font-bold text-rose-700 font-mono tabular-nums">
                         {{ formatRupiah(totalKeluar.nominal) }}
                     </div>
-                    <span class="text-[11px] text-slate-500 font-medium">
+                    <span class="text-xs text-slate-600 font-medium">
                         {{ totalKeluar.count }} Catatan Uang Keluar
                     </span>
                 </div>
             </div>
 
-            <!-- Card 4: Saldo Berjalan (Kas + Penyesuaian Net) -->
-            <div class="p-5 rounded-2xl border border-blue-200/80 bg-gradient-to-br from-white to-blue-50/30 shadow-2xs select-none">
+            <div class="p-5 rounded-2xl border border-blue-200 bg-white shadow-2xs">
                 <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-blue-800">Saldo Akhir Penyesuaian</span>
+                    <span class="text-xs font-semibold text-blue-800">Saldo Akhir Penyesuaian</span>
                     <div class="h-8 w-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
-                        <Wallet class="h-4 w-4" />
+                        <Wallet class="h-4 w-4" aria-hidden="true" />
                     </div>
                 </div>
                 <div class="mt-3">
-                    <div class="text-xl font-black text-blue-900">
+                    <div class="text-xl font-bold text-blue-900 font-mono tabular-nums">
                         {{ formatRupiah(totalSaldoBerjalan) }}
                     </div>
-                    <span class="text-[11px] font-semibold" :class="netPenyesuaian >= 0 ? 'text-emerald-600' : 'text-rose-600'">
+                    <span class="text-xs font-semibold tabular-nums" :class="netPenyesuaian >= 0 ? 'text-emerald-700' : 'text-rose-700'">
                         Net: {{ netPenyesuaian >= 0 ? '+' : '' }}{{ formatRupiah(netPenyesuaian) }}
                     </span>
                 </div>
@@ -751,10 +752,10 @@ const totalSaldoBerjalan = computed(() => {
                     <button
                         type="button"
                         @click="arahFilter = 'semua'"
-                        class="h-full px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center select-none"
+                        class="h-full px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center"
                         :class="[
                             arahFilter === 'semua'
-                                ? 'bg-white text-slate-900 shadow-xs'
+                                ? 'bg-white text-slate-900 shadow-2xs'
                                 : 'text-slate-600 hover:text-slate-900'
                         ]"
                     >
@@ -763,93 +764,93 @@ const totalSaldoBerjalan = computed(() => {
                     <button
                         type="button"
                         @click="arahFilter = 'masuk'"
-                        class="h-full px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 justify-center select-none"
+                        class="h-full px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 justify-center"
                         :class="[
                             arahFilter === 'masuk'
-                                ? 'bg-emerald-600 text-white shadow-xs'
-                                : 'text-slate-600 hover:text-emerald-700'
+                                ? 'bg-emerald-700 text-white shadow-2xs'
+                                : 'text-slate-600 hover:text-emerald-800'
                         ]"
                     >
-                        <ArrowDownLeft class="h-3 w-3" />
+                        <ArrowDownLeft class="h-3 w-3" aria-hidden="true" />
                         <span>Uang Masuk</span>
                     </button>
                     <button
                         type="button"
                         @click="arahFilter = 'keluar'"
-                        class="h-full px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 justify-center select-none"
+                        class="h-full px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 justify-center"
                         :class="[
                             arahFilter === 'keluar'
-                                ? 'bg-rose-600 text-white shadow-xs'
-                                : 'text-slate-600 hover:text-rose-700'
+                                ? 'bg-rose-700 text-white shadow-2xs'
+                                : 'text-slate-600 hover:text-rose-800'
                         ]"
                     >
-                        <ArrowUpRight class="h-3 w-3" />
+                        <ArrowUpRight class="h-3 w-3" aria-hidden="true" />
                         <span>Uang Keluar</span>
                     </button>
                 </div>
 
-                <!-- Filter Jenis Pengeluaran / Penyesuaian -->
                 <div class="relative">
+                    <label class="sr-only" for="filter-jenis-penyesuaian">Filter jenis penyesuaian</label>
                     <select
+                        id="filter-jenis-penyesuaian"
                         v-model="jenisFilter"
-                        class="h-10 pl-3 pr-8 rounded-xl bg-white border border-slate-200/90 text-xs font-bold text-slate-700 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none cursor-pointer appearance-none shadow-2xs"
+                        class="h-10 pl-3 pr-8 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer appearance-none shadow-2xs"
                     >
                         <option value="semua">Semua Jenis</option>
                         <option v-for="j in DAFTAR_JENIS_PENYESUAIAN" :key="j" :value="j">
                             {{ j }}
                         </option>
                     </select>
-                    <ChevronDown class="h-3.5 w-3.5 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <ChevronDown class="h-3.5 w-3.5 text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                 </div>
 
-                <!-- Tombol Reset Filter -->
                 <button
                     v-if="arahFilter !== 'semua' || jenisFilter !== 'semua' || searchQuery"
                     type="button"
                     @click="resetFilters"
-                    class="h-10 px-3 text-xs font-bold text-slate-500 hover:text-slate-800 rounded-xl hover:bg-slate-100 transition-colors flex items-center gap-1 cursor-pointer"
+                    class="h-10 px-3 text-xs font-bold text-slate-600 hover:text-slate-900 rounded-xl hover:bg-slate-100 transition-colors flex items-center gap-1 cursor-pointer"
                     title="Reset Filter"
                 >
-                    <RotateCcw class="h-3.5 w-3.5" />
+                    <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Reset</span>
                 </button>
             </div>
 
-            <!-- Search Bar & Tombol Tambah Penyesuaian -->
             <div class="flex items-center gap-2">
                 <div class="relative w-full sm:w-64">
-                    <Search class="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search class="h-3.5 w-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                    <label class="sr-only" for="search-penyesuaian">Cari data penyesuaian</label>
                     <input
+                        id="search-penyesuaian"
                         v-model="searchQuery"
                         type="text"
                         placeholder="Cari no. bukti, jenis, alasan..."
-                        class="h-10 w-full pl-9 pr-3 rounded-xl bg-white border border-slate-200/90 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none shadow-2xs"
+                        class="h-10 w-full pl-9 pr-3 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 placeholder:text-slate-500 shadow-2xs"
                     />
                 </div>
 
                 <button
                     type="button"
                     @click="openTambahPenyesuaian"
-                    class="h-10 px-4 rounded-xl bg-primary hover:bg-primary/90 text-white font-extrabold text-xs flex items-center gap-2 cursor-pointer shadow-sm hover:shadow transition-all shrink-0"
+                    class="h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-2 cursor-pointer shadow-2xs transition-colors shrink-0"
                 >
-                    <Plus class="h-4 w-4" />
+                    <Plus class="h-4 w-4" aria-hidden="true" />
                     <span>Tambah Penyesuaian</span>
                 </button>
             </div>
         </div>
 
-        <!-- ─── SECTION 5: TABEL DAFTAR PENYESUAIAN KEUANGAN ────────────────────── -->
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
-            <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+            <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                 <div>
-                    <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
-                        <SlidersHorizontal class="h-4 w-4 text-primary" />
+                    <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        <SlidersHorizontal class="h-4 w-4 text-blue-700" aria-hidden="true" />
                         Riwayat Penyesuaian Keuangan
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
+                        <span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 tabular-nums">
                             {{ finalFilteredList.length }} Data
                         </span>
-                    </h3>
-                    <p class="text-[11px] text-slate-400 mt-0.5">
+                    </h2>
+                    <p class="text-xs text-slate-600 mt-0.5">
                         Menampilkan penyesuaian uang masuk & keluar sesuai filter aktif
                     </p>
                 </div>
@@ -858,7 +859,7 @@ const totalSaldoBerjalan = computed(() => {
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
-                        <tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-600 select-none">
+                        <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
                             <th class="py-3 px-3.5 text-center w-12">No</th>
                             <th class="py-3 px-3.5 whitespace-nowrap">Tanggal</th>
                             <th class="py-3 px-3.5 whitespace-nowrap">No. Bukti / Penyesuaian</th>
@@ -874,30 +875,30 @@ const totalSaldoBerjalan = computed(() => {
                         <tr
                             v-for="(item, idx) in finalFilteredList"
                             :key="item.id"
-                            class="hover:bg-slate-50/60 transition-colors"
+                            class="hover:bg-slate-50 transition-colors"
                         >
-                            <td class="py-3 px-3.5 text-center text-slate-400 font-bold">
+                            <td class="py-3 px-3.5 text-center text-slate-600 font-semibold tabular-nums">
                                 {{ idx + 1 }}
                             </td>
                             <td class="py-3 px-3.5 whitespace-nowrap font-semibold text-slate-800">
                                 {{ formatTanggalIndo(item.tanggal) }}
                             </td>
-                            <td class="py-3 px-3.5 whitespace-nowrap font-mono text-[11px] font-bold text-slate-600">
+                            <td class="py-3 px-3.5 whitespace-nowrap font-mono text-xs font-semibold text-slate-700">
                                 {{ item.nomor_penyesuaian }}
                             </td>
                             <td class="py-3 px-3.5 text-center whitespace-nowrap">
                                 <span
                                     v-if="item.arah === 'masuk'"
-                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200"
                                 >
-                                    <ArrowDownLeft class="h-3 w-3 text-emerald-600" />
+                                    <ArrowDownLeft class="h-3 w-3 text-emerald-700" aria-hidden="true" />
                                     Uang Masuk
                                 </span>
                                 <span
                                     v-else
-                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-800 border border-rose-200"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200"
                                 >
-                                    <ArrowUpRight class="h-3 w-3 text-rose-600" />
+                                    <ArrowUpRight class="h-3 w-3 text-rose-700" aria-hidden="true" />
                                     Uang Keluar
                                 </span>
                             </td>
@@ -905,15 +906,15 @@ const totalSaldoBerjalan = computed(() => {
                                 {{ item.jenis }}
                             </td>
                             <td
-                                class="py-3 px-3.5 text-right whitespace-nowrap font-extrabold text-sm tracking-tight"
+                                class="py-3 px-3.5 text-right whitespace-nowrap font-bold text-sm tracking-tight font-mono tabular-nums"
                                 :class="item.arah === 'masuk' ? 'text-emerald-700' : 'text-rose-700'"
                             >
                                 {{ item.arah === 'masuk' ? '+' : '-' }}{{ formatRupiah(item.jumlah) }}
                             </td>
-                            <td class="py-3 px-3.5 text-slate-600 leading-relaxed">
+                            <td class="py-3 px-3.5 text-slate-700 leading-relaxed">
                                 {{ item.alasan }}
                             </td>
-                            <td class="py-3 px-3.5 whitespace-nowrap text-slate-500 text-[11px]">
+                            <td class="py-3 px-3.5 whitespace-nowrap text-slate-600 text-xs">
                                 {{ item.user_name || 'Admin' }}
                             </td>
                             <td class="py-3 px-3.5 text-center whitespace-nowrap">
@@ -921,31 +922,32 @@ const totalSaldoBerjalan = computed(() => {
                                     <button
                                         type="button"
                                         @click="openEditPenyesuaian(item)"
-                                        class="h-8 w-8 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+                                        aria-label="Edit penyesuaian"
+                                        class="h-9 w-9 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
                                         title="Edit Penyesuaian"
                                     >
-                                        <Edit3 class="h-3.5 w-3.5" />
+                                        <Edit3 class="h-4 w-4" aria-hidden="true" />
                                     </button>
                                     <button
                                         type="button"
                                         @click="confirmDelete(item)"
-                                        class="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
+                                        aria-label="Hapus penyesuaian"
+                                        class="h-9 w-9 rounded-lg text-slate-600 hover:text-rose-700 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
                                         title="Hapus Penyesuaian"
                                     >
-                                        <Trash2 class="h-3.5 w-3.5" />
+                                        <Trash2 class="h-4 w-4" aria-hidden="true" />
                                     </button>
                                 </div>
                             </td>
                         </tr>
 
-                        <!-- Empty State -->
                         <tr v-if="finalFilteredList.length === 0">
-                            <td colspan="9" class="py-12 text-center text-slate-400">
-                                <div class="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                                    <SlidersHorizontal class="h-6 w-6" />
+                            <td colspan="9" class="py-12 text-center text-slate-600">
+                                <div class="h-12 w-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-3">
+                                    <SlidersHorizontal class="h-6 w-6" aria-hidden="true" />
                                 </div>
-                                <p class="text-xs font-semibold text-slate-600">Belum ada data penyesuaian keuangan</p>
-                                <p class="text-[11px] text-slate-400 mt-0.5">
+                                <p class="text-xs font-semibold text-slate-800">Belum ada data penyesuaian keuangan</p>
+                                <p class="text-xs text-slate-600 mt-0.5">
                                     Klik tombol "Tambah Penyesuaian" untuk mencatat uang masuk atau uang keluar.
                                 </p>
                             </td>
@@ -955,84 +957,90 @@ const totalSaldoBerjalan = computed(() => {
             </div>
         </div>
 
-        <!-- ─── MODAL 1: TAMBAH / EDIT PENYESUAIAN KEUANGAN ─────────────────────── -->
         <Modal :show="showModalPenyesuaian" @close="showModalPenyesuaian = false" max-width="md">
             <div class="p-5 sm:p-6 space-y-4">
-                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-200">
                     <div class="flex items-center gap-2">
-                        <div class="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                            <SlidersHorizontal class="h-4 w-4" />
+                        <div class="h-8 w-8 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
+                            <SlidersHorizontal class="h-4 w-4" aria-hidden="true" />
                         </div>
                         <div>
-                            <h3 class="text-sm font-extrabold text-slate-900">
+                            <h3 class="text-sm font-bold text-slate-900">
                                 {{ isEditing ? 'Edit Penyesuaian Keuangan' : 'Tambah Penyesuaian Keuangan' }}
                             </h3>
-                            <p class="text-[11px] text-slate-400">
+                            <p class="text-xs text-slate-600">
                                 Catat penyesuaian uang masuk atau uang keluar kas/bank SPPG
                             </p>
                         </div>
                     </div>
                 </div>
 
+                <div
+                    v-if="formErrorMsg"
+                    role="alert"
+                    class="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
+                >
+                    {{ formErrorMsg }}
+                </div>
+
                 <form @submit.prevent="submitPenyesuaian" class="space-y-3.5">
-                    <!-- 1. Tanggal -->
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                            Tanggal <span class="text-rose-500">*</span>
+                        <label for="penyesuaian-tanggal" class="block text-xs font-semibold text-slate-700 mb-1">
+                            Tanggal <span class="text-rose-600">*</span>
                         </label>
                         <input
+                            id="penyesuaian-tanggal"
                             v-model="formPenyesuaian.tanggal"
                             type="date"
                             required
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                            class="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white transition-colors"
                         />
                     </div>
 
-                    <!-- 2. Arah: Uang Masuk atau Uang Keluar -->
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                            Arah Penyesuaian <span class="text-rose-500">*</span>
-                        </label>
+                        <span class="block text-xs font-semibold text-slate-700 mb-1">
+                            Arah Penyesuaian <span class="text-rose-600">*</span>
+                        </span>
                         <div class="grid grid-cols-2 gap-2">
                             <button
                                 type="button"
                                 @click="formPenyesuaian.arah = 'masuk'"
-                                class="py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none"
+                                class="h-10 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                                 :class="[
                                     formPenyesuaian.arah === 'masuk'
-                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                                        : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300'
+                                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300'
                                 ]"
                             >
-                                <ArrowDownLeft class="h-4 w-4" />
+                                <ArrowDownLeft class="h-4 w-4" aria-hidden="true" />
                                 <span>Uang Masuk (+)</span>
                             </button>
 
                             <button
                                 type="button"
                                 @click="formPenyesuaian.arah = 'keluar'"
-                                class="py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none"
+                                class="h-10 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                                 :class="[
                                     formPenyesuaian.arah === 'keluar'
-                                        ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                                        : 'bg-white text-slate-600 border-slate-200 hover:border-rose-300'
+                                        ? 'bg-rose-700 text-white border-rose-700 shadow-2xs'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
                                 ]"
                             >
-                                <ArrowUpRight class="h-4 w-4" />
+                                <ArrowUpRight class="h-4 w-4" aria-hidden="true" />
                                 <span>Uang Keluar (-)</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- 3. Jenis Penyesuaian (Bahan Baku, Operasional, Insentif Fasilitas, Dana Bantuan Pemerintah, Pengembalian Dana) -->
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                            Jenis {{ formPenyesuaian.arah === 'keluar' ? 'Pengeluaran' : 'Penyesuaian' }} <span class="text-rose-500">*</span>
+                        <label for="penyesuaian-jenis" class="block text-xs font-semibold text-slate-700 mb-1">
+                            Jenis {{ formPenyesuaian.arah === 'keluar' ? 'Pengeluaran' : 'Penyesuaian' }} <span class="text-rose-600">*</span>
                         </label>
                         <select
+                            id="penyesuaian-jenis"
                             v-model="formPenyesuaian.jenis"
                             required
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all cursor-pointer"
+                            class="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white transition-colors cursor-pointer"
                         >
                             <option v-for="j in DAFTAR_JENIS_PENYESUAIAN" :key="j" :value="j">
                                 {{ j }}
@@ -1040,47 +1048,47 @@ const totalSaldoBerjalan = computed(() => {
                         </select>
                     </div>
 
-                    <!-- 4. Jumlah (Rp) -->
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                            Jumlah Nominal (Rp) <span class="text-rose-500">*</span>
+                        <label for="penyesuaian-jumlah" class="block text-xs font-semibold text-slate-700 mb-1">
+                            Jumlah Nominal (Rp) <span class="text-rose-600">*</span>
                         </label>
                         <input
+                            id="penyesuaian-jumlah"
                             :value="formPenyesuaian.jumlahDisplay"
                             @input="onJumlahInput"
                             type="text"
                             required
                             placeholder="Rp 0"
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-900 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                            class="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white transition-colors font-mono"
                         />
                     </div>
 
-                    <!-- 5. Alasan -->
                     <div>
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                            Alasan Penyesuaian <span class="text-rose-500">*</span>
+                        <label for="penyesuaian-alasan" class="block text-xs font-semibold text-slate-700 mb-1">
+                            Alasan Penyesuaian <span class="text-rose-600">*</span>
                         </label>
                         <textarea
+                            id="penyesuaian-alasan"
                             v-model="formPenyesuaian.alasan"
                             rows="3"
                             required
                             placeholder="Tuliskan alasan atau dasar pencatatan penyesuaian keuangan ini..."
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white transition-colors"
                         ></textarea>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
                         <button
                             type="button"
                             @click="showModalPenyesuaian = false"
-                            class="px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                            class="h-10 px-4 text-xs font-semibold rounded-xl text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             :disabled="isSubmittingPenyesuaian"
-                            class="px-4 py-2 text-xs font-bold rounded-xl bg-primary hover:bg-primary/90 text-white transition-all cursor-pointer shadow-sm disabled:opacity-50"
+                            class="h-10 px-4 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
                         >
                             {{ isSubmittingPenyesuaian ? 'Menyimpan...' : (isEditing ? 'Perbarui Penyesuaian' : 'Simpan Penyesuaian') }}
                         </button>
@@ -1089,15 +1097,14 @@ const totalSaldoBerjalan = computed(() => {
             </div>
         </Modal>
 
-        <!-- ─── MODAL 3: KONFIRMASI HAPUS PENYESUAIAN ───────────────────────────── -->
         <Modal :show="showDeleteModal" @close="showDeleteModal = false" max-width="sm">
             <div class="p-5 space-y-4 text-xs text-center">
-                <div class="h-12 w-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
-                    <Trash2 class="h-6 w-6" />
+                <div class="h-12 w-12 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto">
+                    <Trash2 class="h-6 w-6" aria-hidden="true" />
                 </div>
                 <div>
                     <h3 class="text-base font-bold text-slate-900">Hapus Penyesuaian?</h3>
-                    <p class="text-slate-500 mt-1">
+                    <p class="text-slate-600 mt-1">
                         Apakah Anda yakin ingin menghapus catatan penyesuaian
                         <span class="font-bold text-slate-800">{{ itemToDelete?.nomor_penyesuaian }}</span>
                         ({{ itemToDelete?.jenis }} - {{ formatRupiah(itemToDelete?.jumlah) }})?
@@ -1107,7 +1114,7 @@ const totalSaldoBerjalan = computed(() => {
                     <button
                         type="button"
                         @click="showDeleteModal = false"
-                        class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                        class="h-10 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"
                     >
                         Batal
                     </button>
@@ -1115,7 +1122,7 @@ const totalSaldoBerjalan = computed(() => {
                         type="button"
                         @click="executeDelete"
                         :disabled="isDeleting"
-                        class="px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl cursor-pointer disabled:opacity-50"
+                        class="h-10 px-4 text-xs font-semibold bg-rose-700 hover:bg-rose-800 text-white rounded-xl cursor-pointer disabled:opacity-50"
                     >
                         {{ isDeleting ? 'Menghapus...' : 'Ya, Hapus' }}
                     </button>

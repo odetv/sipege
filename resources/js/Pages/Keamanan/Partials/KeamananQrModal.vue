@@ -76,8 +76,7 @@ async function getQrImageBase64(url) {
                 reader.onerror = reject;
                 reader.readAsDataURL(blob);
             });
-        } catch (e) {
-            console.error('Gagal mengambil gambar QR:', e);
+        } catch {
             return null;
         }
     }
@@ -214,8 +213,6 @@ async function downloadQrPdf() {
         // Simpan File PDF
         const safeTitle = (props.title || 'QR_Code').replace(/[^a-zA-Z0-9_-]/g, '_');
         doc.save(`${safeTitle}.pdf`);
-    } catch (err) {
-        console.error('Gagal membuat PDF QR:', err);
     } finally {
         isDownloading.value = false;
     }
@@ -226,62 +223,65 @@ async function downloadQrPdf() {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/75 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="keamanan-qr-modal-title"
+            @keydown.esc="emit('close')"
+            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 overflow-y-auto"
             style="z-index: 99999;"
         >
             <div
-                class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden my-auto flex flex-col"
+                class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-md overflow-hidden my-auto flex flex-col"
             >
-                <!-- Modal Header -->
                 <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
                     <div class="flex items-center gap-2.5">
-                        <div class="h-9 w-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
-                            <QrCode class="h-5 w-5" />
+                        <div class="h-9 w-9 rounded-xl bg-emerald-900/60 text-emerald-300 flex items-center justify-center font-bold">
+                            <QrCode class="h-5 w-5" aria-hidden="true" />
                         </div>
                         <div>
-                            <h3 class="text-sm font-bold text-white">
+                            <h3 id="keamanan-qr-modal-title" class="text-sm font-bold text-white">
                                 {{ title }}
                             </h3>
-                            <p class="text-[11px] text-slate-300">
+                            <p class="text-xs text-slate-300">
                                 {{ subtitle }}
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal QR Code"
                         @click="emit('close')"
-                        class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                        class="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- QR Display Area -->
                 <div class="p-6 text-center space-y-4">
                     <div>
-                        <span class="text-[11px] font-bold text-emerald-700 uppercase tracking-wider bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                        <span class="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
                             {{ unitSppg?.nama || 'SPPG' }}
                         </span>
-                        <h4 class="text-base font-black text-slate-900 mt-2">
+                        <h4 class="text-base font-bold text-slate-900 mt-2">
                             {{ title }}
                         </h4>
-                        <p class="text-xs text-slate-500 mt-0.5 max-w-xs mx-auto">
+                        <p class="text-xs text-slate-600 mt-0.5 max-w-xs mx-auto">
                             {{ subtitle }}
                         </p>
                     </div>
 
-                    <!-- QR Image -->
-                    <div class="inline-block p-4 bg-white rounded-2xl border-2 border-slate-200 shadow-sm mx-auto">
+                    <div class="inline-block p-4 bg-white rounded-2xl border-2 border-slate-200 shadow-2xs mx-auto">
                         <img
                             :src="qrCodeUrl"
                             alt="QR Code"
+                            width="224"
+                            height="224"
                             class="w-48 h-48 sm:w-56 sm:h-56 mx-auto object-contain"
                         />
                     </div>
 
-                    <!-- URL Box -->
                     <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-left space-y-1.5">
-                        <span class="text-[10.5px] font-semibold text-slate-500 block">Link Akses:</span>
+                        <span class="text-xs font-semibold text-slate-600 block">Link Akses:</span>
                         <div class="flex items-center gap-1.5">
                             <input
                                 type="text"

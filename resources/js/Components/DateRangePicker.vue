@@ -255,7 +255,7 @@ const selectedDaysCount = computed(() => {
 
 <template>
     <div
-        class="bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 sm:p-5 select-none w-full max-w-[340px] sm:max-w-none sm:w-[650px] md:w-[680px] text-slate-800 animate-in fade-in zoom-in-95 duration-150"
+        class="bg-white rounded-2xl border border-slate-200/90 shadow-lg p-3.5 sm:p-5 select-none w-full max-w-[340px] sm:max-w-none sm:w-[650px] md:w-[680px] text-slate-800 animate-in fade-in zoom-in-95 duration-150"
     >
         <!-- ─── TWO MONTHS GRID CONTAINER (1 Col di HP, 2 Col di Desktop) ──── -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-7">
@@ -267,7 +267,8 @@ const selectedDaysCount = computed(() => {
                         <select
                             :value="currentMonth1"
                             @change="onMonth1Change"
-                            class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none cursor-pointer"
+                            aria-label="Bulan pertama"
+                            class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                         >
                             <option v-for="(mName, idx) in monthNames" :key="idx" :value="idx">
                                 {{ mName }}
@@ -277,7 +278,8 @@ const selectedDaysCount = computed(() => {
                         <select
                             :value="currentYear1"
                             @change="onYear1Change"
-                            class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none cursor-pointer"
+                            aria-label="Tahun pertama"
+                            class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                         >
                             <option v-for="y in years" :key="y" :value="y">
                                 {{ y }}
@@ -290,6 +292,7 @@ const selectedDaysCount = computed(() => {
                         <button
                             type="button"
                             @click="prevMonth"
+                            aria-label="Bulan sebelumnya"
                             class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                             title="Bulan Sebelumnya"
                         >
@@ -299,6 +302,7 @@ const selectedDaysCount = computed(() => {
                         <button
                             type="button"
                             @click="nextMonth"
+                            aria-label="Bulan berikutnya"
                             class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer sm:hidden"
                             title="Bulan Berikutnya"
                         >
@@ -312,7 +316,7 @@ const selectedDaysCount = computed(() => {
                     <div
                         v-for="day in dayHeaders"
                         :key="day"
-                        class="h-7 flex items-center justify-center text-[11px] font-semibold text-slate-500"
+                        class="h-7 flex items-center justify-center text-[11px] font-semibold text-slate-600"
                     >
                         {{ day }}
                     </div>
@@ -320,9 +324,10 @@ const selectedDaysCount = computed(() => {
 
                 <!-- Days Grid Bulan 1 -->
                 <div class="grid grid-cols-7 text-center text-xs">
-                    <div
+                    <button
                         v-for="(item, idx) in month1Days"
                         :key="idx"
+                        type="button"
                         class="relative h-9 flex items-center justify-center cursor-pointer group"
                         @mouseenter="hoverDate = item.dateStr"
                         @mouseleave="hoverDate = ''"
@@ -357,12 +362,12 @@ const selectedDaysCount = computed(() => {
                                     ? 'text-slate-900 font-bold'
                                     : item.isCurrentMonth
                                     ? 'text-slate-800 hover:bg-slate-200/80 rounded-lg font-medium'
-                                    : 'text-slate-400/80 font-normal hover:bg-slate-100 rounded-lg',
+                                    : 'text-slate-500 font-normal hover:bg-slate-100 rounded-lg',
                             ]"
                         >
                             {{ item.dayNum }}
                         </div>
-                    </div>
+                    </button>
                 </div>
             </div>
 
@@ -374,7 +379,8 @@ const selectedDaysCount = computed(() => {
                         <select
                             :value="currentMonth2"
                             @change="onMonth2Change"
-                            class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none cursor-pointer"
+                            aria-label="Bulan kedua"
+                            class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                         >
                             <option v-for="(mName, idx) in monthNames" :key="idx" :value="idx">
                                 {{ mName }}
@@ -384,7 +390,8 @@ const selectedDaysCount = computed(() => {
                         <select
                             :value="currentYear2"
                             @change="onYear2Change"
-                            class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none cursor-pointer"
+                            aria-label="Tahun kedua"
+                            class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                         >
                             <option v-for="y in years" :key="y" :value="y">
                                 {{ y }}
@@ -396,6 +403,7 @@ const selectedDaysCount = computed(() => {
                     <button
                         type="button"
                         @click="nextMonth"
+                        aria-label="Bulan berikutnya"
                         class="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                         title="Bulan Berikutnya"
                     >
@@ -408,7 +416,7 @@ const selectedDaysCount = computed(() => {
                     <div
                         v-for="day in dayHeaders"
                         :key="day"
-                        class="h-7 flex items-center justify-center text-[11px] font-semibold text-slate-500"
+                        class="h-7 flex items-center justify-center text-[11px] font-semibold text-slate-600"
                     >
                         {{ day }}
                     </div>
@@ -416,9 +424,10 @@ const selectedDaysCount = computed(() => {
 
                 <!-- Days Grid Bulan 2 -->
                 <div class="grid grid-cols-7 text-center text-xs">
-                    <div
+                    <button
                         v-for="(item, idx) in month2Days"
                         :key="idx"
+                        type="button"
                         class="relative h-9 flex items-center justify-center cursor-pointer group"
                         @mouseenter="hoverDate = item.dateStr"
                         @mouseleave="hoverDate = ''"
@@ -453,12 +462,12 @@ const selectedDaysCount = computed(() => {
                                     ? 'text-slate-900 font-bold'
                                     : item.isCurrentMonth
                                     ? 'text-slate-800 hover:bg-slate-200/80 rounded-lg font-medium'
-                                    : 'text-slate-400/80 font-normal hover:bg-slate-100 rounded-lg',
+                                    : 'text-slate-500 font-normal hover:bg-slate-100 rounded-lg',
                             ]"
                         >
                             {{ item.dayNum }}
                         </div>
-                    </div>
+                    </button>
                 </div>
             </div>
         </div>
@@ -468,14 +477,14 @@ const selectedDaysCount = computed(() => {
             <!-- Status Info -->
             <div class="flex items-center justify-between sm:justify-start gap-2 text-xs">
                 <div class="flex items-center gap-1.5">
-                    <span class="text-slate-500 font-medium">Rentang:</span>
+                    <span class="text-slate-600 font-medium">Rentang:</span>
                     <span
                         v-if="selectedDaysCount > 0"
                         class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold"
                     >
                         {{ selectedDaysCount }} Hari Terpilih
                     </span>
-                    <span v-else class="text-slate-400 italic">Pilih tanggal awal & akhir</span>
+                    <span v-else class="text-slate-600 italic">Pilih tanggal awal &amp; akhir</span>
                 </div>
             </div>
 
@@ -484,7 +493,8 @@ const selectedDaysCount = computed(() => {
                     <button
                         type="button"
                         @click="handleClose"
-                        class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer flex items-center justify-center shadow-2xs"
+                        aria-label="Batal pilih rentang tanggal"
+                        class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-slate-800 transition-colors cursor-pointer flex items-center justify-center shadow-2xs"
                         title="Batal"
                     >
                         <X class="h-4 w-4" />
@@ -493,6 +503,7 @@ const selectedDaysCount = computed(() => {
                         type="button"
                         @click="handleApply"
                         :disabled="!tempStart"
+                        aria-label="Terapkan rentang tanggal"
                         class="p-2 rounded-xl bg-[#0e1f38] hover:bg-slate-800 text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center"
                         title="Terapkan Rentang"
                     >

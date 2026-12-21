@@ -188,9 +188,9 @@ const cellBgSwatches = [
     { label: "Gelap", val: "#0f172a" },
 ];
 const specialSymbols = [
-    "°", "±", "×", "÷", "≤", "≥", "≠", "≈", "✓", "✔", "✗", "★",
-    "•", "◦", "▪", "→", "←", "↔", "⇒", "©", "®", "™", "§", "¶",
-    "Rp", "½", "¼", "¾", "²", "³", "€", "£",
+    "°", "±", "×", "÷", "≤", "≥", "≠", "≈", "✓", "+", "-", "*",
+    "•", "o", "#", ">", "<", "=", "~", "(c)", "(r)", "(tm)", "§", "¶",
+    "Rp", "1/2", "1/4", "3/4", "^2", "^3", "EUR", "GBP",
 ];
 
 const paperWidthPx = computed(() => (props.paperSize === "f4" ? 813 : 794));
@@ -631,7 +631,7 @@ function insertQuickBlock(type) {
     } else if (type === "hr") {
         html = `<hr style="border:none;border-top:1px solid #64748b;margin:10px 0;"><p><br></p>`;
     } else if (type === "page_break") {
-        html = `<div data-page-break="true" contenteditable="false" style="border-top:2px dashed #6366f1;margin:14px 0;padding-top:2px;text-align:center;font-size:10px;color:#4f46e5;font-family:sans-serif;">— Batas Halaman Baru (PDF Page Break) —</div><p><br></p>`;
+        html = `<div data-page-break="true" contenteditable="false" style="border-top:2px dashed #6366f1;margin:14px 0;padding-top:2px;text-align:center;font-size:10px;color:#4f46e5;font-family:sans-serif;">--- Batas Halaman Baru (PDF Page Break) ---</div><p><br></p>`;
     } else if (type === "today_date") {
         const months = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
         const now = new Date();
@@ -838,6 +838,7 @@ defineExpose({
             <div class="flex items-center gap-1 pb-1 shrink-0">
                 <button
                     type="button"
+                    aria-label="Urungkan"
                     @click="execCmd('undo')"
                     title="Urungkan (Ctrl+Z)"
                     class="p-1.5 rounded-lg text-blue-100 hover:bg-white/15 cursor-pointer"
@@ -846,6 +847,7 @@ defineExpose({
                 </button>
                 <button
                     type="button"
+                    aria-label="Ulangi"
                     @click="execCmd('redo')"
                     title="Ulangi (Ctrl+Y)"
                     class="p-1.5 rounded-lg text-blue-100 hover:bg-white/15 cursor-pointer"
@@ -870,20 +872,20 @@ defineExpose({
             <div v-if="ribbonTab === 'home'" class="flex flex-wrap items-center gap-1.5">
                 <!-- Clipboard -->
                 <div class="flex items-center gap-0.5 pr-2 border-r border-slate-200">
-                    <button type="button" @click="copySelection" title="Salin Teks Terpilih" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Salin teks terpilih" @click="copySelection" title="Salin Teks Terpilih" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <Copy class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" @click="execCmd('cut')" title="Potong (Cut)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Potong teks" @click="execCmd('cut')" title="Potong (Cut)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <Scissors class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" @click="pastePlainText" title="Tempel Teks Bersih" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Tempel teks bersih" @click="pastePlainText" title="Tempel Teks Bersih" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <ClipboardPaste class="w-3.5 h-3.5" />
                     </button>
                 </div>
 
                 <!-- Font Group -->
                 <div class="flex flex-wrap items-center gap-1 pr-2 border-r border-slate-200">
-                    <select @change="handleFontFamilyChange" title="Jenis Font" class="h-7 py-0 pl-2 pr-5 rounded-lg border-slate-200 text-[11px] font-semibold text-slate-700 bg-slate-50">
+                    <select aria-label="Jenis Font" @change="handleFontFamilyChange" title="Jenis Font" class="h-7 py-0 pl-2 pr-5 rounded-lg border-slate-200 text-[11px] font-semibold text-slate-700 bg-slate-50">
                         <option value="">Font</option>
                         <option value="'Times New Roman', Times, serif">Times New Roman</option>
                         <option value="Arial, Helvetica, sans-serif">Arial / Sans</option>
@@ -891,7 +893,7 @@ defineExpose({
                         <option value="'Courier New', Courier, monospace">Courier New</option>
                     </select>
 
-                    <select @change="handleFontSizeChange" title="Ukuran Huruf" class="h-7 py-0 pl-2 pr-5 rounded-lg border-slate-200 text-[11px] font-semibold text-slate-700 bg-slate-50">
+                    <select aria-label="Ukuran Huruf" @change="handleFontSizeChange" title="Ukuran Huruf" class="h-7 py-0 pl-2 pr-5 rounded-lg border-slate-200 text-[11px] font-semibold text-slate-700 bg-slate-50">
                         <option value="">Pt</option>
                         <option value="8pt">8 pt</option>
                         <option value="9pt">9 pt</option>
@@ -911,22 +913,22 @@ defineExpose({
                         A-
                     </button>
 
-                    <button type="button" @click="execCmd('bold')" title="Tebal (Ctrl+B)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Tebal" @click="execCmd('bold')" title="Tebal (Ctrl+B)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <Bold class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" @click="execCmd('italic')" title="Miring (Ctrl+I)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Miring" @click="execCmd('italic')" title="Miring (Ctrl+I)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <Italic class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" @click="execCmd('underline')" title="Garis Bawah (Ctrl+U)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Garis bawah" @click="execCmd('underline')" title="Garis Bawah (Ctrl+U)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <Underline class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" @click="execCmd('strikeThrough')" title="Coret" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Coret" @click="execCmd('strikeThrough')" title="Coret" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <Strikethrough class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" @click="execCmd('subscript')" title="Subscript" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Subscript" @click="execCmd('subscript')" title="Subscript" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <Subscript class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" @click="execCmd('superscript')" title="Superscript" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Superscript" @click="execCmd('superscript')" title="Superscript" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <Superscript class="w-3.5 h-3.5" />
                     </button>
 
@@ -934,6 +936,7 @@ defineExpose({
                     <div class="relative">
                         <button
                             type="button"
+                            aria-label="Warna huruf"
                             @click="showColorPalette = !showColorPalette; showHighlightPalette = false;"
                             title="Warna Huruf"
                             class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
@@ -942,17 +945,18 @@ defineExpose({
                         </button>
                         <div
                             v-if="showColorPalette"
-                            class="absolute left-0 top-9 z-30 p-2 rounded-xl bg-white border border-slate-200 shadow-xl flex items-center gap-1"
+                            class="absolute left-0 top-9 z-30 p-2 rounded-xl bg-white border border-slate-200 shadow-lg flex items-center gap-1"
                         >
                             <button
                                 v-for="c in textSwatches"
                                 :key="c"
                                 type="button"
+                                :aria-label="'Pilih warna ' + c"
                                 @click="applyTextColor(c)"
                                 :style="{ backgroundColor: c }"
-                                class="w-5 h-5 rounded-full border border-slate-300 cursor-pointer"
+                                class="w-5 h-5 rounded-md border border-slate-300 cursor-pointer"
                             ></button>
-                            <input type="color" @input="applyTextColor($event.target.value)" class="w-6 h-6 p-0 border-0 cursor-pointer" />
+                            <input type="color" aria-label="Pilih warna kustom" @input="applyTextColor($event.target.value)" class="w-6 h-6 p-0 border-0 cursor-pointer" />
                         </div>
                     </div>
 
@@ -960,6 +964,7 @@ defineExpose({
                     <div class="relative">
                         <button
                             type="button"
+                            aria-label="Warna latar teks"
                             @click="showHighlightPalette = !showHighlightPalette; showColorPalette = false;"
                             title="Stabilo / Warna Latar Teks"
                             class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
@@ -968,12 +973,13 @@ defineExpose({
                         </button>
                         <div
                             v-if="showHighlightPalette"
-                            class="absolute left-0 top-9 z-30 p-2 rounded-xl bg-white border border-slate-200 shadow-xl flex items-center gap-1"
+                            class="absolute left-0 top-9 z-30 p-2 rounded-xl bg-white border border-slate-200 shadow-lg flex items-center gap-1"
                         >
                             <button
                                 v-for="c in highlightSwatches"
                                 :key="c"
                                 type="button"
+                                :aria-label="'Stabilo ' + c"
                                 @click="applyHighlightColor(c)"
                                 :style="{ backgroundColor: c === 'transparent' ? '#fff' : c }"
                                 class="w-5 h-5 rounded border border-slate-300 text-[9px] flex items-center justify-center cursor-pointer"
@@ -986,25 +992,25 @@ defineExpose({
                     <button type="button" @click="applyTextCase('upper')" title="HURUF BESAR" class="px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">AA</button>
                     <button type="button" @click="applyTextCase('lower')" title="huruf kecil" class="px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">aa</button>
                     <button type="button" @click="applyTextCase('title')" title="Kapital Awal Kata" class="px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">Aa</button>
-                    <button type="button" @click="execCmd('removeFormat')" title="Bersihkan Format" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Bersihkan format" @click="execCmd('removeFormat')" title="Bersihkan Format" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer">
                         <RemoveFormatting class="w-3.5 h-3.5" />
                     </button>
                 </div>
 
                 <!-- Paragraph Group -->
                 <div class="flex flex-wrap items-center gap-0.5 pr-2 border-r border-slate-200">
-                    <button type="button" @click="execCmd('justifyLeft')" title="Rata Kiri" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignLeft class="w-3.5 h-3.5" /></button>
-                    <button type="button" @click="execCmd('justifyCenter')" title="Rata Tengah" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignCenter class="w-3.5 h-3.5" /></button>
-                    <button type="button" @click="execCmd('justifyRight')" title="Rata Kanan" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignRight class="w-3.5 h-3.5" /></button>
-                    <button type="button" @click="execCmd('justifyFull')" title="Rata Kanan-Kiri" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignJustify class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Rata kiri" @click="execCmd('justifyLeft')" title="Rata Kiri" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignLeft class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Rata tengah" @click="execCmd('justifyCenter')" title="Rata Tengah" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignCenter class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Rata kanan" @click="execCmd('justifyRight')" title="Rata Kanan" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignRight class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Rata kanan kiri" @click="execCmd('justifyFull')" title="Rata Kanan-Kiri" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignJustify class="w-3.5 h-3.5" /></button>
 
-                    <button type="button" @click="execCmd('insertUnorderedList')" title="Bullet List" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><List class="w-3.5 h-3.5" /></button>
-                    <button type="button" @click="toggleOrderedListType('1')" title="Nomor 1, 2, 3" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><ListOrdered class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Daftar poin" @click="execCmd('insertUnorderedList')" title="Bullet List" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><List class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Daftar nomor" @click="toggleOrderedListType('1')" title="Nomor 1, 2, 3" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><ListOrdered class="w-3.5 h-3.5" /></button>
                     <button type="button" @click="toggleOrderedListType('a')" title="Huruf a, b, c" class="px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">a)</button>
-                    <button type="button" @click="execCmd('indent')" title="Tambah Indent" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><IndentIncrease class="w-3.5 h-3.5" /></button>
-                    <button type="button" @click="execCmd('outdent')" title="Kurangi Indent" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><IndentDecrease class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Tambah indentasi" @click="execCmd('indent')" title="Tambah Indent" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><IndentIncrease class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Kurangi indentasi" @click="execCmd('outdent')" title="Kurangi Indent" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><IndentDecrease class="w-3.5 h-3.5" /></button>
 
-                    <select :value="activeLineHeight" @change="applyLineHeight($event.target.value)" title="Spasi Baris" class="h-7 py-0 pl-1.5 pr-5 rounded-lg border-slate-200 text-[11px] font-semibold text-slate-700 bg-slate-50 ml-0.5">
+                    <select aria-label="Spasi Baris" :value="activeLineHeight" @change="applyLineHeight($event.target.value)" title="Spasi Baris" class="h-7 py-0 pl-1.5 pr-5 rounded-lg border-slate-200 text-[11px] font-semibold text-slate-700 bg-slate-50 ml-0.5">
                         <option value="1.15">1.15</option>
                         <option value="1.5">1.5</option>
                         <option value="1.75">1.75</option>
@@ -1050,11 +1056,11 @@ defineExpose({
 
                     <div
                         v-if="showTableGrid"
-                        class="absolute left-0 top-10 z-30 p-3 rounded-xl bg-white border border-slate-200 shadow-2xl w-64 space-y-2.5"
+                        class="absolute left-0 top-10 z-30 p-3 rounded-xl bg-white border border-slate-200 shadow-lg w-64 space-y-2.5"
                     >
                         <div class="flex items-center justify-between text-xs font-bold text-slate-800">
                             <span>Tabel {{ hoverTableRow }} Baris × {{ hoverTableCol }} Kolom</span>
-                            <button type="button" @click="showTableGrid = false" class="text-slate-400 hover:text-slate-700 cursor-pointer">
+                            <button type="button" aria-label="Tutup pemilih tabel" @click="showTableGrid = false" class="text-slate-600 hover:text-slate-800 cursor-pointer">
                                 <X class="w-3.5 h-3.5" />
                             </button>
                         </div>
@@ -1111,7 +1117,7 @@ defineExpose({
                         </button>
                         <div
                             v-if="showSymbolGrid"
-                            class="absolute right-0 sm:left-0 top-10 z-30 p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xl w-64 grid grid-cols-8 gap-1"
+                            class="absolute right-0 sm:left-0 top-10 z-30 p-2.5 rounded-xl bg-white border border-slate-200 shadow-lg w-64 grid grid-cols-8 gap-1"
                         >
                             <button
                                 v-for="sym in specialSymbols"
@@ -1214,9 +1220,9 @@ defineExpose({
                 </button>
 
                 <div class="flex items-center gap-1 px-2 border-x border-slate-200">
-                    <button type="button" @click="zoomPercent = Math.max(75, zoomPercent - 10)" class="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><ZoomOut class="w-3.5 h-3.5" /></button>
+                    <button type="button" @click="zoomPercent = Math.max(75, zoomPercent - 10)" aria-label="Perkecil zoom kertas" class="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><ZoomOut class="w-3.5 h-3.5" /></button>
                     <span class="font-bold tabular-nums w-12 text-center">{{ zoomPercent }}%</span>
-                    <button type="button" @click="zoomPercent = Math.min(130, zoomPercent + 10)" class="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><ZoomIn class="w-3.5 h-3.5" /></button>
+                    <button type="button" @click="zoomPercent = Math.min(130, zoomPercent + 10)" aria-label="Perbesar zoom kertas" class="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><ZoomIn class="w-3.5 h-3.5" /></button>
                     <button type="button" @click="zoomPercent = 100" class="px-2 py-1 rounded-lg bg-slate-100 text-[11px] font-semibold cursor-pointer">100%</button>
                 </div>
 
@@ -1282,7 +1288,7 @@ defineExpose({
                 <input v-model="replaceQuery" type="text" placeholder="Ganti dengan..." class="h-7 rounded-lg border-slate-300 text-xs w-36 sm:w-44" />
                 <button type="button" @click="runReplaceAll" class="px-3 py-1 rounded-lg bg-slate-900 text-white font-bold cursor-pointer">Ganti Semua</button>
                 <span v-if="findFeedback" class="text-[11px] font-semibold text-amber-900">{{ findFeedback }}</span>
-                <button type="button" @click="showFindBar = false" class="ml-auto p-1 text-slate-500 hover:text-slate-800 cursor-pointer"><X class="w-3.5 h-3.5" /></button>
+                <button type="button" @click="showFindBar = false" aria-label="Tutup bar cari dan ganti" class="ml-auto p-1 text-slate-600 hover:text-slate-800 cursor-pointer"><X class="w-3.5 h-3.5" /></button>
             </div>
         </div>
 
@@ -1315,7 +1321,7 @@ defineExpose({
 
                 <!-- White Printable Sheet (1:1 PDF margin & A4/F4 scale) -->
                 <div
-                    class="surat-paper-sheet bg-white shadow-lg border border-slate-300 text-slate-900"
+                    class="surat-paper-sheet bg-white shadow-md border border-slate-300 text-slate-900"
                     :style="{
                         fontFamily: `'Times New Roman', Times, serif`,
                     }"
@@ -1329,7 +1335,7 @@ defineExpose({
                     >
                         <div class="flex items-center justify-between gap-3">
                             <div v-if="showLogoKiri" class="w-12 h-12 md:w-[68px] md:h-[68px] shrink-0 flex items-center justify-center">
-                                <img :src="logoKiriUrl" alt="Logo Kiri" class="max-w-full max-h-full object-contain" />
+                                <img :src="logoKiriUrl" alt="Logo Kiri" width="68" height="68" class="max-w-full max-h-full object-contain" />
                             </div>
                             <div class="flex-1 text-center leading-tight min-w-0">
                                 <div class="text-xs md:text-[16px] font-bold uppercase tracking-wide text-slate-900">
@@ -1346,7 +1352,7 @@ defineExpose({
                                 </div>
                             </div>
                             <div v-if="showLogoKanan" class="w-12 h-12 md:w-[64px] md:h-[64px] shrink-0 flex items-center justify-center">
-                                <img :src="logoKananUrl" alt="Logo Kanan" class="max-w-full max-h-full object-contain" />
+                                <img :src="logoKananUrl" alt="Logo Kanan" width="64" height="64" class="max-w-full max-h-full object-contain" />
                             </div>
                         </div>
                     </div>
@@ -1362,7 +1368,7 @@ defineExpose({
                         @keydown="handleKeyDown"
                         @keyup="trackActiveSelection"
                         @paste="handlePaste"
-                        class="rich-surat-content min-h-[380px] outline-none text-[13.5px] md:text-[14.4px] leading-[1.42] text-slate-900"
+                        class="rich-surat-content min-h-[380px] focus-visible:outline-none text-[13.5px] md:text-[14.4px] leading-[1.42] text-slate-900"
                     ></div>
                 </div>
             </div>
@@ -1373,10 +1379,10 @@ defineExpose({
             <div class="flex items-center gap-3">
                 <span class="font-bold tabular-nums">{{ wordCount }} Kata</span>
                 <span class="tabular-nums">{{ charCount }} Karakter</span>
-                <span class="hidden sm:inline text-slate-400">Bahasa Indonesia</span>
+                <span class="hidden sm:inline text-slate-600">Bahasa Indonesia</span>
             </div>
             <div class="flex items-center gap-3">
-                <span>Kertas: <strong>{{ paperSize.toUpperCase() }}</strong> • Margin <strong>{{ marginMm }}mm</strong></span>
+                <span>Kertas: <strong>{{ paperSize.toUpperCase() }}</strong> / Margin <strong>{{ marginMm }}mm</strong></span>
                 <span class="font-semibold">{{ zoomPercent }}%</span>
             </div>
         </div>
@@ -1385,12 +1391,17 @@ defineExpose({
         <Teleport to="body">
             <div
                 v-if="showKopEditorModal"
-                class="fixed inset-0 z-[10020] flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Sesuaikan Teks Kop Khusus Surat Ini"
+                tabindex="-1"
+                @keydown.esc="showKopEditorModal = false"
+                class="fixed inset-0 z-[10020] flex items-center justify-center p-4 bg-slate-900/65"
             >
-            <div class="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 space-y-4">
+            <div class="w-full max-w-lg bg-white rounded-xl shadow-lg border border-slate-200 p-5 space-y-4">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
                     <h4 class="text-sm font-bold text-slate-900">Sesuaikan Teks Kop Khusus Surat Ini</h4>
-                    <button type="button" @click="showKopEditorModal = false" class="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"><X class="w-4 h-4" /></button>
+                    <button type="button" aria-label="Tutup editor kop surat" @click="showKopEditorModal = false" class="p-1 text-slate-600 hover:text-slate-800 cursor-pointer"><X class="w-4 h-4" /></button>
                 </div>
                 <div class="space-y-3 text-xs">
                     <div>

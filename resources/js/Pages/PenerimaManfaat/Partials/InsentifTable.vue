@@ -147,21 +147,21 @@ function isItemDisabled(item) {
         <!-- Toolbar Atas Tabel (Style Persis Pembayaran Gaji) -->
         <div class="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
             <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                <span class="text-xs font-bold text-slate-800">
                     Daftar Penerima Insentif Tunai ({{ activeTitikCount }} Terlayani / {{ totalTitikCount }} Titik)
                 </span>
                 <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-100 text-emerald-800">
                     Penyaluran Kas Tunai
                 </span>
             </div>
-            <div class="text-[11px] text-slate-500 font-medium hidden sm:inline">
+            <div class="text-[11px] text-slate-600 font-medium hidden sm:inline">
                 Centang untuk memasukkan ke dalam daftar pembayaran yang diekspor/dicetak.
             </div>
         </div>
 
         <!-- Mobile Swipe Hint -->
         <div class="sm:hidden px-3.5 py-1.5 bg-emerald-50/70 border-b border-emerald-100 flex items-center justify-between text-[11px] text-emerald-800 font-medium">
-            <span>👉 Geser tabel ke kanan untuk rincian skema insentif & kuitansi</span>
+            <span>Geser tabel ke kanan untuk rincian skema insentif &amp; kuitansi</span>
         </div>
 
         <div class="overflow-x-auto">
@@ -171,6 +171,7 @@ function isItemDisabled(item) {
                         <th class="py-2.5 px-3 text-center w-10">
                             <input
                                 type="checkbox"
+                                aria-label="Pilih semua penerima insentif"
                                 :checked="isAllSelected"
                                 @change="$emit('toggleSelectAll')"
                                 class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
@@ -309,36 +310,37 @@ function isItemDisabled(item) {
                                         {{ item.hari_distribusi ?? item.hari_operasional }} Hari
                                     </span>
                                     <span
-                                        class="block text-[10px] text-emerald-600 font-semibold mt-0.5"
+                                        class="block text-[10.5px] text-emerald-700 font-semibold mt-0.5"
                                         :title="`${item.hari_distribusi ?? item.hari_operasional} hari tercatat terkirim di Rekap Distribusi`"
                                     >
-                                        ✓ Terdistribusi
+                                        Terdistribusi
                                     </span>
                                 </template>
                                 <template v-else>
-                                    <span class="font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                                    <span class="font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
                                         0 Hari
                                     </span>
-                                    <span class="block text-[10px] text-rose-500 font-semibold mt-0.5">
+                                    <span class="block text-[10.5px] text-rose-700 font-semibold mt-0.5">
                                         Tidak Menerima
                                     </span>
                                 </template>
                             </td>
 
-                            <!-- Total Insentif Tunai (Editable Inline dengan Titik Pembilang & Warning Diedit Manual) -->
+                            <!-- Total Insentif Tunai -->
                             <td class="py-3 px-4 text-right">
                                 <div class="flex items-center justify-end gap-1.5">
                                     <div class="relative w-36">
-                                        <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">Rp</span>
+                                        <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-600">Rp</span>
                                         <input
                                             type="text"
+                                            aria-label="Nominal insentif tunai"
                                             :value="formatRibuan(item.amount)"
                                             :disabled="isItemDisabled(item)"
                                             @input="handleAmountInput(item, $event.target.value)"
                                             :class="[
                                                 'w-full pl-8 pr-2 py-1 rounded-lg border text-xs font-mono font-bold text-right transition-colors',
                                                 isItemDisabled(item)
-                                                    ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-60'
+                                                    ? 'border-slate-200 bg-slate-100 text-slate-600 cursor-not-allowed opacity-70'
                                                     : (item.isCustom
                                                         ? 'border-amber-400 bg-amber-50/20 text-amber-900 ring-1 ring-amber-300 focus:ring-1 focus:ring-emerald-500'
                                                         : 'border-slate-300 text-slate-900 bg-emerald-50/20 focus:ring-1 focus:ring-emerald-500')
@@ -348,21 +350,22 @@ function isItemDisabled(item) {
                                     <button
                                         v-if="item.isCustom && !isItemDisabled(item)"
                                         type="button"
+                                        aria-label="Kembalikan ke nominal otomatis"
                                         @click="$emit('resetAmount', item.id)"
-                                        class="p-1 rounded text-slate-400 hover:text-amber-700 transition-colors cursor-pointer"
+                                        class="p-1 rounded text-slate-600 hover:text-amber-700 transition-colors cursor-pointer"
                                         title="Kembalikan ke nominal otomatis"
                                     >
                                         <RefreshCw class="h-3 w-3" />
                                     </button>
                                 </div>
-                                <p v-if="item.isCustom && !isItemDisabled(item)" class="text-[9.5px] text-amber-600 font-semibold mt-0.5 text-right">
+                                <p v-if="item.isCustom && !isItemDisabled(item)" class="text-[10px] text-amber-700 font-semibold mt-0.5 text-right">
                                     *Nominal diedit manual
                                 </p>
                             </td>
 
                             <!-- Metode Bayar -->
                             <td class="py-3 px-3 text-center">
-                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
                                     <CheckCircle2 class="h-3 w-3 text-emerald-600" />
                                     <span>Tunai Langsung</span>
                                 </span>
@@ -378,12 +381,12 @@ function isItemDisabled(item) {
                                         'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold text-[11px] border transition-all whitespace-nowrap',
                                         !isItemDisabled(item)
                                             ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200 cursor-pointer shadow-2xs hover:shadow-xs'
-                                            : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-50'
+                                            : 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed opacity-60'
                                     ]"
                                     :title="!isItemDisabled(item) ? 'Lihat & download kuitansi resmi untuk titik sasaran ini' : 'Tidak dapat mencetak kuitansi karena sasaran ini tidak menerima MBG'"
                                 >
-                                    <Receipt class="h-3.5 w-3.5 shrink-0" :class="!isItemDisabled(item) ? 'text-emerald-600' : 'text-slate-400'" />
-                                    <span>Kwitansi</span>
+                                    <Receipt class="h-3.5 w-3.5 shrink-0" :class="!isItemDisabled(item) ? 'text-emerald-600' : 'text-slate-500'" />
+                                    <span>Kuitansi</span>
                                 </button>
                             </td>
                         </tr>
@@ -391,12 +394,12 @@ function isItemDisabled(item) {
                         <!-- Baris Rincian Expand Detail Masing-Masing Posyandu 3B -->
                         <tr
                             v-if="item.rincian_posyandu && item.rincian_posyandu.length > 0 && isExpanded(item.id)"
-                            class="bg-gradient-to-b from-emerald-50/30 to-slate-50/60 border-b-2 border-emerald-200/80"
+                            class="bg-slate-50 border-b-2 border-emerald-200/80"
                         >
                             <td colspan="10" class="py-3.5 px-3 sm:px-6">
                                 <div class="rounded-xl border border-emerald-200 bg-white shadow-xs overflow-hidden">
                                     <!-- Header Panel Rincian -->
-                                    <div class="px-4 py-3 bg-gradient-to-r from-emerald-50/90 via-teal-50/40 to-white border-b border-emerald-100 flex flex-wrap items-center justify-between gap-3">
+                                    <div class="px-4 py-3 bg-emerald-50/70 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-3">
                                         <div class="flex items-center gap-2.5">
                                             <div class="p-2 bg-emerald-100 text-emerald-700 rounded-lg shrink-0">
                                                 <Layers class="w-4 h-4" />
@@ -514,29 +517,29 @@ function isItemDisabled(item) {
                                                             <span class="font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded text-[11px] border border-emerald-200">
                                                                 {{ sub.hari_distribusi }} Hari
                                                             </span>
-                                                            <span class="block text-[9.5px] text-emerald-600 font-semibold mt-0.5">
-                                                                ✓ Menerima MBG
+                                                            <span class="block text-[10px] text-emerald-700 font-semibold mt-0.5">
+                                                                Menerima MBG
                                                             </span>
                                                         </template>
                                                         <template v-else>
-                                                            <span class="font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded text-[11px] border border-slate-200">
+                                                            <span class="font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded text-[11px] border border-slate-200">
                                                                 0 Hari
                                                             </span>
-                                                            <span class="block text-[9.5px] text-rose-500 font-bold mt-0.5">
+                                                            <span class="block text-[10px] text-rose-700 font-bold mt-0.5">
                                                                 Tidak Menerima
                                                             </span>
                                                         </template>
                                                     </td>
                                                     <td class="py-2.5 px-4 text-right">
-                                                        <div class="font-black text-xs" :class="(sub.hari_distribusi > 0 && sub.amount > 0) ? 'text-slate-900' : 'text-slate-400'">
+                                                        <div class="font-black text-xs" :class="(sub.hari_distribusi > 0 && sub.amount > 0) ? 'text-slate-900' : 'text-slate-600'">
                                                             {{ formatRupiah(sub.amount) }}
                                                         </div>
-                                                        <div class="text-[9.5px] text-slate-500">
+                                                        <div class="text-[10px] text-slate-600">
                                                             <template v-if="sub.hari_distribusi > 0 && sub.amount > 0">
-                                                                <span v-if="sub.hari_distribusi > 1" class="font-medium text-slate-600">{{ formatRupiah(sub.tarif_harian) }}/hari • </span>Proporsional ({{ sub.persentase_pm }}%)
+                                                                <span v-if="sub.hari_distribusi > 1" class="font-medium text-slate-700">{{ formatRupiah(sub.tarif_harian) }}/hari &bull; </span>Proporsional ({{ sub.persentase_pm }}%)
                                                             </template>
                                                             <template v-else>
-                                                                <span class="text-slate-400 italic">Tidak ada insentif</span>
+                                                                <span class="text-slate-600 italic">Tidak ada insentif</span>
                                                             </template>
                                                         </div>
                                                     </td>

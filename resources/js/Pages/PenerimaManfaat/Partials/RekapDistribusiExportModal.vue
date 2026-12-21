@@ -72,14 +72,19 @@ function onConfirmClick() {
     <Teleport to="body">
         <div
             v-if="isModalVisible"
-            class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ekspor Laporan Distribusi"
+            tabindex="-1"
+            @keydown.esc="$emit('close')"
+            class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
             style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
         >
-        <div class="relative w-full max-w-xl rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+        <div class="relative w-full max-w-xl rounded-xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
             <!-- Modal Header -->
-            <div class="px-5 py-4 bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex items-center justify-between">
+            <div class="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between">
                 <div class="flex items-center gap-2.5">
-                    <component :is="exportDocType === 'bukti_distribusi_pdf' ? FileText : FileSpreadsheet" class="h-5 w-5 text-emerald-200" />
+                    <component :is="exportDocType === 'bukti_distribusi_pdf' ? FileText : FileSpreadsheet" class="h-5 w-5 text-emerald-100" />
                     <div>
                         <h3 class="text-sm font-bold">Download Laporan Distribusi MBG</h3>
                         <p class="text-[11px] text-emerald-100">Buku Tanda Terima Fisik Harian & Rekapitulasi Alokasi Porsi</p>
@@ -87,6 +92,7 @@ function onConfirmClick() {
                 </div>
                 <button
                     type="button"
+                    aria-label="Tutup modal ekspor laporan"
                     @click="$emit('close')"
                     class="p-1 rounded-lg text-emerald-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 >
@@ -120,7 +126,7 @@ function onConfirmClick() {
                                     <span class="text-xs font-bold text-slate-900">Buku Tanda Terima Harian</span>
                                     <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-teal-200/80 text-teal-800">BARU • MULTI-SHEET</span>
                                 </div>
-                                <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">
+                                <p class="text-[10px] text-slate-600 mt-0.5 leading-snug">
                                     1 Sheet per tanggal (DD-MM-YYYY), target sekolah PM, rincian porsi kecil/besar & kolom paraf fisik zig-zag.
                                 </p>
                             </div>
@@ -141,7 +147,7 @@ function onConfirmClick() {
                             </div>
                             <div class="min-w-0">
                                 <span class="text-xs font-bold text-slate-900">Rekap Matriks Periode</span>
-                                <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">
+                                <p class="text-[10px] text-slate-600 mt-0.5 leading-snug">
                                     Matriks horizontal tanggal 1 s.d N & ringkasan alokasi per kategori dilengkapi lembar pengesahan (.xlsx).
                                 </p>
                             </div>
@@ -165,7 +171,7 @@ function onConfirmClick() {
                                     <span class="text-xs font-bold text-slate-900">Bukti Tanda Terima Distribusi PM (.pdf)</span>
                                     <span class="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-200 text-emerald-900">PDF RESMI</span>
                                 </div>
-                                <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">
+                                <p class="text-[10px] text-slate-600 mt-0.5 leading-snug">
                                     Cetak bukti serah terima resmi (1 tanda terima per lembar A4 portrait / 1 halaman per sasaran PM yang menerima distribusi) memuat kop resmi BGN & Yayasan, rincian porsi kecil & besar, total terbilang, dan tanda tangan 3 pihak: Penerima PM, Pengawas Keuangan, dan Kepala SPPG.
                                 </p>
                             </div>
@@ -180,14 +186,14 @@ function onConfirmClick() {
                             <Calendar class="h-4 w-4" />
                         </div>
                         <div>
-                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Rentang Tanggal Dokumen (Sesuai Filter)</p>
+                            <p class="text-[10px] font-bold text-slate-600 uppercase tracking-wider">Rentang Tanggal Dokumen (Sesuai Filter)</p>
                             <p class="font-bold text-slate-800 text-xs mt-0.5">
                                 {{ formatTanggalIndo(effectiveStartDate) }}
                                 <span v-if="effectiveStartDate !== effectiveEndDate"> s.d. {{ formatTanggalIndo(effectiveEndDate) }}</span>
                             </p>
                         </div>
                     </div>
-                    <span class="px-2.5 py-1 rounded-full bg-teal-100/70 border border-teal-200 text-teal-800 font-bold text-[11px] shrink-0">
+                    <span class="px-2.5 py-1 rounded-md bg-teal-100/70 border border-teal-200 text-teal-800 font-bold text-[11px] shrink-0">
                         {{ totalDays }} Hari
                     </span>
                 </div>

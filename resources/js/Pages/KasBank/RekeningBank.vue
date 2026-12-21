@@ -97,11 +97,15 @@ function openTambahModal() {
         is_utama: props.rekeningList.length === 0,
     };
     showModal.value = true;
+    formError.value = "";
 }
+
+const formError = ref("");
 
 function openEditModal(rek) {
     isEditing.value = true;
     editingId.value = rek.id;
+    formError.value = "";
     form.value = {
         jenis_bank: rek.jenis_bank || "BNI",
         nama_bank_lainnya: rek.nama_bank_lainnya || "",
@@ -117,9 +121,10 @@ function openEditModal(rek) {
 
 function submitForm() {
     if (!form.value.nama_rekening || !form.value.nomor_rekening) {
-        alert("Nama rekening dan nomor rekening wajib diisi.");
+        formError.value = "Nama rekening dan nomor rekening wajib diisi.";
         return;
     }
+    formError.value = "";
 
     isSubmitting.value = true;
 
@@ -202,11 +207,11 @@ function getBankBadgeStyle(bank) {
                             <h1 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
                                 Rekening Bank & Virtual Account
                             </h1>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
                                 Kas & Bank
                             </span>
                         </div>
-                        <p class="text-xs text-slate-500 mt-0.5">
+                        <p class="text-xs text-slate-600 mt-0.5">
                             Pengelolaan nomor rekening bank operasional dan Virtual Account (VA) resmi Unit SPPG.
                         </p>
                     </div>
@@ -222,16 +227,16 @@ function getBankBadgeStyle(bank) {
                 </button>
             </div>
 
-            <!-- ─── STATS MINI BANNER ─── -->
+            <!-- Stats Mini Banner -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs flex items-center gap-3.5">
                     <div class="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
                         <CreditCard class="h-5 w-5" />
                     </div>
                     <div>
-                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Total Rekening Bank</div>
+                        <div class="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">Total Rekening Bank</div>
                         <div class="text-lg font-black text-slate-900 mt-0.5">
-                            {{ props.rekeningList.length }} <span class="text-xs font-semibold text-slate-500">Rekening</span>
+                            {{ props.rekeningList.length }} <span class="text-xs font-semibold text-slate-600">Rekening</span>
                         </div>
                     </div>
                 </div>
@@ -241,7 +246,7 @@ function getBankBadgeStyle(bank) {
                         <Star class="h-5 w-5" />
                     </div>
                     <div>
-                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Rekening Utama</div>
+                        <div class="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">Rekening Utama</div>
                         <div class="text-sm font-bold text-slate-900 mt-0.5 truncate max-w-[220px]">
                             {{ props.rekeningList.find(r => r.is_utama)?.nama_rekening || 'Belum diatur' }}
                         </div>
@@ -253,7 +258,7 @@ function getBankBadgeStyle(bank) {
                         <Building2 class="h-5 w-5" />
                     </div>
                     <div>
-                        <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Unit SPPG</div>
+                        <div class="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">Unit SPPG</div>
                         <div class="text-sm font-bold text-slate-900 mt-0.5 truncate max-w-[220px]">
                             {{ props.unitSppg?.nama || 'SPPG Mandiri' }}
                         </div>
@@ -261,14 +266,14 @@ function getBankBadgeStyle(bank) {
                 </div>
             </div>
 
-            <!-- ─── DAFTAR REKENING BANK ─── -->
+            <!-- Daftar Rekening Bank -->
             <div v-if="props.rekeningList && props.rekeningList.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 <div
                     v-for="rek in props.rekeningList"
                     :key="rek.id"
                     :class="[
                         'rounded-2xl border p-5 transition-all duration-200 relative bg-white shadow-2xs hover:shadow-md flex flex-col justify-between',
-                        rek.is_utama ? 'border-primary ring-1 ring-primary/20 bg-gradient-to-b from-primary/5 via-white to-white' : 'border-slate-200'
+                        rek.is_utama ? 'border-primary ring-1 ring-primary/20 bg-slate-50/60' : 'border-slate-200'
                     ]"
                 >
                     <!-- Header Kartu Rekening -->
@@ -280,7 +285,7 @@ function getBankBadgeStyle(bank) {
                             <div class="flex items-center gap-1.5">
                                 <span
                                     v-if="rek.is_utama"
-                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300"
                                 >
                                     <Star class="h-3 w-3 fill-emerald-600 text-emerald-600" /> Rekening Utama
                                 </span>
@@ -288,7 +293,7 @@ function getBankBadgeStyle(bank) {
                                     v-else
                                     type="button"
                                     @click="setAsUtama(rek)"
-                                    class="text-[10px] text-slate-500 hover:text-primary hover:underline font-semibold cursor-pointer"
+                                    class="text-[10px] text-slate-600 hover:text-primary hover:underline font-semibold cursor-pointer"
                                     title="Jadikan sebagai rekening utama"
                                 >
                                     Set Utama
@@ -298,7 +303,7 @@ function getBankBadgeStyle(bank) {
 
                         <!-- Atas Nama Rekening -->
                         <div class="mb-3">
-                            <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Atas Nama Rekening</p>
+                            <p class="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">Atas Nama Rekening</p>
                             <p class="text-sm font-bold text-slate-900 leading-snug truncate" :title="rek.nama_rekening">
                                 {{ rek.nama_rekening }}
                             </p>
@@ -309,7 +314,7 @@ function getBankBadgeStyle(bank) {
                             <!-- Nomor Rekening -->
                             <div class="flex items-center justify-between gap-2">
                                 <div class="min-w-0">
-                                    <span class="text-[10px] font-bold text-slate-400 uppercase">No. Rekening</span>
+                                    <span class="text-[10px] font-bold text-slate-600 uppercase">No. Rekening</span>
                                     <p class="text-xs sm:text-sm font-black font-mono text-slate-900 tracking-wider">
                                         {{ rek.nomor_rekening }}
                                     </p>
@@ -346,12 +351,12 @@ function getBankBadgeStyle(bank) {
                         </div>
 
                         <!-- Kantor Cabang & Keterangan -->
-                        <div class="mt-2.5 text-[11px] text-slate-500 space-y-0.5">
+                        <div class="mt-2.5 text-[11px] text-slate-600 space-y-0.5">
                             <p v-if="rek.kantor_cabang" class="flex items-center gap-1.5">
-                                <MapPin class="h-3 w-3 text-slate-400 shrink-0" />
+                                <MapPin class="h-3 w-3 text-slate-500 shrink-0" />
                                 <span class="truncate">Cabang: {{ rek.kantor_cabang }}</span>
                             </p>
-                            <p v-if="rek.keterangan" class="italic text-slate-400">
+                            <p v-if="rek.keterangan" class="italic text-slate-600">
                                 &ldquo;{{ rek.keterangan }}&rdquo;
                             </p>
                         </div>
@@ -416,21 +421,28 @@ function getBankBadgeStyle(bank) {
                             <h3 class="text-base font-extrabold text-slate-900">
                                 {{ isEditing ? 'Ubah Data Rekening Bank' : 'Tambah Rekening Bank Baru' }}
                             </h3>
-                            <p class="text-xs text-slate-400">
+                            <p class="text-xs text-slate-600">
                                 Masukkan rincian nomor rekening dan virtual account unit SPPG
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal rekening bank"
                         @click="showModal = false"
-                        class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                        class="p-1 rounded-lg text-slate-600 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
                     >
                         <X class="h-4 w-4" />
                     </button>
                 </div>
 
                 <form @submit.prevent="submitForm" class="space-y-4">
+                    <div
+                        v-if="formError"
+                        class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"
+                    >
+                        {{ formError }}
+                    </div>
                     <!-- Jenis Bank -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
@@ -496,7 +508,7 @@ function getBankBadgeStyle(bank) {
                                 Nomor Rekening Bank <span class="text-rose-500">*</span>
                             </label>
                             <div class="relative">
-                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-xs">#</span>
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-xs">#</span>
                                 <input
                                     v-model="form.nomor_rekening"
                                     type="text"
@@ -512,7 +524,7 @@ function getBankBadgeStyle(bank) {
                                 Nomor Virtual Account (VA)
                             </label>
                             <div class="relative">
-                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-xs">VA</span>
+                                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-xs">VA</span>
                                 <input
                                     v-model="form.nomor_virtual_account"
                                     type="text"
@@ -573,11 +585,11 @@ function getBankBadgeStyle(bank) {
         <!-- ─── MODAL HAPUS REKENING ─── -->
         <Modal :show="showDeleteModal" @close="showDeleteModal = false" max-width="sm">
             <div class="p-5 text-center">
-                <div class="h-12 w-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
+                <div class="h-12 w-12 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
                     <Trash2 class="h-6 w-6" />
                 </div>
                 <h3 class="text-base font-extrabold text-slate-900 mb-1">Hapus Rekening Bank?</h3>
-                <p class="text-xs text-slate-500 mb-4">
+                <p class="text-xs text-slate-600 mb-4">
                     Apakah Anda yakin ingin menghapus rekening <span class="font-bold text-slate-800">{{ itemToDelete?.jenis_bank }} - {{ itemToDelete?.nomor_rekening }}</span>?
                 </p>
 

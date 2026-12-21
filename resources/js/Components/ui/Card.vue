@@ -12,7 +12,7 @@ defineProps({
 <template>
   <div
     :class="cn(
-      'rounded-xl border border-slate-200 bg-card text-card-foreground shadow-sm hover:shadow-md transition-shadow duration-200',
+      'rounded-xl border border-slate-200 bg-card text-card-foreground shadow-2xs',
       className
     )"
   >

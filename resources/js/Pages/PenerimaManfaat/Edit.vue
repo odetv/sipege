@@ -593,8 +593,8 @@ onMounted(async () => {
                 }
             }
         }
-    } catch (e) {
-        console.error("Gagal inisialisasi wilayah:", e);
+    } catch {
+        // Abaikan error inisialisasi wilayah
     } finally {
         isProvincesLoading.value = false;
     }
@@ -622,8 +622,8 @@ async function onProvinceChange() {
         isRegenciesLoading.value = true;
         try {
             regencyList.value = await getRegencies(selectedProvinceCode.value);
-        } catch (e) {
-            console.error("Gagal memuat kabupaten:", e);
+        } catch {
+            // Abaikan error memuat kabupaten
         } finally {
             isRegenciesLoading.value = false;
         }
@@ -649,8 +649,8 @@ async function onRegencyChange() {
         isDistrictsLoading.value = true;
         try {
             districtList.value = await getDistricts(selectedRegencyCode.value);
-        } catch (e) {
-            console.error("Gagal memuat kecamatan:", e);
+        } catch {
+            // Abaikan error memuat kecamatan
         } finally {
             isDistrictsLoading.value = false;
         }
@@ -673,8 +673,8 @@ async function onDistrictChange() {
         isVillagesLoading.value = true;
         try {
             villageList.value = await getVillages(selectedDistrictCode.value);
-        } catch (e) {
-            console.error("Gagal memuat desa:", e);
+        } catch {
+            // Abaikan error memuat desa
         } finally {
             isVillagesLoading.value = false;
         }

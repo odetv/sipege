@@ -23,7 +23,7 @@ const emit = defineEmits([
                 <History class="h-3.5 w-3.5 text-indigo-600 shrink-0" />
                 <span>{{ isEditing ? "Efektivitas & Jejak Riwayat Perubahan" : "Tanggal Mulai Berlaku Data Awal" }}</span>
             </div>
-            <span class="text-[10px] font-semibold text-indigo-700 bg-white/80 px-2 py-0.5 rounded-full border border-indigo-200/80">
+            <span class="text-[10.5px] font-semibold text-indigo-800 bg-white px-2 py-0.5 rounded-md border border-indigo-200/80">
                 Riwayat Per Tanggal Terjaga
             </span>
         </div>
@@ -42,7 +42,7 @@ const emit = defineEmits([
                 <Calendar class="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
                 <div class="min-w-0">
                     <p class="font-bold text-slate-900 text-[11px]">Perubahan per Tanggal</p>
-                    <p class="text-[10px] text-slate-500 leading-snug mt-0.5">
+                    <p class="text-[10.5px] text-slate-600 leading-snug mt-0.5">
                         Arsip tanggal sebelumnya tetap utuh. Versi baru berlaku mulai tanggal dipilih.
                     </p>
                 </div>
@@ -61,7 +61,7 @@ const emit = defineEmits([
                 <PencilLine class="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                 <div class="min-w-0">
                     <p class="font-bold text-slate-900 text-[11px]">Koreksi Typo / Salah Input</p>
-                    <p class="text-[10px] text-slate-500 leading-snug mt-0.5">
+                    <p class="text-[10.5px] text-slate-600 leading-snug mt-0.5">
                         Perbaiki versi terakhir tanpa memecah rentang tanggal riwayat.
                     </p>
                 </div>
@@ -70,22 +70,24 @@ const emit = defineEmits([
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div v-if="!isEditing || historyMode === 'versioned'" class="space-y-1">
-                <label class="block text-[10.5px] font-bold text-slate-700">
-                    Berlaku Mulai Tanggal <span class="text-slate-400 font-normal">(Default hari ini)</span>
+                <label for="master-eff-berlaku-mulai" class="block text-[11px] font-bold text-slate-700">
+                    Berlaku Mulai Tanggal <span class="text-slate-600 font-normal">(Default hari ini)</span>
                 </label>
                 <input
+                    id="master-eff-berlaku-mulai"
                     :value="berlakuMulai"
                     @input="emit('update:berlakuMulai', $event.target.value)"
                     type="date"
-                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none"
+                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus-visible:outline-none"
                 />
             </div>
 
             <div :class="[!isEditing || historyMode === 'versioned' ? '' : 'sm:col-span-2', 'space-y-1']">
-                <label class="block text-[10.5px] font-bold text-slate-700">
-                    Alasan / Catatan Perubahan <span class="text-slate-400 font-normal">(Opsional)</span>
+                <label for="master-eff-alasan" class="block text-[11px] font-bold text-slate-700">
+                    Alasan / Catatan Perubahan <span class="text-slate-600 font-normal">(Opsional)</span>
                 </label>
                 <input
+                    id="master-eff-alasan"
                     :value="alasanPerubahan"
                     @input="emit('update:alasanPerubahan', $event.target.value)"
                     type="text"
@@ -95,7 +97,7 @@ const emit = defineEmits([
                             ? 'Contoh: Perbaikan ejaan nama / nomor rekening'
                             : `Contoh: Perubahan ${entityLabel} per tanggal berjalan`
                     "
-                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none"
+                    class="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus-visible:outline-none"
                 />
             </div>
         </div>

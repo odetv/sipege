@@ -45,9 +45,7 @@ defineProps({
                         <CircleDollarSign class="h-5 w-5" />
                     </div>
                     <div class="min-w-0">
-                        <p
-                            class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider"
-                        >
+                        <p class="text-xs font-semibold text-slate-600">
                             Estimasi Belanja / Hari
                         </p>
                         <h3
@@ -67,9 +65,7 @@ defineProps({
                         <Wallet class="h-5 w-5" />
                     </div>
                     <div class="min-w-0">
-                        <p
-                            class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider"
-                        >
+                        <p class="text-xs font-semibold text-slate-600">
                             Estimasi Belanja / Bulan
                         </p>
                         <h3
@@ -89,16 +85,14 @@ defineProps({
                         <Coins class="h-5 w-5" />
                     </div>
                     <div class="min-w-0">
-                        <p
-                            class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider"
-                        >
+                        <p class="text-xs font-semibold text-slate-600">
                             Porsi Kecil (PK)
                         </p>
                         <h3
                             class="text-lg sm:text-xl font-bold text-amber-800 mt-0.5"
                         >
                             {{ formatRupiah(summary.cost_porsi_kecil) }}
-                            <span class="text-xs font-normal text-slate-500"
+                            <span class="text-xs font-normal text-slate-600"
                                 >/porsi</span
                             >
                         </h3>
@@ -114,16 +108,14 @@ defineProps({
                         <CreditCard class="h-5 w-5" />
                     </div>
                     <div class="min-w-0">
-                        <p
-                            class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider"
-                        >
+                        <p class="text-xs font-semibold text-slate-600">
                             Porsi Besar (PB)
                         </p>
                         <h3
-                            class="text-lg sm:text-xl font-bold text-indigo-800 mt-0.5"
+                            class="text-lg sm:text-xl font-bold text-blue-800 mt-0.5"
                         >
                             {{ formatRupiah(summary.cost_porsi_besar) }}
-                            <span class="text-xs font-normal text-slate-500"
+                            <span class="text-xs font-normal text-slate-600"
                                 >/porsi</span
                             >
                         </h3>
@@ -218,7 +210,7 @@ defineProps({
                                     >{{ pos.persen }}%</span
                                 >
                             </div>
-                            <p class="text-[11px] text-slate-500 leading-snug">
+                            <p class="text-xs text-slate-600 leading-snug">
                                 {{ pos.desc }}
                             </p>
                         </div>
@@ -259,7 +251,7 @@ defineProps({
                         <tr
                             v-for="k in kelompokList"
                             :key="k.id"
-                            class="hover:bg-slate-50/60/70 transition-colors"
+                            class="hover:bg-slate-50 transition-colors"
                         >
                             <td class="p-3.5 font-bold text-slate-900">
                                 {{ k.nama_kelompok }}
@@ -272,10 +264,10 @@ defineProps({
                                     {{ k.kategori }}
                                 </Badge>
                             </td>
-                            <td class="p-3.5 font-semibold text-amber-700">
+                            <td class="p-3.5 font-semibold text-amber-800">
                                 {{ k.total_porsi_kecil || 0 }} PK
                             </td>
-                            <td class="p-3.5 font-semibold text-indigo-700">
+                            <td class="p-3.5 font-semibold text-blue-800">
                                 {{ k.total_porsi_besar || 0 }} PB
                             </td>
                             <td class="p-3.5 font-bold text-emerald-800">
@@ -303,7 +295,7 @@ defineProps({
                         <tr v-if="kelompokList.length === 0">
                             <td
                                 colspan="6"
-                                class="p-8 text-center text-slate-400 font-semibold"
+                                class="p-8 text-center text-slate-600 font-semibold"
                             >
                                 Belum ada data kelompok penerima manfaat.
                             </td>

@@ -9,7 +9,6 @@ import {
     Download,
     ChevronDown,
     Building2,
-    Sparkles,
     RefreshCw,
     Save,
     Check,
@@ -197,6 +196,8 @@ function onApplyDateRange(newRange) {
                         type="button"
                         @click="isExportMenuOpen = !isExportMenuOpen"
                         :disabled="isExporting"
+                        aria-label="Opsi pilihan download"
+                        :aria-expanded="isExportMenuOpen"
                         class="inline-flex items-center px-2 rounded-r-xl bg-emerald-700 hover:bg-emerald-800 text-white border-l border-emerald-500/60 text-xs transition-colors cursor-pointer disabled:opacity-50"
                         title="Opsi Pilihan Download"
                     >
@@ -204,11 +205,14 @@ function onApplyDateRange(newRange) {
                     </button>
 
                     <!-- Backdrop Click Outside untuk Menu Dropdown -->
-                    <div
+                    <button
                         v-if="isExportMenuOpen"
-                        class="fixed inset-0 z-40"
+                        type="button"
+                        aria-label="Tutup menu unduhan"
+                        tabindex="-1"
+                        class="fixed inset-0 z-40 cursor-default"
                         @click="isExportMenuOpen = false"
-                    ></div>
+                    ></button>
 
                     <!-- Dropdown Menu Cepat (4 Opsi Identik Rekap Kehadiran) -->
                     <div

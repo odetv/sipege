@@ -31,7 +31,7 @@ import {
     FileText,
     Table,
     ClipboardPaste,
-    Sparkles,
+    Layers,
     Check,
     MoreHorizontal,
 } from "lucide-vue-next";
@@ -549,10 +549,15 @@ function removeMultiRow(idx) {
     multiRows.value.splice(idx, 1);
 }
 
+const transaksiFeedback = ref("");
+const multiFormError = ref("");
+const manualFormError = ref("");
+const showConfirmApproveModal = ref(false);
+const trxToApprove = ref(null);
+
 function resetMultiRows() {
-    if (confirm("Kosongkan dan reset semua baris tabel?")) {
-        multiRows.value = [createNewMultiRow()];
-    }
+    multiFormError.value = "";
+    multiRows.value = [createNewMultiRow()];
 }
 
 function applyDefaultsToAllRows() {
@@ -767,6 +772,7 @@ function parsePastedMultiText(text) {
 }
 
 function handleApplyPasteBox() {
+    multiFormError.value = "";
     if (!pasteTextRaw.value.trim()) {
         showPasteBox.value = false;
         return;
@@ -774,7 +780,7 @@ function handleApplyPasteBox() {
 
     const items = parsePastedMultiText(pasteTextRaw.value);
     if (items.length === 0) {
-        alert("Tidak ada baris data valid yang terdeteksi dari teks yang ditempel.");
+        multiFormError.value = "Tidak ada baris data valid yang terdeteksi dari teks yang ditempel.";
         return;
     }
 
@@ -822,21 +828,22 @@ function handleTablePasteEvent(event, targetRowIdx = null) {
 }
 
 function submitMultiTransactions() {
+    multiFormError.value = "";
     const filledRows = multiRows.value.filter((r) => (r.nama_transaksi && r.nama_transaksi.trim()) || (r.kategori === 'Operasional' && r.jenis_transaksi));
     for (let i = 0; i < filledRows.length; i++) {
         const r = filledRows[i];
         if (r.kategori === 'Operasional' && !r.jenis_transaksi) {
-            alert("Baris ke-" + (i + 1) + ": Jenis transaksi operasional wajib dipilih.");
+            multiFormError.value = "Baris ke-" + (i + 1) + ": Jenis transaksi operasional wajib dipilih.";
             return;
         }
         if (r.kategori === 'Operasional' && r.jenis_transaksi === 'Lainnya' && (!r.nama_transaksi || !r.nama_transaksi.trim())) {
-            alert("Baris ke-" + (i + 1) + ": Rincian transaksi operasional wajib diisi untuk pilihan 'Lainnya'.");
+            multiFormError.value = "Baris ke-" + (i + 1) + ": Rincian transaksi operasional wajib diisi untuk pilihan 'Lainnya'.";
             return;
         }
     }
 
     if (filledRows.length === 0) {
-        alert("Harap isi setidaknya satu baris transaksi pada kolom Nama Barang / Uraian.");
+        multiFormError.value = "Harap isi setidaknya satu baris transaksi pada kolom Nama Barang / Uraian.";
         return;
     }
 
@@ -846,23 +853,23 @@ function submitMultiTransactions() {
         const isSimp = ["Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(row.kategori);
 
         if (!row.tanggal) {
-            alert(`Baris #${rowNum}: Tanggal pembayaran wajib diisi.`);
+            multiFormError.value = `Baris #${rowNum}: Tanggal pembayaran wajib diisi.`;
             return;
         }
         if (!row.kategori) {
-            alert(`Baris #${rowNum}: Kategori transaksi wajib dipilih.`);
+            multiFormError.value = `Baris #${rowNum}: Kategori transaksi wajib dipilih.`;
             return;
         }
         if (!row.arus || !["Masuk", "Keluar"].includes(row.arus)) {
-            alert(`Baris #${rowNum}: Arus transaksi wajib dipilih (Masuk atau Keluar).`);
+            multiFormError.value = `Baris #${rowNum}: Arus transaksi wajib dipilih (Masuk atau Keluar).`;
             return;
         }
         if (!row.nama_transaksi || !row.nama_transaksi.trim()) {
-            alert(`Baris #${rowNum}: ${isSimp ? 'Uraian transaksi' : 'Nama barang/bahan'} wajib diisi.`);
+            multiFormError.value = `Baris #${rowNum}: ${isSimp ? 'Uraian transaksi' : 'Nama barang/bahan'} wajib diisi.`;
             return;
         }
         if (row.nominal === "" || row.nominal === null || row.nominal === undefined || Number(row.nominal) < 0) {
-            alert(`Baris #${rowNum}: Nominal transaksi wajib diisi.`);
+            multiFormError.value = `Baris #${rowNum}: Nominal transaksi wajib diisi.`;
             return;
         }
 
@@ -870,15 +877,15 @@ function submitMultiTransactions() {
             const cleanVol = String(row.volume || "").replace(",", ".");
             const volNum = parseFloat(cleanVol);
             if (row.volume === "" || row.volume === null || row.volume === undefined || isNaN(volNum) || volNum <= 0) {
-                alert(`Baris #${rowNum}: Volume (jumlah) wajib diisi angka lebih dari 0.`);
+                multiFormError.value = `Baris #${rowNum}: Volume (jumlah) wajib diisi angka lebih dari 0.`;
                 return;
             }
             if (!row.satuan) {
-                alert(`Baris #${rowNum}: Satuan wajib dipilih.`);
+                multiFormError.value = `Baris #${rowNum}: Satuan wajib dipilih.`;
                 return;
             }
             if (!row.supplier_id) {
-                alert(`Baris #${rowNum}: Supplier wajib dipilih.`);
+                multiFormError.value = `Baris #${rowNum}: Supplier wajib dipilih.`;
                 return;
             }
         }
@@ -927,7 +934,7 @@ function submitMultiTransactions() {
             },
             onError: () => {
                 isSubmittingMulti.value = false;
-                alert("Terjadi kesalahan saat menyimpan transaksi multi. Silakan periksa kembali data Anda.");
+                multiFormError.value = "Terjadi kesalahan saat menyimpan transaksi multi. Silakan periksa kembali data Anda.";
             },
         }
     );
@@ -1237,13 +1244,15 @@ async function handleDownloadKuitansiSingleDirect(trx) {
 
         doc.setFont("times", "normal");
         doc.setFontSize(11);
-        doc.text(`Desa Tegallinggah, ${tglBayar}`, 152, sigY, { align: "center" });
+        const lokasiUnit = props.unitSppg?.desa || props.unitSppg?.kabupaten || "Lokasi Unit SPPG";
+        doc.text(`${lokasiUnit}, ${tglBayar}`, 152, sigY, { align: "center" });
 
         doc.text("Staf Pengawas Keuangan", 58, sigY + 6, { align: "center" });
         doc.text(fullSppgName, 58, sigY + 11.5, { align: "center" });
 
         doc.setFont("times", "bold");
-        const namaKiri = "( I Gusti Ayu Made Padmi Swari, S.Ak. )";
+        const pengawasNama = props.unitSppg?.nama_pengawas_keuangan || "Staf Pengawas Keuangan";
+        const namaKiri = `( ${pengawasNama} )`;
         doc.text(namaKiri, 58, sigY + 45, { align: "center" });
         const namaKiriW = doc.getTextWidth(namaKiri);
         doc.setLineWidth(0.3);
@@ -1263,14 +1272,13 @@ async function handleDownloadKuitansiSingleDirect(trx) {
         const cleanNoTrx = (trx.nomor_transaksi || 'TRX').replace(/[^a-zA-Z0-9_-]/g, '_');
         doc.save(`Kuitansi_${cleanNoTrx}.pdf`);
     } catch (e) {
-        console.error("Gagal generate PDF kuitansi:", e);
-        alert("Gagal mengunduh PDF kuitansi: " + e.message);
+        transaksiFeedback.value = "Gagal mengunduh PDF kuitansi: " + (e?.message || "kesalahan sistem");
     }
 }
 
-// Download Nota PO Excel khusus untuk 1 baris transaksi ini saja (Langsung Unduh 1 Lembar Resmi)
 async function handleDownloadNotaPoSingle(trx) {
     if (!trx) return;
+    transaksiFeedback.value = "";
     try {
         isDownloadingNotaPo.value = true;
         const supObj = (props.suppliers || []).find((s) => String(s.id) === String(trx.supplier_id)) || trx.supplier || {};
@@ -1324,17 +1332,17 @@ async function handleDownloadNotaPoSingle(trx) {
             poNumber: trx.nomor_transaksi
         });
     } catch (err) {
-        console.error("Gagal download Nota PO:", err);
-        alert("Gagal mengunduh file Nota PO: " + err.message);
+        transaksiFeedback.value = "Gagal mengunduh file Nota PO: " + (err?.message || "kesalahan sistem");
     } finally {
         isDownloadingNotaPo.value = false;
     }
 }
 
 async function handleDownloadNotaPoAll() {
+    transaksiFeedback.value = "";
     const list = filteredTransactions.value.filter(t => t.perlu_npo !== false);
     if (list.length === 0) {
-        alert("Tidak ada data transaksi dengan status Perlu NPO pada filter yang dipilih.");
+        transaksiFeedback.value = "Tidak ada data transaksi dengan status Perlu NPO pada filter yang dipilih.";
         return;
     }
 
@@ -1382,8 +1390,7 @@ async function handleDownloadNotaPoAll() {
 
         await exportPoExcel(poData, { tanggalPesanan: basePesananDate });
     } catch (err) {
-        console.error("Gagal download Nota PO:", err);
-        alert("Gagal mengunduh file Nota PO: " + err.message);
+        transaksiFeedback.value = "Gagal mengunduh file Nota PO: " + (err?.message || "kesalahan sistem");
     } finally {
         isDownloadingNotaPo.value = false;
     }
@@ -1623,63 +1630,64 @@ function openEditManualModal(trx) {
 
 // Submit Simpan / Update Transaksi
 function submitManualTransaction() {
+    manualFormError.value = "";
     if (!manualForm.value.kategori) {
-        alert("Kategori transaksi wajib dipilih.");
+        manualFormError.value = "Kategori transaksi wajib dipilih.";
         return;
     }
     if (manualForm.value.kategori === "Operasional" && !manualForm.value.jenis_transaksi) {
-        alert("Jenis transaksi operasional wajib dipilih.");
+        manualFormError.value = "Jenis transaksi operasional wajib dipilih.";
         return;
     }
     if (!manualForm.value.arus) {
-        alert("Arus transaksi (Masuk / Keluar) wajib dipilih.");
+        manualFormError.value = "Arus transaksi (Masuk / Keluar) wajib dipilih.";
         return;
     }
     if (!manualForm.value.status) {
-        alert("Status transaksi wajib dipilih.");
+        manualFormError.value = "Status transaksi wajib dipilih.";
         return;
     }
     if (!manualForm.value.tanggal) {
-        alert("Tanggal pembayaran wajib diisi.");
+        manualFormError.value = "Tanggal pembayaran wajib diisi.";
         return;
     }
 
     if (!isSimplifiedCategory.value) {
         if (manualForm.value.perlu_npo && !manualForm.value.tanggal_pesanan) {
-            alert("Tanggal pesanan wajib diisi.");
+            manualFormError.value = "Tanggal pesanan wajib diisi.";
             return;
         }
         if (!manualForm.value.work_order_id) {
-            alert("Sandingkan Work Order wajib dipilih.");
+            manualFormError.value = "Sandingkan Work Order wajib dipilih.";
             return;
         }
         if (!manualForm.value.nama_transaksi || !manualForm.value.nama_transaksi.trim()) {
-            alert("Nama barang/bahan wajib diisi.");
+            manualFormError.value = "Nama barang/bahan wajib diisi.";
             return;
         }
         if (manualForm.value.volume === "" || manualForm.value.volume === null || manualForm.value.volume === undefined) {
-            alert("Volume (jumlah) wajib diisi.");
+            manualFormError.value = "Volume (jumlah) wajib diisi.";
             return;
         }
         if (!manualForm.value.satuan) {
-            alert("Satuan wajib dipilih.");
+            manualFormError.value = "Satuan wajib dipilih.";
             return;
         }
         if (!manualForm.value.supplier_id) {
-            alert("Supplier wajib dipilih dari daftar supplier yang tersedia.");
+            manualFormError.value = "Supplier wajib dipilih dari daftar supplier yang tersedia.";
             return;
         }
         if (manualForm.value.nominal === "" || manualForm.value.nominal === null || manualForm.value.nominal === undefined) {
-            alert("Harga barang/bahan wajib diisi.");
+            manualFormError.value = "Harga barang/bahan wajib diisi.";
             return;
         }
     } else {
         if (!manualForm.value.nama_transaksi || !manualForm.value.nama_transaksi.trim()) {
-            alert("Uraian transaksi wajib diisi.");
+            manualFormError.value = "Uraian transaksi wajib diisi.";
             return;
         }
         if (manualForm.value.nominal === "" || manualForm.value.nominal === null || manualForm.value.nominal === undefined) {
-            alert("Nominal wajib diisi.");
+            manualFormError.value = "Nominal wajib diisi.";
             return;
         }
 
@@ -1808,12 +1816,17 @@ const isUpdatingStatus = ref(false);
 
 function quickApproveTrx(trx) {
     if (!trx) return;
+    trxToApprove.value = trx;
+    showConfirmApproveModal.value = true;
+}
+
+function executeQuickApproveTrx() {
+    const trx = trxToApprove.value;
+    if (!trx) return;
     const targetId = trx.manual_id || trx.db_id || trx.id;
     if (!targetId) return;
 
-    const confirmMsg = `Setujui transaksi "${trx.nama_transaksi}" (${formatRupiah(trx.nominal)})?\n\nSetelah disetujui, transaksi ini akan berstatus "Disetujui" dan sah terhitung ke dalam realisasi keuangan.`;
-    if (!confirm(confirmMsg)) return;
-
+    transaksiFeedback.value = "";
     isUpdatingStatus.value = true;
     router.patch(
         `/transaksi/${targetId}/status`,
@@ -1822,15 +1835,17 @@ function quickApproveTrx(trx) {
             preserveScroll: true,
             onSuccess: () => {
                 isUpdatingStatus.value = false;
+                showConfirmApproveModal.value = false;
                 trx.status = "Disetujui";
                 if (selectedTrx.value && (selectedTrx.value.manual_id === targetId || selectedTrx.value.db_id === targetId || selectedTrx.value.id === targetId)) {
                     selectedTrx.value.status = "Disetujui";
                 }
+                trxToApprove.value = null;
             },
-            onError: (err) => {
+            onError: () => {
                 isUpdatingStatus.value = false;
-                console.error("Gagal menyetujui transaksi:", err);
-                alert("Gagal menyetujui transaksi. Silakan coba lagi.");
+                showConfirmApproveModal.value = false;
+                transaksiFeedback.value = "Gagal menyetujui transaksi. Silakan coba lagi.";
             },
         }
     );
@@ -1917,16 +1932,32 @@ onUnmounted(() => {
 
 <template>
     <div class="space-y-6">
-        <!-- CARD BANNER DI ATAS: KATEGORI TRANSAKSI -->
+        <div
+            v-if="transaksiFeedback"
+            role="alert"
+            class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-center justify-between gap-2"
+        >
+            <span>{{ transaksiFeedback }}</span>
+            <button
+                type="button"
+                aria-label="Tutup pesan"
+                @click="transaksiFeedback = ''"
+                class="p-1 rounded-md text-rose-700 hover:bg-rose-100 cursor-pointer"
+            >
+                <X class="h-4 w-4" aria-hidden="true" />
+            </button>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <!-- Card 1: Bahan Baku -->
-            <div
+            <button
+                type="button"
                 @click="toggleCategoryFilter('Bahan Baku')"
-                class="relative p-5 rounded-2xl border transition-all duration-200 cursor-pointer overflow-hidden group select-none shadow-xs"
+                :aria-pressed="kategoriFilter === 'Bahan Baku'"
+                class="relative p-5 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs"
                 :class="[
                     kategoriFilter === 'Bahan Baku'
-                        ? 'bg-gradient-to-br from-emerald-500 to-teal-700 text-white border-emerald-600 shadow-md ring-2 ring-emerald-500/40'
-                        : 'bg-white hover:bg-emerald-50/40 border-slate-200 hover:border-emerald-300 text-slate-800'
+                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm ring-2 ring-emerald-600/40'
+                        : 'bg-white hover:bg-emerald-50 border-slate-200 hover:border-emerald-300 text-slate-800'
                 ]"
             >
                 <div class="flex items-start justify-between">
@@ -2013,22 +2044,23 @@ onUnmounted(() => {
                     </div>
 
                     <p
-                        class="text-[11px] mt-2 font-medium"
-                        :class="kategoriFilter === 'Bahan Baku' ? 'text-emerald-100' : 'text-slate-400'"
+                        class="text-xs mt-2 font-medium"
+                        :class="kategoriFilter === 'Bahan Baku' ? 'text-emerald-100' : 'text-slate-600'"
                     >
                         Pengadaan bahan pangan mentah, sembako & bumbu dapur
                     </p>
                 </div>
-            </div>
+            </button>
 
-            <!-- Card 2: Operasional -->
-            <div
+            <button
+                type="button"
                 @click="toggleCategoryFilter('Operasional')"
-                class="relative p-5 rounded-2xl border transition-all duration-200 cursor-pointer overflow-hidden group select-none shadow-xs"
+                :aria-pressed="kategoriFilter === 'Operasional'"
+                class="relative p-5 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs"
                 :class="[
                     kategoriFilter === 'Operasional'
-                        ? 'bg-gradient-to-br from-indigo-600 to-purple-800 text-white border-indigo-600 shadow-md ring-2 ring-indigo-500/40'
-                        : 'bg-white hover:bg-indigo-50/40 border-slate-200 hover:border-indigo-300 text-slate-800'
+                        ? 'bg-blue-700 text-white border-blue-800 shadow-sm ring-2 ring-blue-600/40'
+                        : 'bg-white hover:bg-blue-50 border-slate-200 hover:border-blue-300 text-slate-800'
                 ]"
             >
                 <div class="flex items-start justify-between">
@@ -2115,22 +2147,23 @@ onUnmounted(() => {
                     </div>
 
                     <p
-                        class="text-[11px] mt-2 font-medium"
-                        :class="kategoriFilter === 'Operasional' ? 'text-indigo-100' : 'text-slate-400'"
+                        class="text-xs mt-2 font-medium"
+                        :class="kategoriFilter === 'Operasional' ? 'text-blue-100' : 'text-slate-600'"
                     >
-                        Biaya gas LPG, utilitas dapur, kebersihan & logistik
+                        Biaya gas LPG, utilitas dapur, kebersihan &amp; logistik
                     </p>
                 </div>
-            </div>
+            </button>
 
-            <!-- Card 3: Insentif Fasilitas -->
-            <div
+            <button
+                type="button"
                 @click="toggleCategoryFilter('Insentif Fasilitas')"
-                class="relative p-5 rounded-2xl border transition-all duration-200 cursor-pointer overflow-hidden group select-none shadow-xs"
+                :aria-pressed="kategoriFilter === 'Insentif Fasilitas'"
+                class="relative p-5 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs"
                 :class="[
                     kategoriFilter === 'Insentif Fasilitas'
-                        ? 'bg-gradient-to-br from-blue-600 to-cyan-800 text-white border-blue-600 shadow-md ring-2 ring-blue-500/40'
-                        : 'bg-white hover:bg-blue-50/40 border-slate-200 hover:border-blue-300 text-slate-800'
+                        ? 'bg-blue-700 text-white border-blue-800 shadow-sm ring-2 ring-blue-600/40'
+                        : 'bg-white hover:bg-blue-50 border-slate-200 hover:border-blue-300 text-slate-800'
                 ]"
             >
                 <div class="flex items-start justify-between">
@@ -2217,22 +2250,23 @@ onUnmounted(() => {
                     </div>
 
                     <p
-                        class="text-[11px] mt-2 font-medium"
-                        :class="kategoriFilter === 'Insentif Fasilitas' ? 'text-blue-100' : 'text-slate-400'"
+                        class="text-xs mt-2 font-medium"
+                        :class="kategoriFilter === 'Insentif Fasilitas' ? 'text-blue-100' : 'text-slate-600'"
                     >
                         Sewa sarpras, fasilitas unit SPPG & pemeliharaan alat
                     </p>
                 </div>
-            </div>
+            </button>
 
-            <!-- Card 4: Dana Bantuan Pemerintah -->
-            <div
+            <button
+                type="button"
                 @click="toggleCategoryFilter('Dana Bantuan Pemerintah')"
-                class="relative p-5 rounded-2xl border transition-all duration-200 cursor-pointer overflow-hidden group select-none shadow-xs"
+                :aria-pressed="kategoriFilter === 'Dana Bantuan Pemerintah'"
+                class="relative p-5 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs"
                 :class="[
                     kategoriFilter === 'Dana Bantuan Pemerintah'
-                        ? 'bg-gradient-to-br from-purple-600 to-indigo-900 text-white border-purple-600 shadow-md ring-2 ring-purple-500/40'
-                        : 'bg-white hover:bg-purple-50/40 border-slate-200 hover:border-purple-300 text-slate-800'
+                        ? 'bg-slate-800 text-white border-slate-900 shadow-sm ring-2 ring-slate-600/40'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300 text-slate-800'
                 ]"
             >
                 <div class="flex items-start justify-between">
@@ -2319,13 +2353,13 @@ onUnmounted(() => {
                     </div>
 
                     <p
-                        class="text-[11px] mt-2 font-medium"
-                        :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'text-purple-100' : 'text-slate-400'"
+                        class="text-xs mt-2 font-medium"
+                        :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'text-slate-200' : 'text-slate-600'"
                     >
                         Penerimaan / pembiayaan bantuan pemerintah unit SPPG
                     </p>
                 </div>
-            </div>
+            </button>
         </div>
 
         <!-- FILTER RENTANG WAKTU (DEFAULT HARI INI ATAU SESUAI URL) -->
@@ -2511,17 +2545,16 @@ onUnmounted(() => {
                         <ChevronDown class="h-3.5 w-3.5 opacity-80" />
                     </button>
 
-                    <!-- Backdrop Close on Click Outside -->
                     <div
                         v-if="showAddDropdown"
                         class="fixed inset-0 z-40 cursor-default"
+                        aria-hidden="true"
                         @click="showAddDropdown = false"
                     ></div>
 
-                    <!-- Menu Dropdown Tambah Transaksi -->
                     <div
                         v-if="showAddDropdown"
-                        class="absolute right-0 mt-1.5 w-64 rounded-2xl bg-white shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+                        class="absolute right-0 mt-1.5 w-64 rounded-2xl bg-white shadow-lg border border-slate-200 py-1.5 z-50"
                     >
                         <div class="px-3.5 py-1.5 border-b border-slate-100 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
                             Pilihan Metode Input
@@ -2568,11 +2601,11 @@ onUnmounted(() => {
                     <CardTitle className="text-base font-extrabold text-slate-900 flex items-center gap-2">
                         <CreditCard class="h-5 w-5 text-primary" />
                         <span>Riwayat Transaksi Keuangan</span>
-                        <span class="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">
+                        <span class="text-xs px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 font-bold">
                             {{ filteredTransactions.length }} Data
                         </span>
                     </CardTitle>
-                    <CardDescription className="text-xs text-slate-500">
+                    <CardDescription className="text-xs text-slate-600">
                         Menampilkan transaksi dari Rancang Menu Otomatis & transaksi pencatatan yang disetujui / ditolak.
                     </CardDescription>
                 </div>
@@ -2586,7 +2619,7 @@ onUnmounted(() => {
                         Pilih Semua ({{ selectableFilteredTransactions.length }})
                     </button>
                     <div class="text-right">
-                        <span class="text-[11px] uppercase font-bold text-slate-400 block">Total Transaksi Sesuai Filter</span>
+                        <span class="text-[11px] uppercase font-bold text-slate-600 block">Total Transaksi Sesuai Filter</span>
                         <span class="text-base sm:text-lg font-black text-slate-900">{{ formatRupiah(totalNominalTabel) }}</span>
                     </div>
                 </div>
@@ -2707,11 +2740,14 @@ onUnmounted(() => {
                                 </div>
                             </td>
 
-                            <!-- 3. No Transaksi / Ref PO -->
                             <td class="p-3.5 font-mono font-bold whitespace-nowrap">
-                                <span class="text-primary hover:underline cursor-pointer" @click="openDetail(trx)">
+                                <button
+                                    type="button"
+                                    @click="openDetail(trx)"
+                                    class="text-blue-700 hover:underline cursor-pointer font-mono font-bold"
+                                >
                                     {{ trx.nomor_transaksi || '-' }}
-                                </span>
+                                </button>
                             </td>
 
                             <!-- 4. Nama Barang/Bahan -->
@@ -2905,11 +2941,20 @@ onUnmounted(() => {
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal transaksi multi"
                         @click="showMultiModal = false"
-                        class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
+                        class="p-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
                     >
-                        <X class="h-5 w-5" />
+                        <X class="h-5 w-5" aria-hidden="true" />
                     </button>
+                </div>
+
+                <div
+                    v-if="multiFormError"
+                    role="alert"
+                    class="px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 shrink-0"
+                >
+                    {{ multiFormError }}
                 </div>
 
                 <!-- Bar Pengaturan Cepat / Batch Defaults -->
@@ -3013,14 +3058,13 @@ onUnmounted(() => {
                             </div>
                         </div>
 
-                        <!-- Tombol Terapkan ke Semua Baris -->
                         <button
                             type="button"
                             @click="applyDefaultsToAllRows"
                             class="h-8 px-3 text-xs font-bold rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition-colors flex items-center justify-center gap-1.5 shrink-0 shadow-2xs cursor-pointer"
                             title="Terapkan tanggal, kategori, dan status default ke semua baris di bawah"
                         >
-                            <Sparkles class="h-3.5 w-3.5 text-amber-500" />
+                            <Layers class="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
                             <span>Terapkan ke Semua Baris</span>
                         </button>
                     </div>
@@ -3050,14 +3094,14 @@ onUnmounted(() => {
                                 <span>{{ showPasteBox ? 'Tutup Kotak Paste' : 'Tempel/Paste' }}</span>
                             </button>
 
-                            <!-- Tombol Reset / Bersihkan -->
                             <button
                                 type="button"
+                                aria-label="Kosongkan semua baris"
                                 @click="resetMultiRows"
-                                class="h-8 px-2.5 text-xs font-bold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+                                class="h-9 px-2.5 text-xs font-bold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
                                 title="Kosongkan Semua Baris"
                             >
-                                <RotateCcw class="h-3 w-3" />
+                                <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                         </div>
 
@@ -3091,10 +3135,11 @@ onUnmounted(() => {
                             </div>
                             <button
                                 type="button"
+                                aria-label="Tutup kotak tempel Excel"
                                 @click="showPasteBox = false"
-                                class="p-1 text-emerald-600 hover:text-emerald-800 rounded-md hover:bg-emerald-100 cursor-pointer"
+                                class="p-1.5 text-emerald-700 hover:text-emerald-900 rounded-md hover:bg-emerald-100 cursor-pointer"
                             >
-                                <X class="h-4 w-4" />
+                                <X class="h-4 w-4" aria-hidden="true" />
                             </button>
                         </div>
 
@@ -3380,15 +3425,15 @@ onUnmounted(() => {
                                     ></textarea>
                                 </td>
 
-                                <!-- 13. Tombol Hapus Baris -->
                                 <td class="p-2 text-center">
                                     <button
                                         type="button"
+                                        aria-label="Hapus baris transaksi"
                                         @click="removeMultiRow(idx)"
-                                        class="p-1 rounded-lg text-rose-500 hover:bg-rose-100 hover:text-rose-700 transition-colors cursor-pointer"
+                                        class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-100 hover:text-rose-800 transition-colors cursor-pointer"
                                         title="Hapus Baris Ini"
                                     >
-                                        <Trash2 class="h-4 w-4" />
+                                        <Trash2 class="h-4 w-4" aria-hidden="true" />
                                     </button>
                                 </td>
                             </tr>
@@ -3456,11 +3501,20 @@ onUnmounted(() => {
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal transaksi"
                         @click="showManualModal = false"
-                        class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
+                        class="p-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
+                </div>
+
+                <div
+                    v-if="manualFormError"
+                    role="alert"
+                    class="px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
+                >
+                    {{ manualFormError }}
                 </div>
 
                 <form @submit.prevent="submitManualTransaction" class="space-y-4 text-xs">
@@ -3672,8 +3726,8 @@ onUnmounted(() => {
                                 </option>
                             </optgroup>
                         </select>
-                        <p v-if="matchingWorkOrders.length > 0" class="text-[11px] text-emerald-600 font-medium mt-1">
-                            ✓ Ditemukan {{ matchingWorkOrders.length }} Work Order bertepatan dengan tanggal yang dipilih.
+                        <p v-if="matchingWorkOrders.length > 0" class="text-xs text-emerald-700 font-medium mt-1">
+                            Ditemukan {{ matchingWorkOrders.length }} Work Order bertepatan dengan tanggal yang dipilih.
                         </p>
                         <p v-else-if="manualForm.tanggal || manualForm.tanggal_pesanan" class="text-[11px] text-slate-500 mt-1 italic">
                             Tidak ada Work Order pada tanggal pesanan/pembayaran yang dipilih. Silakan pilih "Manual".
@@ -3814,10 +3868,11 @@ onUnmounted(() => {
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup menu aksi transaksi"
                         @click="closeRowActionModal"
-                        class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer shrink-0"
+                        class="p-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer shrink-0"
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -3929,10 +3984,11 @@ onUnmounted(() => {
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup rincian transaksi"
                         @click="showDetailModal = false"
-                        class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
+                        class="p-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -4160,6 +4216,39 @@ onUnmounted(() => {
                         class="px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl cursor-pointer disabled:opacity-50"
                     >
                         {{ isBulkDeleting ? "Menghapus..." : `Ya, Hapus ${selectedTransactions.length} Transaksi` }}
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- MODAL KONFIRMASI SETUJUI TRANSAKSI -->
+        <Modal :show="showConfirmApproveModal" @close="showConfirmApproveModal = false" max-width="sm">
+            <div v-if="trxToApprove" class="p-5 space-y-4 text-xs text-center">
+                <div class="h-12 w-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                    <Check class="h-6 w-6" aria-hidden="true" />
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Setujui Transaksi?</h3>
+                    <p class="text-slate-600 mt-1 leading-relaxed">
+                        Setujui transaksi <span class="font-bold text-slate-900">"{{ trxToApprove.nama_transaksi }}"</span>
+                        ({{ formatRupiah(trxToApprove.nominal) }}) agar sah terhitung ke realisasi keuangan?
+                    </p>
+                </div>
+                <div class="flex items-center justify-center gap-2 pt-2">
+                    <button
+                        type="button"
+                        @click="showConfirmApproveModal = false"
+                        class="h-10 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="executeQuickApproveTrx"
+                        :disabled="isUpdatingStatus"
+                        class="h-10 px-4 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl cursor-pointer disabled:opacity-50"
+                    >
+                        {{ isUpdatingStatus ? 'Menyetujui...' : 'Ya, Setujui' }}
                     </button>
                 </div>
             </div>

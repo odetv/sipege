@@ -102,18 +102,10 @@ function checkAndInitFaseRoute() {
         if (latIzin && lngIzin) {
             points.push({
                 fase: 1,
-                label: 'Fase 1: Pengajuan Izin',
-                nama: props.item.lokasi_izin || props.item.lokasi_awal || 'Pos Penjagaan SPPG',
-                waktu: props.item.waktu_izin || props.item.waktu_keluar || '-',
-                tanggal: props.item.tanggal_izin || props.item.tanggal_keluar || '-',
-                lat: Number(latIzin),
-                lng: Number(lngIzin),
-                color: '#3b82f6', // Biru
-                icon: '📋',
+                icon: '1',
             });
         }
 
-        // Fase 2: Keluar Penjagaan (Pos Awal)
         if (props.item.lat_awal && props.item.lng_awal) {
             points.push({
                 fase: 2,
@@ -123,12 +115,11 @@ function checkAndInitFaseRoute() {
                 tanggal: props.item.tanggal_keluar || '-',
                 lat: Number(props.item.lat_awal),
                 lng: Number(props.item.lng_awal),
-                color: '#f59e0b', // Oranye/Amber
-                icon: '🚪',
+                color: '#f59e0b',
+                icon: '2',
             });
         }
 
-        // Fase 3: Tempat Izin / Tujuan
         if (props.item.lat_tujuan && props.item.lng_tujuan) {
             points.push({
                 fase: 3,
@@ -138,12 +129,11 @@ function checkAndInitFaseRoute() {
                 tanggal: props.item.tanggal_keluar || '-',
                 lat: Number(props.item.lat_tujuan),
                 lng: Number(props.item.lng_tujuan),
-                color: '#ef4444', // Merah
-                icon: '🎯',
+                color: '#ef4444',
+                icon: '3',
             });
         }
 
-        // Fase 4: Kembali ke Penjagaan
         if (props.item.lat_kembali && props.item.lng_kembali) {
             points.push({
                 fase: 4,
@@ -153,8 +143,8 @@ function checkAndInitFaseRoute() {
                 tanggal: props.item.tanggal_kembali || '-',
                 lat: Number(props.item.lat_kembali),
                 lng: Number(props.item.lng_kembali),
-                color: '#10b981', // Hijau
-                icon: '🏁',
+                color: '#10b981',
+                icon: '4',
             });
         }
 
@@ -414,34 +404,37 @@ function formatMenitText(menit) {
     <Teleport to="body">
         <div
             v-if="show"
-            class="fixed inset-0 z-[99995] flex items-center justify-center p-3 sm:p-5 bg-slate-900/75 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="keamanan-map-modal-title"
+            @keydown.esc="emit('close')"
+            class="fixed inset-0 z-[99995] flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 overflow-y-auto"
             style="z-index: 99999;"
         >
             <div
-                class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden my-auto flex flex-col max-h-[92vh]"
+                class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-4xl overflow-hidden my-auto flex flex-col max-h-[92vh]"
             >
-                <!-- Modal Header -->
-                <div class="px-5 py-4 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-between shrink-0">
+                <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
                     <div class="flex items-center gap-3">
-                        <div class="h-10 w-10 rounded-xl bg-blue-500/20 border border-blue-400/40 flex items-center justify-center text-blue-400 shrink-0 font-bold">
-                            <Route v-if="isFaseRouteMode" class="h-5 w-5" />
-                            <MapPin v-else class="h-5 w-5" />
+                        <div class="h-10 w-10 rounded-xl bg-blue-900/60 border border-blue-400/40 flex items-center justify-center text-blue-300 shrink-0 font-bold">
+                            <Route v-if="isFaseRouteMode" class="h-5 w-5" aria-hidden="true" />
+                            <MapPin v-else class="h-5 w-5" aria-hidden="true" />
                         </div>
                         <div>
                             <div class="flex items-center gap-2 flex-wrap">
-                                <h3 class="text-sm sm:text-base font-bold text-white">
+                                <h3 id="keamanan-map-modal-title" class="text-sm sm:text-base font-bold text-white">
                                     {{ title }}
                                 </h3>
                                 <span
                                     v-if="isFaseRouteMode"
-                                    class="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold bg-blue-500/30 text-blue-200 border border-blue-400/30 uppercase tracking-wider"
+                                    class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-blue-900/60 text-blue-200 border border-blue-400/30"
                                 >
                                     Rute Fase Izin ({{ fasePointsList.length }} Titik)
                                 </span>
                                 <span
                                     v-else
-                                    class="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider"
-                                    :class="item?.kondisi === 'Tidak Aman' ? 'bg-rose-500/30 text-rose-200 border border-rose-400/30' : 'bg-emerald-500/30 text-emerald-200 border border-emerald-400/30'"
+                                    class="px-2 py-0.5 rounded-md text-xs font-semibold"
+                                    :class="item?.kondisi === 'Tidak Aman' ? 'bg-rose-800 text-rose-100 border border-rose-400/30' : 'bg-emerald-800 text-emerald-100 border border-emerald-400/30'"
                                 >
                                     {{ item?.kondisi || 'Aman' }}
                                 </span>
@@ -454,44 +447,42 @@ function formatMenitText(menit) {
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal peta"
                         @click="emit('close')"
-                        class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                        class="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
 
-                <!-- INFO DURASI WAKTU DI TIAP FASE (JIKA MODE RUTE IZIN KELUAR) -->
-                <div v-if="isFaseRouteMode" class="px-5 py-3 bg-blue-50/90 border-b border-blue-200 shrink-0">
+                <div v-if="isFaseRouteMode" class="px-5 py-3 bg-blue-50 border-b border-blue-200 shrink-0">
                     <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-                        <!-- Timeline Per Fase -->
-                        <div class="flex items-center gap-2 flex-wrap text-[11px] font-semibold text-slate-700">
+                        <div class="flex items-center gap-2 flex-wrap text-xs font-semibold text-slate-700">
                             <span class="text-blue-900 font-bold flex items-center gap-1">
-                                <Clock class="h-3.5 w-3.5 text-blue-700" />
+                                <Clock class="h-3.5 w-3.5 text-blue-700" aria-hidden="true" />
                                 <span>Alur Waktu:</span>
                             </span>
                             <div
                                 v-for="(fp, fIdx) in fasePointsList"
                                 :key="fIdx"
-                                class="inline-flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 shadow-2xs"
+                                class="inline-flex items-center gap-1.5 bg-white px-2 py-1 rounded-lg border border-slate-200 shadow-2xs"
                             >
-                                <span>{{ fp.icon }}</span>
+                                <span class="h-4 w-4 rounded bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center">{{ fp.icon }}</span>
                                 <span class="font-bold text-slate-900">{{ fp.waktu }}</span>
-                                <span class="text-slate-500 text-[10px]">({{ fp.nama.split(' ')[0] }})</span>
-                                <ArrowRight v-if="fIdx < fasePointsList.length - 1" class="h-3 w-3 text-slate-400 ml-1" />
+                                <span class="text-slate-600 text-xs">({{ fp.nama.split(' ')[0] }})</span>
+                                <ArrowRight v-if="fIdx < fasePointsList.length - 1" class="h-3 w-3 text-slate-500 ml-1" aria-hidden="true" />
                             </div>
                         </div>
 
-                        <!-- Perhitungan Total Durasi Waktu -->
                         <div class="flex items-center gap-2 self-start md:self-auto shrink-0">
-                            <div v-if="item?.durasi_keluar_menit" class="bg-amber-100 text-amber-900 font-bold px-2.5 py-1 rounded-lg border border-amber-300 text-[11px]">
+                            <div v-if="item?.durasi_keluar_menit" class="bg-amber-100 text-amber-900 font-bold px-2.5 py-1 rounded-lg border border-amber-300 text-xs">
                                 Waktu Keluar: {{ formatMenitText(item.durasi_keluar_menit) }}
                             </div>
-                            <div v-if="item?.durasi_total_menit" class="bg-emerald-100 text-emerald-900 font-extrabold px-2.5 py-1 rounded-lg border border-emerald-300 text-[11px]">
+                            <div v-if="item?.durasi_total_menit" class="bg-emerald-100 text-emerald-900 font-bold px-2.5 py-1 rounded-lg border border-emerald-300 text-xs">
                                 Total Durasi Izin: {{ formatMenitText(item.durasi_total_menit) }}
                             </div>
-                            <div v-else-if="item?.status === 'Sedang Keluar'" class="bg-amber-100 text-amber-900 font-bold px-2.5 py-1 rounded-lg border border-amber-300 text-[11px] flex items-center gap-1">
-                                <Clock class="h-3 w-3 animate-spin" />
+                            <div v-else-if="item?.status === 'Sedang Keluar'" class="bg-amber-100 text-amber-900 font-bold px-2.5 py-1 rounded-lg border border-amber-300 text-xs flex items-center gap-1">
+                                <Clock class="h-3 w-3" aria-hidden="true" />
                                 <span>Sedang Berjalan Keluar</span>
                             </div>
                         </div>
@@ -554,29 +545,26 @@ function formatMenitText(menit) {
                         </button>
                     </div>
 
-                    <!-- Label Koordinat Saat Ini -->
-                    <div class="text-xs text-slate-600 flex items-center gap-1.5 font-mono">
-                        <span v-if="isFaseRouteMode" class="bg-white px-2.5 py-1 rounded-lg border border-slate-200 font-bold text-blue-900 text-[11px]">
-                            🗺️ {{ fasePointsList.length }} Point Titik Fase
+                    <div class="text-xs text-slate-700 flex items-center gap-1.5 font-mono">
+                        <span v-if="isFaseRouteMode" class="bg-white px-2.5 py-1 rounded-lg border border-slate-200 font-bold text-blue-900 text-xs">
+                            {{ fasePointsList.length }} Titik Fase
                         </span>
-                        <span v-else-if="curLat !== null && curLng !== null" class="bg-white px-2.5 py-1 rounded-lg border border-slate-200 font-bold text-slate-800 text-[11px]">
-                            📍 {{ curLat }}, {{ curLng }}
+                        <span v-else-if="curLat !== null && curLng !== null" class="bg-white px-2.5 py-1 rounded-lg border border-slate-200 font-bold text-slate-800 text-xs">
+                            {{ curLat }}, {{ curLng }}
                         </span>
-                        <span v-else class="text-slate-400 italic text-[11px]">
+                        <span v-else class="text-slate-600 italic text-xs">
                             Belum ada titik koordinat
                         </span>
                     </div>
                 </div>
 
-                <!-- Notifikasi Status Lokasi -->
-                <div v-if="locationMsg" class="px-4 py-2 bg-blue-50/80 border-b border-blue-100 text-xs text-blue-900 flex items-center gap-2 font-medium">
-                    <MapPin class="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <div v-if="locationMsg" class="px-4 py-2 bg-blue-50 border-b border-blue-200 text-xs text-blue-900 flex items-center gap-2 font-medium">
+                    <MapPin class="h-3.5 w-3.5 text-blue-700 shrink-0" aria-hidden="true" />
                     <span>{{ locationMsg }}</span>
                 </div>
 
-                <!-- Info / Input Nama Titik Lokasi -->
                 <div v-if="!isFaseRouteMode" class="px-4 py-2.5 bg-white border-b border-slate-100 flex items-center gap-3">
-                    <label class="text-xs font-semibold text-slate-600 whitespace-nowrap">Nama Pos / Area Titik:</label>
+                    <label for="keamanan-map-nama-pos" class="text-xs font-semibold text-slate-700 whitespace-nowrap">Nama Pos / Area Titik:</label>
                     <span
                         v-if="readonly"
                         class="flex-1 text-xs font-bold text-slate-900"
@@ -585,27 +573,26 @@ function formatMenitText(menit) {
                     </span>
                     <input
                         v-else
+                        id="keamanan-map-nama-pos"
                         type="text"
                         v-model="curLokasiNama"
                         placeholder="Contoh: Pos Gerbang Utama, Area Dapur, Loading Dock..."
-                        class="flex-1 text-xs border border-slate-200 rounded-lg py-1 px-2.5 focus:ring-1 focus:ring-blue-500"
+                        class="flex-1 h-9 text-xs border border-slate-200 rounded-lg px-2.5"
                     />
                 </div>
 
-                <!-- Map Container (Style Google) -->
                 <div class="flex-1 min-h-[400px] relative bg-slate-100">
                     <div ref="mapContainer" class="w-full h-full min-h-[400px] z-10"></div>
                 </div>
 
-                <!-- Modal Footer -->
                 <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
-                    <span class="text-xs text-slate-500">
+                    <span class="text-xs text-slate-600">
                         {{
                             isFaseRouteMode
-                                ? '*Menampilkan seluruh titik point fase izin keluar hingga kembali ke pos penjagaan.'
+                                ? 'Menampilkan seluruh titik fase izin keluar hingga kembali ke pos penjagaan.'
                                 : readonly
-                                  ? '*Menampilkan lokasi dan koordinat GPS hasil laporan petugas keamanan (hanya lihat).'
-                                  : '*Klik di peta Google untuk menyesuaikan posisi pin lokasi.'
+                                  ? 'Menampilkan lokasi dan koordinat GPS hasil laporan petugas keamanan (hanya lihat).'
+                                  : 'Klik di peta untuk menyesuaikan posisi pin lokasi.'
                         }}
                     </span>
                     <div class="flex items-center gap-2">

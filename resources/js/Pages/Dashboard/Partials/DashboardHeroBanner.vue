@@ -4,7 +4,7 @@ import { router } from "@inertiajs/vue3";
 import axios from "axios";
 import Badge from "@/Components/ui/Badge.vue";
 import ImageCropModal4x3 from "@/Components/Common/ImageCropModal4x3.vue";
-import { Building2, Sparkles, Camera, Trash2, Loader2, X, ZoomIn } from "lucide-vue-next";
+import { Building2, Camera, Trash2, Loader2, X, ZoomIn, CheckCircle2 } from "lucide-vue-next";
 import { formatTanggalWaktuIndo } from "@/lib/utils";
 import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
 
@@ -166,7 +166,7 @@ async function removeUnitPhoto() {
 <template>
     <!-- Welcome Hero Banner -->
     <div
-        class="rounded-2xl bg-gradient-to-r from-blue-700 via-indigo-700 to-blue-800 p-6 sm:p-8 text-white shadow-lg shadow-blue-900/10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center mb-6"
+        class="rounded-2xl bg-gradient-to-br from-sky-100 via-sky-50 to-white border border-sky-200 shadow-2xs p-6 sm:p-8 text-slate-900 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center mb-6"
     >
         <!-- Sisi Kiri: Info Pengguna & Hak Akses (col-span-7) -->
         <div class="lg:col-span-7 space-y-4">
@@ -174,51 +174,51 @@ async function removeUnitPhoto() {
                 <div class="flex flex-wrap items-center gap-2">
                     <Badge
                         variant="secondary"
-                        className="bg-white/20 hover:bg-white/30 text-white border-none text-xs"
+                        className="bg-white/90 text-blue-700 border border-sky-200 text-xs rounded-md font-semibold"
                     >
-                        <Sparkles class="h-3 w-3 mr-1 text-amber-300" />
+                        <CheckCircle2 class="h-3 w-3 mr-1 text-blue-600" aria-hidden="true" />
                         Terverifikasi
                     </Badge>
                     <Badge
                         :variant="statusVariant"
-                        className="text-xs font-semibold"
+                        className="text-xs font-semibold rounded-md"
                     >
                         {{ unitSppg?.status || "Belum Operasional" }}
                     </Badge>
                 </div>
                 <h1
-                    class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white"
+                    class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900"
                 >
                     Hai, {{ fullName }}
                 </h1>
-                <p class="text-blue-100 text-sm max-w-2xl leading-relaxed">
+                <p class="text-slate-700 text-sm max-w-2xl leading-relaxed">
                     Kepala {{ unitSppg?.nama || "Unit SPPG" }}
                 </p>
             </div>
 
             <!-- Info Hak Akses & Registrasi -->
             <div
-                class="grid grid-cols-2 gap-4 pt-3 border-t border-white/15 max-w-md"
+                class="grid grid-cols-2 gap-4 pt-3 border-t border-sky-200/80 max-w-md"
             >
                 <div>
                     <p
-                        class="text-[11px] text-blue-200 uppercase tracking-wider font-medium"
+                        class="text-xs text-slate-700 font-medium"
                     >
                         Hak Akses
                     </p>
                     <p
-                        class="text-sm font-bold uppercase tracking-wider text-white mt-0.5"
+                        class="text-sm font-bold text-slate-900 mt-0.5 uppercase"
                     >
                         {{ user.role || "-" }}
                     </p>
                 </div>
                 <div>
                     <p
-                        class="text-[11px] text-blue-200 uppercase tracking-wider font-medium"
+                        class="text-xs text-slate-700 font-medium"
                     >
                         Terdaftar Pada
                     </p>
-                    <p class="text-xs font-medium text-white mt-0.5">
+                    <p class="text-xs font-semibold text-slate-800 mt-0.5">
                         {{ formatTanggalWaktuIndo(user.created_at) }}
                     </p>
                 </div>
@@ -237,72 +237,83 @@ async function removeUnitPhoto() {
 
             <div
                 v-if="displayedPhotoUrl"
-                @click="openPhotoPreview"
                 @dragover.prevent="isDragOver = true"
                 @dragleave.prevent="isDragOver = false"
                 @drop.prevent="onDropFile"
                 :class="[
-                    'relative w-full lg:max-w-[290px] aspect-[4/3] rounded-xl overflow-hidden border shadow-md bg-white/10 group transition-all cursor-pointer select-none',
-                    isDragOver ? 'border-amber-300 ring-2 ring-amber-300/60' : 'border-white/25',
+                    'relative w-full lg:max-w-[290px] aspect-[4/3] rounded-xl overflow-hidden border bg-slate-50 group transition-colors',
+                    isDragOver ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-slate-200',
                 ]"
-                title="Klik untuk melihat pratinjau foto"
             >
-                <div
-                    v-if="isMediaPending(displayedPhotoUrl)"
-                    class="absolute inset-0 bg-slate-200/30 animate-pulse flex items-center justify-center z-0"
+                <button
+                    type="button"
+                    aria-label="Buka pratinjau foto Unit SPPG"
+                    @click="openPhotoPreview"
+                    class="block w-full h-full cursor-pointer relative"
+                    title="Klik untuk melihat pratinjau foto"
                 >
-                    <Building2 class="w-8 h-8 text-white/60" />
-                </div>
-                <img
-                    :ref="(el) => syncCachedMediaEl(el, displayedPhotoUrl)"
-                    :src="displayedPhotoUrl"
-                    :alt="unitSppg?.nama || 'Foto Unit SPPG'"
-                    :class="[
-                        'w-full h-full object-cover transition-all duration-300 group-hover:scale-105',
-                        isMediaPending(displayedPhotoUrl) ? 'opacity-0' : 'opacity-100',
-                    ]"
-                    @load="markMediaLoaded(displayedPhotoUrl)"
-                    @error="markMediaError(displayedPhotoUrl)"
-                />
+                    <div
+                        v-if="isMediaPending(displayedPhotoUrl)"
+                        class="absolute inset-0 bg-slate-100 flex items-center justify-center z-0"
+                    >
+                        <Building2 class="w-8 h-8 text-slate-500" aria-hidden="true" />
+                    </div>
+                    <img
+                        :ref="(el) => syncCachedMediaEl(el, displayedPhotoUrl)"
+                        :src="displayedPhotoUrl"
+                        :alt="unitSppg?.nama || 'Foto Unit SPPG'"
+                        width="290"
+                        height="218"
+                        :class="[
+                            'w-full h-full object-cover transition-opacity duration-200',
+                            isMediaPending(displayedPhotoUrl) ? 'opacity-0' : 'opacity-100',
+                        ]"
+                        @load="markMediaLoaded(displayedPhotoUrl)"
+                        @error="markMediaError(displayedPhotoUrl)"
+                    />
+                </button>
                 <div
                     :class="[
-                        'absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-slate-950/25 flex flex-col justify-between p-2.5 transition-opacity duration-200',
+                        'pointer-events-none absolute inset-0 bg-slate-950/60 flex flex-col justify-between p-2.5 transition-opacity duration-200',
                         isUploading || isDeleting
-                            ? 'opacity-100 pointer-events-auto'
-                            : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto',
+                            ? 'opacity-100'
+                            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
                     ]"
                 >
                     <div class="flex items-center justify-between gap-1.5">
-                        <span
-                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900/75 text-white text-[10px] font-semibold backdrop-blur-xs"
+                        <button
+                            type="button"
+                            @click="openPhotoPreview"
+                            class="pointer-events-auto inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold cursor-pointer hover:bg-slate-800"
                         >
-                            <ZoomIn class="h-3 w-3" />
+                            <ZoomIn class="h-3 w-3" aria-hidden="true" />
                             <span>Pratinjau</span>
-                        </span>
-                        <div class="flex items-center gap-1.5">
+                        </button>
+                        <div class="pointer-events-auto flex items-center gap-1.5">
                             <button
                                 type="button"
-                                @click.stop="triggerPickFile"
+                                @click="triggerPickFile"
                                 :disabled="isUploading || isDeleting"
-                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/95 hover:bg-white text-slate-900 text-[11px] font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                             >
-                                <Loader2 v-if="isUploading" class="h-3 w-3 animate-spin" />
-                                <Camera v-else class="h-3 w-3 text-blue-600" />
+                                <Loader2 v-if="isUploading" class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                <Camera v-else class="h-3.5 w-3.5 text-blue-700" aria-hidden="true" />
                                 <span>Ubah Foto</span>
                             </button>
                             <button
                                 type="button"
-                                @click.stop="removeUnitPhoto"
+                                @click="removeUnitPhoto"
                                 :disabled="isUploading || isDeleting"
                                 title="Hapus Foto Unit SPPG"
-                                class="p-1.5 rounded-lg bg-rose-600/95 hover:bg-rose-600 text-white shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                                aria-label="Hapus Foto Unit SPPG"
+                                class="h-8 w-8 rounded-lg bg-rose-700 hover:bg-rose-800 text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
                             >
-                                <Loader2 v-if="isDeleting" class="h-3 w-3 animate-spin" />
-                                <Trash2 v-else class="h-3 w-3" />
+                                <Loader2 v-if="isDeleting" class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                <Trash2 v-else class="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                         </div>
                     </div>
-                    <span class="text-xs font-semibold text-white truncate drop-shadow-xs">
+                    <span class="text-xs font-semibold text-white truncate">
                         {{ unitSppg?.nama || "Unit SPPG" }}
                     </span>
                 </div>
@@ -317,31 +328,31 @@ async function removeUnitPhoto() {
                 @drop.prevent="onDropFile"
                 :disabled="!unitSppg || isUploading"
                 :class="[
-                    'w-full lg:max-w-[290px] aspect-[4/3] rounded-xl bg-white/10 hover:bg-white/15 backdrop-blur-xs border p-4 flex flex-col items-center justify-center text-center shadow-xs transition-all cursor-pointer group disabled:opacity-60 disabled:cursor-not-allowed',
-                    isDragOver ? 'border-amber-300 ring-2 ring-amber-300/60 bg-white/20' : 'border-white/25',
+                    'w-full lg:max-w-[290px] aspect-[4/3] rounded-xl bg-slate-50 hover:bg-slate-100 border border-dashed p-4 flex flex-col items-center justify-center text-center transition-colors cursor-pointer group disabled:opacity-60 disabled:cursor-not-allowed',
+                    isDragOver ? 'border-blue-500 ring-2 ring-blue-500/30 bg-blue-50/50' : 'border-slate-300',
                 ]"
             >
                 <div
-                    class="h-11 w-11 rounded-2xl bg-white/20 text-white flex items-center justify-center mb-2 shadow-2xs border border-white/30 group-hover:scale-105 transition-transform"
+                    class="h-11 w-11 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center mb-2 border border-blue-200"
                 >
-                    <Loader2 v-if="isUploading" class="h-5 w-5 animate-spin text-white" />
-                    <Building2 v-else class="h-5 w-5 text-white" />
+                    <Loader2 v-if="isUploading" class="h-5 w-5 animate-spin text-blue-700" aria-hidden="true" />
+                    <Building2 v-else class="h-5 w-5 text-blue-700" aria-hidden="true" />
                 </div>
-                <span class="text-lg font-black tracking-widest text-white font-mono">
-                    SPPG
+                <span class="text-base font-extrabold text-slate-900">
+                    Unit SPPG
                 </span>
-                <span class="text-[11px] text-blue-100/85 mt-0.5 font-medium">
-                    Foto Unit SPPG
+                <span class="text-xs text-slate-600 mt-0.5 font-medium">
+                    Foto Unit SPPG (Rasio 4:3)
                 </span>
                 <span
-                    class="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 group-hover:bg-white/30 text-white text-[10px] font-bold border border-white/25 transition-colors"
+                    class="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-blue-600 group-hover:bg-blue-700 text-white text-xs font-bold transition-colors"
                 >
-                    <Camera class="h-3 w-3" />
-                    <span>Unggah / Ubah Foto</span>
+                    <Camera class="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Unggah Foto</span>
                 </span>
             </button>
 
-            <p v-if="uploadError" class="text-[11px] text-rose-200 font-medium text-right">
+            <p v-if="uploadError" class="text-xs text-rose-700 font-medium text-right">
                 {{ uploadError }}
             </p>
         </div>
@@ -356,20 +367,21 @@ async function removeUnitPhoto() {
         @confirm="submitCroppedPhoto"
     />
 
-    <!-- Lightbox Pratinjau Foto Unit SPPG (Gaya Dokumentasi Laporan) -->
     <Teleport to="body">
         <div
             v-if="previewModalOpen && displayedPhotoUrl"
-            class="fixed inset-0 z-50 flex flex-col bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pratinjau Foto Unit SPPG"
+            class="fixed inset-0 z-50 flex flex-col bg-slate-950/90"
             @click.self="closePhotoPreview"
         >
-            <!-- Bar Atas -->
             <div
-                class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 bg-slate-900/70 border-b border-white/10 text-white"
+                class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 bg-slate-900 border-b border-white/10 text-white"
             >
                 <div class="min-w-0 flex items-center gap-3">
                     <span
-                        class="px-2.5 py-1 rounded-lg bg-blue-600 text-xs font-extrabold tracking-wide shrink-0"
+                        class="px-2.5 py-1 rounded-md bg-blue-600 text-xs font-bold shrink-0"
                     >
                         {{ unitSppg?.id_sppg || "SPPG" }}
                     </span>
@@ -377,7 +389,7 @@ async function removeUnitPhoto() {
                         <p class="text-xs sm:text-sm font-bold truncate">
                             {{ unitSppg?.nama || "Foto Unit SPPG" }}
                         </p>
-                        <p class="text-[11px] text-slate-300 truncate">
+                        <p class="text-xs text-slate-300 truncate">
                             Foto Profil Unit SPPG
                             <template v-if="unitSppg?.kode_sppg">
                                 &bull; {{ unitSppg.kode_sppg }}
@@ -391,34 +403,34 @@ async function removeUnitPhoto() {
                         type="button"
                         @click="triggerPickFile"
                         :disabled="isUploading || isDeleting"
-                        class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                        class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                     >
-                        <Loader2 v-if="isUploading" class="h-3.5 w-3.5 animate-spin" />
-                        <Camera v-else class="h-3.5 w-3.5" />
+                        <Loader2 v-if="isUploading" class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <Camera v-else class="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Ubah Foto</span>
                     </button>
                     <button
                         type="button"
                         @click="removeUnitPhoto"
                         :disabled="isUploading || isDeleting"
-                        class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                        class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                     >
-                        <Loader2 v-if="isDeleting" class="h-3.5 w-3.5 animate-spin" />
-                        <Trash2 v-else class="h-3.5 w-3.5" />
+                        <Loader2 v-if="isDeleting" class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <Trash2 v-else class="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Hapus</span>
                     </button>
                     <button
                         type="button"
                         @click="closePhotoPreview"
-                        class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+                        aria-label="Tutup pratinjau foto"
+                        class="h-9 w-9 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition-colors"
                         title="Tutup Pratinjau (Esc)"
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
             </div>
 
-            <!-- Area Foto Mengambang -->
             <div
                 class="relative flex-1 flex items-center justify-center p-4 sm:p-8 min-h-0"
                 @click.self="closePhotoPreview"
@@ -426,7 +438,9 @@ async function removeUnitPhoto() {
                 <img
                     :src="displayedPhotoUrl"
                     :alt="unitSppg?.nama || 'Foto Unit SPPG'"
-                    class="max-h-full max-w-full object-contain rounded-xl shadow-2xl border border-white/10 select-none"
+                    width="800"
+                    height="600"
+                    class="max-h-full max-w-full object-contain rounded-xl border border-white/10"
                 />
             </div>
         </div>

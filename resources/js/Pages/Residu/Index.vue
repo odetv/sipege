@@ -10,7 +10,6 @@ import {
     formatTglDdMmYyyy,
 } from "@/Services/exportResiduHelper";
 import {
-    Sparkles,
     Trash2,
     Plus,
     Download,
@@ -397,51 +396,47 @@ function formatNumber(val) {
                         </div>
                         <div>
                             <div class="flex items-center gap-2 flex-wrap">
-                                <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                    Pencatatan Residu & Limbah Harian
+                                <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                                    Pencatatan Residu &amp; Limbah Harian
                                 </h1>
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                <span class="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
                                     Operasional SPPG
                                 </span>
                             </div>
-                            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                            <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
                                 Logbook inventarisasi limbah harian, pemilahan organik/anorganik, dan penanganan terstandar ramah lingkungan.
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <!-- Tombol Aksi Header (Urutan: Download, Catat Pintar, Tambah Baru) -->
                 <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-                    <!-- 1. Tombol Download Excel (.xlsx) -->
                     <button
                         type="button"
                         @click="triggerDownloadExcel"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer w-full sm:w-auto"
+                        class="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer w-full sm:w-auto"
                         title="Download Rekap Residu & Limbah (.xlsx)"
                     >
-                        <FileSpreadsheet class="h-4 w-4 shrink-0" />
-                        <span class="truncate">Download Excel</span>
+                        <FileSpreadsheet class="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span class="truncate">Unduh Excel</span>
                     </button>
 
-                    <!-- 2. Tombol Catat Otomatis dg AI -->
                     <button
                         type="button"
                         @click="openAiModal"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 active:from-violet-800 text-white text-xs font-bold shadow-xs transition-all cursor-pointer hover:shadow-md w-full sm:w-auto"
-                        title="Catat Residu Otomatis dengan AI Gemini (Pesan Singkat / File Excel)"
+                        class="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer w-full sm:w-auto"
+                        title="Catat Residu dari Pesan Teks atau Berkas Excel"
                     >
-                        <Sparkles class="h-4 w-4 text-amber-300 animate-pulse shrink-0" />
-                        <span class="truncate">Catat Pintar</span>
+                        <FileSpreadsheet class="h-4 w-4 text-blue-100 shrink-0" aria-hidden="true" />
+                        <span class="truncate">Impor / Ekstrak Data</span>
                     </button>
 
-                    <!-- 3. Tombol Tambah Baru (Span 2 di HP, Full Width, Prominent CTA!) -->
                     <button
                         type="button"
                         @click="openAddModal"
-                        class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 active:bg-slate-950 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer w-full sm:w-auto"
+                        class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer w-full sm:w-auto"
                     >
-                        <Plus class="h-4 w-4 shrink-0" />
+                        <Plus class="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>Catat Limbah Baru</span>
                     </button>
                 </div>
@@ -667,11 +662,12 @@ function formatNumber(val) {
                 <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 flex-1 w-full">
                     <!-- Search Input dengan Auto-Search dan Clear Button -->
                     <div class="relative w-full sm:flex-1 sm:min-w-[200px]">
-                        <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                        <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
                         <input
                             v-model="searchInput"
                             @keyup.enter="applyFilters"
                             type="text"
+                            aria-label="Cari nama limbah atau sisa olahan"
                             placeholder="Cari nama limbah, sisa olahan..."
                             class="w-full pl-9 pr-8 py-2 sm:py-1.5 rounded-lg border border-slate-200 text-xs focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 bg-white"
                         />
@@ -679,7 +675,8 @@ function formatNumber(val) {
                             v-if="searchInput"
                             type="button"
                             @click="searchInput = ''; applyFilters();"
-                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                            aria-label="Hapus pencarian"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 p-0.5 cursor-pointer"
                             title="Hapus pencarian"
                         >
                             <X class="h-3.5 w-3.5" />
@@ -927,6 +924,7 @@ function formatNumber(val) {
                                 <button
                                     type="button"
                                     @click="openEditModal(item)"
+                                    aria-label="Ubah catatan residu"
                                     title="Ubah Catatan"
                                     class="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-blue-600 transition-colors cursor-pointer"
                                 >
@@ -935,6 +933,7 @@ function formatNumber(val) {
                                 <button
                                     type="button"
                                     @click="openDeleteModal(item)"
+                                    aria-label="Hapus catatan residu"
                                     title="Hapus Catatan"
                                     class="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
                                 >
@@ -1089,7 +1088,7 @@ function formatNumber(val) {
                                 </td>
 
                                 <!-- Keterangan -->
-                                <td class="py-3 px-4 text-slate-500 border-r border-slate-100 text-[11.5px]">
+                                <td class="py-3 px-4 text-slate-600 border-r border-slate-100 text-[11.5px]">
                                     {{ item.keterangan || '-' }}
                                 </td>
 
@@ -1099,6 +1098,7 @@ function formatNumber(val) {
                                         <button
                                             type="button"
                                             @click="openEditModal(item)"
+                                            aria-label="Ubah catatan residu"
                                             title="Ubah Catatan"
                                             class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600 transition-colors"
                                         >
@@ -1107,6 +1107,7 @@ function formatNumber(val) {
                                         <button
                                             type="button"
                                             @click="openDeleteModal(item)"
+                                            aria-label="Hapus catatan residu"
                                             title="Hapus Catatan"
                                             class="p-1.5 rounded-lg hover:bg-rose-100 text-slate-600 transition-colors"
                                         >
@@ -1150,37 +1151,40 @@ function formatNumber(val) {
         </div>
         </Deferred>
 
-        <!-- ─── MODAL TAMBAH / UBAH (TELEPORTED TO BODY SUPAYA BACKDROP 100% LAYAR) ─── -->
         <Teleport to="body">
             <div
                 v-if="isFormModalOpen"
-                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="residu-form-modal-title"
+                @keydown.esc="closeFormModal"
+                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/60 flex items-center justify-center p-3 sm:p-5" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             >
                 <div
                     @click.stop
-                    class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden animate-in zoom-in-95 duration-150 my-auto max-h-[92vh] flex flex-col"
+                    class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-xl overflow-hidden my-auto max-h-[92vh] flex flex-col"
                 >
-                    <!-- Modal Header -->
-                    <div class="px-5 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60 shrink-0">
+                    <div class="px-5 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
                         <div class="flex items-center gap-2.5">
-                            <div class="p-2 rounded-xl bg-emerald-600 text-white shadow-xs shrink-0">
-                                <Trash2 class="h-4 w-4" />
+                            <div class="p-2 rounded-xl bg-emerald-700 text-white shadow-2xs shrink-0">
+                                <Trash2 class="h-4 w-4" aria-hidden="true" />
                             </div>
                             <div>
-                                <h3 class="text-sm sm:text-base font-bold text-slate-900">
+                                <h3 id="residu-form-modal-title" class="text-sm sm:text-base font-bold text-slate-900">
                                     {{ isEditing ? 'Ubah Catatan Limbah' : 'Catat Limbah Harian Baru' }}
                                 </h3>
-                                <p class="text-[11px] sm:text-xs text-slate-500">
+                                <p class="text-xs text-slate-600">
                                     Isikan rincian data limbah hasil operasional SPPG sesuai formulir resmi.
                                 </p>
                             </div>
                         </div>
                         <button
                             type="button"
+                            aria-label="Tutup modal formulir limbah"
                             @click="closeFormModal"
-                            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                            class="h-10 w-10 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-200 cursor-pointer shrink-0"
                         >
-                            <X class="h-5 w-5" />
+                            <X class="h-5 w-5" aria-hidden="true" />
                         </button>
                     </div>
 
@@ -1375,20 +1379,23 @@ function formatNumber(val) {
             </div>
         </Teleport>
 
-        <!-- ─── MODAL KONFIRMASI HAPUS (TELEPORTED TO BODY) ─── -->
         <Teleport to="body">
             <div
                 v-if="isDeleteModalOpen"
-                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="residu-delete-modal-title"
+                @keydown.esc="closeDeleteModal"
+                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/60 flex items-center justify-center p-3 sm:p-5" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             >
-                <div @click.stop class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-5 sm:p-6 animate-in zoom-in-95 duration-150 my-auto">
-                    <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div @click.stop class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-md p-5 sm:p-6 my-auto">
+                    <div class="flex items-center gap-3 text-rose-700 mb-3">
                         <div class="p-2.5 rounded-xl bg-rose-100">
-                            <Trash2 class="h-6 w-6" />
+                            <Trash2 class="h-6 w-6" aria-hidden="true" />
                         </div>
                         <div>
-                            <h4 class="text-base font-bold text-slate-900">Hapus Catatan Limbah?</h4>
-                            <p class="text-xs text-slate-500">Tindakan ini tidak dapat dibatalkan.</p>
+                            <h4 id="residu-delete-modal-title" class="text-base font-bold text-slate-900">Hapus Catatan Limbah?</h4>
+                            <p class="text-xs text-slate-600">Tindakan ini tidak dapat dibatalkan.</p>
                         </div>
                     </div>
 
@@ -1421,22 +1428,25 @@ function formatNumber(val) {
             </div>
         </Teleport>
 
-        <!-- ─── MODAL KONFIRMASI HAPUS SEKALIGUS (BULK DELETE) ─── -->
         <Teleport to="body">
             <div
                 v-if="isBulkDeleteModalOpen"
-                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="residu-bulk-delete-title"
+                @keydown.esc="closeBulkDeleteModal"
+                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/60 flex items-center justify-center p-3 sm:p-5" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             >
-                <div @click.stop class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-5 sm:p-6 animate-in zoom-in-95 duration-150 my-auto">
-                    <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div @click.stop class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-md p-5 sm:p-6 my-auto">
+                    <div class="flex items-center gap-3 text-rose-700 mb-3">
                         <div class="p-2.5 rounded-xl bg-rose-100">
-                            <Trash2 class="h-6 w-6" />
+                            <Trash2 class="h-6 w-6" aria-hidden="true" />
                         </div>
                         <div>
-                            <h4 class="text-base font-bold text-slate-900">
+                            <h4 id="residu-bulk-delete-title" class="text-base font-bold text-slate-900">
                                 Hapus {{ selectedIds.length }} Catatan Sekaligus?
                             </h4>
-                            <p class="text-xs text-slate-500">Tindakan ini tidak dapat dibatalkan.</p>
+                            <p class="text-xs text-slate-600">Tindakan ini tidak dapat dibatalkan.</p>
                         </div>
                     </div>
 

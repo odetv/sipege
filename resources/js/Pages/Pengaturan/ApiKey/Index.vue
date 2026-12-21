@@ -5,18 +5,6 @@ import AppLayout from "@/Layouts/AppLayout.vue";
 import axios from "axios";
 import {
     KeyRound,
-    Sparkles,
-    CheckCircle2,
-    AlertCircle,
-    Loader2,
-    ExternalLink,
-    Eye,
-    EyeOff,
-    Bot,
-    Cpu,
-    Zap,
-    ShieldCheck,
-    RefreshCw,
     HelpCircle,
     Layers,
     Check,
@@ -184,7 +172,11 @@ onMounted(() => {
 async function runTestConnection(isManual = true) {
     if (!form.api_key || form.api_key.trim().length < 6) {
         if (isManual) {
-            alert("Harap masukkan API Key terlebih dahulu untuk diuji.");
+            testResult.value = {
+                success: false,
+                status: "gagal",
+                message: "Harap masukkan API Key terlebih dahulu untuk diuji.",
+            };
         }
         return;
     }
@@ -230,7 +222,6 @@ async function runTestConnection(isManual = true) {
             form.pesan_koneksi = response.data.message;
         }
     } catch (err) {
-        console.error("Test Connection Error:", err);
         const errMsg =
             err.response?.data?.message ||
             err.message ||
@@ -279,12 +270,12 @@ function submitForm() {
                             <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
                                 Pengaturan API Key
                             </h1>
-                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                            <span class="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
                                 Multi-Platform AI
                             </span>
                         </div>
-                        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-                            Konfigurasi API key dan model AI untuk pencatatan cerdas residu dan otomatisasi SPPG.
+                        <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                            Konfigurasi API key dan model AI untuk pencatatan residu dan otomatisasi SPPG.
                         </p>
                     </div>
                 </div>
@@ -329,16 +320,16 @@ function submitForm() {
                 <!-- Card 1: Platform Aktif -->
                 <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3.5">
                     <div class="p-3 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
-                        <Cpu class="h-5 w-5" />
+                        <Server class="h-5 w-5" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <p class="text-xs font-medium text-slate-500 uppercase tracking-wider mb-0.5">
+                        <p class="text-xs font-medium text-slate-600 uppercase tracking-wider mb-0.5">
                             Platform Aktif
                         </p>
                         <p class="text-sm sm:text-base font-bold text-slate-900 leading-normal truncate">
                             {{ activeConfigSummary.platformName }}
                         </p>
-                        <p class="text-xs text-slate-500 truncate mt-0.5">
+                        <p class="text-xs text-slate-600 truncate mt-0.5">
                             Penyedia: {{ activeConfigSummary.company }}
                         </p>
                     </div>
@@ -438,17 +429,17 @@ function submitForm() {
                                 : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700'
                         ]"
                     >
-                        <Bot
+                        <Sliders
                             class="h-5 w-5 mb-1.5 shrink-0"
-                            :class="selectedProviderId === prov.id ? 'text-indigo-600' : 'text-slate-400'"
+                            :class="selectedProviderId === prov.id ? 'text-indigo-600' : 'text-slate-500'"
                         />
                         <span class="text-xs leading-snug line-clamp-1 w-full">{{ prov.name }}</span>
-                        <span class="text-[10px] text-slate-400 mt-0.5">{{ prov.company }}</span>
+                        <span class="text-[10px] text-slate-600 mt-0.5">{{ prov.company }}</span>
 
                         <!-- Dot indikator jika platform aktif -->
                         <span
                             v-if="savedConfigs[prov.id]?.is_active"
-                            class="absolute top-2 right-2 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
+                            class="absolute top-2 right-2 h-2.5 w-2.5 rounded-xs bg-emerald-500 ring-2 ring-white"
                             title="Platform Aktif Utama"
                         ></span>
                     </button>
@@ -522,14 +513,15 @@ function submitForm() {
 
                             <div class="flex flex-col sm:flex-row items-stretch gap-2.5">
                                 <div class="relative flex-1">
-                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
                                         <KeyRound class="h-4 w-4" />
                                     </div>
                                     <input
                                         v-model="form.api_key"
                                         :type="showApiKey ? 'text' : 'password'"
+                                        aria-label="API Key"
                                         :placeholder="'Masukkan API Key (Contoh: ' + (currentProviderInfo.placeholder || '...') + ')'"
-                                        class="w-full pl-10 pr-10 py-2.5 rounded-lg border text-xs sm:text-sm font-mono transition-colors focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:outline-none"
+                                        class="w-full pl-10 pr-10 py-2.5 rounded-lg border text-xs sm:text-sm font-mono transition-colors focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus-visible:outline-none"
                                         :class="
                                             testResult?.success
                                                 ? 'border-emerald-300 bg-emerald-50/20'
@@ -538,8 +530,9 @@ function submitForm() {
                                     />
                                     <button
                                         type="button"
+                                        :aria-label="showApiKey ? 'Sembunyikan API key' : 'Tampilkan API key'"
                                         @click="showApiKey = !showApiKey"
-                                        class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
+                                        class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-500 hover:text-slate-700 cursor-pointer"
                                         :title="showApiKey ? 'Sembunyikan' : 'Tampilkan'"
                                     >
                                         <EyeOff v-if="showApiKey" class="h-4 w-4" />
@@ -584,7 +577,7 @@ function submitForm() {
                                         </p>
                                         <span
                                             v-if="testResult.success && liveModels.length > 0"
-                                            class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-200 text-emerald-800"
+                                            class="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-emerald-200 text-emerald-800"
                                         >
                                             {{ liveModels.length }} Model Aktif
                                         </span>
@@ -681,7 +674,7 @@ function submitForm() {
                                                     :key="m.id"
                                                     :value="m.id"
                                                 >
-                                                    {{ m.name }} ({{ m.id }}) {{ m.badge ? '— ' + m.badge : '' }}
+                                                    {{ m.name }} ({{ m.id }}) {{ m.badge ? '- ' + m.badge : '' }}
                                                 </option>
                                             </select>
 
@@ -693,7 +686,7 @@ function submitForm() {
                                                     placeholder="Contoh: gemini-2.0-flash atau gpt-4o-mini"
                                                     class="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-mono focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                                                 />
-                                                <p class="text-[11px] text-slate-500">
+                                                <p class="text-[11px] text-slate-600">
                                                     *Klik tombol <strong>Uji Koneksi & Ambil Model</strong> di atas agar sistem memuat daftar model secara otomatis ke dalam pilihan dropdown.
                                                 </p>
                                             </div>
@@ -706,8 +699,8 @@ function submitForm() {
 
                     <!-- Footer Kartu -->
                     <div class="px-5 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div class="text-xs text-slate-500 flex items-center gap-1.5">
-                            <Clock class="h-4 w-4 text-slate-400" />
+                        <div class="text-xs text-slate-600 flex items-center gap-1.5">
+                            <Clock class="h-4 w-4 text-slate-500" />
                             <span v-if="savedConfigs[form.provider]?.last_tested_at">
                                 Terakhir diuji: {{ savedConfigs[form.provider].last_tested_at }}
                             </span>
@@ -741,24 +734,24 @@ function submitForm() {
                 </div>
             </form>
 
-            <!-- ─── 3 KARTU INFORMASI PANDUAN STANDAR SIPEGE ─── -->
+            <!-- Kartu Informasi Panduan Standar SIPEGE -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                 <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2">
                     <div class="p-2.5 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100 w-fit">
-                        <Cpu class="h-5 w-5" />
+                        <Server class="h-5 w-5" />
                     </div>
                     <h3 class="text-sm font-bold text-slate-900">Multi-Platform Terbuka</h3>
-                    <p class="text-xs text-slate-500 leading-relaxed">
+                    <p class="text-xs text-slate-600 leading-relaxed">
                         Mendukung Google Gemini, OpenAI, Groq, DeepSeek, Claude, OpenRouter, dan Mistral AI dalam satu sistem terpadu.
                     </p>
                 </div>
 
                 <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2">
                     <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 w-fit">
-                        <Zap class="h-5 w-5" />
+                        <Activity class="h-5 w-5" />
                     </div>
                     <h3 class="text-sm font-bold text-slate-900">Realtime Model Discovery</h3>
-                    <p class="text-xs text-slate-500 leading-relaxed">
+                    <p class="text-xs text-slate-600 leading-relaxed">
                         Saat API key dimasukkan, sistem otomatis mengambil model yang tersedia dari akun Anda sehingga tidak perlu input manual.
                     </p>
                 </div>
@@ -767,9 +760,9 @@ function submitForm() {
                     <div class="p-2.5 rounded-lg bg-amber-50 text-amber-600 border border-amber-100 w-fit">
                         <ShieldCheck class="h-5 w-5" />
                     </div>
-                    <h3 class="text-sm font-bold text-slate-900">Aman & Smart Heuristic</h3>
-                    <p class="text-xs text-slate-500 leading-relaxed">
-                        API key tidak ditampilkan di modul pencatatan. Jika kuota API habis, sistem otomatis beralih ke Smart Local Parser.
+                    <h3 class="text-sm font-bold text-slate-900">Aman & Parser Lokal</h3>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        API key tidak ditampilkan di modul pencatatan. Jika kuota API habis, sistem otomatis beralih ke Parser Lokal.
                     </p>
                 </div>
             </div>

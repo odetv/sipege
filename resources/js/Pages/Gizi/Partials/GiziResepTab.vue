@@ -8,7 +8,6 @@ import {
     Plus,
     Utensils,
     Package,
-    Sparkles,
     Trash2,
     Eye,
     Calendar,
@@ -288,30 +287,17 @@ function gunakanResepDiRancangMenu(resep) {
             </div>
         </transition>
 
-        <!-- Header Card Banner -->
         <div
-            class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-6 sm:p-8 text-white shadow-xl border border-indigo-900/50"
+            class="rounded-2xl bg-white p-6 sm:p-8 border border-slate-200 shadow-2xs"
         >
-            <!-- Background Glow Accent -->
             <div
-                class="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-indigo-500/15 blur-3xl pointer-events-none"
-            ></div>
-            <div
-                class="absolute -left-16 -bottom-16 h-64 w-64 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none"
-            ></div>
-
-            <div
-                class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6"
+                class="flex flex-col md:flex-row md:items-center justify-between gap-6"
             >
-                <div class="space-y-2 max-w-2xl">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-semibold backdrop-blur-xs">
-                        <BookOpen class="h-3.5 w-3.5 text-indigo-400" />
-                        <span>Koleksi & Standarisasi Resep MBG</span>
-                    </div>
-                    <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                <div class="space-y-1.5 max-w-2xl">
+                    <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
                         Bank Resep Sub Menu & Paket Gizi
-                    </h2>
-                    <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
                         Kelola formula resep terstandarisasi untuk komponen menu (sub-menu) maupun paket menu harian lengkap. Resep yang tersimpan dapat langsung diaplikasikan satu-klik saat merancang menu produksi.
                     </p>
                 </div>
@@ -320,45 +306,44 @@ function gunakanResepDiRancangMenu(resep) {
                     <Button
                         type="button"
                         @click="emit('open-rancang-menu')"
-                        className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-5 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/20 cursor-pointer transition-all hover:scale-[1.02]"
+                        className="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold h-10 px-5 rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-2xs cursor-pointer transition-colors"
                     >
-                        <Utensils class="h-4 w-4" />
+                        <Utensils class="h-4 w-4" aria-hidden="true" />
                         <span>Rancang Menu Baru</span>
                     </Button>
                 </div>
             </div>
 
-            <!-- Quick Stats Bar -->
             <div
-                class="relative z-10 mt-6 pt-6 border-t border-indigo-800/40 grid grid-cols-1 sm:grid-cols-3 gap-4"
+                class="mt-6 pt-6 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4"
             >
-                <div class="flex items-center gap-3 bg-white/5 rounded-2xl p-3.5 border border-white/10 backdrop-blur-xs">
-                    <div class="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-400 shrink-0">
-                        <Layers class="h-5 w-5" />
+                <div class="flex items-center gap-3 bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+                    <div class="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 shrink-0">
+                        <Layers class="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div>
-                        <div class="text-[11px] text-slate-400 font-medium">Total Resep Tersimpan</div>
-                        <div class="text-xl font-black text-white">{{ stats.total }} <span class="text-xs font-normal text-slate-400">Resep</span></div>
+                        <div class="text-xs text-slate-600 font-medium">Total Resep Tersimpan</div>
+                        <div class="text-xl font-bold text-slate-900 tabular-nums">{{ stats.total }} <span class="text-xs font-normal text-slate-600">Resep</span></div>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-3 bg-white/5 rounded-2xl p-3.5 border border-white/10 backdrop-blur-xs">
-                    <div class="w-10 h-10 rounded-xl bg-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
-                        <Package class="h-5 w-5" />
+                <div class="flex items-center gap-3 bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+                    <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-800 shrink-0">
+                        <Package class="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div>
-                        <div class="text-[11px] text-slate-400 font-medium">Resep Sub Menu (Komponen)</div>
-                        <div class="text-xl font-black text-white">{{ stats.subMenuCount }} <span class="text-xs font-normal text-slate-400">Komponen</span></div>
+                        <div class="text-xs text-slate-600 font-medium">Resep Sub Menu (Komponen)</div>
+                        <div class="text-xl font-bold text-slate-900 tabular-nums">{{ stats.subMenuCount }} <span class="text-xs font-normal text-slate-600">Komponen</span></div>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-3 bg-white/5 rounded-2xl p-3.5 border border-white/10 backdrop-blur-xs">
-                    <div class="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
-                        <Sparkles class="h-5 w-5" />
+                <div class="flex items-center gap-3 bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+                        <BookOpen class="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div>
-                        <div class="text-[11px] text-slate-400 font-medium">Paket Menu Lengkap</div>
-                        <div class="text-xl font-black text-white">{{ stats.paketCount }} <span class="text-xs font-normal text-slate-400">Paket</span></div>
+                        <div class="text-xs text-slate-600 font-medium">Paket Menu Lengkap</div>
+                        <div class="text-xl font-bold text-slate-900 tabular-nums">{{ stats.paketCount }} <span class="text-xs font-normal text-slate-600">Paket</span></div>
                     </div>
                 </div>
             </div>
@@ -447,17 +432,16 @@ function gunakanResepDiRancangMenu(resep) {
                 class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between overflow-hidden group hover:border-indigo-300"
             >
                 <div class="p-5 space-y-4">
-                    <!-- Badges Header -->
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                         <span
                             :class="[
-                                'px-2.5 py-0.5 rounded-full text-[10.5px] font-black uppercase tracking-wider border',
+                                'px-2.5 py-0.5 rounded-md text-xs font-semibold border',
                                 resep.tipe === 'paket_menu'
                                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                    : 'bg-purple-50 text-purple-800 border-purple-200',
+                                    : 'bg-blue-50 text-blue-800 border-blue-200',
                             ]"
                         >
-                            {{ resep.tipe === "paket_menu" ? "📦 Paket Menu Lengkap" : "🍳 Sub Menu" }}
+                            {{ resep.tipe === "paket_menu" ? "Paket Menu Lengkap" : "Sub Menu" }}
                         </span>
 
                         <span
@@ -563,27 +547,29 @@ function gunakanResepDiRancangMenu(resep) {
                     <div class="flex items-center gap-1.5">
                         <button
                             type="button"
+                            aria-label="Lihat detail resep"
                             @click="openDetail(resep)"
-                            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition-colors cursor-pointer"
+                            class="h-9 w-9 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-200 transition-colors cursor-pointer"
                             title="Lihat Detail Resep"
                         >
-                            <Eye class="h-4 w-4" />
+                            <Eye class="h-4 w-4" aria-hidden="true" />
                         </button>
                         <button
                             type="button"
+                            aria-label="Hapus resep"
                             @click="confirmDelete(resep)"
-                            class="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                            class="h-9 w-9 flex items-center justify-center rounded-lg text-rose-600 hover:text-rose-800 hover:bg-rose-50 transition-colors cursor-pointer"
                             title="Hapus Resep"
                         >
-                            <Trash2 class="h-4 w-4" />
+                            <Trash2 class="h-4 w-4" aria-hidden="true" />
                         </button>
                         <button
                             type="button"
                             @click="gunakanResepDiRancangMenu(resep)"
-                            class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-2.5 py-1.5 rounded-xl flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                            class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-9 px-3 rounded-xl flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
                         >
                             <span>Gunakan</span>
-                            <ArrowRight class="h-3.5 w-3.5" />
+                            <ArrowRight class="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                     </div>
                 </div>
@@ -620,55 +606,56 @@ function gunakanResepDiRancangMenu(resep) {
             </div>
         </div>
 
-        <!-- ========================================================================= -->
-        <!-- MODAL DETAIL RESEP LENGKAP -->
-        <!-- ========================================================================= -->
         <Teleport to="body">
             <div
                 v-if="showDetailModal && activeModalResep"
-                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="gizi-resep-detail-title"
+                @keydown.esc="closeDetail"
+                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/60 flex items-center justify-center p-3 sm:p-5" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             >
             <div
-                class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200"
+                class="bg-white rounded-3xl shadow-lg border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
             >
-                <!-- Header Modal -->
                 <div
-                    class="p-5 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-slate-50 to-indigo-50/40"
+                    class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50"
                 >
                     <div class="flex items-center gap-3">
                         <div
-                            class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs"
+                            class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs"
                         >
-                            <BookOpen class="h-5 w-5" />
+                            <BookOpen class="h-5 w-5" aria-hidden="true" />
                         </div>
                         <div>
                             <div class="flex items-center gap-2">
                                 <span
                                     :class="[
-                                        'px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border',
+                                        'px-2 py-0.5 rounded text-xs font-semibold border',
                                         activeModalResep.tipe === 'paket_menu'
                                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                            : 'bg-purple-50 text-purple-800 border-purple-200',
+                                            : 'bg-blue-50 text-blue-800 border-blue-200',
                                     ]"
                                 >
                                     {{ activeModalResep.tipe === 'paket_menu' ? 'Paket Menu Lengkap' : 'Resep Sub Menu' }}
                                 </span>
                                 <span
                                     v-if="activeModalResep.kategori"
-                                    class="text-[10px] bg-slate-200/70 text-slate-700 px-2 py-0.5 rounded font-bold"
+                                    class="text-xs bg-slate-200 text-slate-800 px-2 py-0.5 rounded font-semibold"
                                 >
                                     {{ activeModalResep.kategori }}
                                 </span>
                             </div>
-                            <h3 class="text-base font-black text-slate-900 mt-0.5">
+                            <h3 id="gizi-resep-detail-title" class="text-base font-bold text-slate-900 mt-0.5">
                                 {{ activeModalResep.nama_resep }}
                             </h3>
                         </div>
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup detail resep"
                         @click="closeDetail"
-                        class="p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-white border border-transparent hover:border-slate-200 transition cursor-pointer"
+                        class="h-10 w-10 flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-xl hover:bg-slate-200 transition cursor-pointer"
                     >
                         ✕
                     </button>
@@ -817,28 +804,29 @@ function gunakanResepDiRancangMenu(resep) {
         </div>
         </Teleport>
 
-        <!-- ========================================================================= -->
-        <!-- MODAL KONFIRMASI HAPUS RESEP -->
-        <!-- ========================================================================= -->
         <Teleport to="body">
             <div
                 v-if="showDeleteConfirmModal && recipeToDelete"
-                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="gizi-resep-delete-title"
+                @keydown.esc="showDeleteConfirmModal = false; recipeToDelete = null;"
+                class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/60 flex items-center justify-center p-3 sm:p-5" style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             >
                 <div
-                    class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md p-6 space-y-4 animate-in zoom-in-95 duration-200"
+                    class="bg-white rounded-3xl shadow-lg border border-slate-200 w-full max-w-md p-6 space-y-4"
                 >
                     <div
-                        class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center mx-auto"
+                        class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center mx-auto"
                     >
-                        <Trash2 class="h-6 w-6" />
+                        <Trash2 class="h-6 w-6" aria-hidden="true" />
                     </div>
                     <div class="text-center space-y-1">
-                        <h3 class="text-base font-black text-slate-900">
+                        <h3 id="gizi-resep-delete-title" class="text-base font-bold text-slate-900">
                             Hapus Resep dari Koleksi?
                         </h3>
-                        <p class="text-xs text-slate-500 leading-relaxed">
-                            Anda akan menghapus resep <strong class="text-slate-800 font-bold">"{{ recipeToDelete.nama_resep }}"</strong>. Resep yang sudah dihapus tidak dapat dikembalikan.
+                        <p class="text-xs text-slate-600 leading-relaxed">
+                            Anda akan menghapus resep <strong class="text-slate-900">"{{ recipeToDelete.nama_resep }}"</strong>. Resep yang sudah dihapus tidak dapat dikembalikan.
                         </p>
                     </div>
                     <div class="flex items-center gap-3 pt-2">

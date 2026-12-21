@@ -63,27 +63,27 @@ function formatNumber(num) {
         <!-- Card 1: Titik Distribusi -->
         <div class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
             <div class="flex items-center justify-between">
-                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Titik PM</p>
+                <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">Titik PM</p>
                 <Building2 class="h-4 w-4 text-emerald-600" />
             </div>
             <p class="text-base sm:text-lg font-black text-slate-900 mt-1">
-                {{ activeSummary.total_kelompok ?? 0 }} <span class="text-xs font-normal text-slate-500">titik</span>
+                {{ activeSummary.total_kelompok ?? 0 }} <span class="text-xs font-normal text-slate-600">titik</span>
             </p>
-            <p class="text-[10px] text-emerald-600 font-semibold mt-0.5 truncate">
-                {{ activeSummary.total_sekolah ?? 0 }} Sekolah • {{ activeSummary.total_posyandu ?? 0 }} Posyandu
+            <p class="text-[10px] text-emerald-700 font-semibold mt-0.5 truncate">
+                {{ activeSummary.total_sekolah ?? 0 }} Sekolah / {{ activeSummary.total_posyandu ?? 0 }} Posyandu
             </p>
         </div>
 
         <!-- Card 2: Rentang Hari -->
         <div class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
             <div class="flex items-center justify-between">
-                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Rentang Hari</p>
+                <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">Rentang Hari</p>
                 <Calendar class="h-4 w-4 text-blue-600" />
             </div>
             <p class="text-base sm:text-lg font-black text-slate-900 mt-1">
-                {{ totalHariDisplay }} <span class="text-xs font-normal text-slate-500">Hari</span>
+                {{ totalHariDisplay }} <span class="text-xs font-normal text-slate-600">Hari</span>
             </p>
-            <p class="text-[10px] text-blue-600 font-medium mt-0.5 truncate">
+            <p class="text-[10px] text-blue-700 font-medium mt-0.5 truncate">
                 {{ modeLabelDisplay }}
             </p>
         </div>
@@ -91,27 +91,27 @@ function formatNumber(num) {
         <!-- Card 3: Tingkat Layanan -->
         <div class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
             <div class="flex items-center justify-between">
-                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Tingkat Layanan</p>
+                <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">Tingkat Layanan</p>
                 <BadgePercent class="h-4 w-4 text-teal-600" />
             </div>
             <p class="text-base sm:text-lg font-black text-teal-700 mt-1">
                 {{ activeSummary.persentase_layanan ?? 100 }}%
             </p>
-            <div class="w-full bg-slate-100 rounded-full h-1.5 mt-1.5 overflow-hidden">
-                <div class="bg-teal-500 h-1.5 rounded-full" :style="{ width: `${Math.min(100, activeSummary.persentase_layanan ?? 100)}%` }"></div>
+            <div class="w-full bg-slate-100 rounded-sm h-1.5 mt-1.5 overflow-hidden">
+                <div class="bg-teal-600 h-1.5 rounded-sm" :style="{ width: `${Math.min(100, activeSummary.persentase_layanan ?? 100)}%` }"></div>
             </div>
         </div>
 
         <!-- Card 4: Total Sasaran PM -->
         <div class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
             <div class="flex items-center justify-between">
-                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Sasaran PM</p>
+                <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">Sasaran PM</p>
                 <Users class="h-4 w-4 text-indigo-600" />
             </div>
             <p class="text-base sm:text-lg font-black text-indigo-700 mt-1">
-                {{ formatNumber(activeSummary.total_penerima) }} <span class="text-xs font-normal text-slate-500">PM</span>
+                {{ formatNumber(activeSummary.total_penerima) }} <span class="text-xs font-normal text-slate-600">PM</span>
             </p>
-            <p class="text-[10px] text-slate-500 mt-0.5 truncate" :title="sasaranPmSubtext">
+            <p class="text-[10px] text-slate-600 mt-0.5 truncate" :title="sasaranPmSubtext">
                 {{ sasaranPmSubtext }}
             </p>
         </div>
@@ -119,27 +119,27 @@ function formatNumber(num) {
         <!-- Card 5: Porsi Harian -->
         <div class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
             <div class="flex items-center justify-between">
-                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Porsi Harian</p>
+                <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">Porsi Harian</p>
                 <Utensils class="h-4 w-4 text-amber-600" />
             </div>
             <p class="text-base sm:text-lg font-black text-amber-700 mt-1">
-                {{ formatNumber(activeSummary.total_porsi_harian) }} <span class="text-xs font-normal text-slate-500">porsi/hr</span>
+                {{ formatNumber(activeSummary.total_porsi_harian) }} <span class="text-xs font-normal text-slate-600">porsi/hr</span>
             </p>
-            <p class="text-[10px] text-slate-500 mt-0.5 truncate">
-                PK: {{ formatNumber(activeSummary.total_porsi_kecil_harian) }} • PB: {{ formatNumber(activeSummary.total_porsi_besar_harian) }}
+            <p class="text-[10px] text-slate-600 mt-0.5 truncate">
+                PK: {{ formatNumber(activeSummary.total_porsi_kecil_harian) }} / PB: {{ formatNumber(activeSummary.total_porsi_besar_harian) }}
             </p>
         </div>
 
         <!-- Card 6: Akumulasi Porsi Periode -->
         <div class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
             <div class="flex items-center justify-between">
-                <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">Akumulasi Porsi</p>
+                <p class="text-[10px] sm:text-[11px] font-medium text-slate-600 uppercase tracking-wider">Akumulasi Porsi</p>
                 <PackageCheck class="h-4 w-4 text-emerald-600" />
             </div>
             <p class="text-sm sm:text-base font-black text-emerald-800 mt-1 truncate">
-                {{ formatNumber(activeSummary.total_porsi_akumulasi) }} <span class="text-xs font-normal text-slate-500">porsi</span>
+                {{ formatNumber(activeSummary.total_porsi_akumulasi) }} <span class="text-xs font-normal text-slate-600">porsi</span>
             </p>
-            <p class="text-[10px] text-emerald-600 font-semibold mt-0.5 truncate">
+            <p class="text-[10px] text-emerald-700 font-semibold mt-0.5 truncate">
                 Rentang {{ totalHariDisplay }} Hari
             </p>
         </div>

@@ -20,7 +20,6 @@ import {
     Layers,
     Trash2,
     RefreshCw,
-    Wand2,
     Plus,
     Table,
     ArrowRight,
@@ -34,7 +33,7 @@ import {
     HeartPulse,
     X,
     Edit3,
-    Sparkles,
+    AlertTriangle,
 } from "lucide-vue-next";
 import {
     downloadRabBulananExcel,
@@ -2322,35 +2321,26 @@ watch(
     <div class="space-y-5">
         <!-- HEADER KOP & JUDUL -->
         <div
-            class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200/80 shadow-xs relative"
+            class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-2xs relative"
         >
-            <!-- Background glow dikurung agar tidak memotong dropdown popover -->
-            <div
-                class="absolute inset-0 rounded-xl overflow-hidden pointer-events-none"
-            >
-                <div
-                    class="absolute -right-8 -top-8 w-44 h-44 bg-emerald-500/5 rounded-full blur-2xl"
-                ></div>
-            </div>
-
             <div
                 class="flex flex-col md:flex-row md:items-center justify-between gap-3.5"
             >
                 <div class="flex items-center gap-3">
                     <div
-                        class="h-9 w-9 rounded-lg bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-xs shrink-0"
+                        class="h-9 w-9 rounded-lg bg-emerald-700 flex items-center justify-center text-white shadow-2xs shrink-0"
                     >
-                        <Calculator class="h-4.5 w-4.5" />
+                        <Calculator class="h-4.5 w-4.5" aria-hidden="true" />
                     </div>
                     <div>
                         <div class="flex items-center gap-2">
                             <h1
-                                class="text-sm sm:text-base font-bold text-slate-800 tracking-tight"
+                                class="text-sm sm:text-base font-bold text-slate-900 tracking-tight"
                             >
                                 Rencana Anggaran Biaya (RAB)
                             </h1>
                         </div>
-                        <p class="text-[11px] text-slate-500 mt-0.5">
+                        <p class="text-xs text-slate-600 mt-0.5">
                             Penyusunan Rencana Anggaran Biaya Bulanan & Tahunan
                             Program Makan Bergizi Gratis
                         </p>
@@ -2416,7 +2406,7 @@ watch(
                         <!-- Menu Dropdown Tahun -->
                         <div
                             v-if="isYearDropdownOpen"
-                            class="absolute left-0 mt-1.5 w-48 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100"
+                            class="absolute left-0 mt-1.5 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50"
                         >
                             <div
                                 class="px-3.5 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100"
@@ -3052,27 +3042,27 @@ watch(
                                     <button
                                         type="button"
                                         @click="toggleTanggalAktif(it)"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer shadow-2xs"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
                                         :class="
                                             it.is_aktif
                                                 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border border-emerald-300'
-                                                : 'bg-slate-200 text-slate-600 hover:bg-slate-300 border border-slate-300'
+                                                : 'bg-slate-200 text-slate-700 hover:bg-slate-300 border border-slate-300'
                                         "
                                     >
                                         <span v-if="it.is_aktif"
-                                            >✓ Melayani</span
+                                            >Melayani</span
                                         >
-                                        <span v-else>✕ Libur</span>
+                                        <span v-else>Libur</span>
                                     </button>
                                 </td>
                                 <td class="py-2 px-3">
                                     <button
                                         type="button"
                                         @click="openModalKelompokTanggal(it)"
-                                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer shadow-2xs"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer shadow-2xs"
                                         :class="[
                                             !it.is_aktif
-                                                ? 'bg-slate-100 hover:bg-slate-200 text-slate-500 border-slate-200'
+                                                ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
                                                 : getKelompokStatusInfo(it)
                                                         .tidakMenerima > 0
                                                   ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
@@ -3085,15 +3075,16 @@ watch(
                                             :class="
                                                 it.is_aktif
                                                     ? 'text-emerald-700'
-                                                    : 'text-slate-400'
+                                                    : 'text-slate-500'
                                             "
+                                            aria-hidden="true"
                                         />
                                         <span>{{
                                             getKelompokStatusInfo(it).label
                                         }}</span>
                                         <span
-                                            class="text-[10px] text-slate-400 font-normal"
-                                            >| Atur PM ✎</span
+                                            class="text-xs text-slate-600 font-normal"
+                                            >| Atur PM</span
                                         >
                                     </button>
                                 </td>
@@ -3744,10 +3735,11 @@ watch(
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup notifikasi sinkronisasi"
                         @click="syncNotification = ''"
-                        class="text-emerald-600 hover:text-emerald-800 font-bold px-1.5 cursor-pointer"
+                        class="text-emerald-700 hover:text-emerald-900 font-bold p-1.5 rounded-md cursor-pointer"
                     >
-                        ✕
+                        <X class="h-4 w-4" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -3800,10 +3792,10 @@ watch(
 
                     <div class="flex items-center gap-2">
                         <span
-                            class="text-[11px] text-slate-500 font-medium italic"
+                            class="text-xs text-slate-600 font-medium inline-flex items-center gap-1"
                         >
-                            ✓ Otomatis tersinkron dari tabel rincian ke tabel
-                            ringkas
+                            <CheckCircle2 class="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                            Otomatis tersinkron dari tabel rincian ke tabel ringkas
                         </span>
                     </div>
                 </div>
@@ -3857,9 +3849,9 @@ watch(
                             type="button"
                             @click="requestCobaEstimasiBantu"
                             title="Terapkan sampel estimasi proporsional berdasarkan jumlah PM saat ini"
-                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-white transition-colors shadow-2xs cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-700 hover:bg-amber-800 text-white transition-colors shadow-2xs cursor-pointer"
                         >
-                            <Sparkles class="h-3.5 w-3.5" />
+                            <Calculator class="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Coba Estimasi Perhitungan</span>
                         </button>
 
@@ -4248,11 +4240,12 @@ watch(
                                         </button>
                                         <button
                                             type="button"
+                                            aria-label="Hapus baris rincian"
                                             @click="requestHapusBarisBantu(idx)"
-                                            class="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                            class="p-2 rounded text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
                                             title="Hapus Baris"
                                         >
-                                            <Trash2 class="h-3.5 w-3.5" />
+                                            <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
                                         </button>
                                     </div>
                                 </td>
@@ -5118,9 +5111,10 @@ watch(
                                         loadMonthData(m);
                                     }
                                 "
-                                class="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                                class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer"
                             >
-                                Edit RAB →
+                                <span>Edit RAB</span>
+                                <ArrowRight class="h-3 w-3" aria-hidden="true" />
                             </button>
 
                             <button
@@ -5150,29 +5144,32 @@ watch(
             </div>
         </div>
 
-        <!-- MODAL PENETAPAN & PENYESUAIAN PM HARIAN PER TITIK SASARAN -->
         <Teleport to="body">
             <div
                 v-if="showModalKelompokHarian && activeDateItem"
-                class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="rab-modal-pm-title"
+                @keydown.esc="showModalKelompokHarian = false"
+                class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 overflow-y-auto"
                 style="z-index: 5000"
             >
                 <div
-                    class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden my-auto flex flex-col max-h-[90vh]"
+                    class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-4xl overflow-hidden my-auto flex flex-col max-h-[90vh]"
                 >
-                    <!-- Modal Header -->
                     <div
-                        class="px-5 py-4 bg-gradient-to-r from-slate-900 to-slate-800 text-white flex items-center justify-between shrink-0"
+                        class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0"
                     >
                         <div class="flex items-center gap-3">
                             <div
-                                class="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400 shrink-0 font-bold"
+                                class="h-10 w-10 rounded-xl bg-emerald-900/60 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0 font-bold"
                             >
-                                <Users class="h-5 w-5" />
+                                <Users class="h-5 w-5" aria-hidden="true" />
                             </div>
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <h3
+                                        id="rab-modal-pm-title"
                                         class="text-sm sm:text-base font-bold text-white"
                                     >
                                         Penetapan PM:
@@ -5180,11 +5177,11 @@ watch(
                                         {{ activeDateItem.tanggal }}
                                     </h3>
                                     <span
-                                        class="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider"
+                                        class="px-2 py-0.5 rounded-md text-xs font-semibold"
                                         :class="
                                             activeDateItem.is_weekend
-                                                ? 'bg-rose-500/30 text-rose-200 border border-rose-400/30'
-                                                : 'bg-emerald-500/30 text-emerald-200 border border-emerald-400/30'
+                                                ? 'bg-rose-800 text-rose-100 border border-rose-400/40'
+                                                : 'bg-emerald-800 text-emerald-100 border border-emerald-400/40'
                                         "
                                     >
                                         {{
@@ -5203,10 +5200,11 @@ watch(
                         </div>
                         <button
                             type="button"
+                            aria-label="Tutup modal penetapan PM"
                             @click="showModalKelompokHarian = false"
-                            class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                            class="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                         >
-                            <X class="h-4 w-4" />
+                            <X class="h-4 w-4" aria-hidden="true" />
                         </button>
                     </div>
 
@@ -5501,10 +5499,10 @@ watch(
                                                                 k,
                                                             ).isPartial
                                                         "
-                                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300"
+                                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300"
                                                         :title="`${getKelompokSubKategoriBadgeInfo(k).activeCount} dari ${getKelompokSubKategoriBadgeInfo(k).totalCount} jenjang menerima`"
                                                     >
-                                                        ⚠️
+                                                        <AlertTriangle class="h-3 w-3 text-amber-800" aria-hidden="true" />
                                                         {{
                                                             getKelompokSubKategoriBadgeInfo(
                                                                 k,
@@ -5524,9 +5522,10 @@ watch(
                                                             k.status_menerima !==
                                                                 false
                                                         "
-                                                        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200"
                                                     >
-                                                        ✓ Semua Jenjang
+                                                        <Check class="h-3 w-3 text-emerald-700" aria-hidden="true" />
+                                                        Semua Jenjang
                                                     </span>
                                                 </div>
                                             </div>
@@ -5660,72 +5659,77 @@ watch(
                                                     <span>Jenjang</span>
                                                 </button>
 
-                                                <!-- Tombol Switch Menerima / Tidak Menerima -->
                                                 <button
                                                     v-if="
                                                         k.status_menerima !==
                                                         false
                                                     "
                                                     type="button"
+                                                    aria-label="Tandai kelompok tidak menerima"
                                                     @click="
                                                         toggleKelompokStatusModal(
                                                             k,
                                                             false,
                                                         )
                                                     "
-                                                    class="h-7 w-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                                    class="h-8 w-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                                     title="Tandai seluruh kelompok TIDAK MENERIMA pada hari ini"
                                                 >
                                                     <UserX
                                                         class="h-3.5 w-3.5"
+                                                        aria-hidden="true"
                                                     />
                                                 </button>
                                                 <button
                                                     v-else
                                                     type="button"
+                                                    aria-label="Tandai kelompok menerima"
                                                     @click="
                                                         toggleKelompokStatusModal(
                                                             k,
                                                             true,
                                                         )
                                                     "
-                                                    class="h-7 w-7 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                                    class="h-8 w-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                                     title="Tandai MENERIMA pada hari ini"
                                                 >
                                                     <UserCheck
                                                         class="h-3.5 w-3.5"
+                                                        aria-hidden="true"
                                                     />
                                                 </button>
 
-                                                <!-- Tombol Reset ke Nilai Awal -->
                                                 <button
                                                     type="button"
+                                                    aria-label="Reset kuota kelompok"
                                                     @click="
                                                         resetSingleKelompokModal(
                                                             k,
                                                         )
                                                     "
-                                                    class="h-7 w-7 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-500 border border-slate-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                                    class="h-8 w-8 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                                     title="Reset ke kuota awal sebelum disesuaikan"
                                                 >
                                                     <RotateCcw
-                                                        class="h-3 w-3"
+                                                        class="h-3.5 w-3.5"
+                                                        aria-hidden="true"
                                                     />
                                                 </button>
 
-                                                <!-- Tombol Sinkronkan dengan Master KPM Terbaru -->
                                                 <button
                                                     type="button"
+                                                    aria-label="Sinkronkan dengan master KPM"
                                                     @click="
                                                         syncSingleKelompokWithMaster(
                                                             k,
                                                         )
                                                     "
-                                                    class="h-7 w-7 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-600 border border-sky-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                                    class="h-8 w-8 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                                     :title="`Sinkronkan baris ${k.nama_kelompok} dengan data master KPM terbaru (nama, kategori, dan rincian kuota)`"
                                                 >
                                                     <RefreshCw
-                                                        class="h-3 w-3"
+                                                        class="h-3.5 w-3.5"
+                                                        aria-hidden="true"
                                                     />
                                                 </button>
                                             </div>
@@ -5824,29 +5828,32 @@ watch(
             </div>
         </Teleport>
 
-        <!-- SUB-MODAL: ATUR DETAIL SUB-KATEGORI / JENJANG PER KELOMPOK -->
         <Teleport to="body">
             <div
                 v-if="showModalEditSubKategori && editingKelompokForSubKategori"
-                class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="rab-modal-subkat-title"
+                @keydown.esc="showModalEditSubKategori = false"
+                class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 overflow-y-auto"
                 style="z-index: 99999"
             >
                 <div
-                    class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden my-auto flex flex-col max-h-[88vh]"
+                    class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-2xl overflow-hidden my-auto flex flex-col max-h-[88vh]"
                 >
-                    <!-- Header Modal Sub-Kategori -->
                     <div
-                        class="px-5 py-4 bg-gradient-to-r from-slate-900 to-slate-800 text-white flex items-center justify-between shrink-0"
+                        class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0"
                     >
                         <div class="flex items-center gap-3">
                             <div
-                                class="h-9 w-9 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0 font-bold"
+                                class="h-9 w-9 rounded-xl bg-amber-900/50 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0 font-bold"
                             >
-                                <Edit3 class="h-4 w-4" />
+                                <Edit3 class="h-4 w-4" aria-hidden="true" />
                             </div>
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <h3
+                                        id="rab-modal-subkat-title"
                                         class="text-sm sm:text-base font-bold text-white"
                                     >
                                         Atur Jenjang / Sub-Kategori:
@@ -5855,7 +5862,7 @@ watch(
                                         }}
                                     </h3>
                                     <span
-                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30"
+                                        class="px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-900/50 text-amber-200 border border-amber-400/30"
                                     >
                                         {{ activeDateItem?.nama_hari }},
                                         {{ activeDateItem?.tanggal }}
@@ -5869,10 +5876,11 @@ watch(
                         </div>
                         <button
                             type="button"
+                            aria-label="Tutup modal jenjang sub-kategori"
                             @click="showModalEditSubKategori = false"
-                            class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                            class="h-10 w-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                         >
-                            <X class="h-4 w-4" />
+                            <X class="h-4 w-4" aria-hidden="true" />
                         </button>
                     </div>
 
@@ -6144,14 +6152,17 @@ watch(
             </div>
         </Teleport>
 
-        <!-- MODAL KONFIRMASI (REUSABLE UNTUK AKSI TABEL RINCIAN PENGELUARAN) -->
         <Teleport to="body">
             <div
                 v-if="confirmModal.isOpen"
-                class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="rab-confirm-modal-title"
+                @keydown.esc="closeConfirmModal"
+                class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 flex items-center justify-center p-4"
             >
                 <div
-                    class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all scale-100"
+                    class="bg-white rounded-2xl max-w-md w-full shadow-lg border border-slate-200 overflow-hidden"
                 >
                     <div class="p-5">
                         <div class="flex items-start gap-3.5">
@@ -6159,51 +6170,54 @@ watch(
                                 class="p-2.5 rounded-xl shrink-0"
                                 :class="
                                     confirmModal.type === 'danger'
-                                        ? 'bg-rose-100 text-rose-600'
-                                        : 'bg-amber-100 text-amber-600'
+                                        ? 'bg-rose-100 text-rose-700'
+                                        : 'bg-amber-100 text-amber-800'
                                 "
                             >
                                 <Trash2
                                     v-if="confirmModal.type === 'danger'"
                                     class="h-5 w-5"
+                                    aria-hidden="true"
                                 />
-                                <Sparkles
+                                <Calculator
                                     v-else-if="confirmModal.icon === 'sparkles'"
                                     class="h-5 w-5"
+                                    aria-hidden="true"
                                 />
-                                <RefreshCw v-else class="h-5 w-5" />
+                                <RefreshCw v-else class="h-5 w-5" aria-hidden="true" />
                             </div>
                             <div class="space-y-1">
                                 <h3
+                                    id="rab-confirm-modal-title"
                                     class="text-sm font-bold text-slate-900 leading-snug"
                                 >
                                     {{ confirmModal.title }}
                                 </h3>
                                 <div
-                                    class="text-xs text-slate-500 leading-relaxed"
+                                    class="text-xs text-slate-600 leading-relaxed"
                                     v-html="confirmModal.message"
                                 ></div>
                             </div>
                         </div>
                     </div>
                     <div
-                        class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5"
+                        class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5"
                     >
                         <button
                             type="button"
                             @click="closeConfirmModal"
-                            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer"
+                            class="h-9 px-3.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             {{ confirmModal.cancelText || "Batal" }}
                         </button>
                         <button
                             type="button"
                             @click="handleConfirmModalAction"
-                            class="px-4 py-1.5 rounded-lg text-xs font-bold text-white shadow-2xs transition-colors cursor-pointer"
+                            class="h-9 px-4 rounded-lg text-xs font-semibold text-white shadow-2xs transition-colors cursor-pointer"
                             :class="
                                 confirmModal.type === 'danger'
-                                    ? 'bg-rose-600 hover:bg-rose-700'
-                                    : 'bg-amber-600 hover:bg-amber-700'
+                                    ? 'bg-rose-700 hover:bg-rose-800'
+                                    : 'bg-amber-700 hover:bg-amber-800'
                             "
                         >
                             {{ confirmModal.confirmText || "Konfirmasi" }}

@@ -1,0 +1,248 @@
+const EXACT_ROUTE_META = [
+    { match: "dashboard", trail: ["Dashboard"], title: "Dashboard", description: "Ringkasan operasional, status unit SPPG, dan ikhtisar harian." },
+
+    // Data Master -> Petugas
+    { match: ["petugas.rekap-kehadiran", "petugas.kehadiran"], trail: ["Data Master", "Petugas", "Rekap Kehadiran"], title: "Rekap Kehadiran", description: "Rekap presensi dan kehadiran harian petugas SPPG." },
+    { match: "petugas.rekap-bonus", trail: ["Data Master", "Petugas", "Rekap Bonus"], title: "Rekap Bonus", description: "Perhitungan dan rekapitulasi bonus kinerja petugas SPPG." },
+    { match: "petugas.pembayaran-gaji", trail: ["Data Master", "Petugas", "Pembayaran Gaji"], title: "Pembayaran Gaji", description: "Pengelolaan pembayaran gaji petugas SPPG." },
+    { match: "petugas.*", trail: ["Data Master", "Petugas", "Daftar Petugas"], title: "Daftar Petugas", description: "Manajemen data personil dan petugas operasional SPPG." },
+
+    // Data Master -> Penerima Manfaat
+    { match: "penerima-manfaat.create", trail: ["Data Master", "Penerima Manfaat", "Daftar KPM", "Tambah KPM"], title: "Tambah KPM", description: "Formulir penambahan Kelompok Penerima Manfaat SPPG." },
+    { match: "penerima-manfaat.edit", trail: ["Data Master", "Penerima Manfaat", "Daftar KPM", "Edit KPM"], title: "Edit KPM", description: "Pembaruan data Kelompok Penerima Manfaat SPPG." },
+    { match: ["penerima-manfaat.kategori-kpm.*", "pengaturan.kategori-kpm.*"], trail: ["Data Master", "Penerima Manfaat", "Kategori KPM"], title: "Kategori KPM", description: "Pengaturan klasifikasi dan kategori Kelompok Penerima Manfaat." },
+    { match: "penerima-manfaat.rekap-distribusi", trail: ["Data Master", "Penerima Manfaat", "Rekap Distribusi"], title: "Rekap Distribusi", description: "Rekapitulasi distribusi porsi ke Kelompok Penerima Manfaat." },
+    { match: "penerima-manfaat.pembayaran-insentif*", trail: ["Data Master", "Penerima Manfaat", "Pembayaran Insentif"], title: "Pembayaran Insentif", description: "Pengelolaan pembayaran insentif penerima manfaat." },
+    { match: "penerima-manfaat.*", trail: ["Data Master", "Penerima Manfaat", "Daftar KPM"], title: "Daftar KPM", description: "Daftar lengkap Kelompok Penerima Manfaat (KPM) SPPG." },
+
+    // Data Master lainnya
+    { match: "supplier.*", trail: ["Data Master", "Supplier"], title: "Supplier", description: "Manajemen data supplier dan rekanan pengadaan SPPG." },
+    { match: "periode.*", trail: ["Data Master", "Periode"], title: "Periode", description: "Pengelolaan periode operasional dan penyesuaian kalender SPPG." },
+    { match: "kas-bank.rekening-bank*", trail: ["Data Master", "Kas & Bank", "Rekening Bank"], title: "Rekening Bank", description: "Pengelolaan rekening bank operasional SPPG." },
+    { match: "kas-bank.saldo-awal*", trail: ["Data Master", "Kas & Bank", "Saldo Awal"], title: "Saldo Awal", description: "Pengelolaan saldo awal kas dan rekening bank SPPG." },
+    { match: "kas-bank.*", trail: ["Data Master", "Kas & Bank"], title: "Kas & Bank", description: "Pengelolaan rekening kas dan bank unit SPPG." },
+
+    // Operasional -> Menu Utama
+    { match: "penerimaan.*", trail: ["Penerimaan"], title: "Penerimaan", description: "Pencatatan penerimaan bahan baku dan barang operasional SPPG." },
+
+    // Operasional -> Laporan
+    { match: ["laporan.laporan-mingguan*", "laporan.mingguan*"], trail: ["Laporan", "Laporan Mingguan"], title: "Laporan Mingguan", description: "Kompilasi dokumentasi dan laporan operasional mingguan SPPG." },
+    { match: "laporan.*", trail: ["Laporan", "Laporan Harian"], title: "Laporan Harian", description: "Laporan harian penyaluran Program Makan Bergizi Gratis (MBG)." },
+
+    // Operasional -> Menu Langsung
+    { match: "label.buat", trail: ["Label", "Buat Label"], title: "Buat Label", description: "Pembuatan label kemasan dan distribusi makanan SPPG." },
+    { match: "label.daftar", trail: ["Label", "Daftar Label"], title: "Daftar Label", description: "Arsip dan daftar label distribusi makanan SPPG." },
+    { match: "label.*", trail: ["Label"], title: "Label", description: "Pembuatan dan pencetakan label distribusi makanan SPPG." },
+    { match: "residu.*", trail: ["Residu"], title: "Residu", description: "Pencatatan dan pemantauan limbah serta residu harian SPPG." },
+    { match: "keamanan.*", trail: ["Keamanan"], title: "Keamanan", description: "Laporan mutasi, patroli, dan pemantauan keamanan SPPG." },
+    { match: "persuratan.*", trail: ["Persuratan"], title: "Persuratan", description: "Pengelolaan surat masuk, surat keluar, dan disposisi SPPG." },
+
+    // Lainnya -> Petunjuk
+    { match: ["petunjuk.sop", "sop.*"], trail: ["Petunjuk", "SOP"], title: "SOP", description: "Standar Operasional Prosedur (SOP) resmi penyelenggaraan SPPG." },
+    { match: "petunjuk.juknis", trail: ["Petunjuk", "Juknis"], title: "Juknis", description: "Petunjuk teknis pelaksanaan Program Makan Bergizi Gratis." },
+    { match: "petunjuk.pedoman", trail: ["Petunjuk", "Pedoman"], title: "Pedoman", description: "Pedoman operasional dan tata kelola unit SPPG." },
+    { match: "petunjuk.sistem", trail: ["Petunjuk", "Panduan Sistem"], title: "Panduan Sistem", description: "Panduan penggunaan sistem aplikasi SIPEGE." },
+    { match: "petunjuk.index", trail: ["Petunjuk"], title: "Petunjuk", description: "Kumpulan SOP, juknis, dan pedoman operasional SPPG." },
+
+    // Lainnya -> Aset Digital
+    { match: "aset-digital.logo", trail: ["Aset Digital", "Logo"], title: "Logo", description: "Manajemen logo resmi unit SPPG dan dokumen ekspor." },
+    { match: "aset-digital.denah", trail: ["Aset Digital", "Denah"], title: "Denah", description: "Arsip denah lokasi dan tata ruang unit SPPG." },
+    { match: "aset-digital.struktur", trail: ["Aset Digital", "Struktur"], title: "Struktur", description: "Struktur organisasi dan bagan kepengurusan SPPG." },
+    { match: "aset-digital.plang-ruangan", trail: ["Aset Digital", "Plang Ruangan"], title: "Plang Ruangan", description: "Aset plang dan penanda ruangan unit SPPG." },
+    { match: "aset-digital.poster", trail: ["Aset Digital", "Poster"], title: "Poster", description: "Poster edukasi dan informasi operasional SPPG." },
+    { match: "aset-digital.kop-dokumen", trail: ["Aset Digital", "Kop Dokumen"], title: "Kop Dokumen", description: "Konfigurasi kop surat dan dokumen resmi SPPG." },
+    { match: "aset-digital.lainnya", trail: ["Aset Digital", "Lainnya"], title: "Lainnya", description: "Arsip aset digital pendukung unit SPPG lainnya." },
+    { match: "aset-digital.index", trail: ["Aset Digital"], title: "Aset Digital", description: "Repositori logo, kop dokumen, denah, dan aset digital SPPG." },
+
+    // Admin Panel
+    { match: "admin.pengguna.*", trail: ["Admin Panel", "Pengguna"], title: "Pengguna", description: "Manajemen akun pengguna dan hak akses admin SIPEGE." },
+    { match: ["admin.pengaturan.cadangkan-pulihkan.*", "pengaturan.cadangkan-pulihkan.*"], trail: ["Admin Panel", "Pengaturan", "Cadangkan & Pulihkan"], title: "Cadangkan & Pulihkan", description: "Pencadangan dan pemulihan basis data sistem SIPEGE." },
+    { match: ["admin.pengaturan.layanan.*", "pengaturan.layanan.*"], trail: ["Admin Panel", "Pengaturan", "Layanan"], title: "Layanan", description: "Konfigurasi layanan basis data, penyimpanan, email, dan AI." },
+
+    // Work Order
+    { match: "work-order.daftar*", trail: ["Work Order", "Daftar Work Order"], title: "Daftar Work Order", description: "Daftar seluruh Work Order operasional dan distribusi SPPG." },
+    { match: "work-order.*", trail: ["Work Order", "Buat Work Order"], title: "Buat Work Order", description: "Penyusunan dan perencanaan Work Order operasional SPPG." },
+];
+
+const GIZI_TAB_META = {
+    "rancang-menu-manual": { trail: ["Gizi", "Rancang Menu", "Manual"], title: "Rancang Menu Manual", description: "Penyusunan rancangan menu dan Work Order secara manual." },
+    "rancang-menu-otomatis": { trail: ["Gizi", "Rancang Menu", "Otomatis"], title: "Rancang Menu Otomatis", description: "Perancangan menu gizi otomatis dan kalkulasi kebutuhan bahan." },
+    "rancang-menu": { trail: ["Gizi", "Rancang Menu", "Otomatis"], title: "Rancang Menu Otomatis", description: "Perancangan menu gizi dan Work Order operasional SPPG." },
+    "buat-menu": { trail: ["Gizi", "Rancang Menu", "Otomatis"], title: "Rancang Menu Otomatis", description: "Pembuatan menu gizi harian unit SPPG." },
+    "analisa-pm": { trail: ["Gizi", "Analisa PM"], title: "Analisa PM", description: "Analisis kecukupan gizi berdasarkan Kelompok Penerima Manfaat." },
+    "daftar-menu": { trail: ["Gizi", "Daftar Menu"], title: "Daftar Menu", description: "Katalog dan daftar menu makanan unit SPPG." },
+    "kalender-menu": { trail: ["Gizi", "Kalender Menu"], title: "Kalender Menu", description: "Jadwal dan kalender menu harian unit SPPG." },
+    "resep-makanan": { trail: ["Gizi", "Resep Makanan"], title: "Resep Makanan", description: "Kumpulan resep makanan terstandar unit SPPG." },
+    resep: { trail: ["Gizi", "Resep Makanan"], title: "Resep Makanan", description: "Kumpulan resep makanan terstandar unit SPPG." },
+    "database-pangan": { trail: ["Gizi", "Database Pangan"], title: "Database Pangan", description: "Basis data komposisi pangan dan nilai gizi bahan makanan." },
+    tkpi: { trail: ["Gizi", "Database Pangan"], title: "Database Pangan", description: "Basis data komposisi pangan dan nilai gizi bahan makanan." },
+};
+
+const KEUANGAN_TAB_META = {
+    "bp-bahan-baku": { trail: ["Keuangan", "Pembelanjaan", "Bahan Baku"], title: "Pembelanjaan Bahan Baku", description: "Buku pembantu dan pencatatan pembelanjaan bahan baku SPPG." },
+    bp_bahan_baku: { trail: ["Keuangan", "Pembelanjaan", "Bahan Baku"], title: "Pembelanjaan Bahan Baku", description: "Buku pembantu dan pencatatan pembelanjaan bahan baku SPPG." },
+    "bahan-baku": { trail: ["Keuangan", "Pembelanjaan", "Bahan Baku"], title: "Pembelanjaan Bahan Baku", description: "Buku pembantu dan pencatatan pembelanjaan bahan baku SPPG." },
+    "bp-operasional": { trail: ["Keuangan", "Pembelanjaan", "Operasional"], title: "Pembelanjaan Operasional", description: "Buku pembantu dan pencatatan belanja operasional SPPG." },
+    bp_operasional: { trail: ["Keuangan", "Pembelanjaan", "Operasional"], title: "Pembelanjaan Operasional", description: "Buku pembantu dan pencatatan belanja operasional SPPG." },
+    operasional: { trail: ["Keuangan", "Pembelanjaan", "Operasional"], title: "Pembelanjaan Operasional", description: "Buku pembantu dan pencatatan belanja operasional SPPG." },
+    "bp-fasilitas": { trail: ["Keuangan", "Pembelanjaan", "Insentif Fasilitas"], title: "Pembelanjaan Insentif Fasilitas", description: "Buku pembantu pencatatan belanja insentif fasilitas SPPG." },
+    bp_fasilitas: { trail: ["Keuangan", "Pembelanjaan", "Insentif Fasilitas"], title: "Pembelanjaan Insentif Fasilitas", description: "Buku pembantu pencatatan belanja insentif fasilitas SPPG." },
+    "insentif-fasilitas": { trail: ["Keuangan", "Pembelanjaan", "Insentif Fasilitas"], title: "Pembelanjaan Insentif Fasilitas", description: "Buku pembantu pencatatan belanja insentif fasilitas SPPG." },
+    fasilitas: { trail: ["Keuangan", "Pembelanjaan", "Insentif Fasilitas"], title: "Pembelanjaan Insentif Fasilitas", description: "Buku pembantu pencatatan belanja insentif fasilitas SPPG." },
+    persetujuan: { trail: ["Keuangan", "Persetujuan"], title: "Persetujuan", description: "Persetujuan Purchase Order dan pengajuan anggaran SPPG." },
+    verifikasi: { trail: ["Keuangan", "Persetujuan"], title: "Persetujuan", description: "Verifikasi dan persetujuan Purchase Order SPPG." },
+    "verifikasi-po": { trail: ["Keuangan", "Persetujuan"], title: "Persetujuan", description: "Verifikasi dan persetujuan Purchase Order SPPG." },
+    verifikasi_po: { trail: ["Keuangan", "Persetujuan"], title: "Persetujuan", description: "Verifikasi dan persetujuan Purchase Order SPPG." },
+    penyesuaian: { trail: ["Keuangan", "Penyesuaian"], title: "Penyesuaian", description: "Penyesuaian saldo dan pencatatan keuangan SPPG." },
+    rab: { trail: ["Keuangan", "RAB"], title: "RAB", description: "Rencana Anggaran Biaya (RAB) operasional SPPG." },
+    transaksi: { trail: ["Keuangan", "Transaksi"], title: "Transaksi", description: "Pencatatan transaksi penerimaan dan pengeluaran kas SPPG." },
+    anggaran: { trail: ["Keuangan", "Anggaran"], title: "Anggaran", description: "Pemantauan pagu dan realisasi anggaran SPPG." },
+    "daftar-po": { trail: ["Keuangan", "Daftar PO"], title: "Daftar PO", description: "Daftar Purchase Order pengadaan SPPG." },
+    daftar_po: { trail: ["Keuangan", "Daftar PO"], title: "Daftar PO", description: "Daftar Purchase Order pengadaan SPPG." },
+    bku: { trail: ["Keuangan", "Buku Kas Umum"], title: "Buku Kas Umum", description: "Buku Kas Umum (BKU) pengelolaan keuangan SPPG." },
+    "bp-bank": { trail: ["Keuangan", "Buku Pembantu Bank"], title: "Buku Pembantu Bank", description: "Buku Pembantu Bank transaksi non-tunai SPPG." },
+    "bp-petty-cash": { trail: ["Keuangan", "Buku Pembantu Petty Cash"], title: "Buku Pembantu Petty Cash", description: "Buku Pembantu Kas Kecil operasional SPPG." },
+    lpa: { trail: ["Keuangan", "LPA"], title: "LPA", description: "Laporan Pertanggungjawaban Anggaran (LPA) SPPG." },
+    sptj: { trail: ["Keuangan", "SPTJ"], title: "SPTJ", description: "Surat Pernyataan Tanggung Jawab Mutlak (SPTJ) SPPG." },
+    bapsd: { trail: ["Keuangan", "BAPSD"], title: "BAPSD", description: "Berita Acara Pemeriksaan Sisa Dana (BAPSD) SPPG." },
+    stok: { trail: ["Keuangan", "Stok Bahan"], title: "Stok Bahan", description: "Pemantauan stok bahan baku dan persediaan SPPG." },
+    "laporan-harian": { trail: ["Keuangan", "Laporan Harian"], title: "Laporan Harian", description: "Laporan harian transaksi keuangan unit SPPG." },
+    "laporan-periodik": { trail: ["Keuangan", "Laporan Periodik"], title: "Laporan Periodik", description: "Rekapitulasi laporan periodik keuangan unit SPPG." },
+    "survei-harga-pasar": { trail: ["Keuangan", "Survei Harga Pasar"], title: "Survei Harga Pasar", description: "Referensi harga pasar dan estimasi pengadaan bahan baku." },
+    "survei-harga": { trail: ["Keuangan", "Survei Harga Pasar"], title: "Survei Harga Pasar", description: "Referensi harga pasar dan estimasi pengadaan bahan baku." },
+};
+
+const PETUNJUK_TAB_META = {
+    sop: { trail: ["Petunjuk", "SOP"], title: "SOP", description: "Standar Operasional Prosedur (SOP) resmi penyelenggaraan SPPG." },
+    juknis: { trail: ["Petunjuk", "Juknis"], title: "Juknis", description: "Petunjuk teknis pelaksanaan Program Makan Bergizi Gratis." },
+    pedoman: { trail: ["Petunjuk", "Pedoman"], title: "Pedoman", description: "Pedoman operasional dan tata kelola unit SPPG." },
+    sistem: { trail: ["Petunjuk", "Panduan Sistem"], title: "Panduan Sistem", description: "Panduan penggunaan sistem aplikasi SIPEGE." },
+};
+
+const ASET_DIGITAL_TAB_META = {
+    logo: { trail: ["Aset Digital", "Logo"], title: "Logo", description: "Manajemen logo resmi unit SPPG dan dokumen ekspor." },
+    denah: { trail: ["Aset Digital", "Denah"], title: "Denah", description: "Arsip denah lokasi dan tata ruang unit SPPG." },
+    struktur: { trail: ["Aset Digital", "Struktur"], title: "Struktur", description: "Struktur organisasi dan bagan kepengurusan SPPG." },
+    "plang-ruangan": { trail: ["Aset Digital", "Plang Ruangan"], title: "Plang Ruangan", description: "Aset plang dan penanda ruangan unit SPPG." },
+    poster: { trail: ["Aset Digital", "Poster"], title: "Poster", description: "Poster edukasi dan informasi operasional SPPG." },
+    "kop-dokumen": { trail: ["Aset Digital", "Kop Dokumen"], title: "Kop Dokumen", description: "Konfigurasi kop surat dan dokumen resmi SPPG." },
+    lainnya: { trail: ["Aset Digital", "Lainnya"], title: "Lainnya", description: "Arsip aset digital pendukung unit SPPG lainnya." },
+};
+
+function isRouteCurrent(pattern) {
+    try {
+        if (typeof route !== "function") return false;
+        const r = route();
+        if (!r || typeof r.current !== "function") return false;
+        return Boolean(r.current(pattern));
+    } catch {
+        return false;
+    }
+}
+
+function getCurrentRouteName() {
+    try {
+        if (typeof route !== "function") return "";
+        const r = route();
+        return (r && typeof r.current === "function" && r.current()) || "";
+    } catch {
+        return "";
+    }
+}
+
+function normalizePath(url) {
+    if (!url || typeof url !== "string") return "";
+    return url.split("?")[0].replace(/\/+$/, "") || "/";
+}
+
+function normalizeMeta(entry) {
+    if (!entry) return null;
+    const trail = Array.isArray(entry.trail) && entry.trail.length > 0
+        ? entry.trail
+        : [entry.title].filter(Boolean);
+    return {
+        trail,
+        title: entry.title || trail[trail.length - 1] || "",
+        fullTitle: entry.title || trail[trail.length - 1] || "",
+        description: entry.description || "",
+    };
+}
+
+function resolveTabMeta(tabMap, activeTab, currentRouteName, prefix) {
+    const slug = String(activeTab || "").trim().toLowerCase();
+    if (slug && tabMap[slug]) {
+        return normalizeMeta(tabMap[slug]);
+    }
+    if (currentRouteName.startsWith(prefix)) {
+        const tail = currentRouteName.slice(prefix.length).replace(/\//g, "-");
+        if (tabMap[tail]) {
+            return normalizeMeta(tabMap[tail]);
+        }
+        const pembelanjaanTail = tail.replace(/^pembelanjaan\./, "");
+        if (tabMap[pembelanjaanTail]) {
+            return normalizeMeta(tabMap[pembelanjaanTail]);
+        }
+    }
+    return null;
+}
+
+export function resolvePageMeta(page) {
+    const props = page?.props || {};
+    const activeTab = props.activeTab || props.activeType || props.tab || "";
+    const currentRouteName = getCurrentRouteName();
+
+    if (isRouteCurrent("gizi.*")) {
+        return (
+            resolveTabMeta(GIZI_TAB_META, activeTab, currentRouteName, "gizi.") ||
+            normalizeMeta(GIZI_TAB_META["database-pangan"])
+        );
+    }
+
+    if (isRouteCurrent("keuangan.*")) {
+        return (
+            resolveTabMeta(KEUANGAN_TAB_META, activeTab, currentRouteName, "keuangan.") ||
+            normalizeMeta(KEUANGAN_TAB_META.persetujuan)
+        );
+    }
+
+    if (isRouteCurrent("petunjuk.*") || isRouteCurrent("sop.*")) {
+        const matched = resolveTabMeta(PETUNJUK_TAB_META, activeTab, currentRouteName, "petunjuk.");
+        if (matched) return matched;
+        if (isRouteCurrent("sop.*")) return normalizeMeta(PETUNJUK_TAB_META.sop);
+    }
+
+    if (isRouteCurrent("aset-digital.*")) {
+        const matched = resolveTabMeta(ASET_DIGITAL_TAB_META, activeTab, currentRouteName, "aset-digital.");
+        if (matched) return matched;
+    }
+
+    for (const item of EXACT_ROUTE_META) {
+        const patterns = Array.isArray(item.match) ? item.match : [item.match];
+        if (patterns.some((p) => isRouteCurrent(p))) {
+            return normalizeMeta(item);
+        }
+    }
+
+    const path = normalizePath(page?.url || (typeof window !== "undefined" ? window.location.pathname : ""));
+    if (path.startsWith("/petugas/rekap-kehadiran") || path.startsWith("/petugas/kehadiran")) {
+        return { trail: ["Data Master", "Petugas", "Rekap Kehadiran"], title: "Rekap Kehadiran", fullTitle: "Rekap Kehadiran", description: "" };
+    }
+    if (path.startsWith("/petugas/rekap-bonus")) {
+        return { trail: ["Data Master", "Petugas", "Rekap Bonus"], title: "Rekap Bonus", fullTitle: "Rekap Bonus", description: "" };
+    }
+    if (path.startsWith("/petugas/pembayaran-gaji")) {
+        return { trail: ["Data Master", "Petugas", "Pembayaran Gaji"], title: "Pembayaran Gaji", fullTitle: "Pembayaran Gaji", description: "" };
+    }
+    if (path.startsWith("/petugas")) {
+        return { trail: ["Data Master", "Petugas", "Daftar Petugas"], title: "Daftar Petugas", fullTitle: "Daftar Petugas", description: "" };
+    }
+
+    return null;
+}
+
+export function cleanHeaderTitle(title) {
+    if (!title || typeof title !== "string") return "";
+    return title
+        .replace(/\s*[-|]\s*(?:Admin\s+)?SIPEGE$/i, "")
+        .trim();
+}

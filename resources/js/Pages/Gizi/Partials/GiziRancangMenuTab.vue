@@ -42,7 +42,6 @@ import {
     Trash2,
     Edit3,
     Eye,
-    Sparkles,
     ShieldAlert,
     Clock,
     DollarSign,
@@ -72,7 +71,6 @@ import {
     Info,
     HelpCircle,
     ExternalLink,
-    Zap,
     FlaskConical,
     PlusCircle,
     ChefHat,
@@ -2406,8 +2404,8 @@ async function handleSelectFtaChange(filename) {
                 customFtaMap.value[filename] = json.data;
                 emit("update-fta", filename, json.data);
             }
-        } catch (err) {
-            console.error("Gagal memuat dataset NutriSurvey FTA:", err);
+        } catch {
+            // Abaikan error pengambilan dataset NutriSurvey FTA
         } finally {
             isFtaLoading.value = false;
         }
@@ -2746,8 +2744,8 @@ function setSearchQueryForBlock(blockId, val) {
                 ) {
                     mergeFatsecretItems(json.data);
                 }
-            } catch (e) {
-                console.error("FatSecret query error:", e);
+            } catch {
+                // Abaikan error kueri pencarian FatSecret
             }
         }, 400);
     }
@@ -4086,10 +4084,7 @@ function handleKeyDown(e) {
 }
 
 function handleBeforeUnload(e) {
-    // Untuk browser refresh (tombol reload / Ctrl+Shift+R dsb.),
-    // browser HANYA menampilkan dialog bawaan — kita tidak bisa menampilkan
-    // modal custom selama event ini. Cukup set returnValue agar browser
-    // menampilkan konfirmasinya sendiri.
+    // Untuk browser refresh (Ctrl+Shift+R / reload), tampilkan konfirmasi bawaan browser
     if (
         isFormDirty.value &&
         !isSubmitting.value &&
@@ -4205,7 +4200,7 @@ onMounted(() => {
     // Pasang beforeunload untuk mencegah refresh browser (native dialog akan muncul, tidak bisa diganti custom)
     window.addEventListener("beforeunload", handleBeforeUnload);
     window.addEventListener("keydown", handleKeyDown);
-    // capture: true → handler kita jalan SEBELUM Inertia menangkap popstate
+    // capture: true -> handler kita jalan SEBELUM Inertia menangkap popstate
     window.addEventListener("popstate", handlePopState, true);
 
     // Pasang trap history langsung saat mount agar back button selalu terpotong
@@ -4266,8 +4261,8 @@ onMounted(() => {
                             buatMenuSubTab.value = "bahan_pangan";
                         }
                     }
-                } catch (e) {
-                    console.error("Gagal memuat resep dari storage", e);
+                } catch {
+                    // Abaikan error pembacaan resep dari storage
                 }
             }
         }
@@ -8615,11 +8610,11 @@ watch(
 
                             <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-600 pt-2 border-t border-slate-100">
                                 <div>
-                                    <span class="text-slate-400 block text-[10.5px]">📅 Distribusi:</span>
+                                    <span class="text-slate-600 block text-[10.5px]">Distribusi:</span>
                                     <strong class="text-slate-800 font-bold block">{{ formatTanggalIndo(wo.tanggal_distribusi) }}</strong>
                                 </div>
                                 <div>
-                                    <span class="text-slate-400 block text-[10.5px]">🎯 Kuota PM:</span>
+                                    <span class="text-slate-600 block text-[10.5px]">Kuota PM:</span>
                                     <strong class="text-slate-800 font-bold block">{{ wo.total_pm || 0 }} Porsi</strong>
                                 </div>
                             </div>
@@ -8661,7 +8656,7 @@ watch(
         <!-- 3. JIKA WORK ORDER DENGAN SISTEM: TAMPILKAN STEP 2, 3, 4 SEPERTI BIASA -->
         <template v-else>
         <!-- Banner Work Order Aktif & Tombol Ganti WO -->
-        <div v-if="activeWorkOrder" class="p-4 bg-gradient-to-r from-blue-50/90 via-indigo-50/60 to-slate-50 border border-blue-200/90 rounded-2xl flex items-center justify-between flex-wrap gap-3 shadow-2xs">
+        <div v-if="activeWorkOrder" class="p-4 bg-blue-50/70 border border-blue-200/90 rounded-2xl flex items-center justify-between flex-wrap gap-3 shadow-2xs">
             <div class="flex items-center gap-3">
                 <div class="h-10 w-10 rounded-xl bg-primary text-white flex items-center justify-center shrink-0 shadow-xs">
                     <ChefHat class="h-5 w-5" />
@@ -8669,10 +8664,10 @@ watch(
                 <div>
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-xs font-mono font-black text-slate-900">{{ activeWorkOrder.nomor_wo }}</span>
-                        <span class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 text-[10px] font-black uppercase tracking-wider border border-blue-300">⚙️ Otomatis</span>
+                        <span class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-900 text-[10px] font-black border border-blue-300">Otomatis</span>
                         <span
                             :class="[
-                                'px-2 py-0.5 rounded-full text-[10px] font-black',
+                                'px-2 py-0.5 rounded-md text-[10px] font-black',
                                 activeWorkOrder.status === 'Draft'
                                     ? 'bg-slate-100 text-slate-700'
                                     : activeWorkOrder.status?.toLowerCase().includes('ditolak')
@@ -8727,7 +8722,8 @@ watch(
             <button
                 type="button"
                 @click="showSubmitSuccessAlert = false"
-                class="text-emerald-500 hover:text-emerald-700 p-1 cursor-pointer"
+                aria-label="Tutup notifikasi sukses simpan"
+                class="text-emerald-700 hover:text-emerald-900 p-1 cursor-pointer"
             >
                 <X class="h-4 w-4" />
             </button>
@@ -8736,11 +8732,11 @@ watch(
         <!-- Global Alert Feedback Peringatan Validasi / Error Form -->
         <div
             v-if="showSubmitErrorAlert"
-            class="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between gap-3 text-rose-900 animate-in fade-in slide-in-from-top-2 duration-200 shadow-xs"
+            class="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between gap-3 text-rose-900 shadow-xs"
         >
             <div class="flex items-center gap-3">
                 <div
-                    class="h-9 w-9 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-2xs"
+                    class="h-9 w-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-2xs"
                 >
                     <AlertCircle class="h-5 w-5" />
                 </div>
@@ -8757,7 +8753,8 @@ watch(
             <button
                 type="button"
                 @click="showSubmitErrorAlert = false"
-                class="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
+                aria-label="Tutup notifikasi galat validasi"
+                class="text-rose-700 hover:text-rose-900 p-1 cursor-pointer"
             >
                 <X class="h-4 w-4" />
             </button>
@@ -8792,17 +8789,10 @@ watch(
                 >
                     <div
                         v-if="isFormDirty"
-                        class="text-[11px] font-extrabold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-xl flex items-center gap-1.5 shadow-2xs select-none"
+                        class="text-[11px] font-extrabold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-xl flex items-center gap-1.5 shadow-2xs"
                         title="Ada perubahan data yang belum disimpan ke database"
                     >
-                        <span class="relative flex h-2 w-2">
-                            <span
-                                class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"
-                            ></span>
-                            <span
-                                class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"
-                            ></span>
-                        </span>
+                        <span class="inline-block h-2 w-2 rounded-sm bg-amber-600"></span>
                         <span>Belum Disimpan</span>
                     </div>
                 </transition>
@@ -8846,17 +8836,10 @@ watch(
                 >
                     <div
                         v-if="isFormDirty"
-                        class="text-[11px] font-extrabold text-amber-800 bg-amber-50 border border-amber-300 px-3 py-1.5 rounded-xl flex items-center gap-2 shadow-2xs select-none"
+                        class="text-[11px] font-extrabold text-amber-800 bg-amber-50 border border-amber-300 px-3 py-1.5 rounded-xl flex items-center gap-2 shadow-2xs"
                         title="Ada perubahan data yang belum disimpan ke database"
                     >
-                        <span class="relative flex h-2 w-2">
-                            <span
-                                class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"
-                            ></span>
-                            <span
-                                class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"
-                            ></span>
-                        </span>
+                        <span class="inline-block h-2 w-2 rounded-sm bg-amber-600"></span>
                         <span>Perubahan Belum Disimpan</span>
                     </div>
                 </transition>
@@ -9188,9 +9171,10 @@ watch(
 
                             <!-- Input Trigger & Kalender Dropdown Popover -->
                             <div class="relative">
-                                <div
+                                <button
+                                    type="button"
                                     @click="toggleDatePickerPopover"
-                                    class="w-full h-11 flex items-center justify-between gap-2 text-xs font-bold rounded-xl border px-3.5 bg-white cursor-pointer transition select-none shadow-2xs hover:border-primary/60"
+                                    class="w-full h-11 flex items-center justify-between gap-2 text-xs font-bold rounded-xl border px-3.5 bg-white cursor-pointer transition shadow-2xs hover:border-primary/60"
                                     :class="[
                                         validationErrors.tanggalRencana ||
                                         currentDateConflict
@@ -9218,7 +9202,7 @@ watch(
                                             }}
                                         </span>
                                         <span
-                                            class="text-[10px] text-slate-400 font-mono hidden sm:inline"
+                                            class="text-[10.5px] text-slate-600 font-mono hidden sm:inline"
                                         >
                                             ({{ tanggalRencana }})
                                         </span>
@@ -9228,18 +9212,18 @@ watch(
                                     >
                                         <span
                                             v-if="currentDateConflict"
-                                            class="text-[9.5px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300"
+                                            class="text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300"
                                         >
                                             Sudah Ada WO
                                         </span>
                                         <span
                                             v-else
-                                            class="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                            class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300"
                                         >
                                             Tersedia
                                         </span>
                                         <ChevronDown
-                                            class="h-3.5 w-3.5 text-slate-400 transition-transform duration-200"
+                                            class="h-3.5 w-3.5 text-slate-600 transition-transform duration-200"
                                             :class="
                                                 showDatePickerPopover
                                                     ? 'rotate-180 text-primary'
@@ -9247,9 +9231,9 @@ watch(
                                             "
                                         />
                                     </div>
-                                </div>
+                                </button>
 
-                                <!-- Native date input fallback (hidden or for browser forms/date picking) -->
+                                <!-- Native date input fallback -->
                                 <input
                                     type="date"
                                     v-model="tanggalRencana"
@@ -9262,7 +9246,7 @@ watch(
                                 <!-- POPOVER KALENDER INTERAKTIF DENGAN TANDA WO -->
                                 <div
                                     v-if="showDatePickerPopover"
-                                    class="absolute z-50 top-full left-0 mt-2 w-[320px] sm:w-[350px] bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 space-y-3 animate-in fade-in zoom-in-95 duration-150"
+                                    class="absolute z-50 top-full left-0 mt-2 w-[320px] sm:w-[350px] bg-white rounded-2xl shadow-lg border border-slate-200 p-4 space-y-3"
                                 >
                                     <!-- Header Bulan & Navigasi -->
                                     <div
@@ -9270,6 +9254,7 @@ watch(
                                     >
                                         <button
                                             type="button"
+                                            aria-label="Bulan sebelumnya"
                                             @click.stop="prevPickerMonth"
                                             class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 transition cursor-pointer"
                                             title="Bulan Sebelumnya"
@@ -9283,6 +9268,7 @@ watch(
                                         </div>
                                         <button
                                             type="button"
+                                            aria-label="Bulan berikutnya"
                                             @click.stop="nextPickerMonth"
                                             class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 transition cursor-pointer"
                                             title="Bulan Berikutnya"
@@ -9496,8 +9482,8 @@ watch(
                                     class="text-[10.5px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer shrink-0 truncate max-w-[150px]"
                                     title="Gunakan Contoh"
                                 >
-                                    <Sparkles
-                                        class="h-3 w-3 shrink-0 text-amber-500"
+                                    <FileText
+                                        class="h-3 w-3 shrink-0 text-amber-600"
                                     />
                                     <span class="truncate">Gunakan Contoh</span>
                                 </button>
@@ -9542,13 +9528,13 @@ watch(
                                     :key="al.jenis"
                                     class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100/90 text-slate-800 border border-amber-300 text-[10.5px] font-bold shadow-2xs"
                                 >
-                                    ⚠️ {{ al.jenis }} ({{ al.total_pm }} PM)
+                                    Alergi: {{ al.jenis }} ({{ al.total_pm }} PM)
                                 </span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Rincian Sub Menu Komponen Gizi (Sub Menu 1 s.d. Sub Menu 5) -->
+                    <!-- Rincian Sub Menu Komponen Gizi -->
                     <div
                         class="p-4 rounded-2xl bg-white border border-slate-200 space-y-3"
                     >
@@ -9557,7 +9543,7 @@ watch(
                                 <div
                                     class="h-6 w-6 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold text-xs"
                                 >
-                                    ✦
+                                    <Layers class="h-3.5 w-3.5" />
                                 </div>
                                 <div>
                                     <h4
@@ -9565,7 +9551,7 @@ watch(
                                     >
                                         Rincian Sub Menu (Total: {{ subMenuKeys.length }} Sub Menu)
                                     </h4>
-                                    <p class="text-[10.5px] text-slate-500">
+                                    <p class="text-[10.5px] text-slate-600">
                                         Input rincian untuk masing-masing Sub Menu (minimal 5 komponen MBG, dapat ditambah sesuai kebutuhan).
                                     </p>
                                 </div>
@@ -9604,9 +9590,9 @@ watch(
                                     >
                                 </div>
                                 <span
-                                    class="text-[10px] font-bold text-slate-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-200 shrink-0"
+                                    class="text-[10px] font-bold text-slate-800 bg-amber-100 px-2 py-0.5 rounded-md border border-amber-200 shrink-0"
                                 >
-                                    ⚡ Realtime Deteksi Alergi
+                                    Deteksi Alergi Realtime
                                 </span>
                             </div>
                             <div class="space-y-2">
@@ -9635,8 +9621,8 @@ watch(
                                             "{{ al.menuName }}"
                                         </span>
                                         <span
-                                            class="text-slate-400 font-bold shrink-0"
-                                            >➔</span
+                                            class="text-slate-600 font-bold shrink-0"
+                                            >/</span
                                         >
                                         <span
                                             class="font-extrabold text-rose-700 bg-rose-100/70 border border-rose-200 px-2 py-0.5 rounded-md text-[10.5px] shrink-0"
@@ -9858,6 +9844,7 @@ watch(
                                             <button
                                                 type="button"
                                                 @click="removePenggantiAlergi(subKey, alIdx)"
+                                                aria-label="Hapus opsi pengganti alergi"
                                                 class="h-5 w-5 shrink-0 rounded bg-white hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center cursor-pointer"
                                                 title="Hapus opsi ini"
                                             >
@@ -9950,21 +9937,21 @@ watch(
                                     class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition-colors shadow-2xs cursor-pointer shrink-0"
                                     title="Isi seluruh jam kegiatan dengan jadwal standar operasional secara otomatis"
                                 >
-                                    <Sparkles class="h-3.5 w-3.5 text-amber-500" />
+                                    <Clock class="h-3.5 w-3.5 text-amber-600" />
                                     <span>Gunakan Jam Default</span>
                                 </button>
                             </div>
                         </div>
 
                         <!-- Pengaturan Jumlah Sesi Operasional (Fleksibel) -->
-                        <div class="p-3.5 bg-gradient-to-r from-indigo-50/80 via-white to-indigo-50/50 rounded-xl border border-indigo-100 shadow-2xs space-y-2.5 text-xs">
+                        <div class="p-3.5 bg-indigo-50/60 rounded-xl border border-indigo-100 shadow-2xs space-y-2.5 text-xs">
                             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                 <div class="flex items-center gap-2">
                                     <Layers class="h-4 w-4 text-indigo-600 shrink-0" />
                                     <span class="font-bold text-slate-900">Pengaturan Jumlah Sesi:</span>
-                                    <span class="text-[11px] text-slate-500 hidden md:inline">Tambah atau kurangi sesi sesuai kebutuhan SPPG (1 sesi, 2 sesi, 3 sesi, dst).</span>
+                                    <span class="text-[11px] text-slate-600 hidden md:inline">Tambah atau kurangi sesi sesuai kebutuhan SPPG (1 sesi, 2 sesi, 3 sesi, dst).</span>
                                 </div>
-                                <span class="text-[11px] text-indigo-700 font-bold bg-indigo-100/70 px-2 py-0.5 rounded-full shrink-0">
+                                <span class="text-[11px] text-indigo-800 font-bold bg-indigo-100 px-2 py-0.5 rounded-md shrink-0">
                                     Total {{ totalJadwalTarget }} Tahapan Operasional
                                 </span>
                             </div>
@@ -10305,7 +10292,7 @@ watch(
                                 @click="resetJadwalOperasionalToDefault"
                                 class="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-rose-100 text-xs font-extrabold text-indigo-700 border border-indigo-200 rounded-lg shrink-0 cursor-pointer shadow-2xs"
                             >
-                                <Sparkles class="h-3 w-3 text-amber-500" />
+                                <Clock class="h-3 w-3 text-amber-600" />
                                 <span>Klik untuk Isi Jam Default Otomatis</span>
                             </button>
                         </div>
@@ -10367,10 +10354,10 @@ watch(
 
                             <!-- Porsi Kecil -->
                             <div
-                                class="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-amber-100/60 border border-amber-200/80 space-y-1 shadow-2xs"
+                                class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-1 shadow-2xs"
                             >
                                 <p
-                                    class="text-[11px] font-bold text-slate-700 uppercase tracking-wider"
+                                    class="text-xs font-bold text-slate-700"
                                 >
                                     Porsi Kecil (PK)
                                 </p>
@@ -10382,18 +10369,18 @@ watch(
                                     >
                                 </h3>
                                 <p
-                                    class="text-[10.5px] text-amber-700 font-medium"
+                                    class="text-[10.5px] text-amber-800 font-medium"
                                 >
-                                    TK/RA, PAUD, SD/MI 1-3 & Balita
+                                    TK/RA, PAUD, SD/MI 1-3 &amp; Balita
                                 </p>
                             </div>
 
                             <!-- Porsi Besar -->
                             <div
-                                class="p-4 rounded-2xl bg-gradient-to-br from-indigo-50 to-indigo-100/60 border border-indigo-200/80 space-y-1 shadow-2xs"
+                                class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200/80 space-y-1 shadow-2xs"
                             >
                                 <p
-                                    class="text-[11px] font-bold text-indigo-800 uppercase tracking-wider"
+                                    class="text-xs font-bold text-indigo-800"
                                 >
                                     Porsi Besar (PB)
                                 </p>
@@ -10405,19 +10392,19 @@ watch(
                                     >
                                 </h3>
                                 <p
-                                    class="text-[10.5px] text-indigo-700 font-medium"
+                                    class="text-[10.5px] text-indigo-800 font-medium"
                                 >
                                     SD/MI 4-6, SMP/MTs, SMA/SMK/MA, Guru,
-                                    Tendik, Bumil & Busui
+                                    Tendik, Bumil &amp; Busui
                                 </p>
                             </div>
 
                             <!-- Varian Khusus Alergi -->
                             <div
-                                class="p-4 rounded-2xl bg-gradient-to-br from-rose-50 to-rose-100/60 border border-rose-200/80 space-y-1 shadow-2xs"
+                                class="p-4 rounded-2xl bg-rose-50/70 border border-rose-200/80 space-y-1 shadow-2xs"
                             >
                                 <p
-                                    class="text-[11px] font-bold text-rose-800 uppercase tracking-wider"
+                                    class="text-xs font-bold text-rose-800"
                                 >
                                     Varian Alergi Khusus
                                 </p>
@@ -10433,9 +10420,9 @@ watch(
                                     >
                                 </h3>
                                 <p
-                                    class="text-[10.5px] text-rose-700 font-medium"
+                                    class="text-[10.5px] text-rose-800 font-medium"
                                 >
-                                    {{ totalPKAlergi }} PK •
+                                    {{ totalPKAlergi }} PK &bull;
                                     {{ totalPBAlergi }} PB Membutuhkan
                                     Substitusi
                                 </p>
@@ -10897,6 +10884,7 @@ watch(
                                                 >
                                                     <button
                                                         type="button"
+                                                        aria-label="Edit detail PM per sub-sub kategori"
                                                         :disabled="
                                                             k.status_menerima ===
                                                             false
@@ -10931,6 +10919,7 @@ watch(
                                                             false
                                                         "
                                                         type="button"
+                                                        aria-label="Tandai kelompok tidak menerima menu hari ini"
                                                         @click="
                                                             handleToggleStatusMenerima(
                                                                 k,
@@ -10947,6 +10936,7 @@ watch(
                                                     <button
                                                         v-else
                                                         type="button"
+                                                        aria-label="Aktifkan kembali penerimaan kelompok"
                                                         @click="
                                                             handleToggleStatusMenerima(
                                                                 k,
@@ -11007,7 +10997,7 @@ watch(
                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-colors shadow-2xs cursor-pointer"
                     title="Terapkan contoh isian standar (Organoleptik PB = KPM aktif * 1, Sampel PK 2 PB 2, Buffer PK 10 PB 10)"
                     >
-                    <Sparkles class="h-3.5 w-3.5" />
+                    <Layers class="h-3.5 w-3.5" />
                     <span>Gunakan Contoh</span>
                     </button>
                     <button
@@ -11478,7 +11468,8 @@ watch(
                         <button
                             type="button"
                             @click="showModalEditPm = false"
-                            class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                            aria-label="Tutup modal edit rincian penerima manfaat"
+                            class="text-slate-600 hover:text-slate-900 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
                         >
                             <X class="h-5 w-5" />
                         </button>
@@ -11895,24 +11886,13 @@ watch(
                                 estimasi biaya belanja (Food Cost).
                             </CardDescription>
                         </div>
-                        <!-- <div class="flex items-center gap-2 shrink-0">
-                            <Button
-                                type="button"
-                                @click="handleGunakanContohFormula"
-                                className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold px-3.5 h-9 rounded-xl cursor-pointer flex items-center gap-1.5 shadow-2xs transition"
-                                title="Muat contoh formula bahan baku untuk uji coba cepat"
-                            >
-                                <Sparkles class="h-4 w-4 text-amber-600" />
-                                <span>Gunakan Contoh</span>
-                            </Button>
-                        </div> -->
                         <button
                             type="button"
                             @click="handleGunakanContohFormula"
                             class="text-[10.5px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer shrink-0 truncate max-w-[150px]"
                             title="Gunakan Contoh"
                         >
-                            <Sparkles class="h-3 w-3 shrink-0 text-amber-500" />
+                            <Layers class="h-3 w-3 shrink-0 text-amber-600" />
                             <span class="truncate">Gunakan Contoh</span>
                         </button>
                     </div>
@@ -12428,11 +12408,12 @@ watch(
                                 class="p-3.5 bg-white border-b border-slate-200 relative z-30"
                             >
                                 <div class="relative" @click.stop>
-                                    <div
+                                    <button
+                                        type="button"
                                         @click="
                                             toggleComboboxForBlock(block.id)
                                         "
-                                        class="w-full min-h-[42px] px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:border-primary/70 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all flex items-center justify-between gap-3 cursor-pointer shadow-2xs"
+                                        class="w-full min-h-[42px] px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:border-primary/70 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all flex items-center justify-between gap-3 cursor-pointer shadow-2xs text-left"
                                     >
                                         <div
                                             class="flex items-center gap-2.5 min-w-0 flex-1"
@@ -12443,7 +12424,7 @@ watch(
                                                 <Plus class="h-3.5 w-3.5" />
                                             </div>
                                             <span
-                                                class="text-xs text-slate-500 font-normal truncate"
+                                                class="text-xs text-slate-600 font-normal truncate"
                                             >
                                                 Ketik nama bahan baku mentah
                                                 untuk ditambahkan ke
@@ -12455,31 +12436,32 @@ watch(
                                             </span>
                                         </div>
                                         <ChevronDown
-                                            class="h-4 w-4 text-slate-400 shrink-0 transition-transform duration-150"
+                                            class="h-4 w-4 text-slate-600 shrink-0 transition-transform duration-150"
                                             :class="{
                                                 'rotate-180 text-primary':
                                                     activeComboboxBlockId ===
                                                     block.id,
                                             }"
                                         />
-                                    </div>
+                                    </button>
 
-                                    <!-- Dropdown Panel Pencarian Bahan Pangan Master (Tidak Terpotong Tabel) -->
+                                    <!-- Dropdown Panel Pencarian Bahan Pangan Master -->
                                     <div
                                         v-if="
                                             activeComboboxBlockId === block.id
                                         "
-                                        class="absolute z-50 left-0 right-0 top-full mt-1.5 bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+                                        class="absolute z-50 left-0 right-0 top-full mt-1.5 bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden"
                                     >
                                         <div
                                             class="p-2.5 border-b border-slate-100 bg-slate-50/95 space-y-2.5"
                                         >
                                             <div class="relative">
                                                 <Search
-                                                    class="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
+                                                    class="h-3.5 w-3.5 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2"
                                                 />
                                                 <input
                                                     type="text"
+                                                    aria-label="Cari bahan pangan dari database"
                                                     :value="
                                                         getSearchQueryForBlock(
                                                             block.id,
@@ -12492,8 +12474,7 @@ watch(
                                                         )
                                                     "
                                                     :placeholder="`Cari dari seluruh database bahan pangan untuk ${block.namaMenu}...`"
-                                                    class="w-full pl-8 pr-3 py-1.5 text-xs bg-white rounded-lg border border-slate-200 focus:outline-hidden focus:border-primary font-medium"
-                                                    autofocus
+                                                    class="w-full pl-8 pr-3 py-1.5 text-xs bg-white rounded-lg border border-slate-200 focus-visible:outline-none focus:border-primary font-medium"
                                                 />
                                             </div>
 
@@ -12513,7 +12494,7 @@ watch(
                                                     class="px-2 py-0.5 rounded text-[10px] font-black transition-all cursor-pointer whitespace-nowrap shrink-0 border"
                                                     :class="getCategoryFilterForBlock(block.id) === block.kategori ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs' : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'"
                                                 >
-                                                    ✨ Sub Menu: {{ block.kategori }}
+                                                    Sub Menu: {{ block.kategori }}
                                                 </button>
                                                 <button
                                                     v-for="kat in KATEGORI_SUB_MENU_OPTIONS"
@@ -12528,10 +12509,10 @@ watch(
                                             </div>
 
                                             <div
-                                                class="flex items-center justify-between gap-2 text-[10px] text-slate-500 font-medium px-1 flex-wrap"
+                                                class="flex items-center justify-between gap-2 text-[10px] text-slate-600 font-medium px-1 flex-wrap"
                                             >
                                                 <div
-                                                    class="flex items-center gap-1.5 text-xs text-slate-500 font-semibold"
+                                                    class="flex items-center gap-1.5 text-xs text-slate-600 font-semibold"
                                                 >
                                                     <span
                                                         class="text-primary font-bold"
@@ -12547,12 +12528,13 @@ watch(
 
                                                 <button
                                                     type="button"
+                                                    aria-label="Tambah bahan baku manual"
                                                     @click="
                                                         openManualBahanModal(
                                                             block,
                                                         )
                                                     "
-                                                    class="inline-flex items-center justify-center h-7 w-7 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shadow-2xs transition-colors cursor-pointer"
+                                                    class="inline-flex items-center justify-center h-7 w-7 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 shadow-2xs transition-colors cursor-pointer"
                                                     title="Tambah Bahan Baku Manual"
                                                 >
                                                     <Plus
@@ -12564,7 +12546,8 @@ watch(
                                         <div
                                             class="max-h-80 overflow-y-auto divide-y divide-slate-100"
                                         >
-                                            <div
+                                            <button
+                                                type="button"
                                                 v-for="item in getFilteredTkpiListForBlock(
                                                     block.id,
                                                 )"
@@ -12575,7 +12558,7 @@ watch(
                                                         block,
                                                     )
                                                 "
-                                                class="p-3 hover:bg-primary/5 cursor-pointer transition-colors flex items-center justify-between gap-3 text-xs"
+                                                class="w-full text-left p-3 hover:bg-primary/5 cursor-pointer transition-colors flex items-center justify-between gap-3 text-xs"
                                             >
                                                 <div class="min-w-0">
                                                     <div
@@ -12598,15 +12581,13 @@ watch(
                                                         >
                                                     </div>
                                                 </div>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    className="bg-primary/10 text-primary hover:bg-primary hover:text-white h-7 px-2.5 text-[11px] font-bold rounded-lg shrink-0"
+                                                <span
+                                                    class="inline-flex items-center bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white h-7 px-2.5 text-[11px] font-bold rounded-lg shrink-0"
                                                 >
                                                     Pilih ke
                                                     {{ block.subLabel }}
-                                                </Button>
-                                            </div>
+                                                </span>
+                                            </button>
                                             <div
                                                 v-if="
                                                     getFilteredTkpiListForBlock(
@@ -13609,6 +13590,7 @@ watch(
                                             >
                                                 <button
                                                     type="button"
+                                                    aria-label="Hapus bahan dari sub menu"
                                                     @click="
                                                         handleRemoveBahan(
                                                             it.originalIndex,
@@ -17473,8 +17455,8 @@ watch(
                             class="text-[11px] font-bold text-primary hover:underline flex items-center gap-1.5 cursor-pointer shrink-0 py-1"
                             title="Gunakan Contoh Catatan"
                         >
-                            <Sparkles
-                                class="h-3.5 w-3.5 shrink-0 text-amber-500"
+                            <FileText
+                                class="h-3.5 w-3.5 shrink-0 text-amber-600"
                             />
                             <span>Gunakan Contoh</span>
                         </button>
@@ -17953,7 +17935,8 @@ watch(
                                                             'persiapan',
                                                         )
                                                     "
-                                                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                                    aria-label="Hapus baris catatan persiapan"
+                                                    class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                                                     title="Hapus baris"
                                                 >
                                                     <Trash2 class="w-4 h-4" />
@@ -18041,8 +18024,8 @@ watch(
                                                             "
                                                             className="bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 text-xs font-bold px-3.5 h-8 rounded-xl cursor-pointer"
                                                         >
-                                                            <Sparkles
-                                                                class="w-3.5 h-3.5 mr-1 text-amber-600"
+                                                            <Layers
+                                                                class="w-3.5 h-3.5 mr-1 text-amber-700"
                                                             />
                                                             Gunakan Contoh
                                                         </Button>
@@ -18455,7 +18438,8 @@ watch(
                                                             'pengolahan',
                                                         )
                                                     "
-                                                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                                    aria-label="Hapus baris catatan pengolahan"
+                                                    class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                                                     title="Hapus baris"
                                                 >
                                                     <Trash2 class="w-4 h-4" />
@@ -18542,8 +18526,8 @@ watch(
                                                             "
                                                             className="bg-white hover:bg-blue-50 text-blue-800 border border-blue-300 text-xs font-bold px-3.5 h-8 rounded-xl cursor-pointer"
                                                         >
-                                                            <Sparkles
-                                                                class="w-3.5 h-3.5 mr-1 text-blue-600"
+                                                            <Layers
+                                                                class="w-3.5 h-3.5 mr-1 text-blue-700"
                                                             />
                                                             Gunakan Contoh
                                                         </Button>
@@ -18870,7 +18854,8 @@ watch(
                                                             'pemorsian',
                                                         )
                                                     "
-                                                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                                    aria-label="Hapus baris catatan pemorsian"
+                                                    class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                                                     title="Hapus baris"
                                                 >
                                                     <Trash2 class="w-4 h-4" />
@@ -18938,8 +18923,8 @@ watch(
                                                             "
                                                             className="bg-white hover:bg-purple-50 text-purple-800 border border-purple-300 text-xs font-bold px-3.5 h-8 rounded-xl cursor-pointer"
                                                         >
-                                                            <Sparkles
-                                                                class="w-3.5 h-3.5 mr-1 text-purple-600"
+                                                            <Layers
+                                                                class="w-3.5 h-3.5 mr-1 text-purple-700"
                                                             />
                                                             Gunakan Contoh
                                                         </Button>
@@ -20367,29 +20352,29 @@ watch(
 
                                     <!-- Hero Energi Total PK -->
                                     <div
-                                        class="p-3 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-white rounded-xl border border-amber-200/80 flex items-center justify-between gap-3 shadow-2xs"
+                                        class="p-3 bg-amber-50/70 rounded-xl border border-amber-200/80 flex items-center justify-between gap-3 shadow-2xs"
                                     >
                                         <div
                                             class="flex items-center gap-2.5 min-w-0"
                                         >
                                             <div
-                                                class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-2xs"
+                                                class="w-8 h-8 rounded-lg bg-amber-700 text-white flex items-center justify-center shrink-0 shadow-2xs"
                                             >
-                                                <Zap
-                                                    class="w-4 h-4 fill-white"
+                                                <Activity
+                                                    class="w-4 h-4"
                                                 />
                                             </div>
                                             <div class="min-w-0">
                                                 <span
-                                                    class="text-[11px] font-black text-slate-800 block uppercase tracking-wider leading-tight"
+                                                    class="text-[11px] font-black text-slate-800 block leading-tight"
                                                     >Energi Total</span
                                                 >
                                                 <span
-                                                    class="text-[10px] text-slate-500 truncate block mt-0.5"
+                                                    class="text-[10.5px] text-slate-600 truncate block mt-0.5"
                                                 >
                                                     Standar Rujukan:
                                                     <strong
-                                                        class="text-slate-700"
+                                                        class="text-slate-800"
                                                         >330 - 413 kkal</strong
                                                     >
                                                 </span>
@@ -20612,21 +20597,21 @@ watch(
                                             <div
                                                 class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs"
                                             >
-                                                <Zap
-                                                    class="w-4 h-4 fill-white"
+                                                <Activity
+                                                    class="w-4 h-4"
                                                 />
                                             </div>
                                             <div class="min-w-0">
                                                 <span
-                                                    class="text-[11px] font-black text-slate-800 block uppercase tracking-wider leading-tight"
+                                                    class="text-[11px] font-black text-slate-800 block leading-tight"
                                                     >Energi Total</span
                                                 >
                                                 <span
-                                                    class="text-[10px] text-slate-500 truncate block mt-0.5"
+                                                    class="text-[10.5px] text-slate-600 truncate block mt-0.5"
                                                 >
                                                     Standar Rujukan:
                                                     <strong
-                                                        class="text-slate-700"
+                                                        class="text-slate-800"
                                                         >585 - 831 kkal</strong
                                                     >
                                                 </span>
@@ -20926,23 +20911,23 @@ watch(
                                                 class="flex items-center gap-2 min-w-0"
                                             >
                                                 <div
-                                                    class="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-2xs"
+                                                    class="w-7 h-7 rounded-lg bg-amber-700 text-white flex items-center justify-center shrink-0 shadow-2xs"
                                                 >
-                                                    <Zap
-                                                        class="w-3.5 h-3.5 fill-white"
+                                                    <Activity
+                                                        class="w-3.5 h-3.5"
                                                     />
                                                 </div>
                                                 <div class="min-w-0">
                                                     <span
-                                                        class="text-[10.5px] font-black text-slate-800 block uppercase tracking-wider leading-tight"
+                                                        class="text-[11px] font-black text-slate-800 block leading-tight"
                                                         >Energi Total</span
                                                     >
                                                     <span
-                                                        class="text-[9.5px] text-slate-500 truncate block mt-0.5"
+                                                        class="text-[10.5px] text-slate-600 truncate block mt-0.5"
                                                     >
                                                         Std:
                                                         <strong
-                                                            class="text-slate-700"
+                                                            class="text-slate-800"
                                                             >330 - 413
                                                             kkal</strong
                                                         >
@@ -21166,7 +21151,7 @@ watch(
 
                                         <!-- Hero Energi PB Alergi -->
                                         <div
-                                            class="p-2.5 sm:p-3 bg-gradient-to-r from-blue-500/10 via-blue-500/5 to-white rounded-xl border border-blue-200/80 flex items-center justify-between gap-3 shadow-2xs"
+                                            class="p-2.5 sm:p-3 bg-blue-50/60 rounded-xl border border-blue-200/80 flex items-center justify-between gap-3 shadow-2xs"
                                         >
                                             <div
                                                 class="flex items-center gap-2 min-w-0"
@@ -21174,21 +21159,21 @@ watch(
                                                 <div
                                                     class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs"
                                                 >
-                                                    <Zap
-                                                        class="w-3.5 h-3.5 fill-white"
+                                                    <Activity
+                                                        class="w-3.5 h-3.5"
                                                     />
                                                 </div>
                                                 <div class="min-w-0">
                                                     <span
-                                                        class="text-[10.5px] font-black text-slate-800 block uppercase tracking-wider leading-tight"
+                                                        class="text-[11px] font-black text-slate-800 block leading-tight"
                                                         >Energi Total</span
                                                     >
                                                     <span
-                                                        class="text-[9.5px] text-slate-500 truncate block mt-0.5"
+                                                        class="text-[10.5px] text-slate-600 truncate block mt-0.5"
                                                     >
                                                         Std:
                                                         <strong
-                                                            class="text-slate-700"
+                                                            class="text-slate-800"
                                                             >585 - 831
                                                             kkal</strong
                                                         >
@@ -22434,27 +22419,26 @@ watch(
                             </div>
                         </div>
 
-                        <!-- 3 Compact Team Cards with Eye Icon buttons -->
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <!-- Tim Persiapan -->
-                            <div
+                            <button
+                                type="button"
                                 @click="openModalDetailCatatan('persiapan')"
-                                class="p-3 bg-white rounded-xl border border-amber-200/80 hover:border-amber-300 hover:shadow-xs transition cursor-pointer flex items-center justify-between gap-2 group"
+                                class="p-3 bg-white rounded-xl border border-amber-200 hover:border-amber-400 transition-colors cursor-pointer flex items-center justify-between gap-2 group text-left"
                             >
                                 <div class="flex items-center gap-2 min-w-0">
                                     <div
-                                        class="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0"
+                                        class="w-8 h-8 rounded-lg bg-amber-50 text-amber-800 flex items-center justify-center shrink-0"
                                     >
-                                        <Utensils class="w-3.5 h-3.5" />
+                                        <Utensils class="w-4 h-4" aria-hidden="true" />
                                     </div>
                                     <div class="min-w-0">
                                         <h5
-                                            class="text-xs font-black text-slate-800 truncate group-hover:text-amber-900 transition"
+                                            class="text-xs font-bold text-slate-900 truncate group-hover:text-amber-900 transition-colors"
                                         >
                                             Tim Persiapan
                                         </h5>
                                         <p
-                                            class="text-[10px] text-slate-500 font-semibold"
+                                            class="text-xs text-slate-600 font-medium"
                                         >
                                             {{
                                                 catatanTim.persiapan?.length ||
@@ -22464,34 +22448,34 @@ watch(
                                         </p>
                                     </div>
                                 </div>
-                                <button
-                                    type="button"
-                                    class="w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 transition"
+                                <span
+                                    aria-hidden="true"
+                                    class="w-8 h-8 rounded-lg bg-amber-50 group-hover:bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 transition-colors"
                                     title="Lihat Detail Tim Persiapan"
                                 >
-                                    <Eye class="w-3.5 h-3.5" />
-                                </button>
-                            </div>
+                                    <Eye class="w-4 h-4" />
+                                </span>
+                            </button>
 
-                            <!-- Tim Pengolahan -->
-                            <div
+                            <button
+                                type="button"
                                 @click="openModalDetailCatatan('pengolahan')"
-                                class="p-3 bg-white rounded-xl border border-blue-200/80 hover:border-blue-300 hover:shadow-xs transition cursor-pointer flex items-center justify-between gap-2 group"
+                                class="p-3 bg-white rounded-xl border border-blue-200 hover:border-blue-400 transition-colors cursor-pointer flex items-center justify-between gap-2 group text-left"
                             >
                                 <div class="flex items-center gap-2 min-w-0">
                                     <div
-                                        class="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center shrink-0"
+                                        class="w-8 h-8 rounded-lg bg-blue-50 text-blue-800 flex items-center justify-center shrink-0"
                                     >
-                                        <UtensilsCrossed class="w-3.5 h-3.5" />
+                                        <UtensilsCrossed class="w-4 h-4" aria-hidden="true" />
                                     </div>
                                     <div class="min-w-0">
                                         <h5
-                                            class="text-xs font-black text-slate-800 truncate group-hover:text-blue-900 transition"
+                                            class="text-xs font-bold text-slate-900 truncate group-hover:text-blue-900 transition-colors"
                                         >
                                             Tim Pengolahan
                                         </h5>
                                         <p
-                                            class="text-[10px] text-slate-500 font-semibold"
+                                            class="text-xs text-slate-600 font-medium"
                                         >
                                             {{
                                                 catatanTim.pengolahan?.length ||
@@ -22501,34 +22485,34 @@ watch(
                                         </p>
                                     </div>
                                 </div>
-                                <button
-                                    type="button"
-                                    class="w-7 h-7 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 flex items-center justify-center shrink-0 transition"
+                                <span
+                                    aria-hidden="true"
+                                    class="w-8 h-8 rounded-lg bg-blue-50 group-hover:bg-blue-100 text-blue-800 flex items-center justify-center shrink-0 transition-colors"
                                     title="Lihat Detail Tim Pengolahan"
                                 >
-                                    <Eye class="w-3.5 h-3.5" />
-                                </button>
-                            </div>
+                                    <Eye class="w-4 h-4" />
+                                </span>
+                            </button>
 
-                            <!-- Tim Pemorsian -->
-                            <div
+                            <button
+                                type="button"
                                 @click="openModalDetailCatatan('pemorsian')"
-                                class="p-3 bg-white rounded-xl border border-purple-200/80 hover:border-purple-300 hover:shadow-xs transition cursor-pointer flex items-center justify-between gap-2 group"
+                                class="p-3 bg-white rounded-xl border border-slate-200 hover:border-blue-400 transition-colors cursor-pointer flex items-center justify-between gap-2 group text-left"
                             >
                                 <div class="flex items-center gap-2 min-w-0">
                                     <div
-                                        class="w-7 h-7 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center shrink-0"
+                                        class="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0"
                                     >
-                                        <ShoppingBag class="w-3.5 h-3.5" />
+                                        <ShoppingBag class="w-4 h-4" aria-hidden="true" />
                                     </div>
                                     <div class="min-w-0">
                                         <h5
-                                            class="text-xs font-black text-slate-800 truncate group-hover:text-purple-900 transition"
+                                            class="text-xs font-bold text-slate-900 truncate group-hover:text-blue-900 transition-colors"
                                         >
                                             Tim Pemorsian
                                         </h5>
                                         <p
-                                            class="text-[10px] text-slate-500 font-semibold"
+                                            class="text-xs text-slate-600 font-medium"
                                         >
                                             {{
                                                 catatanTim.pemorsian?.length ||
@@ -22538,14 +22522,14 @@ watch(
                                         </p>
                                     </div>
                                 </div>
-                                <button
-                                    type="button"
-                                    class="w-7 h-7 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 flex items-center justify-center shrink-0 transition"
+                                <span
+                                    aria-hidden="true"
+                                    class="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 transition-colors"
                                     title="Lihat Detail Tim Pemorsian"
                                 >
-                                    <Eye class="w-3.5 h-3.5" />
-                                </button>
-                            </div>
+                                    <Eye class="w-4 h-4" />
+                                </span>
+                            </button>
                         </div>
                     </div>
 
@@ -22638,7 +22622,8 @@ watch(
                     <button
                         type="button"
                         @click="showDetailCatatanModal = false"
-                        class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
+                        aria-label="Tutup modal detail catatan produksi"
+                        class="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer shrink-0"
                         title="Tutup Modal"
                     >
                         <X class="w-5 h-5" />
@@ -23136,8 +23121,9 @@ watch(
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal tabel AKG"
                         @click="showAkgReferenceModal = false"
-                        class="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                        class="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition cursor-pointer"
                     >
                         <X class="w-5 h-5" />
                     </button>
@@ -23491,8 +23477,9 @@ watch(
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal tambah bahan baku manual"
                         @click="showManualBahanModal = false"
-                        class="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                        class="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition cursor-pointer"
                     >
                         <X class="w-5 h-5" />
                     </button>
@@ -24088,7 +24075,8 @@ watch(
                     <button
                         type="button"
                         @click="showCatatanModal = false"
-                        class="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                        aria-label="Tutup modal catatan tim"
+                        class="p-1.5 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
                     >
                         <X class="w-5 h-5" />
                     </button>
@@ -24469,13 +24457,13 @@ watch(
         >
             <div
                 v-if="resepToast"
-                class="fixed bottom-6 right-6 z-50 max-w-md p-4 rounded-2xl shadow-xl border flex items-start gap-3 backdrop-blur-md"
+                class="fixed bottom-6 right-6 z-50 max-w-md p-4 rounded-2xl shadow-lg border flex items-start gap-3"
                 :class="[
                     resepToast.type === 'error'
-                        ? 'bg-rose-50/95 border-rose-200 text-rose-900'
+                        ? 'bg-rose-50 border-rose-200 text-rose-900'
                         : resepToast.type === 'warning'
-                          ? 'bg-amber-50/95 border-amber-200 text-amber-900'
-                          : 'bg-emerald-50/95 border-emerald-200 text-emerald-900',
+                          ? 'bg-amber-50 border-amber-200 text-amber-900'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-900',
                 ]"
             >
                 <div
@@ -24506,17 +24494,16 @@ watch(
                 </div>
                 <button
                     type="button"
+                    aria-label="Tutup pemberitahuan resep"
                     @click="resepToast = null"
-                    class="text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+                    class="text-slate-600 hover:text-slate-900 cursor-pointer p-1"
                 >
                     <X class="h-4 w-4" />
                 </button>
             </div>
         </Transition>
 
-        <!-- ========================================================================= -->
-        <!-- MODAL SIMPAN RESEP SUB MENU                                               -->
-        <!-- ========================================================================= -->
+        <!-- Modal Simpan Resep Sub Menu -->
         <Modal
             :show="showSaveResepSubMenuModal"
             @close="showSaveResepSubMenuModal = false"
@@ -24533,15 +24520,16 @@ watch(
                             <h3 class="text-base font-black text-slate-900 leading-snug">
                                 Simpan Resep Sub Menu
                             </h3>
-                            <p class="text-xs font-semibold text-slate-500">
-                                {{ saveResepSubMenuBlock?.subLabel }} — {{ saveResepSubMenuBlock?.namaMenu }}
+                            <p class="text-xs font-semibold text-slate-600">
+                                {{ saveResepSubMenuBlock?.subLabel }} - {{ saveResepSubMenuBlock?.namaMenu }}
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
+                        aria-label="Tutup modal simpan resep sub menu"
                         @click="showSaveResepSubMenuModal = false"
-                        class="p-1 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                        class="p-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
                     >
                         <X class="h-5 w-5" />
                     </button>
@@ -24550,14 +24538,14 @@ watch(
                 <!-- Form Fields -->
                 <div class="space-y-3.5">
                     <div>
-                        <label class="block text-xs font-black text-slate-700 uppercase tracking-wider mb-1">
+                        <label class="block text-xs font-black text-slate-700 mb-1">
                             Nama Resep Masakan <span class="text-rose-500">*</span>
                         </label>
                         <input
                             v-model="saveResepSubMenuForm.nama_resep"
                             type="text"
                             placeholder="Contoh: Ayam Goreng Lengkuas Gurih"
-                            class="w-full text-xs font-bold px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-hidden focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition"
+                            class="w-full text-xs font-bold px-3.5 py-2.5 rounded-xl border border-slate-300 focus-visible:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition"
                             required
                         />
                     </div>
@@ -24694,7 +24682,8 @@ watch(
                     <button
                         type="button"
                         @click="showSaveResepPaketModal = false"
-                        class="p-1 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                        aria-label="Tutup modal simpan paket resep"
+                        class="p-1 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
                     >
                         <X class="h-5 w-5" />
                     </button>
@@ -24799,7 +24788,8 @@ watch(
                     <button
                         type="button"
                         @click="showPilihResepSubMenuModal = false"
-                        class="p-1 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                        aria-label="Tutup modal pilih resep sub menu"
+                        class="p-1 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
                     >
                         <X class="h-5 w-5" />
                     </button>
@@ -24925,7 +24915,8 @@ watch(
                     <button
                         type="button"
                         @click="showPilihResepPaketModal = false"
-                        class="p-1 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                        aria-label="Tutup modal pilih paket resep"
+                        class="p-1 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
                     >
                         <X class="h-5 w-5" />
                     </button>

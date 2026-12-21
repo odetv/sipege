@@ -171,169 +171,92 @@ watch(
     },
 );
 
-// 1. DATA TRANSAKSI
-const transaksiList = ref([
-    {
-        id: "TRX-001",
-        tanggal: "2026-08-26",
-        kategori: "Bahan Baku Segar",
-        uraian: "Belanja Daging Ayam Segar & Telur Ayam (Vendor Pasar)",
-        tipe: "keluar",
-        jumlah: 2850000,
-        status: "Selesai",
-        pj: "Koor. Dapur",
-    },
-    {
-        id: "TRX-002",
-        tanggal: "2026-08-25",
-        kategori: "Bahan Pokok & Sembako",
-        uraian: "Pengadaan Beras Pulen Lokal & Minyak Goreng",
-        tipe: "keluar",
-        jumlah: 1950000,
-        status: "Selesai",
-        pj: "Logistik",
-    },
-    {
-        id: "TRX-003",
-        tanggal: "2026-08-23",
-        kategori: "Penerimaan Dana",
-        uraian: "Pencairan Dana Alokasi Operasional SPPG Tahap II",
-        tipe: "masuk",
-        jumlah: 45000000,
-        status: "Selesai",
-        pj: "Bendahara",
-    },
-    {
-        id: "TRX-004",
-        tanggal: "2026-08-22",
-        kategori: "Sayuran & Buah Segar",
-        uraian: "Sayuran Bayam, Wortel, Buncis & Buah Pisang Cavendish",
-        tipe: "keluar",
-        jumlah: 1450000,
-        status: "Selesai",
-        pj: "Koor. Dapur",
-    },
-]);
+// 1. BKU (Buku Kas Umum) - Diderivasi dari transaksi berstatus Disetujui + Saldo Awal
+const realBkuList = computed(() => {
+    const awal = Number(props.saldoAwal?.nominal || 0);
+    const approved = (props.transaksiList || [])
+        .filter((t) => t.status === "Disetujui")
+        .slice()
+        .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")));
 
-// 2. DATA PO (Diambil langsung dari props.poList dari database)
+    let running = awal;
+    return approved.map((t, idx) => {
+        const isMasuk = t.arus === "Masuk";
+        const nominal = Number(t.nominal || 0);
+        const debit = isMasuk ? nominal : 0;
+        const kredit = !isMasuk ? nominal : 0;
+        running = running + debit - kredit;
+        return {
+            no_bukti: t.nomor_transaksi || `TRX-${idx + 1}`,
+            tanggal: t.tanggal,
+            uraian: t.nama_transaksi || t.kategori || "Transaksi Keuangan",
+            debit,
+            kredit,
+            saldo: running,
+        };
+    });
+});
 
-// 3. DATA BKU (BUKU KAS UMUM)
-const bkuList = ref([
-    {
-        no_bukti: "BKU-001",
-        tanggal: "2026-08-20",
-        uraian: "Penerimaan Dropping Dana Bantuan Operasional SPPG BGN",
-        debit: 95400000,
-        kredit: 0,
-        saldo: 95400000,
-    },
-    {
-        no_bukti: "BKU-002",
-        tanggal: "2026-08-22",
-        uraian: "Penarikan Tunai untuk Kas Kecil Dapur (Petty Cash)",
-        debit: 0,
-        kredit: 5000000,
-        saldo: 90400000,
-    },
-    {
-        no_bukti: "BKU-003",
-        tanggal: "2026-08-23",
-        uraian: "Pembayaran Belanja Bahan Baku PO-20260825-001 (Koperasi Pangan)",
-        debit: 0,
-        kredit: 17450000,
-        saldo: 72950000,
-    },
-    {
-        no_bukti: "BKU-004",
-        tanggal: "2026-08-24",
-        uraian: "Pembayaran Sewa Dapur & Utilitas Listrik/Air Bulan Berjalan",
-        debit: 0,
-        kredit: 4500000,
-        saldo: 68450000,
-    },
-    {
-        no_bukti: "BKU-005",
-        tanggal: "2026-08-25",
-        uraian: "Pembayaran Insentif Mingguan Tenaga Masak Dapur SPPG (6 Org)",
-        debit: 0,
-        kredit: 3600000,
-        saldo: 64850000,
-    },
-]);
+// 2. BP Bank - Transaksi non-tunai/bank berstatus Disetujui
+const realBpBankList = computed(() => {
+    const awal = Number(props.saldoAwal?.nominal || 0);
+    const bankTx = (props.transaksiList || [])
+        .filter((t) => {
+            if (t.status !== "Disetujui") return false;
+            const m = String(t.metode_bayar || "").toLowerCase();
+            return !m.includes("tunai") && !m.includes("petty") && !m.includes("kas kecil");
+        })
+        .slice()
+        .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")));
 
-// 4. DATA BP BANK
-const bpBankList = ref([
-    {
-        no_ref: "BANK-20260820",
-        tanggal: "2026-08-20",
-        uraian: "Transfer Masuk Rekening Kas Negara (KPPN / BGN)",
-        penerimaan: 95400000,
-        pengeluaran: 0,
-        saldo: 95400000,
-    },
-    {
-        no_ref: "BANK-20260822",
-        tanggal: "2026-08-22",
-        uraian: "Tarik Tunai Operasional Kas Kecil",
-        penerimaan: 0,
-        pengeluaran: 5000000,
-        saldo: 90400000,
-    },
-    {
-        no_ref: "BANK-20260823",
-        tanggal: "2026-08-23",
-        uraian: "Transfer Kliring ke Vendor Koperasi Pangan Sejahtera",
-        penerimaan: 0,
-        pengeluaran: 17450000,
-        saldo: 72950000,
-    },
-    {
-        no_ref: "BANK-20260824",
-        tanggal: "2026-08-24",
-        uraian: "Transfer Pembayaran Sewa Dapur & Fasilitas Unit",
-        penerimaan: 0,
-        pengeluaran: 4500000,
-        saldo: 68450000,
-    },
-]);
+    let running = awal;
+    return bankTx.map((t, idx) => {
+        const isMasuk = t.arus === "Masuk";
+        const nominal = Number(t.nominal || 0);
+        const penerimaan = isMasuk ? nominal : 0;
+        const pengeluaran = !isMasuk ? nominal : 0;
+        running = running + penerimaan - pengeluaran;
+        return {
+            no_ref: t.nomor_transaksi || `BANK-${idx + 1}`,
+            tanggal: t.tanggal,
+            uraian: t.nama_transaksi || t.kategori || "Mutasi Bank",
+            penerimaan,
+            pengeluaran,
+            saldo: running,
+        };
+    });
+});
 
-// 5. DATA BP PETTY CASH
-const bpPettyCashList = ref([
-    {
-        no_voucher: "PC-001",
-        tanggal: "2026-08-22",
-        uraian: "Penerimaan Saldo Awal Kas Kecil (Imprest Fund)",
-        masuk: 5000000,
-        keluar: 0,
-        sisa: 5000000,
-    },
-    {
-        no_voucher: "PC-002",
-        tanggal: "2026-08-23",
-        uraian: "Beli Es Batu Balok Dapur & Kantong Sampah Food Grade",
-        masuk: 0,
-        keluar: 85000,
-        sisa: 4915000,
-    },
-    {
-        no_voucher: "PC-003",
-        tanggal: "2026-08-24",
-        uraian: "Bumbu Dapur Tambahan & Daun Pisang Pembungkus",
-        masuk: 0,
-        keluar: 120000,
-        sisa: 4795000,
-    },
-    {
-        no_voucher: "PC-004",
-        tanggal: "2026-08-25",
-        uraian: "Gas LPG 12kg Tambahan Darurat Masak Pagi",
-        masuk: 0,
-        keluar: 220000,
-        sisa: 4575000,
-    },
-]);
+// 3. BP Petty Cash - Transaksi tunai/kas kecil berstatus Disetujui
+const realBpPettyCashList = computed(() => {
+    const cashTx = (props.transaksiList || [])
+        .filter((t) => {
+            if (t.status !== "Disetujui") return false;
+            const m = String(t.metode_bayar || "").toLowerCase();
+            return m.includes("tunai") || m.includes("petty") || m.includes("kas kecil");
+        })
+        .slice()
+        .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")));
 
-// 6. DATA BP BAHAN BAKU (70%) - Filter riil dari Transaksi Disetujui
+    let running = 0;
+    return cashTx.map((t, idx) => {
+        const isMasuk = t.arus === "Masuk";
+        const nominal = Number(t.nominal || 0);
+        const masuk = isMasuk ? nominal : 0;
+        const keluar = !isMasuk ? nominal : 0;
+        running = running + masuk - keluar;
+        return {
+            no_voucher: t.nomor_transaksi || `PC-${idx + 1}`,
+            tanggal: t.tanggal,
+            uraian: t.nama_transaksi || t.kategori || "Belanja Tunai",
+            masuk,
+            keluar,
+            sisa: running,
+        };
+    });
+});
+
+// 4. BP BAHAN BAKU (70%) - Filter riil dari Transaksi Disetujui
 const realBahanBakuList = computed(() => {
     return (props.transaksiList || []).filter(
         (t) =>
@@ -343,7 +266,7 @@ const realBahanBakuList = computed(() => {
     );
 });
 
-// 7. DATA BP OPERASIONAL (20%) - Filter riil dari Transaksi Disetujui
+// 5. BP OPERASIONAL (20%) - Filter riil dari Transaksi Disetujui
 const realOperasionalList = computed(() => {
     return (props.transaksiList || []).filter(
         (t) =>
@@ -353,7 +276,7 @@ const realOperasionalList = computed(() => {
     );
 });
 
-// 8. DATA BP FASILITAS (10%) - Filter riil dari Transaksi Disetujui
+// 6. BP FASILITAS (10%) - Filter riil dari Transaksi Disetujui
 const realFasilitasList = computed(() => {
     return (props.transaksiList || []).filter(
         (t) =>
@@ -365,25 +288,19 @@ const realFasilitasList = computed(() => {
     );
 });
 
-// 9. DATA BAPSD
-const bapsdList = ref([
-    {
-        no_bap: "BAPSD/2026/08/001",
-        tanggal: "2026-08-25",
-        rekanan: "Koperasi Pangan Sejahtera",
-        komoditas: "Ayam Broiler 350kg & Telur 120kg",
-        nominal: 17450000,
-        status: "Lengkap & Disetujui",
-    },
-    {
-        no_bap: "BAPSD/2026/08/002",
-        tanggal: "2026-08-26",
-        rekanan: "Kelompok Tani & Nelayan Mandiri",
-        komoditas: "Ikan Kembung Segar 380kg & Sayur 150kg",
-        nominal: 17380000,
-        status: "Verifikasi Berkas",
-    },
-]);
+// 7. BAPSD - Diderivasi dari PO yang telah diverifikasi/disetujui
+const realBapsdList = computed(() => {
+    return (props.poList || [])
+        .filter((po) => ["Disetujui", "Lunas", "Selesai", "Terverifikasi"].includes(po.status_po))
+        .map((po) => ({
+            no_bap: po.id || `BAPSD-${po.db_id || ""}`,
+            tanggal: po.tanggal,
+            rekanan: po.vendor || "-",
+            komoditas: po.items_count ? `${po.items_count} jenis bahan pangan (${po.menu || "PO"})` : (po.menu || "-"),
+            nominal: Number(po.total_nominal || 0),
+            status: po.status_bayar || po.status_po || "Terverifikasi",
+        }));
+});
 
 const posAlokasi = [
     {
@@ -561,7 +478,7 @@ const pageTitle = computed(() => {
             <!-- 4. BKU (BUKU KAS UMUM) -->
             <KeuanganBkuTab
                 v-if="activeTab === 'bku'"
-                :bku-list="bkuList"
+                :bku-list="realBkuList"
                 :format-rupiah="formatRupiah"
                 :format-tanggal-indo="formatTanggalIndo"
             />
@@ -569,7 +486,7 @@ const pageTitle = computed(() => {
             <!-- 5. BP BANK -->
             <KeuanganBpBankTab
                 v-if="activeTab === 'bp_bank'"
-                :bp-bank-list="bpBankList"
+                :bp-bank-list="realBpBankList"
                 :format-rupiah="formatRupiah"
                 :format-tanggal-indo="formatTanggalIndo"
             />
@@ -577,7 +494,7 @@ const pageTitle = computed(() => {
             <!-- 6. BP PETTY CASH -->
             <KeuanganBpPettyCashTab
                 v-if="activeTab === 'bp_petty_cash'"
-                :bp-petty-cash-list="bpPettyCashList"
+                :bp-petty-cash-list="realBpPettyCashList"
                 :format-rupiah="formatRupiah"
                 :format-tanggal-indo="formatTanggalIndo"
             />
@@ -610,6 +527,7 @@ const pageTitle = computed(() => {
             <KeuanganLpaTab
                 v-if="activeTab === 'lpa'"
                 :summary="summary"
+                :transaksi-list="props.transaksiList || []"
                 :format-rupiah="formatRupiah"
             />
 
@@ -618,13 +536,14 @@ const pageTitle = computed(() => {
                 v-if="activeTab === 'sptj'"
                 :user="user"
                 :unit-sppg="unitSppg"
+                :pejabat-sppg="props.pejabatSppg"
                 :format-tanggal-indo="formatTanggalIndo"
             />
 
             <!-- 12. BAPSD -->
             <KeuanganBapsdTab
                 v-if="activeTab === 'bapsd'"
-                :bapsd-list="bapsdList"
+                :bapsd-list="realBapsdList"
                 :format-rupiah="formatRupiah"
                 :format-tanggal-indo="formatTanggalIndo"
             />
@@ -640,6 +559,7 @@ const pageTitle = computed(() => {
             <KeuanganLaporanHarianTab
                 v-if="activeTab === 'laporan-harian' || activeTab === 'laporan_harian'"
                 :po-list="poList"
+                :transaksi-list="props.transaksiList || []"
                 :format-rupiah="formatRupiah"
                 :format-tanggal-indo="formatTanggalIndo"
             />
@@ -648,6 +568,7 @@ const pageTitle = computed(() => {
             <KeuanganLaporanPeriodikTab
                 v-if="activeTab === 'laporan-periodik' || activeTab === 'laporan_periodik'"
                 :summary="summary"
+                :transaksi-list="props.transaksiList || []"
                 :format-rupiah="formatRupiah"
             />
 
