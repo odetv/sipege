@@ -40,6 +40,7 @@ const props = defineProps({
     petugas: { type: Array, default: () => [] },
     summary: { type: Object, default: () => ({}) },
     daftarJabatan: { type: Array, default: () => [] },
+    historyDates: { type: Object, default: () => ({}) },
     unitSppg: { type: Object, default: null },
     asOfDate: { type: String, default: null },
 });
@@ -356,6 +357,77 @@ function resetFilter() {
     selectedJkFilter.value = "all";
     selectedStatusFilter.value = "all";
 }
+
+const hasActiveFilter = computed(() =>
+    Boolean(
+        searchQuery.value.trim() ||
+            selectedJabatanFilter.value !== "all" ||
+            selectedJkFilter.value !== "all" ||
+            selectedStatusFilter.value !== "all",
+    ),
+);
+
+function isPimpinanPengawasPetugas(p) {
+    if (!p || !p.jabatan) return false;
+    const roles = parseJabatanList(p.jabatan);
+    const checkRole = (roleName) => {
+        const j = roleName.toLowerCase();
+        return (
+            j.includes("kepala sppg") ||
+            j.includes("pengawas gizi") ||
+            j.includes("pengawas keuangan")
+        );
+    };
+    return roles.length > 0
+        ? roles.some(checkRole)
+        : checkRole(String(p.jabatan));
+}
+
+const pimpinanPengawasPetugas = computed(() =>
+    filteredPetugas.value.filter((p) => isPimpinanPengawasPetugas(p)),
+);
+
+const relawanPetugas = computed(() =>
+    filteredPetugas.value.filter((p) => !isPimpinanPengawasPetugas(p)),
+);
+
+const petugasTableSections = computed(() => {
+    const rawSections = [
+        {
+            key: "pimpinan",
+            title: "Kepala SPPG & Pengawas",
+            subtitle: "Kepala SPPG, Pengawas Gizi, dan Pengawas Keuangan",
+            badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
+            emptyMessage: "Belum ada data Kepala SPPG atau Pengawas.",
+            rows: pimpinanPengawasPetugas.value,
+        },
+        {
+            key: "relawan",
+            title: "Relawan SPPG",
+            subtitle: "Personil operasional dan pelaksana lapangan SPPG",
+            badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
+            emptyMessage: "Belum ada data relawan SPPG.",
+            rows: relawanPetugas.value,
+        },
+    ];
+
+    const sections = rawSections.map((section) => {
+        const aktifCount = section.rows.filter((p) => p.status === "Aktif").length;
+        const totalCount = section.rows.length;
+        return {
+            ...section,
+            aktifCount,
+            nonaktifCount: totalCount - aktifCount,
+            totalCount,
+        };
+    });
+
+    if (hasActiveFilter.value && filteredPetugas.value.length > 0) {
+        return sections.filter((section) => section.rows.length > 0);
+    }
+
+    return sections;
+});
 
 // ─── Modal State: Form (Tambah/Edit) ──────────────────────────────────────────
 const isFormModalOpen = ref(false);
@@ -986,7 +1058,7 @@ watch(
     <Head title="Daftar Petugas - SIPEGE" />
 
     <AppLayout>
-        <Deferred :data="['petugas', 'summary', 'daftarJabatan']">
+        <Deferred :data="['petugas', 'summary', 'daftarJabatan', 'historyDates']">
             <template #fallback>
                 <DataMasterSkeleton variant="petugas" />
             </template>
@@ -1025,6 +1097,7 @@ watch(
 
             <MasterAsOfDateBar
                 :as-of-date="asOfDate"
+                :history-dates="historyDates"
                 entity-label="Petugas SPPG"
                 @change="handleAsOfDateChange"
                 @reset="handleAsOfDateChange('')"
@@ -1263,6 +1336,7 @@ watch(
                 <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
                     <span>
                         Menampilkan <b>{{ filteredPetugas.length }}</b> dari total <b>{{ petugas.length }}</b> petugas
+                        ({{ pimpinanPengawasPetugas.length }} pimpinan & pengawas, {{ relawanPetugas.length }} relawan)
                     </span>
                     <span v-if="unitSppg" class="text-slate-400">
                         Unit SPPG: <span class="font-semibold text-slate-600">{{ unitSppg.nama_sppg }}</span> ({{ unitSppg.id_sppg }})
@@ -1270,251 +1344,293 @@ watch(
                 </div>
             </div>
 
-            <!-- ─── Data Table ────────────────────────────────────────────── -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs">
-                        <thead class="bg-slate-50/75 border-b border-slate-200 text-slate-600 font-semibold text-xs">
-                            <tr>
-                                <th class="px-3.5 py-3 w-12 text-center">No</th>
-                                <th class="px-4 py-3 min-w-[200px]">Personil & NIK</th>
-                                <th class="px-4 py-3 min-w-[190px]">Jabatan & Jam Kerja</th>
-                                <th class="px-4 py-3 min-w-[170px]">Kontak Resmi</th>
-                                <th class="px-4 py-3 min-w-[150px]">Kompensasi Harian</th>
-                                <th class="px-3.5 py-3 w-24 text-center">Status</th>
-                                <th class="px-4 py-3 w-28 text-center">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 text-slate-700">
-                            <tr
-                                v-for="(p, idx) in filteredPetugas"
-                                :key="p.id"
+            <!-- ─── Data Tables (Terpisah: Kepala & Pengawas, dan Relawan) ─── -->
+            <div
+                v-if="hasActiveFilter && filteredPetugas.length === 0"
+                class="bg-white rounded-xl border border-slate-200 shadow-2xs px-4 py-12 text-center text-slate-400"
+            >
+                <div class="flex flex-col items-center justify-center gap-2">
+                    <Users class="h-8 w-8 text-slate-300 stroke-[1.5]" />
+                    <p class="text-sm font-medium text-slate-600">
+                        Tidak ada data petugas yang cocok
+                    </p>
+                    <p class="text-xs text-slate-400">
+                        Coba ubah kata kunci pencarian atau reset filter.
+                    </p>
+                    <button
+                        type="button"
+                        @click="resetFilter"
+                        class="mt-2 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                        Reset Filter
+                    </button>
+                </div>
+            </div>
+
+            <div v-else class="space-y-6">
+                <div
+                    v-for="section in petugasTableSections"
+                    :key="section.key"
+                    class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden"
+                >
+                    <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">
+                                {{ section.title }}
+                            </h2>
+                            <p class="text-[11px] text-slate-600">
+                                {{ section.subtitle }}
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-wrap tabular-nums">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                <span>Aktif: {{ section.aktifCount }}</span>
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-600 text-xs font-semibold">
+                                <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
+                                <span>Nonaktif: {{ section.nonaktifCount }}</span>
+                            </span>
+                            <span
                                 :class="[
-                                    'transition-all duration-150 group',
-                                    p.status === 'Nonaktif'
-                                        ? 'bg-slate-50/70 opacity-60 hover:opacity-95 hover:bg-slate-100/60'
-                                        : 'bg-white hover:bg-slate-50/80'
+                                    'inline-flex items-center px-2.5 py-1 rounded-md border text-xs font-semibold',
+                                    section.badgeClass
                                 ]"
                             >
-                                <!-- No -->
-                                <td class="px-3.5 py-3.5 text-center text-slate-400 font-medium text-[11px]">
-                                    {{ idx + 1 }}
-                                </td>
+                                Total: {{ section.totalCount }} orang
+                            </span>
+                        </div>
+                    </div>
 
-                                <!-- Personil & NIK -->
-                                <td class="px-4 py-3.5">
-                                    <div class="flex items-start gap-2.5">
-                                        <div
-                                            :class="[
-                                                'h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5',
-                                                p.status === 'Nonaktif'
-                                                    ? 'bg-slate-100 text-slate-400 border border-slate-200'
-                                                    : (p.jenis_kelamin === 'L'
-                                                        ? 'bg-blue-50 text-blue-600 border border-blue-200'
-                                                        : 'bg-rose-50 text-rose-600 border border-rose-200')
-                                            ]"
-                                        >
-                                            {{ p.nama ? p.nama.charAt(0).toUpperCase() : 'P' }}
-                                        </div>
-                                        <div class="min-w-0">
-                                            <div class="flex items-center gap-1.5 flex-wrap">
-                                                <button
-                                                    type="button"
-                                                    @click="openDetailModal(p)"
-                                                    :class="[
-                                                        'font-bold hover:text-primary transition-colors text-left truncate cursor-pointer',
-                                                        p.status === 'Nonaktif' ? 'text-slate-600' : 'text-slate-900'
-                                                    ]"
-                                                >
-                                                    {{ p.nama }}
-                                                </button>
-                                                <span
-                                                    :class="[
-                                                        'text-[9.5px] px-1.5 py-0.5 rounded font-semibold',
-                                                        p.status === 'Nonaktif'
-                                                            ? 'bg-slate-100 text-slate-400 border border-slate-200'
-                                                            : (p.jenis_kelamin === 'L' ? 'bg-blue-50 text-blue-700' : 'bg-rose-50 text-rose-700')
-                                                    ]"
-                                                >
-                                                    {{ p.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan' }}
-                                                </span>
-                                            </div>
-                                            <div class="text-[11px] text-slate-400 font-mono tracking-tight mt-0.5">
-                                                NIK: {{ p.nik }}
-                                            </div>
-                                            <div class="text-[10.5px] text-slate-500 mt-0.5">
-                                                {{ p.tempat_lahir }}, {{ formatDateIndo(p.tanggal_lahir) }}
-                                                <span v-if="p.umur" class="text-slate-400">({{ p.umur }} th)</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </td>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50/75 border-b border-slate-200 text-slate-600 font-semibold text-xs">
+                                <tr>
+                                    <th class="px-3.5 py-3 w-12 text-center">No</th>
+                                    <th class="px-4 py-3 min-w-[200px]">Personil & NIK</th>
+                                    <th class="px-4 py-3 min-w-[190px]">Jabatan & Jam Kerja</th>
+                                    <th class="px-4 py-3 min-w-[170px]">Kontak Resmi</th>
+                                    <th class="px-4 py-3 min-w-[150px]">Kompensasi Harian</th>
+                                    <th class="px-3.5 py-3 w-24 text-center">Status</th>
+                                    <th class="px-4 py-3 w-28 text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-slate-700">
+                                <tr
+                                    v-for="(p, idx) in section.rows"
+                                    :key="p.id"
+                                    :class="[
+                                        'transition-all duration-150 group',
+                                        p.status === 'Nonaktif'
+                                            ? 'bg-slate-50/70 opacity-60 hover:opacity-95 hover:bg-slate-100/60'
+                                            : 'bg-white hover:bg-slate-50/80'
+                                    ]"
+                                >
+                                    <!-- No -->
+                                    <td class="px-3.5 py-3.5 text-center text-slate-400 font-medium text-[11px]">
+                                        {{ idx + 1 }}
+                                    </td>
 
-                                <!-- Jabatan & Jam Kerja -->
-                                <td class="px-4 py-3.5">
-                                    <div class="space-y-1.5">
-                                        <div class="flex flex-wrap gap-1">
-                                            <span
-                                                v-for="jab in parseJabatanList(p.jabatan)"
-                                                :key="jab"
+                                    <!-- Personil & NIK -->
+                                    <td class="px-4 py-3.5">
+                                        <div class="flex items-start gap-2.5">
+                                            <div
                                                 :class="[
-                                                    'inline-flex items-center px-2 py-0.5 rounded-md text-[11px] border font-medium',
-                                                    getJabatanBadgeClass(jab)
+                                                    'h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5',
+                                                    p.status === 'Nonaktif'
+                                                        ? 'bg-slate-100 text-slate-400 border border-slate-200'
+                                                        : (p.jenis_kelamin === 'L'
+                                                            ? 'bg-blue-50 text-blue-600 border border-blue-200'
+                                                            : 'bg-rose-50 text-rose-600 border border-rose-200')
                                                 ]"
                                             >
-                                                {{ jab }}
-                                            </span>
+                                                {{ p.nama ? p.nama.charAt(0).toUpperCase() : 'P' }}
+                                            </div>
+                                            <div class="min-w-0">
+                                                <div class="flex items-center gap-1.5 flex-wrap">
+                                                    <button
+                                                        type="button"
+                                                        @click="openDetailModal(p)"
+                                                        :class="[
+                                                            'font-bold hover:text-primary transition-colors text-left truncate cursor-pointer',
+                                                            p.status === 'Nonaktif' ? 'text-slate-600' : 'text-slate-900'
+                                                        ]"
+                                                    >
+                                                        {{ p.nama }}
+                                                    </button>
+                                                    <span
+                                                        :class="[
+                                                            'text-[9.5px] px-1.5 py-0.5 rounded font-semibold',
+                                                            p.status === 'Nonaktif'
+                                                                ? 'bg-slate-100 text-slate-400 border border-slate-200'
+                                                                : (p.jenis_kelamin === 'L' ? 'bg-blue-50 text-blue-700' : 'bg-rose-50 text-rose-700')
+                                                        ]"
+                                                    >
+                                                        {{ p.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan' }}
+                                                    </span>
+                                                </div>
+                                                <div class="text-[11px] text-slate-400 font-mono tracking-tight mt-0.5">
+                                                    NIK: {{ p.nik }}
+                                                </div>
+                                                <div class="text-[10.5px] text-slate-500 mt-0.5">
+                                                    {{ p.tempat_lahir }}, {{ formatDateIndo(p.tanggal_lahir) }}
+                                                    <span v-if="p.umur" class="text-slate-400">({{ p.umur }} th)</span>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div class="flex items-center gap-1.5 text-[11px] text-slate-600">
-                                            <Clock class="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                                            <span class="font-medium whitespace-pre-line leading-relaxed">
-                                                {{ p.jam_kerja }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </td>
+                                    </td>
 
-                                <!-- Kontak Resmi & Rekening -->
-                                <td class="px-4 py-3.5">
-                                    <div class="space-y-1">
-                                        <a
-                                            v-if="p.no_telp"
-                                            :href="`https://wa.me/${p.no_telp}`"
-                                            target="_blank"
-                                            class="inline-flex items-center gap-1.5 text-xs text-slate-700 hover:text-emerald-600 transition-colors font-mono"
-                                        >
-                                            <Phone class="h-3 w-3 text-emerald-500 shrink-0" />
-                                            <span>+{{ p.no_telp }}</span>
-                                        </a>
-                                        <div v-if="p.email" class="flex items-center gap-1.5 text-[11px] text-slate-500 truncate max-w-[180px]">
-                                            <Mail class="h-3 w-3 text-slate-400 shrink-0" />
-                                            <span class="truncate" :title="p.email">{{ p.email }}</span>
+                                    <!-- Jabatan & Jam Kerja -->
+                                    <td class="px-4 py-3.5">
+                                        <div class="space-y-1.5">
+                                            <div class="flex flex-wrap gap-1">
+                                                <span
+                                                    v-for="jab in parseJabatanList(p.jabatan)"
+                                                    :key="jab"
+                                                    :class="[
+                                                        'inline-flex items-center px-2 py-0.5 rounded-md text-[11px] border font-medium',
+                                                        getJabatanBadgeClass(jab)
+                                                    ]"
+                                                >
+                                                    {{ jab }}
+                                                </span>
+                                            </div>
+                                            <div class="flex items-center gap-1.5 text-[11px] text-slate-600">
+                                                <Clock class="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                                <span class="font-medium whitespace-pre-line leading-relaxed">
+                                                    {{ p.jam_kerja }}
+                                                </span>
+                                            </div>
                                         </div>
-                                        <div
-                                            v-if="p.nomor_rekening"
-                                            class="flex items-center gap-1 text-[10.5px] text-slate-600 font-mono pt-1 border-t border-slate-100"
-                                            :title="`Bank ${p.jenis_bank || 'BNI'} - ${p.nomor_rekening}`"
-                                        >
-                                            <CreditCard class="h-3 w-3 text-emerald-600 shrink-0" />
-                                            <span class="font-bold text-slate-700">{{ p.jenis_bank || 'BNI' }}:</span>
-                                            <span class="text-slate-800 font-medium">{{ p.nomor_rekening }}</span>
-                                        </div>
-                                    </div>
-                                </td>
+                                    </td>
 
-                                <!-- Kompensasi Harian -->
-                                <td class="px-4 py-3.5">
-                                    <div class="space-y-0.5 text-[11px]">
-                                        <div class="flex items-center justify-between gap-2">
-                                            <span class="text-slate-400">BGN:</span>
-                                            <span class="font-semibold text-slate-800">{{ formatRupiah(p.gaji_harian_bgn) }}</span>
+                                    <!-- Kontak Resmi & Rekening -->
+                                    <td class="px-4 py-3.5">
+                                        <div class="space-y-1">
+                                            <a
+                                                v-if="p.no_telp"
+                                                :href="`https://wa.me/${p.no_telp}`"
+                                                target="_blank"
+                                                class="inline-flex items-center gap-1.5 text-xs text-slate-700 hover:text-emerald-600 transition-colors font-mono"
+                                            >
+                                                <Phone class="h-3 w-3 text-emerald-500 shrink-0" />
+                                                <span>+{{ p.no_telp }}</span>
+                                            </a>
+                                            <div v-if="p.email" class="flex items-center gap-1.5 text-[11px] text-slate-500 truncate max-w-[180px]">
+                                                <Mail class="h-3 w-3 text-slate-400 shrink-0" />
+                                                <span class="truncate" :title="p.email">{{ p.email }}</span>
+                                            </div>
+                                            <div
+                                                v-if="p.nomor_rekening"
+                                                class="flex items-center gap-1 text-[10.5px] text-slate-600 font-mono pt-1 border-t border-slate-100"
+                                                :title="`Bank ${p.jenis_bank || 'BNI'} - ${p.nomor_rekening}`"
+                                            >
+                                                <CreditCard class="h-3 w-3 text-emerald-600 shrink-0" />
+                                                <span class="font-bold text-slate-700">{{ p.jenis_bank || 'BNI' }}:</span>
+                                                <span class="text-slate-800 font-medium">{{ p.nomor_rekening }}</span>
+                                            </div>
                                         </div>
-                                        <div v-if="p.bonus_harian_mitra > 0" class="flex items-center justify-between gap-2 text-amber-700">
-                                            <span class="text-amber-500">Bonus:</span>
-                                            <span class="font-semibold">+{{ formatRupiah(p.bonus_harian_mitra) }}</span>
-                                        </div>
-                                        <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400 pt-0.5 border-t border-slate-100">
-                                            <span>BPJS TK:</span>
-                                            <span>{{ formatRupiah(p.iuran_bpjs_tk) }}</span>
-                                        </div>
-                                    </div>
-                                </td>
+                                    </td>
 
-                                <!-- Status (Hanya Aktif / Nonaktif) -->
-                                <td class="px-3.5 py-3.5 text-center">
-                                    <span
-                                        :class="[
-                                            'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold border',
-                                            p.status === 'Aktif'
-                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                : 'bg-slate-100 text-slate-500 border-slate-300'
-                                        ]"
-                                    >
+                                    <!-- Kompensasi Harian -->
+                                    <td class="px-4 py-3.5">
+                                        <div class="space-y-0.5 text-[11px]">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span class="text-slate-400">BGN:</span>
+                                                <span class="font-semibold text-slate-800">{{ formatRupiah(p.gaji_harian_bgn) }}</span>
+                                            </div>
+                                            <div v-if="p.bonus_harian_mitra > 0" class="flex items-center justify-between gap-2 text-amber-700">
+                                                <span class="text-amber-500">Bonus:</span>
+                                                <span class="font-semibold">+{{ formatRupiah(p.bonus_harian_mitra) }}</span>
+                                            </div>
+                                            <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400 pt-0.5 border-t border-slate-100">
+                                                <span>BPJS TK:</span>
+                                                <span>{{ formatRupiah(p.iuran_bpjs_tk) }}</span>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <!-- Status (Hanya Aktif / Nonaktif) -->
+                                    <td class="px-3.5 py-3.5 text-center">
                                         <span
                                             :class="[
-                                                'h-1.5 w-1.5 rounded-full',
-                                                p.status === 'Aktif' ? 'bg-emerald-500' : 'bg-slate-400'
+                                                'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold border',
+                                                p.status === 'Aktif'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                    : 'bg-slate-100 text-slate-500 border-slate-300'
                                             ]"
-                                        ></span>
-                                        {{ p.status }}
-                                    </span>
-                                </td>
-
-                                <!-- Aksi -->
-                                <td class="px-4 py-3.5 text-center">
-                                    <div class="flex items-center justify-center gap-1">
-                                        <button
-                                            v-if="!asOfDate"
-                                            type="button"
-                                            @click="openHistoryModal(p)"
-                                            aria-label="Riwayat perubahan petugas"
-                                            title="Riwayat Perubahan"
-                                            class="p-1.5 rounded-md hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer"
                                         >
-                                            <History class="h-3.5 w-3.5" />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            @click="openDetailModal(p)"
-                                            aria-label="Lihat detail profil petugas"
-                                            title="Lihat Detail Profil"
-                                            class="p-1.5 rounded-md hover:bg-slate-100 text-slate-600 hover:text-slate-800 transition-colors cursor-pointer"
-                                        >
-                                            <Eye class="h-3.5 w-3.5" />
-                                        </button>
-                                        <button
-                                            v-if="!asOfDate"
-                                            type="button"
-                                            @click="openEditModal(p)"
-                                            aria-label="Edit data petugas"
-                                            title="Edit Data Petugas"
-                                            class="p-1.5 rounded-md hover:bg-blue-50 text-blue-600 transition-colors cursor-pointer"
-                                        >
-                                            <Pencil class="h-3.5 w-3.5" />
-                                        </button>
-                                        <button
-                                            v-if="!asOfDate && !isKepalaSppgPetugas(p)"
-                                            type="button"
-                                            @click="confirmDelete(p)"
-                                            aria-label="Arsipkan petugas"
-                                            title="Arsipkan Petugas"
-                                            class="p-1.5 rounded-md hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
-                                        >
-                                            <Trash2 class="h-3.5 w-3.5" />
-                                        </button>
-                                        <span
-                                            v-else-if="!asOfDate"
-                                            title="Petugas Kepala SPPG adalah pemilik utama dan tidak dapat dihapus"
-                                            class="p-1.5 rounded-md text-slate-300 cursor-not-allowed inline-flex items-center justify-center"
-                                        >
-                                            <Lock class="h-3.5 w-3.5 text-slate-400" />
+                                            <span
+                                                :class="[
+                                                    'h-1.5 w-1.5 rounded-full',
+                                                    p.status === 'Aktif' ? 'bg-emerald-500' : 'bg-slate-400'
+                                                ]"
+                                            ></span>
+                                            {{ p.status }}
                                         </span>
-                                    </div>
-                                </td>
-                            </tr>
+                                    </td>
 
-                            <tr v-if="filteredPetugas.length === 0">
-                                <td colspan="7" class="px-4 py-12 text-center text-slate-400">
-                                    <div class="flex flex-col items-center justify-center gap-2">
-                                        <Users class="h-8 w-8 text-slate-300 stroke-[1.5]" />
-                                        <p class="text-sm font-medium text-slate-600">
-                                            Tidak ada data petugas yang cocok
-                                        </p>
-                                        <p class="text-xs text-slate-400">
-                                            Coba ubah kata kunci pencarian atau reset filter.
-                                        </p>
-                                        <button
-                                            type="button"
-                                            @click="resetFilter"
-                                            class="mt-2 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                                        >
-                                            Reset Filter
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+                                    <!-- Aksi -->
+                                    <td class="px-4 py-3.5 text-center">
+                                        <div class="flex items-center justify-center gap-1">
+                                            <button
+                                                v-if="!asOfDate"
+                                                type="button"
+                                                @click="openHistoryModal(p)"
+                                                aria-label="Riwayat perubahan petugas"
+                                                title="Riwayat Perubahan"
+                                                class="p-1.5 rounded-md hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer"
+                                            >
+                                                <History class="h-3.5 w-3.5" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="openDetailModal(p)"
+                                                aria-label="Lihat detail profil petugas"
+                                                title="Lihat Detail Profil"
+                                                class="p-1.5 rounded-md hover:bg-slate-100 text-slate-600 hover:text-slate-800 transition-colors cursor-pointer"
+                                            >
+                                                <Eye class="h-3.5 w-3.5" />
+                                            </button>
+                                            <button
+                                                v-if="!asOfDate"
+                                                type="button"
+                                                @click="openEditModal(p)"
+                                                aria-label="Edit data petugas"
+                                                title="Edit Data Petugas"
+                                                class="p-1.5 rounded-md hover:bg-blue-50 text-blue-600 transition-colors cursor-pointer"
+                                            >
+                                                <Pencil class="h-3.5 w-3.5" />
+                                            </button>
+                                            <button
+                                                v-if="!asOfDate && !isKepalaSppgPetugas(p)"
+                                                type="button"
+                                                @click="confirmDelete(p)"
+                                                aria-label="Arsipkan petugas"
+                                                title="Arsipkan Petugas"
+                                                class="p-1.5 rounded-md hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
+                                            >
+                                                <Trash2 class="h-3.5 w-3.5" />
+                                            </button>
+                                            <span
+                                                v-else-if="!asOfDate"
+                                                title="Petugas Kepala SPPG adalah pemilik utama dan tidak dapat dihapus"
+                                                class="p-1.5 rounded-md text-slate-300 cursor-not-allowed inline-flex items-center justify-center"
+                                            >
+                                                <Lock class="h-3.5 w-3.5 text-slate-400" />
+                                            </span>
+                                        </div>
+                                    </td>
+                                </tr>
+
+                                <tr v-if="section.rows.length === 0">
+                                    <td colspan="7" class="px-4 py-8 text-center text-slate-500 text-xs">
+                                        {{ section.emptyMessage }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

@@ -49,8 +49,13 @@ class PetugasController extends Controller
             ];
 
             $daftarJabatan = [];
+            $historyDates = [];
 
             if ($unitSppg) {
+                $historyDates = MasterHistoryService::historyDateSummary(
+                    \App\Models\PetugasHistory::class,
+                    $unitSppg->id
+                );
                 if ($asOfDate) {
                     $histGrouped = \App\Models\PetugasHistory::where('unit_sppg_id', $unitSppg->id)
                         ->with('changedByUser:id,nama')
@@ -98,6 +103,7 @@ class PetugasController extends Controller
                 'petugas' => $petugas,
                 'summary' => $summary,
                 'daftarJabatan' => $daftarJabatan,
+                'historyDates' => $historyDates,
             ];
         };
 
@@ -105,6 +111,7 @@ class PetugasController extends Controller
             'petugas' => Inertia::defer(fn () => $resolve()['petugas']),
             'summary' => Inertia::defer(fn () => $resolve()['summary']),
             'daftarJabatan' => Inertia::defer(fn () => $resolve()['daftarJabatan']),
+            'historyDates' => Inertia::defer(fn () => $resolve()['historyDates']),
             'unitSppg' => $unitSppg,
             'asOfDate' => $asOfDate,
         ]);

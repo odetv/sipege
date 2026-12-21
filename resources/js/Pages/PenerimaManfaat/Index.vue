@@ -51,6 +51,10 @@ const props = defineProps({
         type: String,
         default: null,
     },
+    historyDates: {
+        type: Object,
+        default: () => ({}),
+    },
     stats: {
         type: Object,
         default: () => ({
@@ -539,7 +543,7 @@ function executeDelete() {
     >
         <Head title="Daftar KPM - SIPEGE" />
 
-        <Deferred :data="['kelompokList', 'stats']">
+        <Deferred :data="['kelompokList', 'stats', 'historyDates']">
             <template #fallback>
                 <DataMasterSkeleton variant="penerima-manfaat" />
             </template>
@@ -570,6 +574,7 @@ function executeDelete() {
             <!-- Ringkasan Utama Metric Cards -->
             <MasterAsOfDateBar
                 :as-of-date="asOfDate"
+                :history-dates="historyDates"
                 entity-label="Kelompok Penerima Manfaat"
                 @change="handleAsOfDateChange"
                 @reset="handleAsOfDateChange('')"

@@ -28,6 +28,32 @@ class MasterHistoryService
     }
 
     /**
+     * Ambil ringkasan tanggal yang memiliki catatan riwayat perubahan (Y-m-d => jumlah).
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $historyModelClass
+     * @return array<string, int>
+     */
+    public static function historyDateSummary(string $historyModelClass, int $unitId): array
+    {
+        return $historyModelClass::where('unit_sppg_id', $unitId)
+            ->select('berlaku_mulai')
+            ->selectRaw('COUNT(*) as total')
+            ->groupBy('berlaku_mulai')
+            ->orderByDesc('berlaku_mulai')
+            ->get()
+            ->mapWithKeys(function ($row) {
+                $raw = $row->getRawOriginal('berlaku_mulai') ?? $row->berlaku_mulai;
+                $dateStr = $raw instanceof Carbon
+                    ? $raw->format('Y-m-d')
+                    : substr((string) $raw, 0, 10);
+
+                return [$dateStr => (int) $row->total];
+            })
+            ->filter(fn ($count, $date) => $date !== '')
+            ->all();
+    }
+
+    /**
      * Bangun payload snapshot lengkap untuk entitas Petugas.
      */
     public static function buildPetugasSnapshot(Petugas $p): array

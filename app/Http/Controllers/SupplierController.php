@@ -35,6 +35,7 @@ class SupplierController extends Controller
             }
 
             $suppliers = [];
+            $historyDates = [];
             $summary = [
                 'total_supplier' => 0,
                 'total_aktif' => 0,
@@ -45,6 +46,10 @@ class SupplierController extends Controller
             ];
 
             if ($unitSppg) {
+                $historyDates = MasterHistoryService::historyDateSummary(
+                    \App\Models\SupplierHistory::class,
+                    $unitSppg->id
+                );
                 if ($asOfDate) {
                     $poCounts = \App\Models\PurchaseOrder::where('unit_sppg_id', $unitSppg->id)
                         ->whereNotNull('supplier_id')
@@ -131,12 +136,17 @@ class SupplierController extends Controller
                 });
             }
 
-            return $memo = ['suppliers' => $suppliers, 'summary' => $summary];
+            return $memo = [
+                'suppliers' => $suppliers,
+                'summary' => $summary,
+                'historyDates' => $historyDates,
+            ];
         };
 
         return Inertia::render('Supplier/Index', [
             'suppliers' => Inertia::defer(fn () => $resolve()['suppliers']),
             'summary' => Inertia::defer(fn () => $resolve()['summary']),
+            'historyDates' => Inertia::defer(fn () => $resolve()['historyDates']),
             'unitSppg' => $unitSppg,
             'asOfDate' => $asOfDate,
         ]);

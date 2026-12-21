@@ -38,24 +38,6 @@ defineProps({
                 <div class="h-9 w-32 rounded-xl bg-slate-200/80"></div>
             </div>
         </div>
-
-        <!-- 2. METRIC CARDS (4 KOLOM) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div
-                v-for="i in 4"
-                :key="i"
-                class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-3"
-            >
-                <div class="flex items-center justify-between">
-                    <div class="h-3.5 w-24 rounded bg-slate-200/80"></div>
-                    <div class="w-9 h-9 rounded-xl bg-slate-100"></div>
-                </div>
-                <div class="space-y-1.5">
-                    <div class="h-6 w-32 rounded bg-slate-200/90"></div>
-                    <div class="h-3 w-40 rounded bg-slate-100"></div>
-                </div>
-            </div>
-        </div>
         </template>
 
         <!-- 3. KEUANGAN SUMMARY BAR -->

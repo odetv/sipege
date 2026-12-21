@@ -148,9 +148,15 @@ class KelompokPenerimaManfaatController extends Controller
                 'total_porsi_besar_nonaktif' => (int) $allKelompokNonaktif->sum('total_porsi_besar'),
             ];
 
+            $historyDates = MasterHistoryService::historyDateSummary(
+                \App\Models\KelompokPenerimaManfaatHistory::class,
+                $unitSppg->id
+            );
+
             return $memoPayload = [
                 'kelompokList' => $kelompokList,
                 'summary' => $summary,
+                'historyDates' => $historyDates,
             ];
         };
 
@@ -160,6 +166,7 @@ class KelompokPenerimaManfaatController extends Controller
             'kelompokList' => Inertia::defer(fn () => $resolvePayload()['kelompokList']),
             'stats' => Inertia::defer(fn () => $resolvePayload()['summary']),
             'summary' => Inertia::defer(fn () => $resolvePayload()['summary']),
+            'historyDates' => Inertia::defer(fn () => $resolvePayload()['historyDates']),
             'asOfDate' => $asOfDate,
             'filters' => [
                 'search' => $request->input('search', ''),

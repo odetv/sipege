@@ -757,22 +757,27 @@ function doDelete() {
                                 Pilihan Tampilan Periode Ini di List / Dropdown Pilihan: <span class="text-rose-500">*</span>
                             </label>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Pilihan tampilan periode di dropdown">
                                 <!-- Opsi 1: Tampilkan di List -->
                                 <label
-                                    class="flex items-start gap-3 p-3.5 rounded-2xl border cursor-pointer transition-all"
+                                    class="flex items-start gap-3 p-3.5 rounded-2xl border cursor-pointer transition-all focus-within:ring-2 focus-within:ring-emerald-400"
                                     :class="formPenyesuaian.tampilkan_di_list ? 'bg-emerald-50/80 border-emerald-400 ring-2 ring-emerald-200' : 'bg-slate-50 border-slate-200 hover:bg-slate-100/70'"
                                 >
                                     <input
                                         type="radio"
                                         :value="true"
                                         v-model="formPenyesuaian.tampilkan_di_list"
-                                        class="mt-1 text-emerald-600 focus:ring-emerald-500 shrink-0"
+                                        class="sr-only"
                                     />
+                                    <div
+                                        class="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors"
+                                        :class="formPenyesuaian.tampilkan_di_list ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-white text-slate-600 border border-slate-200'"
+                                    >
+                                        <Eye class="h-4 w-4" aria-hidden="true" />
+                                    </div>
                                     <div>
-                                        <p class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
-                                            <Eye class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                                            <span>Tampilkan di List Periode</span>
+                                        <p class="font-bold text-slate-900 text-xs sm:text-sm">
+                                            Tampilkan di List Periode
                                         </p>
                                         <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
                                             Periode penyesuaian ini akan muncul di daftar pilihan (dropdown) seluruh aplikasi (Work Order, Rekap Distribusi, Kas & Bank, Laporan, dll.).
@@ -782,19 +787,24 @@ function doDelete() {
 
                                 <!-- Opsi 2: Sembunyikan dari Dropdown -->
                                 <label
-                                    class="flex items-start gap-3 p-3.5 rounded-2xl border cursor-pointer transition-all"
+                                    class="flex items-start gap-3 p-3.5 rounded-2xl border cursor-pointer transition-all focus-within:ring-2 focus-within:ring-amber-400"
                                     :class="!formPenyesuaian.tampilkan_di_list ? 'bg-amber-50/80 border-amber-400 ring-2 ring-amber-200' : 'bg-slate-50 border-slate-200 hover:bg-slate-100/70'"
                                 >
                                     <input
                                         type="radio"
                                         :value="false"
                                         v-model="formPenyesuaian.tampilkan_di_list"
-                                        class="mt-1 text-amber-600 focus:ring-amber-500 shrink-0"
+                                        class="sr-only"
                                     />
+                                    <div
+                                        class="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors"
+                                        :class="!formPenyesuaian.tampilkan_di_list ? 'bg-amber-100 text-amber-700 border border-amber-200' : 'bg-white text-slate-600 border border-slate-200'"
+                                    >
+                                        <EyeOff class="h-4 w-4" aria-hidden="true" />
+                                    </div>
                                     <div>
-                                        <p class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
-                                            <EyeOff class="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                                            <span>Sembunyikan dari Dropdown</span>
+                                        <p class="font-bold text-slate-900 text-xs sm:text-sm">
+                                            Sembunyikan dari Dropdown
                                         </p>
                                         <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
                                             Periode penyesuaian ini disembunyikan dari pilihan dropdown harian agar tetap ringkas, namun nomor urut & riwayatnya tetap tercatat.

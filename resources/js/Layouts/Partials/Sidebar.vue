@@ -692,7 +692,7 @@ function closeMobile() {
             >
                 <p
                     :class="[
-                        'px-3 text-xs font-bold text-slate-600 mb-2 transition-opacity',
+                        'px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 transition-opacity',
                         isCollapsed ? 'block lg:hidden' : 'block',
                     ]"
                 >
@@ -1048,7 +1048,7 @@ function closeMobile() {
                     ></div>
                     <p
                         :class="[
-                            'px-3 text-xs font-bold text-slate-600 mb-2 transition-opacity',
+                            'px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 transition-opacity',
                             isCollapsed ? 'block lg:hidden' : 'block',
                         ]"
                     >
@@ -1759,7 +1759,7 @@ function closeMobile() {
                     ></div>
                     <p
                         :class="[
-                            'px-3 text-xs font-bold text-slate-600 mb-2 transition-opacity',
+                            'px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 transition-opacity',
                             isCollapsed ? 'block lg:hidden' : 'block',
                         ]"
                     >
@@ -1863,7 +1863,7 @@ function closeMobile() {
                         ></div>
                         <p
                             :class="[
-                                'px-3 text-[10px] font-bold uppercase tracking-wider text-indigo-600 mb-2 transition-opacity flex items-center justify-between',
+                                'px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 transition-opacity flex items-center justify-between',
                                 isCollapsed ? 'block lg:hidden' : 'block',
                             ]"
                         >

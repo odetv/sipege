@@ -5,7 +5,6 @@ import AppLayout from "@/Layouts/AppLayout.vue";
 import DashboardSkeleton from "@/Components/Skeletons/DashboardSkeleton.vue";
 
 import DashboardHeroBanner from "@/Pages/Dashboard/Partials/DashboardHeroBanner.vue";
-import DashboardMetricCards from "@/Pages/Dashboard/Partials/DashboardMetricCards.vue";
 import DashboardKeuanganSummaryBar from "@/Pages/Dashboard/Partials/DashboardKeuanganSummaryBar.vue";
 import DashboardNavTabs from "@/Pages/Dashboard/Partials/DashboardNavTabs.vue";
 import DashboardUnitTab from "@/Pages/Dashboard/Partials/DashboardUnitTab.vue";
@@ -187,13 +186,6 @@ function switchTab(tab) {
             :user="user"
             :unit-sppg="unitSppg"
             :full-name="fullName"
-            :status-variant="statusVariant"
-        />
-
-        <!-- Metric Stat Cards -->
-        <DashboardMetricCards
-            :user="user"
-            :unit-sppg="unitSppg"
             :status-variant="statusVariant"
         />
 

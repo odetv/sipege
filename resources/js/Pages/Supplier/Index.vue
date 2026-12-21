@@ -51,6 +51,7 @@ import {
 const props = defineProps({
     suppliers: { type: Array, default: () => [] },
     summary: { type: Object, default: () => ({}) },
+    historyDates: { type: Object, default: () => ({}) },
     unitSppg: { type: Object, default: null },
     asOfDate: { type: String, default: null },
 });
@@ -1094,7 +1095,7 @@ onUnmounted(() => {
     >
         <Head title="Supplier - SIPEGE" />
 
-        <Deferred :data="['suppliers', 'summary']">
+        <Deferred :data="['suppliers', 'summary', 'historyDates']">
             <template #fallback>
                 <DataMasterSkeleton variant="supplier" />
             </template>
@@ -1171,6 +1172,7 @@ onUnmounted(() => {
 
             <MasterAsOfDateBar
                 :as-of-date="asOfDate"
+                :history-dates="historyDates"
                 entity-label="Supplier Rekanan"
                 @change="handleAsOfDateChange"
                 @reset="handleAsOfDateChange('')"

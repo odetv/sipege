@@ -166,10 +166,10 @@ async function removeUnitPhoto() {
 <template>
     <!-- Welcome Hero Banner -->
     <div
-        class="rounded-2xl bg-gradient-to-br from-sky-100 via-sky-50 to-white border border-sky-200 shadow-2xs p-6 sm:p-8 text-slate-900 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center mb-6"
+        class="rounded-2xl bg-gradient-to-br from-sky-100 via-sky-50 to-white border border-sky-200 shadow-2xs p-6 sm:p-8 text-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-6"
     >
-        <!-- Sisi Kiri: Info Pengguna & Hak Akses (col-span-7) -->
-        <div class="lg:col-span-7 space-y-4">
+        <!-- Sisi Kiri: Info Pengguna & Hak Akses -->
+        <div class="flex-1 min-w-0 space-y-4">
             <div class="space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
                     <Badge
@@ -196,37 +196,41 @@ async function removeUnitPhoto() {
                 </p>
             </div>
 
-            <!-- Info Hak Akses & Registrasi -->
+            <!-- Info Hak Akses, Registrasi & Pembaruan -->
             <div
-                class="grid grid-cols-2 gap-4 pt-3 border-t border-sky-200/80 max-w-md"
+                class="flex flex-wrap items-start gap-x-6 gap-y-3 pt-3 border-t border-sky-200/80"
             >
-                <div>
-                    <p
-                        class="text-xs text-slate-700 font-medium"
-                    >
+                <div class="shrink-0">
+                    <p class="text-xs text-slate-700 font-medium">
                         Hak Akses
                     </p>
                     <p
-                        class="text-sm font-bold text-slate-900 mt-0.5 uppercase"
+                        class="text-sm font-bold text-slate-900 mt-0.5 uppercase whitespace-nowrap"
                     >
                         {{ user.role || "-" }}
                     </p>
                 </div>
-                <div>
-                    <p
-                        class="text-xs text-slate-700 font-medium"
-                    >
+                <div class="shrink-0">
+                    <p class="text-xs text-slate-700 font-medium">
                         Terdaftar Pada
                     </p>
-                    <p class="text-xs font-semibold text-slate-800 mt-0.5">
+                    <p class="text-xs font-semibold text-slate-800 mt-0.5 whitespace-nowrap">
                         {{ formatTanggalWaktuIndo(user.created_at) }}
+                    </p>
+                </div>
+                <div class="shrink-0">
+                    <p class="text-xs text-slate-700 font-medium">
+                        Diperbaharui Pada
+                    </p>
+                    <p class="text-xs font-semibold text-slate-800 mt-0.5 whitespace-nowrap">
+                        {{ formatTanggalWaktuIndo(user.updated_at || user.created_at) }}
                     </p>
                 </div>
             </div>
         </div>
 
-        <!-- Sisi Kanan: Foto Unit SPPG Rasio 4:3 (col-span-5) -->
-        <div class="lg:col-span-5 w-full flex flex-col items-stretch lg:items-end gap-1.5">
+        <!-- Sisi Kanan: Foto Unit SPPG Rasio 4:3 -->
+        <div class="w-full lg:w-[280px] shrink-0 flex flex-col items-stretch lg:items-end gap-1.5">
             <input
                 ref="fileInputRef"
                 type="file"
