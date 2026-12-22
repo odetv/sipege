@@ -236,7 +236,7 @@ export async function generatePenerimaanHarianPdf({
     const instansi1 = String(
         kopConfig?.nama_instansi_1 ||
             unitSppg?.nama ||
-            "SPPG BULELENG SUKASADA TEGALLINGGAH",
+            "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)",
     ).toUpperCase();
     doc.text(instansi1, centerX, y + 4.5, { align: "center", maxWidth: textMaxW });
 
@@ -246,9 +246,11 @@ export async function generatePenerimaanHarianPdf({
     const instansi2 = String(
         kopConfig?.nama_instansi_2 ||
             unitSppg?.nama_yayasan ||
-            "YAYASAN PESANTREN MIFTAHUL ULUM",
+            "",
     ).toUpperCase();
-    doc.text(instansi2, centerX, y + 9.5, { align: "center", maxWidth: textMaxW });
+    if (instansi2) {
+        doc.text(instansi2, centerX, y + 9.5, { align: "center", maxWidth: textMaxW });
+    }
 
     doc.setFont("times", "normal");
     doc.setFontSize(8.5);
@@ -256,8 +258,10 @@ export async function generatePenerimaanHarianPdf({
     const alamatKop =
         kopConfig?.alamat_lengkap ||
         unitSppg?.alamat_lengkap ||
-        "Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali";
-    doc.text(alamatKop, centerX, y + 14, { align: "center", maxWidth: textMaxW });
+        "";
+    if (alamatKop) {
+        doc.text(alamatKop, centerX, y + 14, { align: "center", maxWidth: textMaxW });
+    }
 
     const contactParts = [];
     if (kopConfig?.email) contactParts.push(`E-mail: ${kopConfig.email}`);
@@ -544,7 +548,7 @@ export async function generatePenerimaanHarianPdf({
     }
 
     const kotaLokasi =
-        kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || "Buleleng";
+        kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || "-";
 
     const namaPengawasKeu = findPetugasNameByRoles(petugasList, [
         (j) => j === "pengawas keuangan" || j.includes("pengawas keuangan"),

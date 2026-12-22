@@ -113,6 +113,8 @@ const form = useForm({
     id_sppg: "",
     kode_sppg: "",
     unit_nama: "",
+    unit_email: "",
+    nama_yayasan: "",
     status: "Belum Operasional",
     tanggal_operasional: "",
     unit_provinsi: "",
@@ -610,6 +612,16 @@ function validateStep2() {
         errors.unit_nama = "Nama unit SPPG wajib diisi.";
     }
 
+    if (!form.unit_email || !form.unit_email.trim()) {
+        errors.unit_email = "Email resmi unit SPPG wajib diisi.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.unit_email.trim())) {
+        errors.unit_email = "Format email resmi unit SPPG tidak valid.";
+    }
+
+    if (!form.nama_yayasan || !form.nama_yayasan.trim()) {
+        errors.nama_yayasan = "Nama yayasan / mitra pengelola wajib diisi.";
+    }
+
     if (!form.status) {
         errors.status = "Pilih status operasional unit SPPG.";
     }
@@ -732,17 +744,17 @@ function submit() {
                     </div>
                 </Link>
 
-                <div class="flex items-center gap-2">
-                    <div class="h-11 flex items-center gap-2.5 px-3 rounded-xl bg-white border border-slate-200">
-                        <div class="w-8 h-8 rounded-lg bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="flex items-center gap-3 py-1.5 pl-2 pr-4 rounded-full bg-white border border-slate-200 shadow-2xs">
+                        <div class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
                             {{ userInitial }}
                         </div>
                         <div class="text-left hidden sm:block">
-                            <span class="text-xs font-bold text-slate-900 block leading-tight max-w-[150px] truncate">
+                            <span class="text-xs font-bold text-slate-900 block leading-snug max-w-[160px] truncate">
                                 {{ user?.nama || form.nama }}
                             </span>
-                            <div class="flex items-center gap-1.5 mt-0.5">
-                                <span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10.5px] font-semibold">
+                            <div class="flex items-center gap-1.5 mt-1">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-semibold leading-none">
                                     Member
                                 </span>
                             </div>
@@ -753,7 +765,7 @@ function submit() {
                         :href="route('logout')"
                         method="post"
                         as="button"
-                        class="h-11 w-11 flex items-center justify-center rounded-xl bg-white border border-slate-300 hover:border-rose-300 hover:bg-rose-50 text-slate-700 hover:text-rose-700 transition-colors cursor-pointer shrink-0"
+                        class="h-11 w-11 flex items-center justify-center rounded-full bg-white border border-slate-300 hover:border-rose-300 hover:bg-rose-50 text-slate-700 hover:text-rose-700 transition-colors cursor-pointer shrink-0 shadow-2xs"
                         title="Keluar dari akun"
                         aria-label="Keluar dari akun"
                     >
@@ -2150,6 +2162,7 @@ function submit() {
                                     <Input
                                         id="kode_sppg"
                                         v-model="form.kode_sppg"
+                                        autocomplete="off"
                                         placeholder="Contoh: UNIT-BALI-01"
                                         required
                                         :className="
@@ -2178,6 +2191,7 @@ function submit() {
                                     <Input
                                         id="unit_nama"
                                         v-model="form.unit_nama"
+                                        autocomplete="off"
                                         placeholder="Contoh: SPPG Sukasada Utama"
                                         required
                                         :className="
@@ -2195,6 +2209,71 @@ function submit() {
                                             class="h-3.5 w-3.5 shrink-0"
                                         />
                                         {{ getFieldError("unit_nama") }}
+                                    </p>
+                                </div>
+
+                                <!-- Email Resmi SPPG (wajib, terpisah dari email akun) -->
+                                <div class="space-y-1.5">
+                                    <Label for="unit_email" :required="true"
+                                        >Email Resmi SPPG</Label
+                                    >
+                                    <Input
+                                        id="unit_email"
+                                        type="email"
+                                        v-model="form.unit_email"
+                                        autocomplete="off"
+                                        placeholder="Contoh: sppg.unit@gmail.com"
+                                        required
+                                        :className="
+                                            getFieldError('unit_email')
+                                                ? 'border-destructive focus-visible:ring-destructive'
+                                                : ''
+                                        "
+                                        @input="clearFieldError('unit_email')"
+                                    />
+                                    <p class="text-[11px] text-slate-500">
+                                        Email resmi operasional SPPG (terpisah dari email akun login) untuk kop surat &amp; dokumen.
+                                    </p>
+                                    <p
+                                        v-if="getFieldError('unit_email')"
+                                        class="text-xs text-destructive font-medium flex items-center gap-1"
+                                    >
+                                        <AlertCircle
+                                            class="h-3.5 w-3.5 shrink-0"
+                                        />
+                                        {{ getFieldError("unit_email") }}
+                                    </p>
+                                </div>
+
+                                <!-- Nama Yayasan / Mitra (wajib) -->
+                                <div class="space-y-1.5">
+                                    <Label for="nama_yayasan" :required="true"
+                                        >Nama Yayasan / Mitra</Label
+                                    >
+                                    <Input
+                                        id="nama_yayasan"
+                                        v-model="form.nama_yayasan"
+                                        autocomplete="off"
+                                        placeholder="Contoh: YAYASAN MAJU BERSAMA"
+                                        required
+                                        :className="
+                                            getFieldError('nama_yayasan')
+                                                ? 'border-destructive focus-visible:ring-destructive'
+                                                : ''
+                                        "
+                                        @input="clearFieldError('nama_yayasan')"
+                                    />
+                                    <p class="text-[11px] text-slate-500">
+                                        Ditampilkan pada kop surat, RAB, PO, dan dokumen resmi SPPG.
+                                    </p>
+                                    <p
+                                        v-if="getFieldError('nama_yayasan')"
+                                        class="text-xs text-destructive font-medium flex items-center gap-1"
+                                    >
+                                        <AlertCircle
+                                            class="h-3.5 w-3.5 shrink-0"
+                                        />
+                                        {{ getFieldError("nama_yayasan") }}
                                     </p>
                                 </div>
 
@@ -2826,6 +2905,26 @@ function submit() {
                                         >
                                         <span class="font-semibold">{{
                                             form.unit_nama
+                                        }}</span>
+                                    </div>
+                                    <div
+                                        class="flex justify-between py-1 border-b border-slate-100"
+                                    >
+                                        <span class="text-slate-500"
+                                            >Email Resmi SPPG:</span
+                                        >
+                                        <span class="font-semibold">{{
+                                            form.unit_email
+                                        }}</span>
+                                    </div>
+                                    <div
+                                        class="flex justify-between py-1 border-b border-slate-100"
+                                    >
+                                        <span class="text-slate-500"
+                                            >Nama Yayasan:</span
+                                        >
+                                        <span class="font-semibold">{{
+                                            form.nama_yayasan
                                         }}</span>
                                     </div>
                                     <div

@@ -160,7 +160,7 @@ const displayNameSppg = computed(() => {
     if (props.unitSppg?.nama) {
         return props.unitSppg.nama.trim().toUpperCase();
     }
-    return "SPPG BULELENG SUKASADA TEGALLINGGAH";
+    return "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)";
 });
 
 const isShowingJamProduksi = computed(() => {
@@ -236,19 +236,10 @@ const isMergedWaktuBatas = computed(() => {
 });
 
 const socialMediaHandle = computed(() => {
-    // Ambil nama singkat dari nama SPPG untuk handle IG / Tiktok / FB
     const raw = displayNameSppg.value.toLowerCase();
-    if (raw.includes("tegallinggah")) {
-        return {
-            ig: "Instagram: @sppg.tegallinggah",
-            tiktok: "Tiktok: @sppg.tegallinggah",
-            fb: "Facebook: SPPG Tegallinggah",
-        };
-    }
-    // Ekstrak nama desa atau kata terakhir
-    const words = raw.replace(/^sppg\s+/, "").trim().split(/\s+/);
+    const words = raw.replace(/^sppg\s+/, "").trim().split(/\s+/).filter(Boolean);
     const suffix = words.length > 0 ? words[words.length - 1] : "bgn";
-    const slug = suffix.replace(/[^a-z0-9]/g, "");
+    const slug = suffix.replace(/[^a-z0-9]/g, "") || "bgn";
     return {
         ig: `Instagram: @sppg.${slug}`,
         tiktok: `Tiktok: @sppg.${slug}`,

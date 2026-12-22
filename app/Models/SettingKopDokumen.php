@@ -74,22 +74,26 @@ class SettingKopDokumen extends Model
      */
     public static function createDefaultFromUnit(?UnitSppg $unit = null): self
     {
+        $unitNama = trim((string) ($unit?->nama ?? ''));
+        $unitYayasan = trim((string) ($unit?->nama_yayasan ?? ''));
+        $unitEmail = trim((string) ($unit?->email ?? '')) ?: null;
+
         return self::create([
             'unit_sppg_id' => $unit?->id,
-            'nama_instansi_1' => 'SPPG BULELENG SUKASADA TEGALLINGGAH',
-            'nama_instansi_2' => 'YAYASAN PESANTREN MIFTAHUL ULUM',
-            'nama_unit' => $unit?->nama ?? 'SPPG Buleleng Sukasada Tegallinggah',
-            'kode_unit' => $unit?->kode_sppg ?? '51.08.05.2013.03',
-            'id_sppg' => $unit?->id_sppg ?? 'QQCV0LUG',
-            'alamat_lengkap' => $unit?->alamat_lengkap ?? 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali',
-            'desa_kelurahan' => $unit?->desa_kelurahan ?? 'Tegallinggah',
-            'kecamatan' => $unit?->kecamatan ?? 'Sukasada',
-            'kabupaten' => $unit?->kabupaten ?? 'Buleleng',
-            'provinsi' => $unit?->provinsi ?? 'Bali',
-            'kode_pos' => $unit?->kode_pos ?? '81161',
+            'nama_instansi_1' => $unitNama !== '' ? strtoupper($unitNama) : 'UNIT SPPG',
+            'nama_instansi_2' => $unitYayasan !== '' ? strtoupper($unitYayasan) : '',
+            'nama_unit' => $unitNama,
+            'kode_unit' => (string) ($unit?->kode_sppg ?? ''),
+            'id_sppg' => (string) ($unit?->id_sppg ?? ''),
+            'alamat_lengkap' => (string) ($unit?->alamat_lengkap ?? ''),
+            'desa_kelurahan' => (string) ($unit?->desa_kelurahan ?? ''),
+            'kecamatan' => (string) ($unit?->kecamatan ?? ''),
+            'kabupaten' => (string) ($unit?->kabupaten ?? ''),
+            'provinsi' => (string) ($unit?->provinsi ?? ''),
+            'kode_pos' => (string) ($unit?->kode_pos ?? ''),
             'telepon' => null,
             'whatsapp' => null,
-            'email' => 'sppgsukasadategallinggah@gmail.com',
+            'email' => $unitEmail,
             'website' => null,
             'logo_kiri_url' => '/images/logo/BGN_LOGO_MAIN.png',
             'logo_kanan_url' => '/images/logo/Logo_Yayasan.png',
@@ -98,5 +102,32 @@ class SettingKopDokumen extends Model
             'template_style' => 'klasik_formal',
             'is_aktif' => true,
         ]);
+    }
+
+    /**
+     * Sinkronkan data identitas Unit SPPG (nama, kode, alamat, email, yayasan) ke Kop Dokumen aktif unit.
+     */
+    public static function syncFromUnit(UnitSppg $unit): self
+    {
+        $config = self::getActiveConfig($unit->id);
+        $unitNama = trim((string) ($unit->nama ?? ''));
+        $unitYayasan = trim((string) ($unit->nama_yayasan ?? ''));
+
+        $config->update([
+            'nama_instansi_1' => $unitNama !== '' ? strtoupper($unitNama) : ($config->nama_instansi_1 ?: 'UNIT SPPG'),
+            'nama_instansi_2' => $unitYayasan !== '' ? strtoupper($unitYayasan) : (string) ($config->nama_instansi_2 ?? ''),
+            'nama_unit' => $unitNama,
+            'kode_unit' => (string) ($unit->kode_sppg ?? ''),
+            'id_sppg' => (string) ($unit->id_sppg ?? ''),
+            'alamat_lengkap' => (string) ($unit->alamat_lengkap ?? ''),
+            'desa_kelurahan' => (string) ($unit->desa_kelurahan ?? ''),
+            'kecamatan' => (string) ($unit->kecamatan ?? ''),
+            'kabupaten' => (string) ($unit->kabupaten ?? ''),
+            'provinsi' => (string) ($unit->provinsi ?? ''),
+            'kode_pos' => (string) ($unit->kode_pos ?? ''),
+            'email' => trim((string) ($unit->email ?? '')) ?: null,
+        ]);
+
+        return $config->fresh();
     }
 }

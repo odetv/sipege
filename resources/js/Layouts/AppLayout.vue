@@ -8,6 +8,7 @@ import SystemWarningsModal from "@/Components/SystemWarningsModal.vue";
 import MissingLogoWarningModal from "@/Components/MissingLogoWarningModal.vue";
 import PageRouteSkeleton from "@/Components/Skeletons/PageRouteSkeleton.vue";
 import { syncResolvedLogos } from "@/Services/unitLogoResolver";
+import { syncKopConfigForUnit } from "@/Services/kopDokumenHelper";
 import {
     isRouteNavigating,
     navigatingTargetPath,
@@ -38,6 +39,14 @@ watch(
         if (logos && typeof logos === "object") {
             syncResolvedLogos(logos);
         }
+    },
+    { immediate: true, deep: true },
+);
+
+watch(
+    () => page.props.unitSppg,
+    (unit) => {
+        syncKopConfigForUnit(unit || null);
     },
     { immediate: true, deep: true },
 );

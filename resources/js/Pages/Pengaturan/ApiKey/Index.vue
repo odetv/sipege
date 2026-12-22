@@ -35,7 +35,6 @@ const props = defineProps({
 });
 
 const page = usePage();
-const flash = computed(() => page.props.flash ?? {});
 
 // Provider yang sedang dipilih di tab
 const selectedProviderId = ref(props.defaultActiveProvider || "gemini");
@@ -291,27 +290,6 @@ function submitForm() {
                         <Save v-else class="h-4 w-4" />
                         <span>Simpan Pengaturan</span>
                     </button>
-                </div>
-            </div>
-
-            <!-- Flash Message Banner -->
-            <div
-                v-if="flash.success"
-                class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-start gap-3 shadow-2xs animate-in fade-in"
-            >
-                <CheckCircle2 class="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
-                <div class="text-xs sm:text-sm">
-                    <span class="font-bold">Berhasil:</span> {{ flash.success }}
-                </div>
-            </div>
-
-            <div
-                v-if="flash.error"
-                class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-3 shadow-2xs animate-in fade-in"
-            >
-                <AlertCircle class="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
-                <div class="text-xs sm:text-sm">
-                    <span class="font-bold">Gagal:</span> {{ flash.error }}
                 </div>
             </div>
 

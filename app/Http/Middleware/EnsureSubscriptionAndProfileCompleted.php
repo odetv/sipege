@@ -22,8 +22,8 @@ class EnsureSubscriptionAndProfileCompleted
             return $next($request);
         }
 
-        // Administrator / Superadmin selalu diizinkan akses penuh tanpa batas
-        if ($user->role === 'administrator' || $user->role === 'superadmin') {
+        // Superadmin selalu diizinkan akses penuh tanpa batas
+        if ($user->isSuperAdmin()) {
             return $next($request);
         }
 
@@ -32,7 +32,9 @@ class EnsureSubscriptionAndProfileCompleted
             'logout',
             'verification.*',
             'password.*',
-            'api.wilayah.*'
+            'api.wilayah.*',
+            'account.deactivated',
+            'subscription.expired'
         )) {
             return $next($request);
         }
@@ -44,6 +46,36 @@ class EnsureSubscriptionAndProfileCompleted
 
         // Pengecualian rute paket langganan setelah email terverifikasi
         if ($request->routeIs('paket-langganan.*', 'pembayaran.*')) {
+            return $next($request);
+        }
+
+        // 0. Akun dengan role Guest tidak boleh mengakses modul operasional maupun onboarding
+        if ($user->isGuest()) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Akses ditolak. Akun dengan role Guest tidak dapat mengakses fitur operasional.',
+                ], 403);
+            }
+
+            return redirect()->route('paket-langganan.index')
+                ->with('warning', 'Akun dengan role Guest tidak memiliki akses ke halaman maupun fitur operasional. Silakan aktifkan paket langganan terlebih dahulu atau hubungi Administrator.');
+        }
+
+        // Cek masa berlaku langganan terlebih dahulu (berlaku juga bagi tenant administrator)
+        if ($user->isPaymentVerified() && !$user->isSubscriptionActive()) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'message' => 'Masa aktif langganan SPPG Anda telah berakhir. Silakan lakukan perpanjangan langganan.',
+                    'subscription_expired' => true,
+                ], 403);
+            }
+
+            return redirect()->route('subscription.expired');
+        }
+
+        // Administrator tenant yang masih aktif langganannya diizinkan akses operasional
+        if ($user->role === 'administrator') {
             return $next($request);
         }
 
@@ -65,14 +97,14 @@ class EnsureSubscriptionAndProfileCompleted
 
         // 4. Cek apakah masa aktif langganan masih berlaku (SaaS Subscription Expiry Guard)
         if (!$user->isSubscriptionActive()) {
-            if ($request->wantsJson()) {
+            if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'message' => 'Masa aktif langganan SPPG Anda telah berakhir. Silakan lakukan perpanjangan langganan.',
                     'subscription_expired' => true,
                 ], 403);
             }
 
-            return redirect()->route('paket-langganan.index')->with('warning', 'Masa aktif paket langganan SPPG Anda telah berakhir. Silakan pilih paket atau perpanjang sewa untuk melanjutkan operasional.');
+            return redirect()->route('subscription.expired');
         }
 
         return $next($request);

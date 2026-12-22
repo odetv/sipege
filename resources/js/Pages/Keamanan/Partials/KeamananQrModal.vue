@@ -227,13 +227,13 @@ async function downloadQrPdf() {
             aria-modal="true"
             aria-labelledby="keamanan-qr-modal-title"
             @keydown.esc="emit('close')"
-            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 overflow-y-auto"
+            class="fixed inset-0 z-[9999] flex items-center justify-center p-2.5 sm:p-5 bg-slate-950/60 overflow-y-auto"
             style="z-index: 99999;"
         >
             <div
-                class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-md overflow-hidden my-auto flex flex-col"
+                class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-md max-h-[92dvh] overflow-hidden my-auto flex flex-col"
             >
-                <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
                     <div class="flex items-center gap-2.5">
                         <div class="h-9 w-9 rounded-xl bg-emerald-900/60 text-emerald-300 flex items-center justify-center font-bold">
                             <QrCode class="h-5 w-5" aria-hidden="true" />
@@ -257,7 +257,7 @@ async function downloadQrPdf() {
                     </button>
                 </div>
 
-                <div class="p-6 text-center space-y-4">
+                <div class="p-4 sm:p-6 text-center space-y-4 flex-1 min-h-0 overflow-y-auto">
                     <div>
                         <span class="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
                             {{ unitSppg?.nama || 'SPPG' }}
@@ -303,12 +303,12 @@ async function downloadQrPdf() {
                 </div>
 
                 <!-- Modal Footer -->
-                <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
+                <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
                     <button
                         type="button"
                         @click="downloadQrPdf"
                         :disabled="isDownloading"
-                        class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition-colors flex items-center gap-1.5 shadow-2xs disabled:opacity-50"
+                        class="w-full sm:w-auto px-3.5 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5 shadow-2xs disabled:opacity-50"
                         title="Download dokumen QR Code dalam format PDF"
                     >
                         <Loader2 v-if="isDownloading" class="h-3.5 w-3.5 animate-spin" />
@@ -319,7 +319,7 @@ async function downloadQrPdf() {
                     <button
                         type="button"
                         @click="emit('close')"
-                        class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition-colors"
+                        class="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition-colors text-center"
                     >
                         Tutup
                     </button>

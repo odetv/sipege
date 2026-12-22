@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from "vue";
 import { Link, router } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -127,6 +128,7 @@ const isDeleting = ref(false);
 
 // State Modal Duplikat Menu
 const showDuplicateModal = ref(false);
+const toast = useToast();
 const menuToDuplicate = ref(null);
 const duplicateForm = ref({
     tanggal_distribusi: "",
@@ -134,7 +136,6 @@ const duplicateForm = ref({
     redirect_to_edit: true,
 });
 const isDuplicating = ref(false);
-const duplicateError = ref("");
 
 // State dropdown unduh rekap toolbar
 const showRekapDropdown = ref(false);
@@ -830,13 +831,11 @@ const duplicatePickerCalendarDays = computed(() => {
 function handleSelectDuplicatePickerDate(day) {
     if (day.isTaken) return;
     duplicateForm.value.tanggal_distribusi = day.dateStr;
-    duplicateError.value = "";
     syncDuplicatePickerMonthWithSelected();
 }
 
 function openDuplicateModal(m) {
     menuToDuplicate.value = m;
-    duplicateError.value = "";
     showDuplicateDatePickerPopover.value = true;
 
     // Kumpulkan tanggal yang sudah digunakan
@@ -879,20 +878,19 @@ function openDuplicateModal(m) {
 function executeDuplicateWo() {
     if (!menuToDuplicate.value) return;
     if (!duplicateForm.value.tanggal_distribusi) {
-        duplicateError.value = "Silakan tentukan tanggal distribusi untuk menu baru.";
+        toast.error("Silakan tentukan tanggal distribusi untuk menu baru.");
         return;
     }
     if (currentDuplicateDateConflict.value) {
-        duplicateError.value = `Tanggal ${formatTanggalIndo(duplicateForm.value.tanggal_distribusi)} sudah memiliki menu "${currentDuplicateDateConflict.value.nama_menu}" (${currentDuplicateDateConflict.value.nomor_wo}). Silakan pilih tanggal lain yang masih tersedia.`;
+        toast.error(`Tanggal ${formatTanggalIndo(duplicateForm.value.tanggal_distribusi)} sudah memiliki menu "${currentDuplicateDateConflict.value.nama_menu}" (${currentDuplicateDateConflict.value.nomor_wo}). Silakan pilih tanggal lain yang masih tersedia.`);
         return;
     }
     if (!duplicateForm.value.nama_menu?.trim()) {
-        duplicateError.value = "Nama menu tidak boleh kosong.";
+        toast.error("Nama menu tidak boleh kosong.");
         return;
     }
 
     isDuplicating.value = true;
-    duplicateError.value = "";
 
     const woTarget =
         menuToDuplicate.value.uuid ||
@@ -911,10 +909,11 @@ function executeDuplicateWo() {
             },
             onError: (err) => {
                 isDuplicating.value = false;
-                duplicateError.value =
+                toast.error(
                     err?.error ||
                     Object.values(err || {})[0] ||
-                    "Gagal menduplikat menu. Silakan coba lagi.";
+                    "Gagal menduplikat menu. Silakan coba lagi."
+                );
             },
         }
     );
@@ -1532,15 +1531,6 @@ function executeDuplicateWo() {
                         <span>•</span>
                         <span>Status Asal: <strong class="text-slate-700">{{ menuToDuplicate.status_wo }}</strong></span>
                     </div>
-                </div>
-
-                <!-- Alert Error jika ada -->
-                <div
-                    v-if="duplicateError"
-                    class="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-700"
-                >
-                    <AlertCircle class="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-                    <div class="leading-relaxed">{{ duplicateError }}</div>
                 </div>
 
                 <!-- Form Duplikasi -->

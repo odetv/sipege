@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import RekapDistribusiControlBar from "./Partials/RekapDistribusiControlBar.vue";
 import RekapDistribusiKpiCards from "./Partials/RekapDistribusiKpiCards.vue";
 import RekapDistribusiMatrixTable from "./Partials/RekapDistribusiMatrixTable.vue";
@@ -756,18 +757,17 @@ async function downloadBuktiDistribusiDirect() {
     }
 }
 
-// ─── Toast System ─────────────────────────────────────────────────────────────
-const toastMessage = ref("");
-const showToastNotification = ref(false);
-let toastTimer = null;
+const toast = useToast();
 
 function showToast(msg) {
-    toastMessage.value = msg;
-    showToastNotification.value = true;
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-        showToastNotification.value = false;
-    }, 4000);
+    const text = String(msg || "");
+    if (/^(gagal|terjadi kesalahan)/i.test(text)) {
+        toast.error(text);
+    } else if (/dikosongkan|dikembalikan/i.test(text)) {
+        toast.info(text);
+    } else {
+        toast.success(text);
+    }
 }
 </script>
 
@@ -776,25 +776,6 @@ function showToast(msg) {
 
     <AppLayout>
         <div class="space-y-6 pb-16">
-            <!-- ─── Toast Notification (Teleport to body identical to Rekap Kehadiran) ─── -->
-            <Teleport to="body">
-                <transition
-                    enter-active-class="transform transition ease-out duration-300"
-                    enter-from-class="translate-y-2 opacity-0 sm:translate-y-0 sm:translate-x-2"
-                    enter-to-class="translate-y-0 opacity-100 sm:translate-x-0"
-                    leave-active-class="transition ease-in duration-200"
-                    leave-from-class="opacity-100"
-                    leave-to-class="opacity-0"
-                >
-                    <div
-                        v-if="showToastNotification"
-                        class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 z-[99999] flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-lg border border-slate-700 text-xs"
-                    >
-                        <CheckCircle2 class="h-4 w-4 text-emerald-400 shrink-0" />
-                        <span class="font-medium">{{ toastMessage }}</span>
-                    </div>
-                </transition>
-            </Teleport>
 
             <!-- ─── Komponen 1: Control Bar (Filter & Aksi) ───────────────────── -->
             <RekapDistribusiControlBar

@@ -109,7 +109,7 @@ function capitalizeWord(s) {
 export function buildTemplateHtml(templateKode = "undangan", meta = {}, kopConfig = null, unitSppg = null, pejabatSppg = {}) {
     const activeKop = getActiveKopConfig(kopConfig || unitSppg);
     const namaUnit = activeKop?.nama_unit || unitSppg?.nama || "Satuan Pelayanan Pemenuhan Gizi (SPPG)";
-    const kota = activeKop?.kabupaten || unitSppg?.kabupaten || "Buleleng";
+    const kota = activeKop?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || "Lokasi";
     const tglIndo = formatTanggalIndoSurat(meta.tanggal_surat || new Date().toISOString().slice(0, 10));
     const hariTglIndo = formatHariTanggalIndo(meta.tanggal_surat || new Date().toISOString().slice(0, 10));
 

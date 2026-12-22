@@ -95,7 +95,6 @@ function toggleSupplierStatus(supplier) {
 
 const page = usePage();
 const user = computed(() => page.props.auth?.user ?? null);
-const flash = computed(() => page.props.flash ?? {});
 
 // ─── Helper Pembersihan Nama Kabupaten / Kota ─────────────────────────────────
 function cleanKabupatenName(name) {
@@ -1101,22 +1100,6 @@ onUnmounted(() => {
             </template>
 
             <div class="space-y-5 pb-16">
-            <!-- ─── FLASH ALERTS ────────────────────────────────────────────── -->
-            <div
-                v-if="flash.success"
-                class="flex items-center gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 shadow-2xs"
-            >
-                <CheckCircle2 class="w-4 h-4 text-emerald-600 shrink-0" />
-                <p class="text-xs sm:text-sm font-semibold">{{ flash.success }}</p>
-            </div>
-            <div
-                v-if="flash.error"
-                class="flex items-center gap-3 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 shadow-2xs"
-            >
-                <AlertCircle class="w-4 h-4 text-rose-600 shrink-0" />
-                <p class="text-xs sm:text-sm font-semibold">{{ flash.error }}</p>
-            </div>
-
             <!-- ─── 1. HERO HEADER BANNER ────────────────────────────────────── -->
             <div
                 class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden"
@@ -3592,12 +3575,12 @@ onUnmounted(() => {
                     tabindex="-1"
                     @keydown.esc="closeImportModal"
                     @click.self="closeImportModal"
-                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 flex items-center justify-center p-3 sm:p-5"
+                    class="fixed inset-0 z-[99999] overflow-y-auto bg-slate-950/60 flex items-center justify-center p-2.5 sm:p-5"
                 >
                     <div
-                        class="bg-white rounded-2xl shadow-lg border border-slate-200/90 w-full max-w-lg overflow-hidden my-auto"
+                        class="bg-white rounded-2xl shadow-lg border border-slate-200/90 w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden my-auto"
                     >
-                        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/70">
+                        <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/70 shrink-0">
                             <div class="flex items-center gap-3 min-w-0">
                                 <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
                                     <FileSpreadsheet class="w-5 h-5" />
@@ -3622,7 +3605,7 @@ onUnmounted(() => {
                             </button>
                         </div>
 
-                        <div class="p-5 space-y-4 max-h-[78vh] overflow-y-auto">
+                        <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
                             <!-- Step 1: Download Template Pakem -->
                             <div class="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 <div class="space-y-0.5 min-w-0">
@@ -3741,12 +3724,12 @@ onUnmounted(() => {
                             </div>
                         </div>
 
-                        <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/60 flex items-center justify-end gap-2.5">
+                        <div class="px-4 sm:px-5 py-3.5 border-t border-slate-100 bg-slate-50/60 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
                             <button
                                 type="button"
                                 @click="closeImportModal"
                                 :disabled="importForm.processing"
-                                class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 text-center"
                             >
                                 Batal
                             </button>
@@ -3754,10 +3737,10 @@ onUnmounted(() => {
                                 type="button"
                                 @click="submitImportExcel"
                                 :disabled="importForm.processing || !importForm.file"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                <Loader2 v-if="importForm.processing" class="w-4 h-4 animate-spin" />
-                                <Upload v-else class="w-4 h-4" />
+                                <Loader2 v-if="importForm.processing" class="w-4 h-4 animate-spin shrink-0" />
+                                <Upload v-else class="w-4 h-4 shrink-0" />
                                 <span>{{ importForm.processing ? "Mengimpor..." : "Import Data Supplier" }}</span>
                             </button>
                         </div>

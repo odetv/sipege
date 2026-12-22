@@ -360,7 +360,7 @@ function renderCycleSheet(workbook, sheetName, dates, workOrdersMap, options = {
         month: "long",
         year: "numeric",
     });
-    const kota = pejabatSppg?.kota || unitSppg?.kabupaten || "Buleleng";
+    const kota = pejabatSppg?.kota || unitSppg?.kabupaten || unitSppg?.kecamatan || "-";
     const tglCetak = pejabatSppg?.tanggal_cetak || todayFormatted;
     const dateLineRow = sheet.getRow(currentRowIdx);
     dateLineRow.height = 18;
@@ -451,7 +451,7 @@ export async function exportSiklusMenuExcel({
     if (!confirmed) return false;
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = "SIPEGE SPPG Buleleng";
+    workbook.creator = unitSppg?.nama ? `SIPEGE - ${unitSppg.nama}` : "SIPEGE SPPG";
     workbook.created = new Date();
 
     // Embed Logos (cek Pribadi -> Publik)

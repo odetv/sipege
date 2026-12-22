@@ -1943,26 +1943,12 @@ function closeMobile() {
                                 />
                             </button>
 
-                            <!-- Sub-menu Items: Backup & Restore, Layanan -->
+                            <!-- Sub-menu Items: Layanan, Paket Langganan, Cadangkan & Pulihkan -->
                             <div
                                 v-if="!isCollapsed && isPengaturanExpanded"
                                 class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
                             >
-                                <!-- Sub-menu 1: Cadangkan & Pulihkan -->
-                                <Link
-                                    :href="route('admin.pengaturan.cadangkan-pulihkan.index')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                        route().current('admin.pengaturan.cadangkan-pulihkan.*') || route().current('pengaturan.cadangkan-pulihkan.*')
-                                            ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <DatabaseBackup class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Cadangkan & Pulihkan</span>
-                                </Link>
-
-                                <!-- Sub-menu 2: Layanan (Platform Config - Superadmin only) -->
+                                <!-- Sub-menu 1: Layanan (Platform Config - Superadmin only) -->
                                 <Link
                                     v-if="isSuperAdmin"
                                     :href="route('admin.pengaturan.layanan.index')"
@@ -1975,6 +1961,34 @@ function closeMobile() {
                                 >
                                     <Server class="h-3.5 w-3.5 shrink-0" />
                                     <span class="truncate">Layanan</span>
+                                </Link>
+
+                                <!-- Sub-menu 2: Paket Langganan -->
+                                <Link
+                                    :href="route('admin.pengaturan.paket-langganan.index')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        route().current('admin.pengaturan.paket-langganan.*')
+                                            ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <CreditCard class="h-3.5 w-3.5 shrink-0" />
+                                    <span class="truncate">Paket Langganan</span>
+                                </Link>
+
+                                <!-- Sub-menu 3: Cadangkan & Pulihkan -->
+                                <Link
+                                    :href="route('admin.pengaturan.cadangkan-pulihkan.index')"
+                                    :class="[
+                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                        route().current('admin.pengaturan.cadangkan-pulihkan.*') || route().current('pengaturan.cadangkan-pulihkan.*')
+                                            ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <DatabaseBackup class="h-3.5 w-3.5 shrink-0" />
+                                    <span class="truncate">Cadangkan & Pulihkan</span>
                                 </Link>
                             </div>
                         </div>

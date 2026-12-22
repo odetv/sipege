@@ -59,11 +59,22 @@ class RegisteredUserController extends Controller
             'status_pembayaran' => 'belum_bayar',
         ])->save();
 
-        event(new Registered($user));
+        $mailWarning = null;
+        try {
+            event(new Registered($user));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Gagal mengirim email verifikasi saat registrasi', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+            $mailWarning = 'Akun berhasil dibuat, namun email verifikasi belum dapat dikirim karena layanan email belum terhubung.';
+        }
 
         Auth::login($user);
 
         // Setelah registrasi awal berhasil, arahkan ke verifikasi email terlebih dahulu
-        return redirect()->route('verification.notice');
+        $redirect = redirect()->route('verification.notice');
+
+        return $mailWarning ? $redirect->with('warning', $mailWarning) : $redirect;
     }
 }

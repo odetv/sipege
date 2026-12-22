@@ -630,27 +630,6 @@ const totalManual = computed(
                 </div>
             </div>
 
-            <!-- Flash Alert (Success / Error) -->
-            <div
-                v-if="page.props.flash?.success"
-                class="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold flex items-center justify-between gap-2 shadow-2xs animate-in fade-in"
-            >
-                <div class="flex items-center gap-2">
-                    <CheckCircle2 class="h-5 w-5 text-emerald-600 shrink-0" />
-                    <span>{{ page.props.flash.success }}</span>
-                </div>
-            </div>
-
-            <div
-                v-if="page.props.flash?.error"
-                class="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-bold flex items-center justify-between gap-2 shadow-2xs animate-in fade-in"
-            >
-                <div class="flex items-center gap-2">
-                    <AlertCircle class="h-5 w-5 text-rose-600 shrink-0" />
-                    <span>{{ page.props.flash.error }}</span>
-                </div>
-            </div>
-
             <!-- Quick Stats & Filter Bar -->
             <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pb-3 border-b border-slate-100">

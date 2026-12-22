@@ -45,6 +45,9 @@ class TenantFileController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        if ($user?->isGuest()) {
+            return response()->json(['success' => false, 'message' => 'Akun Guest tidak dapat mengakses berkas SPPG.'], 403);
+        }
         $unitId = $user?->getCachedUnitSppg()?->id;
 
         $query = TenantFile::query()->latest();
@@ -88,6 +91,9 @@ class TenantFileController extends Controller
         ]);
 
         $user = $request->user();
+        if ($user?->isGuest()) {
+            return response()->json(['success' => false, 'message' => 'Akun Guest tidak diizinkan mengunggah berkas.'], 403);
+        }
         $unitId = $user?->getCachedUnitSppg()?->id ?? TenantPathResolver::resolveUnitId();
 
         $fileable = null;
@@ -162,7 +168,7 @@ class TenantFileController extends Controller
         $user = $request->user();
         $unitId = $user?->getCachedUnitSppg()?->id;
 
-        if (!$user?->isSuperAdmin() && $file->unit_sppg_id !== $unitId) {
+        if (!$user?->isSuperAdmin() && ($user?->isGuest() || $file->unit_sppg_id !== $unitId)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Anda tidak memiliki izin untuk menghapus berkas ini.',
@@ -185,7 +191,7 @@ class TenantFileController extends Controller
         }
 
         $user = $request->user();
-        if (!$user) {
+        if (!$user || $user->isGuest()) {
             abort(403, 'Akses ditolak.');
         }
 

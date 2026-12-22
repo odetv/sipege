@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import { router } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -668,7 +669,7 @@ const selectedWeekOption = ref(0);
 
 // Form Pengaturan TTD Dokumen (Dinamis)
 const formTtd = ref({
-    kota: "Buleleng",
+    kota: "",
     tanggalCetak: "",
     jabatanKiri: "Tim / Pengawas Gizi SPPG",
     namaKiri: "",
@@ -678,19 +679,22 @@ const formTtd = ref({
 
 function initTtdData() {
     formTtd.value.kota =
-        props.pejabatSppg?.kota || props.unitSppg?.kabupaten || "Buleleng";
+        props.pejabatSppg?.kota ||
+        props.unitSppg?.kabupaten ||
+        props.unitSppg?.kecamatan ||
+        "";
     formTtd.value.tanggalCetak = new Date().toLocaleDateString("id-ID", {
         day: "numeric",
         month: "long",
         year: "numeric",
     });
     formTtd.value.jabatanKiri = "Tim / Pengawas Gizi SPPG";
-    formTtd.value.namaKiri = props.pejabatSppg?.pengawas_gizi || "Ika Septiana";
+    formTtd.value.namaKiri = props.pejabatSppg?.pengawas_gizi || "";
     formTtd.value.jabatanKanan = "Kepala SPPG";
     formTtd.value.namaKanan =
         props.pejabatSppg?.kepala_sppg ||
         props.unitSppg?.nama_kepala ||
-        "I Gede Gelgel Abdiutama";
+        "";
 }
 
 // Hitung opsi minggu dalam periode aktif
@@ -743,10 +747,9 @@ function openDownloadModal() {
     showDownloadModal.value = true;
 }
 
-const exportErrorMsg = ref("");
+const toast = useToast();
 
 async function handleDownloadExcel() {
-    exportErrorMsg.value = "";
     isExporting.value = true;
     try {
         let datesToExport = [];
@@ -785,7 +788,7 @@ async function handleDownloadExcel() {
         }
 
         if (datesToExport.length === 0) {
-            exportErrorMsg.value = "Tidak ada jadwal menu atau hari kerja yang ditemukan pada rentang yang dipilih.";
+            toast.error("Tidak ada jadwal menu atau hari kerja yang ditemukan pada rentang yang dipilih.");
             isExporting.value = false;
             return;
         }
@@ -809,7 +812,7 @@ async function handleDownloadExcel() {
         if (ok === false) return;
         showDownloadModal.value = false;
     } catch (err) {
-        exportErrorMsg.value = "Gagal membuat file Excel: " + (err?.message || "kesalahan sistem");
+        toast.error("Gagal membuat file Excel: " + (err?.message || "kesalahan sistem"));
     } finally {
         isExporting.value = false;
     }
@@ -1637,11 +1640,11 @@ async function handleDownloadExcel() {
             maxWidth="md"
         >
             <div
-                class="bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 text-slate-800"
+                class="bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 text-slate-800 flex flex-col max-h-[90dvh]"
             >
                 <!-- Header -->
                 <div
-                    class="p-5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between"
+                    class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-2 shrink-0"
                 >
                     <div class="flex items-center gap-3">
                         <div
@@ -1670,14 +1673,7 @@ async function handleDownloadExcel() {
                     </button>
                 </div>
 
-                <div class="p-5 space-y-4 text-xs">
-                    <div
-                        v-if="exportErrorMsg"
-                        role="alert"
-                        class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
-                    >
-                        {{ exportErrorMsg }}
-                    </div>
+                <div class="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
                     <div
                         class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1"
                     >
@@ -1857,7 +1853,7 @@ async function handleDownloadExcel() {
                                     v-model="formTtd.kota"
                                     type="text"
                                     class="w-full text-xs font-medium rounded-lg border border-slate-200 bg-white py-1.5 px-2.5 focus:ring-1 focus:ring-primary focus:border-primary text-slate-800"
-                                    placeholder="Contoh: Buleleng"
+                                    placeholder="Contoh: Kota / Kabupaten Unit"
                                 />
                             </div>
                             <div>
@@ -1950,12 +1946,12 @@ async function handleDownloadExcel() {
 
                 <!-- Footer -->
                 <div
-                    class="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between gap-2 shrink-0"
+                    class="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/80 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0"
                 >
                     <button
                         type="button"
                         @click="showDownloadModal = false"
-                        class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl cursor-pointer text-center"
                     >
                         Batal
                     </button>
@@ -1963,7 +1959,7 @@ async function handleDownloadExcel() {
                         type="button"
                         @click="handleDownloadExcel"
                         :disabled="isExporting"
-                        class="px-5 py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-5 py-2.5 sm:py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                         <FileSpreadsheet class="h-4 w-4" />
                         <span>{{

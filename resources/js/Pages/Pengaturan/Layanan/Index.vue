@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted } from "vue";
+import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { Head, useForm, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import axios from "axios";
@@ -43,6 +43,10 @@ import {
     RotateCcw,
     Palette,
     FileText,
+    Download,
+    Upload,
+    Utensils,
+    X,
 } from "lucide-vue-next";
 import ServiceLimitCard from "@/Components/Layanan/ServiceLimitCard.vue";
 
@@ -56,6 +60,10 @@ const props = defineProps({
         default: () => ({}),
     },
     mailInfo: {
+        type: Object,
+        default: () => ({}),
+    },
+    fatsecretInfo: {
         type: Object,
         default: () => ({}),
     },
@@ -86,7 +94,6 @@ const props = defineProps({
 });
 
 const page = usePage();
-const flash = computed(() => page.props.flash || {});
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ACTIVE TAB STATE
@@ -116,7 +123,7 @@ const formDatabase = useForm({
         port: props.databaseInfo?.cloud?.port || 6543,
         database: props.databaseInfo?.cloud?.database || "postgres",
         username: props.databaseInfo?.cloud?.username || "",
-        password: "",
+        password: props.databaseInfo?.cloud?.password || "",
         sslmode: props.databaseInfo?.cloud?.sslmode || "prefer",
     },
     local: {
@@ -383,6 +390,60 @@ function submitFormMail() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// TAB 5: FATSECRET PLATFORM API (GIZI) STATE, FORM & TESTING
+// ═══════════════════════════════════════════════════════════════════════════
+const formFatsecret = useForm({
+    is_active: Boolean(props.fatsecretInfo?.is_active ?? false),
+    client_id: props.fatsecretInfo?.client_id || "",
+    client_secret: props.fatsecretInfo?.client_secret || "",
+    status_koneksi: props.fatsecretInfo?.status_koneksi || "belum_dites",
+    pesan_koneksi: props.fatsecretInfo?.pesan_koneksi || "",
+});
+
+const showFatsecretSecret = ref(false);
+const isFatsecretTesting = ref(false);
+const fatsecretTestResult = ref(
+    props.fatsecretInfo?.pesan_koneksi
+        ? {
+              success: props.fatsecretInfo.status_koneksi === "terhubung",
+              message: props.fatsecretInfo.pesan_koneksi,
+              tested_at: props.fatsecretInfo.last_tested_at,
+          }
+        : null
+);
+
+async function runTestFatsecret() {
+    isFatsecretTesting.value = true;
+    fatsecretTestResult.value = null;
+    try {
+        const res = await axios.post(route("admin.pengaturan.layanan.test-fatsecret"), {
+            client_id: formFatsecret.client_id,
+            client_secret: formFatsecret.client_secret,
+        });
+        fatsecretTestResult.value = res.data;
+        formFatsecret.status_koneksi = res.data.status;
+        formFatsecret.pesan_koneksi = res.data.message;
+    } catch (err) {
+        const errMsg = err.response?.data?.message || err.message || "Gagal menguji koneksi FatSecret API.";
+        fatsecretTestResult.value = {
+            success: false,
+            message: errMsg,
+            tested_at: err.response?.data?.tested_at || null,
+        };
+        formFatsecret.status_koneksi = "gagal";
+        formFatsecret.pesan_koneksi = errMsg;
+    } finally {
+        isFatsecretTesting.value = false;
+    }
+}
+
+function submitFormFatsecret() {
+    formFatsecret.post(route("admin.pengaturan.layanan.update-fatsecret"), {
+        preserveScroll: true,
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // TAB 4: AI PLATFORM & API KEY STATE & LOGIC
 // ═══════════════════════════════════════════════════════════════════════════
 const selectedProviderId = ref(props.defaultActiveProvider || "gemini");
@@ -417,9 +478,11 @@ const isAiTesting = ref(false);
 const aiTestResult = ref(null);
 const liveModels = ref([]);
 const isDebouncing = ref(false);
+const isSyncingProvider = ref(false);
 let debounceTimeout = null;
 
 function syncFormWithProvider(providerId) {
+    isSyncingProvider.value = true;
     selectedProviderId.value = providerId;
     const existing = props.savedConfigs[providerId];
 
@@ -455,7 +518,145 @@ function syncFormWithProvider(providerId) {
     }
 
     liveModels.value = [];
+
+    nextTick(() => {
+        isSyncingProvider.value = false;
+    });
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// EXPORT & IMPORT KONFIGURASI SEMUA LAYANAN (JSON)
+// ═══════════════════════════════════════════════════════════════════════════
+const isImportModalOpen = ref(false);
+const importFileInputRef = ref(null);
+const importPreview = ref(null);
+const importParseError = ref("");
+const importForm = useForm({
+    file: null,
+});
+
+function openImportModal() {
+    importPreview.value = null;
+    importParseError.value = "";
+    importForm.reset();
+    importForm.clearErrors();
+    isImportModalOpen.value = true;
+}
+
+function closeImportModal() {
+    if (importForm.processing) return;
+    isImportModalOpen.value = false;
+}
+
+function handleImportFileChange(e) {
+    const file = e.target?.files?.[0] || null;
+    importPreview.value = null;
+    importParseError.value = "";
+    importForm.clearErrors();
+
+    if (!file) {
+        importForm.file = null;
+        return;
+    }
+
+    importForm.file = file;
+    const reader = new FileReader();
+    reader.onload = () => {
+        try {
+            const parsed = JSON.parse(String(reader.result || "{}"));
+            const sections = [];
+            if (parsed?.database && typeof parsed.database === "object") {
+                sections.push(`Database (${parsed.database.active_target === "local" ? "Lokal" : "Cloud"})`);
+            }
+            if (parsed?.storage && typeof parsed.storage === "object") {
+                sections.push(`Storage (${parsed.storage.driver === "cloud" ? "Cloudflare R2" : "Lokal"})`);
+            }
+            if (parsed?.mail && typeof parsed.mail === "object") {
+                sections.push(`Mail (${parsed.mail.driver === "smtp" ? "Google SMTP" : "Log"})`);
+            }
+            if (parsed?.fatsecret && typeof parsed.fatsecret === "object") {
+                sections.push(`FatSecret (${parsed.fatsecret.is_active ? "Aktif" : "Nonaktif"})`);
+            }
+            if (Array.isArray(parsed?.ai) && parsed.ai.length > 0) {
+                sections.push(`AI (${parsed.ai.length} provider)`);
+            }
+            if (sections.length === 0) {
+                importParseError.value = "File JSON tidak memiliki bagian konfigurasi Database, Storage, Mail, FatSecret, atau AI.";
+                return;
+            }
+            importPreview.value = {
+                fileName: file.name,
+                exportedAt: parsed?.meta?.exported_at || "",
+                sections,
+            };
+        } catch {
+            importParseError.value = "Format file bukan JSON yang valid.";
+        }
+    };
+    reader.readAsText(file);
+}
+
+function submitImportConfig() {
+    if (!importForm.file || importParseError.value) return;
+    importForm.post(route("admin.pengaturan.layanan.import"), {
+        forceFormData: true,
+        preserveScroll: true,
+        onSuccess: () => {
+            isImportModalOpen.value = false;
+            importForm.reset();
+            importPreview.value = null;
+        },
+    });
+}
+
+watch(
+    () => [props.databaseInfo, props.storageInfo, props.mailInfo, props.fatsecretInfo, props.savedConfigs],
+    () => {
+        formDatabase.active_target = props.databaseInfo?.active_target === "local" ? "local" : "cloud";
+        if (props.databaseInfo?.cloud) {
+            Object.assign(formDatabase.cloud, props.databaseInfo.cloud);
+        }
+        if (props.databaseInfo?.local) {
+            Object.assign(formDatabase.local, props.databaseInfo.local);
+        }
+
+        formStorage.driver = props.storageInfo?.active_driver || "local";
+        if (props.storageInfo?.r2_config) {
+            formStorage.account_id = props.storageInfo.r2_config.account_id || "";
+            formStorage.access_key_id = props.storageInfo.r2_config.access_key_id || "";
+            formStorage.secret_access_key = props.storageInfo.r2_config.secret_access_key || "";
+            formStorage.bucket = props.storageInfo.r2_config.bucket || "";
+            formStorage.region = props.storageInfo.r2_config.region || "auto";
+            formStorage.endpoint = props.storageInfo.r2_config.endpoint || "";
+            formStorage.public_domain = props.storageInfo.r2_config.public_domain || "";
+        }
+
+        formMail.driver = props.mailInfo?.active_driver || "log";
+        if (props.mailInfo?.smtp_config) {
+            formMail.host = props.mailInfo.smtp_config.host || "smtp.gmail.com";
+            formMail.port = props.mailInfo.smtp_config.port || 587;
+            formMail.encryption = props.mailInfo.smtp_config.encryption || "tls";
+            formMail.username = props.mailInfo.smtp_config.username || "";
+            formMail.password = props.mailInfo.smtp_config.password || "";
+            formMail.from_address = props.mailInfo.smtp_config.from_address || "";
+            formMail.from_name = props.mailInfo.smtp_config.from_name || "SIPEGE SPPG";
+        }
+        if (props.mailInfo?.templates) {
+            formMail.templates = JSON.parse(JSON.stringify(props.mailInfo.templates));
+        }
+
+        if (props.fatsecretInfo) {
+            formFatsecret.is_active = Boolean(props.fatsecretInfo.is_active);
+            formFatsecret.client_id = props.fatsecretInfo.client_id || "";
+            formFatsecret.client_secret = props.fatsecretInfo.client_secret || "";
+            formFatsecret.status_koneksi = props.fatsecretInfo.status_koneksi || "belum_dites";
+            formFatsecret.pesan_koneksi = props.fatsecretInfo.pesan_koneksi || "";
+        }
+
+        syncFormWithProvider(selectedProviderId.value);
+    },
+    { deep: true }
+);
 
 const isAiActiveAndConnected = computed(() => {
     return Object.values(props.savedConfigs).some(
@@ -475,6 +676,14 @@ const isMailActiveAndConnected = computed(() => {
         return formMail.status_koneksi === "terhubung";
     }
     return true; // Mode simulasi log selalu ON/siap
+});
+
+const isFatsecretActiveAndConnected = computed(() => {
+    return Boolean(
+        formFatsecret.is_active &&
+        formFatsecret.client_id &&
+        (formFatsecret.client_secret || props.fatsecretInfo?.has_client_secret)
+    );
 });
 
 const activeConfigSummary = computed(() => {
@@ -500,6 +709,9 @@ const activeConfigSummary = computed(() => {
 watch(
     () => formAi.api_key,
     (newVal) => {
+        if (isSyncingProvider.value) {
+            return;
+        }
         if (debounceTimeout) {
             clearTimeout(debounceTimeout);
         }
@@ -794,7 +1006,7 @@ onMounted(() => {
         <div class="space-y-3.5 sm:space-y-4 w-full min-w-0 overflow-x-hidden">
             
             <!-- ─── HEADER SECTION (Bersih & Rata Kiri Kanan Tanpa Unit SPPG) ─── -->
-            <div class="flex items-start sm:items-center justify-between p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs w-full min-w-0 overflow-hidden">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs w-full min-w-0 overflow-hidden">
                 <div class="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                     <div class="p-2 sm:p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-2xs shrink-0">
                         <Server class="h-5 w-5 sm:h-6 sm:w-6" />
@@ -809,24 +1021,34 @@ onMounted(() => {
                             </span>
                         </div>
                         <p class="text-[11px] sm:text-xs text-slate-600 mt-0.5 break-words sm:truncate">
-                            Kelola konfigurasi layanan terpadu: Database RDBMS, Penyimpanan (Lokal / Cloudflare R2), Mail Server (Google SMTP), dan Kecerdasan Buatan (AI)
+                            Kelola konfigurasi layanan terpadu: Database RDBMS, Penyimpanan (Lokal / Cloudflare R2), Mail Server (Google SMTP), FatSecret (API Gizi), dan AI
                         </p>
                     </div>
                 </div>
+
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                    <a
+                        :href="route('admin.pengaturan.layanan.export')"
+                        class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs transition-colors cursor-pointer"
+                        title="Unduh semua konfigurasi layanan sebagai file JSON"
+                    >
+                        <Download class="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                        <span>Ekspor Layanan</span>
+                    </a>
+                    <button
+                        type="button"
+                        @click="openImportModal"
+                        class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition-colors cursor-pointer"
+                        title="Impor semua konfigurasi layanan dari file JSON"
+                    >
+                        <Upload class="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Impor Layanan</span>
+                    </button>
+                </div>
             </div>
 
-            <!-- ─── FLASH MESSAGE ─────────────────────────────────────────── -->
-            <div
-                v-if="flash.success"
-                class="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs animate-in fade-in w-full"
-            >
-                <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
-                <span class="font-medium">{{ flash.success }}</span>
-            </div>
-
-            <!-- ─── TAB NAVIGASI UTAMA (Database, Storage, Mail, AI) ───────── -->
-            <!-- Full Lebar Rata Kiri Kanan: 2 Kolom di HP (2x2), 4 Kolom di Tablet & Desktop (1x4) -->
-            <div class="p-1 sm:p-1.5 rounded-xl bg-white border border-slate-200 shadow-2xs grid grid-cols-2 sm:grid-cols-4 gap-1.5 w-full select-none">
+            <!-- ─── TAB NAVIGASI UTAMA (Database, Storage, Mail, FatSecret, AI) ───────── -->
+            <div class="p-1 sm:p-1.5 rounded-xl bg-white border border-slate-200 shadow-2xs grid grid-cols-2 sm:grid-cols-5 gap-1.5 w-full select-none">
                 <!-- Tab 1: Database -->
                 <button
                     type="button"
@@ -908,7 +1130,34 @@ onMounted(() => {
                     </span>
                 </button>
 
-                <!-- Tab 4: AI -->
+                <!-- Tab 4: FatSecret (API Gizi) -->
+                <button
+                    type="button"
+                    @click="setActiveTab('fatsecret')"
+                    :class="[
+                        'w-full flex items-center justify-between px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                        activeTab === 'fatsecret'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100',
+                    ]"
+                >
+                    <div class="flex items-center gap-2 truncate">
+                        <Utensils class="h-3.5 w-3.5 shrink-0" />
+                        <span class="truncate">FatSecret</span>
+                    </div>
+                    <span
+                        :class="[
+                            'text-[10px] px-1.5 py-0.5 rounded font-mono font-black shrink-0 tracking-wider',
+                            isFatsecretActiveAndConnected
+                                ? (activeTab === 'fatsecret' ? 'bg-white/20 text-white border border-white/30' : 'bg-emerald-100 text-emerald-800 border border-emerald-200')
+                                : (activeTab === 'fatsecret' ? 'bg-rose-500/30 text-white border border-white/30' : 'bg-slate-100 text-slate-600 border border-slate-200'),
+                        ]"
+                    >
+                        {{ isFatsecretActiveAndConnected ? 'ON' : 'OFF' }}
+                    </span>
+                </button>
+
+                <!-- Tab 5: AI -->
                 <button
                     type="button"
                     @click="setActiveTab('ai')"
@@ -1188,10 +1437,11 @@ onMounted(() => {
                                     <button
                                         type="button"
                                         @click="showDbPassword = !showDbPassword"
-                                        class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                        :aria-label="showDbPassword ? 'Sembunyikan password database' : 'Tampilkan password database'"
+                                        class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-800 cursor-pointer"
                                     >
-                                        <EyeOff v-if="showDbPassword" class="h-3.5 w-3.5" />
-                                        <Eye v-else class="h-3.5 w-3.5" />
+                                        <EyeOff v-if="showDbPassword" class="h-3.5 w-3.5" aria-hidden="true" />
+                                        <Eye v-else class="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
                                 </div>
                             </div>
@@ -1444,10 +1694,11 @@ onMounted(() => {
                                 <button
                                     type="button"
                                     @click="showR2Secret = !showR2Secret"
-                                    class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                    :aria-label="showR2Secret ? 'Sembunyikan Secret Access Key R2' : 'Tampilkan Secret Access Key R2'"
+                                    class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-800 cursor-pointer"
                                 >
-                                    <EyeOff v-if="showR2Secret" class="h-3.5 w-3.5" />
-                                    <Eye v-else class="h-3.5 w-3.5" />
+                                    <EyeOff v-if="showR2Secret" class="h-3.5 w-3.5" aria-hidden="true" />
+                                    <Eye v-else class="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                             </div>
                             <p class="text-[10px] text-slate-400">
@@ -1801,6 +2052,7 @@ onMounted(() => {
                                 </label>
                                 <select
                                     v-model="formMail.port"
+                                    @change="formMail.encryption = Number(formMail.port) === 465 ? 'ssl' : 'tls'"
                                     class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono bg-white"
                                 >
                                     <option :value="587">587 (TLS / Rekomendasi)</option>
@@ -1813,6 +2065,7 @@ onMounted(() => {
                                 </label>
                                 <select
                                     v-model="formMail.encryption"
+                                    @change="formMail.port = formMail.encryption === 'ssl' ? 465 : 587"
                                     class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono bg-white"
                                 >
                                     <option value="tls">TLS (STARTTLS)</option>
@@ -1846,16 +2099,21 @@ onMounted(() => {
                                 <input
                                     v-model="formMail.password"
                                     :type="showMailPassword ? 'text' : 'password'"
-                                    placeholder="Contoh: abcd efgh ijkl mnop (16 karakter)"
+                                    :placeholder="
+                                        props.mailInfo?.smtp_config?.has_password
+                                            ? `Tersimpan (${props.mailInfo.smtp_config.password_masked}) - kosongkan jika tidak diubah`
+                                            : 'Contoh: abcd efgh ijkl mnop (16 karakter)'
+                                    "
                                     class="w-full pl-3 pr-9 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono"
                                 />
                                 <button
                                     type="button"
                                     @click="showMailPassword = !showMailPassword"
-                                    class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                    :aria-label="showMailPassword ? 'Sembunyikan sandi SMTP' : 'Tampilkan sandi SMTP'"
+                                    class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-800 cursor-pointer"
                                 >
-                                    <EyeOff v-if="showMailPassword" class="h-3.5 w-3.5" />
-                                    <Eye v-else class="h-3.5 w-3.5" />
+                                    <EyeOff v-if="showMailPassword" class="h-3.5 w-3.5" aria-hidden="true" />
+                                    <Eye v-else class="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                             </div>
                             <p class="text-[10px] text-slate-400">
@@ -2576,6 +2834,282 @@ onMounted(() => {
                     </div>
                 </form>
             </div>
+
+            <!-- ═══════════════════════════════════════════════════════════════ -->
+            <!-- CONTENT TAB 5: FATSECRET PLATFORM API (GIZI)                    -->
+            <!-- ═══════════════════════════════════════════════════════════════ -->
+            <div v-if="activeTab === 'fatsecret'" class="space-y-3 sm:space-y-3.5 animate-in fade-in duration-150 w-full min-w-0">
+                <div class="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3 w-full">
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0">
+                        <span class="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Mode Integrasi</span>
+                        <div class="flex items-center gap-1.5 mt-1">
+                            <span
+                                :class="[
+                                    'h-2 w-2 rounded-full shrink-0',
+                                    isFatsecretActiveAndConnected ? 'bg-emerald-500' : 'bg-slate-400',
+                                ]"
+                            ></span>
+                            <span class="font-bold text-xs sm:text-sm text-slate-900 truncate">
+                                {{ formFatsecret.is_active ? 'Live OAuth 2.0 + Katalog Lokal' : 'Katalog Lokal Saja' }}
+                            </span>
+                        </div>
+                        <p class="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">
+                            {{ formFatsecret.is_active ? 'Pencarian langsung ke platform.fatsecret.com' : 'Fallback aman ke katalog lokal' }}
+                        </p>
+                    </div>
+
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs min-w-0">
+                        <span class="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Status API Live</span>
+                        <div class="font-bold text-xs sm:text-sm mt-1 truncate" :class="formFatsecret.status_koneksi === 'terhubung' ? 'text-emerald-700' : formFatsecret.status_koneksi === 'gagal' ? 'text-rose-700' : 'text-slate-800'">
+                            {{ formFatsecret.status_koneksi === 'terhubung' ? 'Terhubung' : formFatsecret.status_koneksi === 'gagal' ? 'Gagal / Terblokir IP' : 'Belum Dites' }}
+                        </div>
+                        <p class="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">
+                            {{ props.fatsecretInfo?.last_tested_at ? `Dicek: ${props.fatsecretInfo.last_tested_at}` : 'Uji koneksi untuk verifikasi OAuth & IP' }}
+                        </p>
+                    </div>
+
+                    <div class="p-3 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs col-span-2 lg:col-span-1 min-w-0">
+                        <span class="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Katalog Pangan Lokal</span>
+                        <div class="font-bold text-xs sm:text-sm text-slate-900 mt-1">
+                            {{ fmtNum(props.fatsecretInfo?.local_catalog_count || 0) }} Bahan
+                        </div>
+                        <p class="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">
+                            Selalu tersedia sebagai cadangan jika API offline
+                        </p>
+                    </div>
+                </div>
+
+                <form @submit.prevent="submitFormFatsecret" class="p-3.5 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-3.5 w-full min-w-0 overflow-hidden">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <Utensils class="h-4 w-4 text-emerald-600 shrink-0" />
+                            <h3 class="font-bold text-xs sm:text-sm text-slate-900 break-words">
+                                Kredensial FatSecret Platform API (OAuth 2.0)
+                            </h3>
+                        </div>
+                        <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 select-none">
+                            <input
+                                v-model="formFatsecret.is_active"
+                                type="checkbox"
+                                class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 h-4 w-4 cursor-pointer"
+                            />
+                            <span>Aktifkan Live API</span>
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs w-full">
+                        <div class="space-y-1">
+                            <label for="fatsecret-client-id" class="block text-[11px] font-bold text-slate-700">
+                                Client ID <span v-if="formFatsecret.is_active" class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                id="fatsecret-client-id"
+                                v-model="formFatsecret.client_id"
+                                type="text"
+                                placeholder="Masukkan OAuth 2.0 Client ID FatSecret"
+                                class="w-full px-3 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono"
+                            />
+                            <p v-if="formFatsecret.errors.client_id" class="text-[11px] text-rose-600 font-medium">
+                                {{ formFatsecret.errors.client_id }}
+                            </p>
+                            <p class="text-[10px] text-slate-500">
+                                Didapatkan dari portal developer <a href="https://platform.fatsecret.com/" target="_blank" rel="noopener" class="text-emerald-700 underline hover:text-emerald-800">platform.fatsecret.com</a>
+                            </p>
+                        </div>
+
+                        <div class="space-y-1">
+                            <label for="fatsecret-client-secret" class="block text-[11px] font-bold text-slate-700">
+                                Client Secret <span v-if="formFatsecret.is_active" class="text-rose-500">*</span>
+                            </label>
+                            <div class="relative">
+                                <input
+                                    id="fatsecret-client-secret"
+                                    v-model="formFatsecret.client_secret"
+                                    :type="showFatsecretSecret ? 'text' : 'password'"
+                                    :placeholder="
+                                        props.fatsecretInfo?.has_client_secret
+                                            ? `Tersimpan (${props.fatsecretInfo.client_secret_masked})`
+                                            : 'Masukkan OAuth 2.0 Client Secret FatSecret'
+                                    "
+                                    class="w-full pl-3 pr-9 py-2 rounded-lg border border-slate-200 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 text-xs font-mono"
+                                />
+                                <button
+                                    type="button"
+                                    @click="showFatsecretSecret = !showFatsecretSecret"
+                                    :aria-label="showFatsecretSecret ? 'Sembunyikan Client Secret FatSecret' : 'Tampilkan Client Secret FatSecret'"
+                                    class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-800 cursor-pointer"
+                                >
+                                    <EyeOff v-if="showFatsecretSecret" class="h-3.5 w-3.5" aria-hidden="true" />
+                                    <Eye v-else class="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                            </div>
+                            <p class="text-[10px] text-slate-500">
+                                Disimpan di Pengaturan Layanan (database), bukan file .env
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="fatsecretTestResult"
+                        :class="[
+                            'p-2.5 rounded-lg border text-xs animate-in fade-in',
+                            fatsecretTestResult.success ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900',
+                        ]"
+                    >
+                        <div class="flex items-start gap-1.5 font-bold">
+                            <CheckCircle2 v-if="fatsecretTestResult.success" class="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                            <AlertCircle v-else class="h-3.5 w-3.5 text-rose-600 shrink-0 mt-0.5" />
+                            <span>{{ fatsecretTestResult.message }}</span>
+                        </div>
+                        <p v-if="fatsecretTestResult.tested_at" class="text-[10px] text-slate-600 mt-1">
+                            Waktu verifikasi: {{ fatsecretTestResult.tested_at }}
+                            <span v-if="fatsecretTestResult.latency_ms"> • Latency: {{ fatsecretTestResult.latency_ms }} ms</span>
+                        </p>
+                    </div>
+
+                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700 leading-relaxed">
+                        Pencarian bahan makanan pada modul <strong>Gizi</strong> otomatis menggunakan katalog lokal ({{ fmtNum(props.fatsecretInfo?.local_catalog_count || 0) }} item) bila FatSecret Live API belum dikonfigurasi, dinonaktifkan, atau dibatasi oleh IP Restriction.
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+                        <button
+                            type="button"
+                            @click="runTestFatsecret"
+                            :disabled="isFatsecretTesting"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                            <Loader2 v-if="isFatsecretTesting" class="h-3.5 w-3.5 animate-spin" />
+                            <RefreshCw v-else class="h-3.5 w-3.5" />
+                            <span>{{ isFatsecretTesting ? 'Menguji FatSecret API...' : 'Uji Koneksi FatSecret' }}</span>
+                        </button>
+
+                        <button
+                            type="submit"
+                            :disabled="formFatsecret.processing"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                            <Loader2 v-if="formFatsecret.processing" class="h-3.5 w-3.5 animate-spin" />
+                            <Save v-else class="h-3.5 w-3.5" />
+                            <span>Simpan Konfigurasi FatSecret</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
+
+        <!-- ─── MODAL IMPOR KONFIGURASI LAYANAN (JSON) ─────────────────── -->
+        <Teleport to="body">
+            <div
+                v-if="isImportModalOpen"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="import-layanan-title"
+                tabindex="-1"
+                @keydown.esc="closeImportModal"
+                class="fixed inset-0 z-[9999] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
+            >
+                <div
+                    class="fixed inset-0 bg-slate-950/60"
+                    @click="closeImportModal"
+                ></div>
+
+                <div class="relative z-10 w-full max-w-lg max-h-[92dvh] flex flex-col rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden my-auto">
+                    <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-2.5">
+                            <div class="h-9 w-9 rounded-lg bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                                <Upload class="h-4 w-4" aria-hidden="true" />
+                            </div>
+                            <div>
+                                <h2 id="import-layanan-title" class="text-sm font-bold text-slate-900">
+                                    Impor Konfigurasi Layanan
+                                </h2>
+                                <p class="text-xs text-slate-600">
+                                    Pulihkan pengaturan Database, Storage, Mail, FatSecret, dan AI dari file JSON.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="closeImportModal"
+                            aria-label="Tutup dialog impor layanan"
+                            class="h-9 w-9 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                        >
+                            <X class="h-4 w-4" aria-hidden="true" />
+                        </button>
+                    </div>
+
+                    <form @submit.prevent="submitImportConfig" class="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
+                        <div class="space-y-1.5">
+                            <label for="layanan-import-file" class="block font-bold text-slate-800">
+                                Pilih Berkas Konfigurasi (.json) <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                id="layanan-import-file"
+                                ref="importFileInputRef"
+                                type="file"
+                                accept=".json,application/json"
+                                @change="handleImportFileChange"
+                                class="block w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-slate-300 file:text-xs file:font-bold file:bg-slate-50 file:text-slate-800 hover:file:bg-slate-100 cursor-pointer border border-slate-300 rounded-xl p-1.5 bg-white"
+                            />
+                        </div>
+
+                        <div
+                            v-if="importParseError || importForm.errors.file"
+                            class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2"
+                        >
+                            <AlertCircle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                            <span>{{ importParseError || importForm.errors.file }}</span>
+                        </div>
+
+                        <div
+                            v-if="importPreview"
+                            class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2"
+                        >
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-bold text-emerald-900">
+                                    Terdeteksi Layanan dalam Berkas:
+                                </span>
+                                <span v-if="importPreview.exportedAt" class="text-[10.5px] text-emerald-800 font-mono">
+                                    {{ String(importPreview.exportedAt).slice(0, 19).replace('T', ' ') }}
+                                </span>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5">
+                                <span
+                                    v-for="sec in importPreview.sections"
+                                    :key="sec"
+                                    class="px-2 py-1 rounded-md bg-white border border-emerald-300 text-emerald-900 font-bold text-[11px]"
+                                >
+                                    {{ sec }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
+                            File ekspor berisi kredensial aktif semua layanan. Pastikan hanya mengimpor berkas tepercaya hasil ekspor resmi SIPEGE.
+                        </div>
+
+                        <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-200">
+                            <button
+                                type="button"
+                                @click="closeImportModal"
+                                :disabled="importForm.processing"
+                                class="w-full sm:w-auto px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer text-center"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                :disabled="!importForm.file || Boolean(importParseError) || importForm.processing"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                            >
+                                <Loader2 v-if="importForm.processing" class="h-3.5 w-3.5 animate-spin shrink-0" />
+                                <Upload v-else class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>{{ importForm.processing ? 'Mengimpor...' : 'Impor & Terapkan' }}</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </Teleport>
     </AppLayout>
 </template>

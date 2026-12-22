@@ -1426,7 +1426,7 @@ function getSubMenuLabelForBahan(it) {
 
 <template>
     <Modal :show="show" max-width="landscape" @close="emit('close')">
-        <div v-if="workOrder" class="p-4 sm:p-6 space-y-6 max-h-[90vh] overflow-y-auto">
+        <div v-if="workOrder" class="p-3 sm:p-6 space-y-5 max-h-[92dvh] overflow-y-auto">
             <!-- Header Modal: Step 3 Review & Pengajuan Style -->
             <Card className="bg-white border-slate-200 shadow-xs">
                 <CardHeader
@@ -4713,47 +4713,47 @@ function getSubMenuLabelForBahan(it) {
 
                     <!-- Tombol Aksi Ekspor & Tutup di Modal -->
                     <div
-                        class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3"
+                        class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                     >
-                        <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                        <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                             <!-- Export Excel -->
                             <Button
                                 type="button"
                                 @click="exportWorkOrderExcel(workOrder)"
-                                className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 font-bold text-xs px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                                className="w-full sm:w-auto justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 font-bold text-xs px-3 sm:px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
                             >
-                                <FileSpreadsheet class="h-4 w-4" />
-                                <span>Export Excel (.xlsx)</span>
+                                <FileSpreadsheet class="h-4 w-4 shrink-0" />
+                                <span class="truncate">Export Excel</span>
                             </Button>
 
                             <!-- Export Word -->
                             <Button
                                 type="button"
                                 @click="exportWorkOrderWord(workOrder)"
-                                className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 font-bold text-xs px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                                className="w-full sm:w-auto justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-300 font-bold text-xs px-3 sm:px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
                             >
-                                <FilePenLine class="h-4 w-4" />
-                                <span>Export Word (.docx)</span>
+                                <FilePenLine class="h-4 w-4 shrink-0" />
+                                <span class="truncate">Export Word</span>
                             </Button>
 
                             <!-- Export PDF -->
                             <Button
                                 type="button"
                                 @click="exportWorkOrderPdf(workOrder)"
-                                className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-bold text-xs px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                                className="w-full sm:w-auto justify-center bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-bold text-xs px-3 sm:px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
                             >
-                                <FileText class="h-4 w-4" />
-                                <span>Export PDF</span>
+                                <FileText class="h-4 w-4 shrink-0" />
+                                <span class="truncate">Export PDF</span>
                             </Button>
 
                             <!-- Cetak -->
                             <Button
                                 type="button"
                                 @click="printWorkOrder(workOrder)"
-                                className="bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
+                                className="w-full sm:w-auto justify-center bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs px-3 sm:px-3.5 h-9 rounded-xl flex items-center gap-1.5 cursor-pointer"
                             >
-                                <Printer class="h-4 w-4" />
-                                <span>Cetak</span>
+                                <Printer class="h-4 w-4 shrink-0" />
+                                <span class="truncate">Cetak</span>
                             </Button>
                         </div>
 
@@ -4761,7 +4761,7 @@ function getSubMenuLabelForBahan(it) {
                             <Button
                                 type="button"
                                 @click="emit('close')"
-                                className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 h-9 rounded-xl cursor-pointer"
+                                className="w-full sm:w-auto justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-5 h-9 rounded-xl cursor-pointer"
                             >
                                 Tutup
                             </Button>

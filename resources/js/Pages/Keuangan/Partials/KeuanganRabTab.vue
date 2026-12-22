@@ -462,7 +462,7 @@ const form = ref({
     catatan:
         "Jumlah hari pelayanan efektif = 20 hari (5 Hari KBM X 4 Minggu). Belum memperhitungkan libur nasional.",
     nama_yayasan:
-        props.kopDokumen?.nama_instansi_1 || props.unitSppg?.nama || "",
+        props.unitSppg?.nama_yayasan || props.kopDokumen?.nama_instansi_2 || "",
     nomor_rekening_yayasan: props.rekeningUtama?.nomor_rekening || "",
     npwp: props.unitSppg?.extra_attributes?.npwp || "",
     kepala_sppg_nama: props.pejabatSppg?.kepala_sppg || "",
@@ -577,8 +577,8 @@ function loadMonthData(m) {
                 "Jumlah hari pelayanan efektif = 20 hari (5 Hari KBM X 4 Minggu).",
             nama_yayasan:
                 existing.nama_yayasan ||
-                props.kopDokumen?.nama_instansi_1 ||
-                props.unitSppg?.nama ||
+                props.unitSppg?.nama_yayasan ||
+                props.kopDokumen?.nama_instansi_2 ||
                 "",
             nomor_rekening_yayasan:
                 existing.nomor_rekening_yayasan ||
@@ -621,7 +621,7 @@ function loadMonthData(m) {
             catatan:
                 "Jumlah hari pelayanan efektif = 20 hari (5 Hari KBM X 4 Minggu).",
             nama_yayasan:
-                props.kopDokumen?.nama_instansi_1 || props.unitSppg?.nama || "",
+                props.unitSppg?.nama_yayasan || props.kopDokumen?.nama_instansi_2 || "",
             nomor_rekening_yayasan: props.rekeningUtama?.nomor_rekening || "",
             npwp: props.unitSppg?.extra_attributes?.npwp || "",
             kepala_sppg_nama: props.pejabatSppg?.kepala_sppg || "",
@@ -829,7 +829,6 @@ const selisihOperasional = computed(() => {
 
 // Mode sub-tampilan operasional: 'bantu' | 'pos17' | 'keduanya'
 const operasionalSubTab = ref("bantu");
-const syncNotification = ref("");
 
 // Tabel Bantu Terhitung Per Baris (Nominal Hari, Minggu, Periode, Bulan, Rerata Harian, Estimasi Bulanan)
 const tabelBantuCalculated = computed(() => {
@@ -3718,29 +3717,6 @@ watch(
                             </span>
                         </div>
                     </div>
-                </div>
-
-                <!-- NOTIFIKASI TOAST SINKRONISASI -->
-                <div
-                    v-if="syncNotification"
-                    class="p-3 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center justify-between text-xs text-emerald-800 shadow-2xs"
-                >
-                    <div class="flex items-center gap-2">
-                        <CheckCircle2
-                            class="h-4 w-4 text-emerald-600 shrink-0"
-                        />
-                        <span class="font-semibold">{{
-                            syncNotification
-                        }}</span>
-                    </div>
-                    <button
-                        type="button"
-                        aria-label="Tutup notifikasi sinkronisasi"
-                        @click="syncNotification = ''"
-                        class="text-emerald-700 hover:text-emerald-900 font-bold p-1.5 rounded-md cursor-pointer"
-                    >
-                        <X class="h-4 w-4" aria-hidden="true" />
-                    </button>
                 </div>
 
                 <!-- SUB-NAVIGASI TABEL OPERASIONAL -->

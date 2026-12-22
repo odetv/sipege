@@ -6,20 +6,41 @@ import { getPlaceholderLogoSvgDataUrl, getResolvedLogoUrl } from "@/Services/uni
 
 export const STORAGE_KEY_KOP = 'sipege_active_kop_dokumen';
 
+export function syncKopConfigForUnit(unitSppg = null) {
+    if (typeof window === 'undefined') return;
+    if (!unitSppg || !unitSppg.id) {
+        window.__SIPEGE_UNIT_ID__ = null;
+        window.__SIPEGE_UNIT__ = null;
+        window.__KOP_CONFIG__ = null;
+        try {
+            localStorage.removeItem(STORAGE_KEY_KOP);
+        } catch (e) {
+            // ignore
+        }
+        return;
+    }
+
+    window.__SIPEGE_UNIT_ID__ = unitSppg.id;
+    window.__SIPEGE_UNIT__ = unitSppg;
+    const conf = getDefaultKopConfig(unitSppg);
+    conf.unit_id = unitSppg.id;
+    saveKopConfigToLocal(conf);
+}
+
 /**
  * Konfigurasi Default Kop Dokumen Resmi SPPG
  */
 export function getDefaultKopConfig(unitSppg = null) {
     const setting = unitSppg?.setting_kop_dokumen || unitSppg?.settingKopDokumen || null;
-    const nama1 = setting?.nama_instansi_1 
+    const nama1 = setting?.nama_instansi_1
         || (unitSppg?.nama ? String(unitSppg.nama).toUpperCase() : '');
-    const nama2 = setting?.nama_instansi_2 
+    const nama2 = setting?.nama_instansi_2
         || (unitSppg?.nama_yayasan ? String(unitSppg.nama_yayasan).toUpperCase() : '');
-    const alamat = setting?.alamat_lengkap 
-        || unitSppg?.alamat_lengkap 
+    const alamat = setting?.alamat_lengkap
+        || unitSppg?.alamat_lengkap
         || '';
-    const email = setting?.email 
-        || unitSppg?.email 
+    const email = setting?.email
+        || unitSppg?.email
         || '';
     const telepon = setting?.telepon || unitSppg?.telepon || '';
     const whatsapp = setting?.whatsapp || unitSppg?.whatsapp || '';
@@ -28,17 +49,18 @@ export function getDefaultKopConfig(unitSppg = null) {
     const logoKanan = getResolvedLogoUrl('kop_kanan');
 
     return {
+        unit_id: unitSppg?.id || setting?.unit_sppg_id || null,
         nama_instansi_1: nama1,
         nama_instansi_2: nama2,
-        nama_unit: unitSppg?.nama || '',
-        kode_unit: unitSppg?.kode_sppg || '',
-        id_sppg: unitSppg?.id_sppg || '',
+        nama_unit: unitSppg?.nama || setting?.nama_unit || '',
+        kode_unit: unitSppg?.kode_sppg || setting?.kode_unit || '',
+        id_sppg: unitSppg?.id_sppg || setting?.id_sppg || '',
         alamat_lengkap: alamat,
-        desa_kelurahan: unitSppg?.desa_kelurahan || '',
-        kecamatan: unitSppg?.kecamatan || '',
-        kabupaten: unitSppg?.kabupaten || '',
-        provinsi: unitSppg?.provinsi || '',
-        kode_pos: unitSppg?.kode_pos || '',
+        desa_kelurahan: unitSppg?.desa_kelurahan || setting?.desa_kelurahan || '',
+        kecamatan: unitSppg?.kecamatan || setting?.kecamatan || '',
+        kabupaten: unitSppg?.kabupaten || setting?.kabupaten || '',
+        provinsi: unitSppg?.provinsi || setting?.provinsi || '',
+        kode_pos: unitSppg?.kode_pos || setting?.kode_pos || '',
         telepon: telepon,
         whatsapp: whatsapp,
         email: email,
@@ -57,12 +79,18 @@ export function getDefaultKopConfig(unitSppg = null) {
  * Memprioritaskan data dari initialServerConfig, window.__KOP_CONFIG__, props server, atau localStorage
  */
 export function getActiveKopConfig(initialServerConfig = null) {
+    const activeUnitId = typeof window !== 'undefined' ? (window.__SIPEGE_UNIT_ID__ ?? null) : null;
+
     if (initialServerConfig && typeof initialServerConfig === 'object') {
         if (initialServerConfig.nama_instansi_1) {
-            saveKopConfigToLocal(initialServerConfig);
-            return initialServerConfig;
+            const conf = {
+                ...initialServerConfig,
+                unit_id: initialServerConfig.unit_id || initialServerConfig.unit_sppg_id || activeUnitId,
+            };
+            saveKopConfigToLocal(conf);
+            return conf;
         }
-        if (initialServerConfig.nama || initialServerConfig.nama_yayasan || initialServerConfig.setting_kop_dokumen || initialServerConfig.settingKopDokumen) {
+        if (initialServerConfig.nama || initialServerConfig.nama_yayasan || initialServerConfig.email || initialServerConfig.setting_kop_dokumen || initialServerConfig.settingKopDokumen) {
             const conf = getDefaultKopConfig(initialServerConfig);
             saveKopConfigToLocal(conf);
             return conf;
@@ -70,14 +98,20 @@ export function getActiveKopConfig(initialServerConfig = null) {
     }
 
     if (typeof window !== 'undefined') {
-        if (window.__KOP_CONFIG__) {
+        if (window.__KOP_CONFIG__ && (!activeUnitId || !window.__KOP_CONFIG__.unit_id || window.__KOP_CONFIG__.unit_id === activeUnitId)) {
             return window.__KOP_CONFIG__;
+        }
+        if (window.__SIPEGE_UNIT__) {
+            const conf = getDefaultKopConfig(window.__SIPEGE_UNIT__);
+            saveKopConfigToLocal(conf);
+            return conf;
         }
         try {
             const raw = localStorage.getItem(STORAGE_KEY_KOP);
             if (raw) {
                 const parsed = JSON.parse(raw);
-                if (parsed && (parsed.nama_instansi_1 || parsed.nama_unit)) {
+                const matchesUnit = !activeUnitId || !parsed?.unit_id || parsed.unit_id === activeUnitId;
+                if (parsed && matchesUnit && (parsed.nama_instansi_1 || parsed.nama_unit)) {
                     window.__KOP_CONFIG__ = parsed;
                     return parsed;
                 }
@@ -160,8 +194,8 @@ export function generateKopHtml(customConfig = null, options = {}) {
         compact = false,
     } = options;
 
-    const instansi1 = escapeKopHtml((config.nama_instansi_1 || 'SPPG BULELENG SUKASADA TEGALLINGGAH').toUpperCase());
-    const instansi2 = escapeKopHtml((config.nama_instansi_2 || 'YAYASAN PESANTREN MIFTAHUL ULUM').toUpperCase());
+    const instansi1 = escapeKopHtml((config.nama_instansi_1 || config.nama_unit || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase());
+    const instansi2 = escapeKopHtml((config.nama_instansi_2 || '').toUpperCase());
     const namaUnit = escapeKopHtml((config.nama_unit || '').toUpperCase());
     const alamat = escapeKopHtml(config.alamat_lengkap || '');
 

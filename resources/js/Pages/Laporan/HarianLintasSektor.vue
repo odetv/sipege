@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { Deferred, Head, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
 import {
     FileText,
@@ -125,46 +126,50 @@ const namaSppgDb = computed(() => {
     return (
         props.unitSppg?.nama ||
         props.kopConfig?.nama_unit ||
-        "SPPG Buleleng Sukasada Tegallinggah"
+        "Unit SPPG"
     );
 });
 
 const namaYayasanDb = computed(() => {
     const raw =
-        props.kopConfig?.nama_instansi_2 || "YAYASAN PESANTREN MIFTAHUL ULUM";
-    if (raw === raw.toUpperCase()) {
+        props.unitSppg?.nama_yayasan ||
+        props.kopConfig?.nama_instansi_2 ||
+        "";
+    if (raw && raw === raw.toUpperCase()) {
         return toTitleCase(raw);
     }
-    return raw;
+    return raw || "-";
 });
 
 // Format UPPERCASE untuk Judul & Header Yayasan
 const namaSppgUpper = computed(() => {
     return (
-        namaSppgDb.value || "SPPG BULELENG SUKASADA TEGALLINGGAH"
+        namaSppgDb.value || "UNIT SPPG"
     ).toUpperCase();
 });
 
 const namaYayasanUpper = computed(() => {
     return (
-        props.kopConfig?.nama_instansi_2 || "YAYASAN PESANTREN MIFTAHUL ULUM"
+        props.unitSppg?.nama_yayasan ||
+        props.kopConfig?.nama_instansi_2 ||
+        ""
     ).toUpperCase();
 });
 
 const idSppg = computed(() => {
-    return props.kopConfig?.id_sppg || props.unitSppg?.id_sppg || "QQCV0LUG";
+    return props.unitSppg?.id_sppg || props.kopConfig?.id_sppg || "-";
 });
 
 const alamatSppg = computed(() => {
     return (
         props.unitSppg?.alamat_lengkap ||
         props.kopConfig?.alamat_lengkap ||
-        "Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali"
+        "-"
     );
 });
 
 const namaKepalaSppg = computed(() => {
-    return props.kepalaSppg || "I Gede Gelgel Abdiutama, S.Kom.";
+    return props.kepalaSppg || "Kepala SPPG";
 });
 
 // Jadwal Kegiatan Operasional (9 Tahapan)
@@ -1579,12 +1584,11 @@ async function copyToClipboard() {
     }
 }
 
+const toast = useToast();
 // Kirim ke WhatsApp (Narasi + Foto Dokumentasi bila tersedia)
 const waShareModalOpen = ref(false);
 const waSelectedUuids = ref([]);
 const isPreparingWaShare = ref(false);
-const waShareStatus = ref("");
-const waShareError = ref("");
 const copiedPhotoUuid = ref(null);
 const copyingPhotoUuid = ref(null);
 
@@ -1610,8 +1614,6 @@ function openWhatsAppTextOnly() {
 
 function shareToWhatsApp() {
     if (!props.workOrder || !activeNarasiText.value) return;
-    waShareStatus.value = "";
-    waShareError.value = "";
 
     if (waAvailablePhotos.value.length === 0) {
         openWhatsAppTextOnly();
@@ -1668,8 +1670,6 @@ async function shareViaWebShare() {
     }
 
     isPreparingWaShare.value = true;
-    waShareError.value = "";
-    waShareStatus.value = "";
 
     try {
         await copyToClipboard();
@@ -1683,16 +1683,15 @@ async function shareViaWebShare() {
                 text: activeNarasiText.value,
                 title: `Laporan Harian MBG ${formatTanggalIndo(props.selectedDate)}`,
             });
-            waShareStatus.value =
-                "Narasi dan foto dokumentasi berhasil dibagikan.";
+            toast.success("Narasi dan foto dokumentasi berhasil dibagikan.");
             return;
         }
-        waShareError.value =
-            "Browser desktop ini belum mendukung lampiran berkas langsung via menu Share OS. Gunakan tombol 'Unduh Foto & Buka WhatsApp' atau 'Salin Foto'.";
+        toast.warning(
+            "Browser desktop ini belum mendukung lampiran berkas langsung via menu Share OS. Gunakan tombol 'Unduh Foto & Buka WhatsApp' atau 'Salin Foto'."
+        );
     } catch (err) {
         if (err?.name !== "AbortError") {
-            waShareError.value =
-                err?.message || "Gagal membagikan teks dan foto via Share OS.";
+            toast.error(err?.message || "Gagal membagikan teks dan foto via Share OS.");
         }
     } finally {
         isPreparingWaShare.value = false;
@@ -1707,8 +1706,6 @@ async function downloadPhotosAndOpenWhatsApp() {
     }
 
     isPreparingWaShare.value = true;
-    waShareError.value = "";
-    waShareStatus.value = "";
 
     try {
         await copyToClipboard();
@@ -1735,10 +1732,9 @@ async function downloadPhotosAndOpenWhatsApp() {
         }
 
         openWhatsAppTextOnly();
-        waShareStatus.value = `Narasi sudah otomatis terisi di WhatsApp (dan disalin ke clipboard), serta ${waSelectedPhotos.value.length} foto diunduh. Tinggal seret/lampirkan foto tersebut di chat WhatsApp!`;
+        toast.success(`Narasi sudah otomatis terisi di WhatsApp (dan disalin ke clipboard), serta ${waSelectedPhotos.value.length} foto diunduh. Tinggal seret/lampirkan foto tersebut di chat WhatsApp!`);
     } catch (err) {
-        waShareError.value =
-            err?.message || "Gagal menyiapkan foto untuk WhatsApp.";
+        toast.error(err?.message || "Gagal menyiapkan foto untuk WhatsApp.");
     } finally {
         isPreparingWaShare.value = false;
     }
@@ -1747,7 +1743,6 @@ async function downloadPhotosAndOpenWhatsApp() {
 async function copySinglePhotoToClipboard(foto) {
     if (copyingPhotoUuid.value) return;
     copyingPhotoUuid.value = foto.uuid;
-    waShareError.value = "";
     try {
         if (
             typeof navigator === "undefined" ||
@@ -1794,15 +1789,14 @@ async function copySinglePhotoToClipboard(foto) {
             new ClipboardItem({ "image/png": pngBlob }),
         ]);
         copiedPhotoUuid.value = foto.uuid;
-        waShareStatus.value = `Gambar "${foto.original_name}" disalin! Buka chat WhatsApp lalu tekan Ctrl+V untuk menempelkannya.`;
+        toast.success(`Gambar "${foto.original_name}" disalin! Buka chat WhatsApp lalu tekan Ctrl+V untuk menempelkannya.`);
         setTimeout(() => {
             if (copiedPhotoUuid.value === foto.uuid) {
                 copiedPhotoUuid.value = null;
             }
         }, 2500);
     } catch (err) {
-        waShareError.value =
-            err?.message || "Gagal menyalin gambar ke clipboard.";
+        toast.error(err?.message || "Gagal menyalin gambar ke clipboard.");
     } finally {
         copyingPhotoUuid.value = null;
     }
@@ -3621,11 +3615,11 @@ function scrollToDokumentasiSection() {
                 aria-modal="true"
                 aria-labelledby="wa-share-modal-title"
                 @keydown.esc="!isPreparingWaShare && (waShareModalOpen = false)"
-                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2.5 sm:p-4 overflow-y-auto"
                 @click.self="!isPreparingWaShare && (waShareModalOpen = false)"
             >
-                <div class="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden flex flex-col max-h-[90vh]">
-                    <div class="px-5 py-4 bg-emerald-50/90 border-b border-emerald-200/80 flex items-start justify-between gap-3 shrink-0">
+                <div class="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-lg overflow-hidden flex flex-col max-h-[92dvh] my-auto">
+                    <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-emerald-50/90 border-b border-emerald-200/80 flex items-start justify-between gap-3 shrink-0">
                         <div class="flex items-start gap-2.5">
                             <div class="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
                                 <Send class="h-4 w-4" />
@@ -3650,23 +3644,7 @@ function scrollToDokumentasiSection() {
                         </button>
                     </div>
 
-                    <div class="p-5 space-y-4 overflow-y-auto">
-                        <div
-                            v-if="waShareStatus"
-                            class="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 flex items-start gap-2"
-                        >
-                            <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                            <span>{{ waShareStatus }}</span>
-                        </div>
-
-                        <div
-                            v-if="waShareError"
-                            class="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700 flex items-start gap-2"
-                        >
-                            <AlertCircle class="h-4 w-4 shrink-0 mt-0.5" />
-                            <span>{{ waShareError }}</span>
-                        </div>
-
+                    <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
                         <!-- Pilihan Foto Dokumentasi -->
                         <div class="space-y-2">
                             <div class="flex items-center justify-between gap-2">
@@ -3768,13 +3746,13 @@ function scrollToDokumentasiSection() {
                         </p>
                     </div>
 
-                    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2 shrink-0">
+                    <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2 shrink-0">
                         <Button
                             type="button"
                             variant="outline"
                             @click="openWhatsAppTextOnly"
                             :disabled="isPreparingWaShare"
-                            class="h-9 px-3.5 rounded-xl text-xs font-bold cursor-pointer"
+                            class="w-full sm:w-auto justify-center h-9 px-3.5 rounded-xl text-xs font-bold cursor-pointer"
                         >
                             Kirim Teks Saja
                         </Button>
@@ -3784,21 +3762,21 @@ function scrollToDokumentasiSection() {
                             variant="outline"
                             @click="shareViaWebShare"
                             :disabled="isPreparingWaShare"
-                            class="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5 cursor-pointer border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                            class="w-full sm:w-auto justify-center h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5 cursor-pointer border-emerald-300 text-emerald-700 hover:bg-emerald-50"
                         >
-                            <Loader2 v-if="isPreparingWaShare" class="h-3.5 w-3.5 animate-spin" />
-                            <Share2 v-else class="h-3.5 w-3.5" />
+                            <Loader2 v-if="isPreparingWaShare" class="h-3.5 w-3.5 animate-spin shrink-0" />
+                            <Share2 v-else class="h-3.5 w-3.5 shrink-0" />
                             <span>Bagikan Langsung (Teks + Foto)</span>
                         </Button>
                         <Button
                             type="button"
                             @click="downloadPhotosAndOpenWhatsApp"
                             :disabled="isPreparingWaShare"
-                            class="h-9 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
+                            class="w-full sm:w-auto justify-center h-9 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
                         >
-                            <Loader2 v-if="isPreparingWaShare" class="h-3.5 w-3.5 animate-spin" />
-                            <Send v-else class="h-3.5 w-3.5" />
-                            <span>
+                            <Loader2 v-if="isPreparingWaShare" class="h-3.5 w-3.5 animate-spin shrink-0" />
+                            <Send v-else class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">
                                 {{
                                     waSelectedPhotos.length > 0
                                         ? `Unduh ${waSelectedPhotos.length} Foto & Buka WhatsApp`

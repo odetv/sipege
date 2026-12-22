@@ -24,8 +24,13 @@ class EnsureHasRole
         }
 
         if (!in_array((string) $user->role, $roles, true)) {
-            if ($request->expectsJson()) {
+            if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json(['message' => 'Akses ditolak. Role Anda tidak diizinkan mengakses modul ini.'], 403);
+            }
+
+            if ($user->isGuest()) {
+                return redirect()->route('paket-langganan.index')
+                    ->with('warning', 'Akun dengan role Guest tidak memiliki akses ke modul operasional.');
             }
 
             return redirect()->route('dashboard')->with('error', 'Akses ditolak. Role akun Anda tidak memiliki izin untuk membuka modul tersebut.');

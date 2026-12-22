@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import { useForm } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import {
     FileText,
     Settings2,
@@ -81,11 +82,10 @@ const form = useForm({
 const previewOrientation = ref("portrait"); // 'portrait' | 'landscape'
 const previewDocumentType = ref("surat"); // 'surat' | 'work_order' | 'blank'
 const zoomLevel = ref("85"); // '75' | '85' | '100'
+const toast = useToast();
 const activeFormTab = ref("instansi"); // 'instansi' | 'kontak' | 'logo' | 'all'
-const saveSuccess = ref(false);
 const showResetConfirm = ref(false);
 const isUploadingLogo = ref(false);
-const uploadError = ref("");
 
 // Logo Presets
 const bgnLogoPresets = [
@@ -123,11 +123,8 @@ function submitForm() {
     form.post(route("aset-digital.kop-dokumen.save"), {
         preserveScroll: true,
         onSuccess: () => {
-            saveSuccess.value = true;
             saveKopConfigToLocal(form.data());
-            setTimeout(() => {
-                saveSuccess.value = false;
-            }, 3500);
+            toast.success("Konfigurasi Kop Dokumen Berhasil Disimpan!");
         },
     });
 }
@@ -152,7 +149,6 @@ function handleLogoUpload(event, position = "kiri") {
     if (!file) return;
 
     isUploadingLogo.value = true;
-    uploadError.value = "";
 
     const formData = new FormData();
     formData.append("logo", file);
@@ -174,12 +170,13 @@ function handleLogoUpload(event, position = "kiri") {
                     form.logo_kanan_url = data.url;
                 }
                 saveKopConfigToLocal(form.data());
+                toast.success("Logo berhasil diunggah.");
             } else {
-                uploadError.value = data.message || "Gagal mengunggah logo.";
+                toast.error(data.message || "Gagal mengunggah logo.");
             }
         })
         .catch(() => {
-            uploadError.value = "Terjadi kesalahan jaringan saat mengunggah logo.";
+            toast.error("Terjadi kesalahan jaringan saat mengunggah logo.");
         })
         .finally(() => {
             isUploadingLogo.value = false;
@@ -220,38 +217,6 @@ const fontClass = computed(() => {
 
 <template>
     <div class="space-y-4">
-        <!-- Top Notification Banner Success -->
-        <transition
-            enter-active-class="transform ease-out duration-300 transition"
-            enter-from-class="translate-y-2 opacity-0 sm:translate-y-0 sm:translate-x-2"
-            enter-to-class="translate-y-0 opacity-100 sm:translate-x-0"
-            leave-active-class="transition ease-in duration-200"
-            leave-from-class="opacity-100"
-            leave-to-class="opacity-0"
-        >
-            <div
-                v-if="saveSuccess"
-                class="p-4 rounded-2xl bg-emerald-600 text-white shadow-md flex items-center justify-between gap-3"
-            >
-                <div class="flex items-center gap-3">
-                    <CheckCircle2 class="w-5 h-5 shrink-0" />
-                    <div>
-                        <div class="font-bold text-sm">Konfigurasi Kop Dokumen Berhasil Disimpan!</div>
-                        <div class="text-xs text-emerald-100 mt-0.5">
-                            Kop ini otomatis menjadi standar kop resmi untuk seluruh unduhan berkas (Work Order, PO, Laporan) di menu-menu lainnya.
-                        </div>
-                    </div>
-                </div>
-                <button
-                    type="button"
-                    @click="saveSuccess = false"
-                    class="text-emerald-100 hover:text-white text-xs font-bold px-2 py-1 rounded-lg bg-emerald-700/60"
-                >
-                    Tutup
-                </button>
-            </div>
-        </transition>
-
         <!-- Compact Header Card -->
         <div class="p-4 sm:p-5 rounded-2xl bg-slate-900 text-white shadow-sm border border-slate-700/60">
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -796,10 +761,10 @@ const fontClass = computed(() => {
                                     <!-- Teks Kop Sesuai Format Kedinasan SPPG (Strictly Single Lines) -->
                                     <td class="text-center align-middle px-3 border-none whitespace-nowrap">
                                         <div class="text-[13.5px] sm:text-[14.5px] font-serif font-bold tracking-wide uppercase text-black leading-tight whitespace-nowrap">
-                                            {{ form.nama_instansi_1 || "SPPG BULELENG SUKASADA TEGALLINGGAH" }}
+                                            {{ form.nama_instansi_1 || unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)" }}
                                         </div>
                                         <div class="text-[12px] sm:text-[13px] font-serif font-bold tracking-wide uppercase text-black leading-tight mt-1 whitespace-nowrap">
-                                            {{ form.nama_instansi_2 || "YAYASAN PESANTREN MIFTAHUL ULUM" }}
+                                            {{ form.nama_instansi_2 || unitSppg?.nama_yayasan || "YAYASAN / MITRA PENGELOLA" }}
                                         </div>
                                         <div v-if="showUnitLine" class="text-[11px] sm:text-[12px] font-serif font-bold uppercase text-black leading-tight mt-1 whitespace-nowrap">
                                             {{ form.nama_unit }}

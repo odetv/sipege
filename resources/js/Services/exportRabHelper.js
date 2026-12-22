@@ -43,25 +43,26 @@ function applyKopSurat(sheet, maxCols, logoBgnId, logoYayasanId, unitSppg = null
     sheet.getRow(4).height = 15;
 
     sheet.mergeCells(`A1:${lastColLetter}1`);
-    sheet.getCell('A1').value = kopConfig?.nama_instansi_1 || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)';
+    sheet.getCell('A1').value = kopConfig?.nama_instansi_1 || (unitSppg?.nama ? unitSppg.nama.toUpperCase() : 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)');
     sheet.getCell('A1').font = { name: 'Arial', size: 12, bold: true };
     sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A2:${lastColLetter}2`);
-    sheet.getCell('A2').value = kopConfig?.nama_instansi_2 || (unitSppg?.nama ? `SPPG ${unitSppg.nama.toUpperCase()}` : 'PROGRAM MAKAN BERGIZI GRATIS');
+    sheet.getCell('A2').value = kopConfig?.nama_instansi_2 || (unitSppg?.nama_yayasan ? unitSppg.nama_yayasan.toUpperCase() : '');
     sheet.getCell('A2').font = { name: 'Arial', size: 11, bold: true };
     sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A3:${lastColLetter}3`);
-    sheet.getCell('A3').value = kopConfig?.alamat_lengkap || 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali';
+    sheet.getCell('A3').value = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
     sheet.getCell('A3').font = { name: 'Arial', size: 8.5 };
     sheet.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A4:${lastColLetter}4`);
+    const resolvedEmail = kopConfig?.email || unitSppg?.email || '';
     const kontakText = [
         kopConfig?.telepon ? `Telp: ${kopConfig.telepon}` : '',
-        kopConfig?.email ? `E-mail: ${kopConfig.email}` : ''
-    ].filter(Boolean).join(' • ') || 'E-mail: sppgsukasadategallinggah@gmail.com';
+        resolvedEmail ? `E-mail: ${resolvedEmail}` : ''
+    ].filter(Boolean).join(' • ');
     sheet.getCell('A4').value = kontakText;
     sheet.getCell('A4').font = { name: 'Arial', size: 8.5, italic: true };
     sheet.getCell('A4').alignment = { horizontal: 'center', vertical: 'middle' };
@@ -391,7 +392,7 @@ export async function downloadRabBulananExcel({
 
     // 7. INFORMASI YAYASAN & REKENING
     curRow += 2;
-    const namaYayasanVal = rabData?.nama_yayasan || kopDokumen?.nama_instansi_1 || unitSppg?.nama || '-';
+    const namaYayasanVal = rabData?.nama_yayasan || unitSppg?.nama_yayasan || kopDokumen?.nama_instansi_2 || '-';
     const noRekVal = rabData?.nomor_rekening_yayasan || rekeningUtama?.nomor_rekening || '-';
     const npwpVal = rabData?.npwp || unitSppg?.extra_attributes?.npwp || '-';
 
@@ -414,7 +415,7 @@ export async function downloadRabBulananExcel({
 
     // 8. TANDA TANGAN PEJABAT
     curRow += 3;
-    const kotaSppg = unitSppg?.kabupaten || unitSppg?.kecamatan || 'Buleleng';
+    const kotaSppg = unitSppg?.kabupaten || unitSppg?.kecamatan || '-';
     sheet.mergeCells(`G${curRow}:I${curRow}`);
     sheet.getCell(`G${curRow}`).value = `${kotaSppg}, 01 ${monthName} ${year}`;
     sheet.getCell(`G${curRow}`).alignment = { horizontal: 'center' };
@@ -1244,7 +1245,7 @@ export async function downloadRabTahunanExcel({
 
     // Tanda Tangan
     let curRow = totalRowNum + 3;
-    const kotaSppg = unitSppg?.kabupaten || 'Buleleng';
+    const kotaSppg = unitSppg?.kabupaten || unitSppg?.kecamatan || '-';
     sheet.mergeCells(`G${curRow}:I${curRow}`);
     sheet.getCell(`G${curRow}`).value = `${kotaSppg}, 31 Desember ${year}`;
     sheet.getCell(`G${curRow}`).alignment = { horizontal: 'center' };

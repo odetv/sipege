@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\PengaturanLayanan;
 use App\Models\TenantFile;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -198,14 +199,47 @@ class BackupService
                     'table_order' => $tables,
                     'tables' => $schemaMeta,
                 ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+
+                if ($isFullSystem) {
+                    $dbConfigFile = storage_path('app/database_config.json');
+                    if (is_file($dbConfigFile)) {
+                        $rawDbCfg = @file_get_contents($dbConfigFile);
+                        if ($rawDbCfg !== false) {
+                            $stageEntries['platform_configs/database_config.json'] = $rawDbCfg;
+                        }
+                    }
+                }
             }
 
             // 2. Export Seluruh Aset Media & Berkas aktif (dari R2 maupun fallback penyimpanan lokal)
             if (in_array($lingkup, ['full', 'media'], true)) {
                 $report(46, 'media', 'Mengumpulkan daftar berkas media...');
-                $mediaQuery = TenantFile::query()->whereNotIn('category', ['backup', 'restore_log']);
+                $mediaQuery = TenantFile::withTrashed()->whereNotIn('category', ['backup', 'restore_log']);
                 if (!$isFullSystem && $unitId) {
-                    $mediaQuery->where('unit_sppg_id', $unitId);
+                    $unitUserIds = DB::table('users')
+                        ->where('unit_sppg_id', $unitId)
+                        ->pluck('id')
+                        ->map(fn ($id) => (int) $id)
+                        ->all();
+                    $unitProofUuids = DB::table('users')
+                        ->where('unit_sppg_id', $unitId)
+                        ->whereNotNull('bukti_pembayaran')
+                        ->pluck('bukti_pembayaran')
+                        ->filter()
+                        ->values()
+                        ->all();
+
+                    $mediaQuery->where(function ($q) use ($unitId, $unitProofUuids, $unitUserIds) {
+                        $q->where('unit_sppg_id', $unitId);
+                        if (!empty($unitProofUuids)) {
+                            $q->orWhereIn('uuid', $unitProofUuids);
+                        }
+                        if (!empty($unitUserIds)) {
+                            $q->orWhere(function ($sub) use ($unitUserIds) {
+                                $sub->whereNull('unit_sppg_id')->whereIn('uploaded_by', $unitUserIds);
+                            });
+                        }
+                    });
                 }
 
                 $mediaRecords = $mediaQuery->orderBy('id')->get();
@@ -782,6 +816,9 @@ class BackupService
                                 if ($existing && ($existing->unit_sppg_id ?? null) !== $targetTenantId) {
                                     continue;
                                 }
+                                if (!empty($row['email']) && DB::table('users')->where('email', $row['email'])->where('id', '!=', $row['id'])->exists()) {
+                                    continue;
+                                }
                                 DB::table('users')->updateOrInsert(['id' => $row['id']], $row);
                                 $restoredRows++;
                             }
@@ -819,8 +856,12 @@ class BackupService
                 });
             }
 
-            // Refresh ulang konfigurasi storage aktif (Cloudflare R2 / Lokal) setelah database dipulihkan
+            // Refresh ulang seluruh konfigurasi layanan & cache paket setelah database dipulihkan
+            // (database_config.json lokal tetap dipertahankan agar koneksi ke DB target aktif tidak terputus)
             StorageConfigService::applyConfig(true);
+            MailConfigService::applyConfig();
+            Cache::forget(PaketLanggananService::CACHE_KEY);
+            Cache::forget('fatsecret_access_token');
 
             // Tahap 4: Pulihkan berkas media & sesuaikan kolom disk di tenant_files dengan penyimpanan aktif sekarang
             $mediaRestored = 0;
@@ -1430,7 +1471,20 @@ class BackupService
                     $q->where('unit_sppg_id', $unitId)->orWhereNull('unit_sppg_id');
                 });
             } elseif ($table === 'tenant_files') {
-                $query->where('unit_sppg_id', $unitId)->whereNotIn('category', ['backup', 'restore_log']);
+                $unitUserIds = DB::table('users')->where('unit_sppg_id', $unitId)->pluck('id')->map(fn ($id) => (int) $id)->all();
+                $unitProofUuids = DB::table('users')->where('unit_sppg_id', $unitId)->whereNotNull('bukti_pembayaran')->pluck('bukti_pembayaran')->filter()->values()->all();
+                $query->whereNotIn('category', ['backup', 'restore_log'])
+                    ->where(function ($q) use ($unitId, $unitProofUuids, $unitUserIds) {
+                        $q->where('unit_sppg_id', $unitId);
+                        if (!empty($unitProofUuids)) {
+                            $q->orWhereIn('uuid', $unitProofUuids);
+                        }
+                        if (!empty($unitUserIds)) {
+                            $q->orWhere(function ($sub) use ($unitUserIds) {
+                                $sub->whereNull('unit_sppg_id')->whereIn('uploaded_by', $unitUserIds);
+                            });
+                        }
+                    });
             } elseif (Schema::hasColumn($table, 'unit_sppg_id')) {
                 $query->where('unit_sppg_id', $unitId);
             } elseif (isset(self::TENANT_CHILD_SCOPES[$table])) {
@@ -1478,6 +1532,35 @@ class BackupService
             }));
         }
 
+        if ($table === 'tenant_files') {
+            $unitUsers = array_values(array_filter($allPayloads['users'] ?? [], fn ($u) => (int) ($u['unit_sppg_id'] ?? 0) === $targetTenantId));
+            $unitUserIdSet = array_flip(array_map(fn ($u) => (int) ($u['id'] ?? 0), $unitUsers));
+            $unitProofUuidSet = [];
+            foreach ($unitUsers as $u) {
+                if (!empty($u['bukti_pembayaran'])) {
+                    $unitProofUuidSet[(string) $u['bukti_pembayaran']] = true;
+                }
+            }
+
+            return array_values(array_filter($rows, function ($r) use ($targetTenantId, $unitUserIdSet, $unitProofUuidSet) {
+                if (in_array($r['category'] ?? '', ['backup', 'restore_log'], true)) {
+                    return false;
+                }
+                if ((int) ($r['unit_sppg_id'] ?? 0) === $targetTenantId) {
+                    return true;
+                }
+                if (($r['unit_sppg_id'] ?? null) === null) {
+                    if (!empty($r['uuid']) && isset($unitProofUuidSet[(string) $r['uuid']])) {
+                        return true;
+                    }
+                    if (!empty($r['uploaded_by']) && isset($unitUserIdSet[(int) $r['uploaded_by']])) {
+                        return true;
+                    }
+                }
+                return false;
+            }));
+        }
+
         if (Schema::hasColumn($table, 'unit_sppg_id')) {
             return array_values(array_filter($rows, fn ($r) => (int) ($r['unit_sppg_id'] ?? 0) === $targetTenantId));
         }
@@ -1517,9 +1600,21 @@ class BackupService
         }
 
         if ($table === 'tenant_files') {
+            $unitUserIds = DB::table('users')->where('unit_sppg_id', $targetTenantId)->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $unitProofUuids = DB::table('users')->where('unit_sppg_id', $targetTenantId)->whereNotNull('bukti_pembayaran')->pluck('bukti_pembayaran')->filter()->values()->all();
             DB::table('tenant_files')
-                ->where('unit_sppg_id', $targetTenantId)
                 ->whereNotIn('category', ['backup', 'restore_log'])
+                ->where(function ($q) use ($targetTenantId, $unitProofUuids, $unitUserIds) {
+                    $q->where('unit_sppg_id', $targetTenantId);
+                    if (!empty($unitProofUuids)) {
+                        $q->orWhereIn('uuid', $unitProofUuids);
+                    }
+                    if (!empty($unitUserIds)) {
+                        $q->orWhere(function ($sub) use ($unitUserIds) {
+                            $sub->whereNull('unit_sppg_id')->whereIn('uploaded_by', $unitUserIds);
+                        });
+                    }
+                })
                 ->delete();
             return;
         }

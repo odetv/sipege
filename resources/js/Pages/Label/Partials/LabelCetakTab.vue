@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted } from "vue";
 import { router } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -293,7 +294,7 @@ const activeWorkOrder = computed(() => {
 });
 
 // Parameter Identitas & Header
-const namaSppg = ref(props.unitSppg?.nama || "SPPG BULELENG BANJAR DENCARIK");
+const namaSppg = ref(props.unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)");
 const zonaWaktu = ref("WITA");
 
 // Parameter Area Isolasi / Perekat Kemasan (cm) - Default 1.5cm
@@ -3178,7 +3179,7 @@ function confirmResetLabelToDefault() {
 
     // Reset Dimensi & Header
     tinggiIsolasiCm.value = 1.5;
-    namaSppg.value = props.unitSppg?.nama || "SPPG BULELENG BANJAR DENCARIK";
+    namaSppg.value = props.unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)";
     zonaWaktu.value = "WITA";
 
     // Reset Waktu
@@ -3636,9 +3637,10 @@ function getPreviewFilenameForJam(jam) {
     return `Label_${templateCode}_Waktu_${jamClean}_${jenisCetak}_WO-${yyyyMmDd}_${idSppg}.pdf`;
 }
 
+const toast = useToast();
+
 function handleDownloadClick(format = null) {
     const selectedFormat = format || downloadFormatOption.value || "single";
-    labelActionError.value = "";
     // Jika mode Gunakan Waktu dan terdapat lebih dari 1 waktu pada daftar PM yang terpilih
     if (
         labelMode.value === "auto" &&
@@ -3684,10 +3686,9 @@ async function startDownload(type = null, targetJam = null) {
             filterCetakTipe.value === "alergi" ||
             activeLabelTab.value === "alergi"
         ) {
-            labelActionError.value =
-                "Tidak ada porsi alergi yang terdaftar pada kelompok sasaran terpilih untuk Work Order ini.";
+            toast.warning("Tidak ada porsi alergi yang terdaftar pada kelompok sasaran terpilih untuk Work Order ini.");
         } else {
-            labelActionError.value = "Tidak ada label yang dapat diunduh untuk waktu atau filter terpilih.";
+            toast.warning("Tidak ada label yang dapat diunduh untuk waktu atau filter terpilih.");
         }
         return;
     }
@@ -3922,17 +3923,15 @@ async function startDownload(type = null, targetJam = null) {
 }
 
 async function startPrintDirect() {
-    labelActionError.value = "";
     const itemsToPrint = expandedPrintableItems.value;
     if (itemsToPrint.length === 0) {
         if (
             filterCetakTipe.value === "alergi" ||
             activeLabelTab.value === "alergi"
         ) {
-            labelActionError.value =
-                "Tidak ada porsi alergi yang terdaftar pada kelompok sasaran terpilih.";
+            toast.warning("Tidak ada porsi alergi yang terdaftar pada kelompok sasaran terpilih.");
         } else {
-            labelActionError.value = "Silakan pilih minimal 1 kelompok sasaran.";
+            toast.warning("Silakan pilih minimal 1 kelompok sasaran.");
         }
         return;
     }
@@ -4047,7 +4046,6 @@ async function startPrintDirect() {
             err.message || "Terjadi kesalahan saat menyiapkan cetakan.";
     }
 }
-const labelActionError = ref("");
 const showResetConfirmModal = ref(false);
 </script>
 
@@ -4055,24 +4053,6 @@ const showResetConfirmModal = ref(false);
     <div class="space-y-6">
         <!-- Header Control Panel -->
         <div class="print:hidden space-y-6">
-            <div
-                v-if="labelActionError"
-                role="alert"
-                class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2"
-            >
-                <div class="flex items-center gap-2 min-w-0">
-                    <AlertCircle class="h-4 w-4 text-rose-600 shrink-0" />
-                    <span>{{ labelActionError }}</span>
-                </div>
-                <button
-                    type="button"
-                    @click="labelActionError = ''"
-                    aria-label="Tutup pesan peringatan label"
-                    class="p-1 rounded-md text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
-                >
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
             <!-- Edit Mode Banner -->
             <div
                 v-if="editingLabel"
@@ -4626,7 +4606,7 @@ const showResetConfirmModal = ref(false);
                                         v-model="kontakPengaduanBaris2"
                                         @input="isKontakEdited = true"
                                         type="text"
-                                        placeholder="Instagram: @sppg.tegallinggah"
+                                        placeholder="Instagram: @sppg.unit"
                                         class="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-800 focus:ring-2 focus:ring-primary/20 outline-none"
                                     />
                                 </div>
@@ -4638,7 +4618,7 @@ const showResetConfirmModal = ref(false);
                                         v-model="kontakPengaduanBaris3"
                                         @input="isKontakEdited = true"
                                         type="text"
-                                        placeholder="Tiktok: @sppg.tegallinggah"
+                                        placeholder="Tiktok: @sppg.unit"
                                         class="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-800 focus:ring-2 focus:ring-primary/20 outline-none"
                                     />
                                 </div>
@@ -4650,7 +4630,7 @@ const showResetConfirmModal = ref(false);
                                         v-model="kontakPengaduanBaris4"
                                         @input="isKontakEdited = true"
                                         type="text"
-                                        placeholder="Facebook: SPPG Tegallinggah"
+                                        placeholder="Facebook: Nama Unit SPPG"
                                         class="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg font-bold text-slate-800 focus:ring-2 focus:ring-primary/20 outline-none"
                                     />
                                 </div>
@@ -6702,13 +6682,13 @@ const showResetConfirmModal = ref(false);
                 aria-modal="true"
                 aria-labelledby="label-waktu-download-title"
                 @keydown.esc="showWaktuDownloadModal = false"
-                class="fixed inset-0 z-[99998] bg-slate-950/75 flex items-center justify-center p-4"
+                class="fixed inset-0 z-[99998] bg-slate-950/75 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
             >
                 <div
-                    class="bg-white rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-lg border border-slate-200 space-y-4"
+                    class="bg-white rounded-3xl p-4 sm:p-6 max-w-lg w-full max-h-[92dvh] flex flex-col gap-3.5 shadow-lg border border-slate-200 overflow-hidden my-auto"
                 >
                     <!-- Header Modal -->
-                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 shrink-0">
                         <div class="flex items-center gap-2.5">
                             <div class="h-9 w-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shadow-2xs">
                                 <Clock class="h-5 w-5" />
@@ -6733,7 +6713,7 @@ const showResetConfirmModal = ref(false);
                     </div>
 
                     <!-- Petunjuk / Keterangan -->
-                    <div class="p-3 bg-amber-50/70 border border-amber-200/80 rounded-2xl text-xs text-amber-950 space-y-1">
+                    <div class="p-3 bg-amber-50/70 border border-amber-200/80 rounded-2xl text-xs text-amber-950 space-y-1 shrink-0">
                         <p class="font-bold flex items-center gap-1.5">
                             <Layers class="h-3.5 w-3.5 text-amber-700" />
                             <span>Silakan tentukan waktu yang ingin diunduh terlebih dahulu:</span>
@@ -6749,7 +6729,7 @@ const showResetConfirmModal = ref(false);
                     </div>
 
                     <!-- List Pilihan Waktu -->
-                    <div class="space-y-2.5 max-h-[380px] overflow-y-auto pr-0.5">
+                    <div class="space-y-2.5 flex-1 min-h-0 overflow-y-auto pr-0.5">
                         <div
                             v-for="w in distinctWaktuList"
                             :key="w.jam"
@@ -6796,7 +6776,7 @@ const showResetConfirmModal = ref(false);
                             <Button
                                 type="button"
                                 @click="downloadSpecificWaktu(w.jam)"
-                                className="w-full h-8.5 bg-primary hover:bg-primary/90 text-white font-bold text-xs rounded-xl shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
+                                className="w-full min-h-9 h-auto py-2 px-3 bg-primary hover:bg-primary/90 text-white font-bold text-xs rounded-xl shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-normal text-center"
                             >
                                 <Download class="h-3.5 w-3.5" />
                                 <span v-if="isPendingA4GridFormat">
@@ -6810,12 +6790,12 @@ const showResetConfirmModal = ref(false);
                     </div>
 
                     <!-- Pilihan Alternatif: Download Semua Waktu Sekaligus -->
-                    <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                    <div class="pt-2.5 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
                         <Button
                             type="button"
                             variant="outline"
                             @click="downloadAllWaktuCombined()"
-                            className="text-xs font-bold text-slate-700 border-slate-300 hover:bg-slate-100 rounded-xl cursor-pointer"
+                            className="w-full sm:w-auto min-h-9 h-auto py-2 px-3 justify-center whitespace-normal text-center text-xs font-bold text-slate-700 border-slate-300 hover:bg-slate-100 rounded-xl cursor-pointer"
                             title="Download seluruh label dari semua waktu batas makan sekaligus ke dalam satu file PDF"
                         >
                             <span v-if="isPendingA4GridFormat">
@@ -6829,7 +6809,7 @@ const showResetConfirmModal = ref(false);
                             type="button"
                             variant="ghost"
                             @click="showWaktuDownloadModal = false"
-                            className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                            className="w-full sm:w-auto h-9 justify-center text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
                         >
                             Tutup
                         </Button>
@@ -6845,10 +6825,10 @@ const showResetConfirmModal = ref(false);
                 role="dialog"
                 aria-modal="true"
                 aria-label="Proses pembuatan file PDF label"
-                class="fixed inset-0 z-[99999] bg-slate-950/75 flex items-center justify-center p-4"
+                class="fixed inset-0 z-[99999] bg-slate-950/75 flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
             >
                 <div
-                    class="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-lg border border-slate-200 text-center space-y-4"
+                    class="bg-white rounded-3xl p-5 sm:p-7 max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-lg border border-slate-200 text-center space-y-4 my-auto"
                 >
                     <div
                         class="h-14 w-14 rounded-2xl mx-auto flex items-center justify-center transition-all shadow-xs"

@@ -56,6 +56,7 @@ const EXACT_ROUTE_META = [
 
     // Admin Panel
     { match: "admin.pengguna.*", trail: ["Admin Panel", "Pengguna"], title: "Pengguna", description: "Manajemen akun pengguna dan hak akses admin SIPEGE." },
+    { match: "admin.pengaturan.paket-langganan.*", trail: ["Admin Panel", "Pengaturan", "Paket Langganan"], title: "Paket Langganan", description: "Pengaturan tarif, durasi trial, fitur paket, dan rekening langganan pengguna SIPEGE." },
     { match: ["admin.pengaturan.cadangkan-pulihkan.*", "pengaturan.cadangkan-pulihkan.*"], trail: ["Admin Panel", "Pengaturan", "Cadangkan & Pulihkan"], title: "Cadangkan & Pulihkan", description: "Pencadangan dan pemulihan basis data sistem SIPEGE." },
     { match: ["admin.pengaturan.layanan.*", "pengaturan.layanan.*"], trail: ["Admin Panel", "Pengaturan", "Layanan"], title: "Layanan", description: "Konfigurasi layanan basis data, penyimpanan, email, dan AI." },
 

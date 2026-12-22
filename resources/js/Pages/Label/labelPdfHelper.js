@@ -311,7 +311,7 @@ export function drawTemplate01Card(doc, x, y, item = {}, globalConfig = {}) {
     doc.setFontSize(4.4);
     doc.text("SATUAN PELAYANAN PEMENUHAN GIZI", x + cardW - 2.5, yH + 2.4, { align: "right" });
 
-    let sppgText = (globalConfig.namaSppg || item.kelompok?.nama_sppg || "SPPG BULELENG SUKASADA TEGALLINGGAH").trim().toUpperCase();
+    let sppgText = (globalConfig.namaSppg || item.kelompok?.nama_sppg || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)").trim().toUpperCase();
     if (!sppgText.startsWith("SPPG")) sppgText = "SPPG " + sppgText;
     let sppgSize = 6.4;
     if (sppgText.length > 40) sppgSize = 4.6;
@@ -1174,16 +1174,9 @@ function shouldMergeWaktuBatas(waktuText) {
 
 export function getSocialMediaTpl02(namaSppg) {
     const raw = (namaSppg || "").toLowerCase();
-    if (raw.includes("tegallinggah")) {
-        return {
-            ig: "Instagram: @sppg.tegallinggah",
-            tiktok: "Tiktok: @sppg.tegallinggah",
-            fb: "Facebook: SPPG Tegallinggah",
-        };
-    }
-    const words = raw.replace(/^sppg\s+/, "").trim().split(/\s+/);
+    const words = raw.replace(/^sppg\s+/, "").trim().split(/\s+/).filter(Boolean);
     const suffix = words.length > 0 ? words[words.length - 1] : "bgn";
-    const slug = suffix.replace(/[^a-z0-9]/g, "");
+    const slug = suffix.replace(/[^a-z0-9]/g, "") || "bgn";
     return {
         ig: `Instagram: @sppg.${slug}`,
         tiktok: `Tiktok: @sppg.${slug}`,
@@ -1287,7 +1280,7 @@ export function drawTemplate02Card(doc, x, y, item = {}, globalConfig = {}) {
     doc.text("SATUAN PELAYANAN PEMENUHAN GIZI", x + cardW - 2, yR2 + 4.2, { align: "right" });
 
     doc.setFont("helvetica", "bold");
-    const namaSppgText = (globalConfig.namaSppg || "SPPG BULELENG SUKASADA TEGALLINGGAH").toUpperCase();
+    const namaSppgText = (globalConfig.namaSppg || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)").toUpperCase();
     const lenSppg = namaSppgText.length;
     let sppgFontSize = 6.8;
     if (lenSppg > 48) {

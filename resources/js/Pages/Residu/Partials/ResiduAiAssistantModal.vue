@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from "vue";
 import axios from "axios";
+import { useToast } from "@/Services/toast";
 import {
     MessageSquare,
     FileSpreadsheet,
@@ -38,10 +39,9 @@ const selectedFiles = ref([]);
 const fileInputRef = ref(null);
 const isDragging = ref(false);
 
+const toast = useToast();
 const isAnalyzing = ref(false);
 const isSaving = ref(false);
-const errorMessage = ref("");
-const successMessage = ref("");
 
 // ─── METADATA EKSEKUSI AI & TOKEN USAGE ───
 const executionMeta = ref(null);
@@ -89,7 +89,6 @@ function handleFileChange(event) {
                 selectedFiles.value.push(f);
             }
         });
-        errorMessage.value = "";
     }
     if (event.target) {
         event.target.value = "";
@@ -110,7 +109,6 @@ function handleFileDrop(event) {
                 selectedFiles.value.push(f);
             }
         });
-        errorMessage.value = "";
     }
 }
 
@@ -172,18 +170,13 @@ function sortExtractedByDate() {
 
 // ─── PROSES ANALISIS & EKSTRAKSI AI ───
 async function runAiExtraction() {
-    errorMessage.value = "";
-    successMessage.value = "";
-
     if (activeTab.value === "chat" && !chatPrompt.value.trim()) {
-        errorMessage.value =
-            "Silakan ketik pesan singkat atau catatan limbah terlebih dahulu.";
+        toast.warning("Silakan ketik pesan singkat atau catatan limbah terlebih dahulu.");
         return;
     }
 
     if (activeTab.value === "file" && selectedFiles.value.length === 0) {
-        errorMessage.value =
-            "Silakan pilih atau unggah minimal satu file dokumen terlebih dahulu.";
+        toast.warning("Silakan pilih atau unggah minimal satu file dokumen terlebih dahulu.");
         return;
     }
 
@@ -229,17 +222,18 @@ async function runAiExtraction() {
                 selectedFiles.value.length > 1
                     ? ` dari ${selectedFiles.value.length} file dokumen`
                     : "";
-            successMessage.value = `Berhasil mengekstrak ${extractedItems.value.length} catatan limbah${fileCountInfo} (terurut kronologis berdasarkan tanggal). Silakan periksa kembali sebelum menyimpan.`;
+            toast.success(`Berhasil mengekstrak ${extractedItems.value.length} catatan limbah${fileCountInfo} (terurut kronologis berdasarkan tanggal). Silakan periksa kembali sebelum menyimpan.`);
         } else {
             throw new Error(
                 res.data.message || "Gagal mengekstrak data dari input.",
             );
         }
     } catch (err) {
-        errorMessage.value =
+        toast.error(
             err.response?.data?.message ||
             err.message ||
-            "Terjadi kesalahan saat mengekstrak data.";
+            "Terjadi kesalahan saat mengekstrak data."
+        );
     } finally {
         isAnalyzing.value = false;
     }
@@ -267,8 +261,6 @@ function addItemRow() {
 function resetExtraction() {
     extractedItems.value = [];
     executionMeta.value = null;
-    errorMessage.value = "";
-    successMessage.value = "";
 }
 
 // ─── SIMPAN BATCH KE DATABASE ───
@@ -284,17 +276,16 @@ async function saveAllToDatabase() {
         it.tanggal = sanitizeDate(it.tanggal);
 
         if (!it.nama_limbah || !it.nama_limbah.trim()) {
-            errorMessage.value = `Baris ke-${i + 1}: Nama limbah wajib diisi.`;
+            toast.error(`Baris ke-${i + 1}: Nama limbah wajib diisi.`);
             return;
         }
         if (!it.jumlah || parseFloat(it.jumlah) <= 0) {
-            errorMessage.value = `Baris ke-${i + 1}: Jumlah limbah harus lebih dari 0.`;
+            toast.error(`Baris ke-${i + 1}: Jumlah limbah harus lebih dari 0.`);
             return;
         }
     }
 
     isSaving.value = true;
-    errorMessage.value = "";
 
     try {
         const res = await axios.post(route("residu.bulk-store"), {
@@ -322,11 +313,12 @@ async function saveAllToDatabase() {
                 detailedMsg = serverErrors[firstKey][0];
             }
         }
-        errorMessage.value =
+        toast.error(
             detailedMsg ||
             err.response?.data?.message ||
             err.message ||
-            "Gagal menyimpan data ke database.";
+            "Gagal menyimpan data ke database."
+        );
     } finally {
         isSaving.value = false;
     }
@@ -1024,15 +1016,6 @@ function closeModal() {
                             </tbody>
                         </table>
                     </div>
-                </div>
-
-                <!-- Pesan Error Global -->
-                <div
-                    v-if="errorMessage"
-                    class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2"
-                >
-                    <AlertCircle class="h-4 w-4 text-rose-600 shrink-0" />
-                    <span>{{ errorMessage }}</span>
                 </div>
             </div>
 

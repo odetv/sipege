@@ -7,6 +7,8 @@ use App\Models\PengaturanLayanan;
 use App\Models\TenantFile;
 use App\Models\UnitSppg;
 use App\Services\AiResiduService;
+use App\Services\DatabaseConfigService;
+use App\Services\FatSecretService;
 use App\Services\MailConfigService;
 use App\Services\StorageConfigService;
 use App\Services\TenantFileService;
@@ -39,14 +41,21 @@ class LayananController extends Controller
         $supportedProviders = $aiService->getSupportedProviders();
         $savedConfigs = [];
 
-        $allApiConfigs = PengaturanApi::all();
+        $allApiConfigs = collect();
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('pengaturan_apis')) {
+                $allApiConfigs = PengaturanApi::all();
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Gagal memuat konfigurasi API AI: ' . $e->getMessage());
+        }
         $apiConfigsByProvider = [];
         foreach ($allApiConfigs as $cfg) {
             $apiConfigsByProvider[$cfg->provider] = $cfg;
             $savedConfigs[$cfg->provider] = [
                 'id' => $cfg->id,
                 'provider' => $cfg->provider,
-                'api_key' => '',
+                'api_key' => (string) ($cfg->api_key ?? ''),
                 'api_key_masked' => self::maskSecret($cfg->api_key),
                 'has_api_key' => !empty($cfg->api_key),
                 'model' => $cfg->model,
@@ -134,7 +143,7 @@ class LayananController extends Controller
             $savedDbConfig = json_decode(file_get_contents($dbConfigFile), true) ?: [];
         }
 
-        $currentEnvHost = env('DB_HOST', 'aws-0-ap-southeast-1.pooler.supabase.com');
+        $currentEnvHost = (string) ($dbConfig['host'] ?? '127.0.0.1');
         $isCurrentLocal = in_array(strtolower($currentEnvHost), ['127.0.0.1', 'localhost', '::1', 'db']);
 
         $cloudConfig = $savedDbConfig['cloud'] ?? [
@@ -190,12 +199,12 @@ class LayananController extends Controller
         $safeCloudConfig = $cloudConfig;
         $safeCloudConfig['has_password'] = !empty($cloudConfig['password']);
         $safeCloudConfig['password_masked'] = self::maskSecret($cloudConfig['password'] ?? '');
-        $safeCloudConfig['password'] = '';
+        $safeCloudConfig['password'] = (string) ($cloudConfig['password'] ?? '');
 
         $safeLocalConfig = $localConfig;
         $safeLocalConfig['has_password'] = !empty($localConfig['password']);
         $safeLocalConfig['password_masked'] = self::maskSecret($localConfig['password'] ?? '');
-        $safeLocalConfig['password'] = '';
+        $safeLocalConfig['password'] = (string) ($localConfig['password'] ?? '');
 
         $databaseInfo = [
             'driver' => $dbDefault,
@@ -263,26 +272,38 @@ class LayananController extends Controller
             ? ['local', 'public']
             : ['local', 'public', 'tenant_private', 'tenant_public', 'backups'];
 
-        $r2Stats = TenantFile::query()
-            ->whereIn('disk', $r2Disks)
-            ->selectRaw('COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')
-            ->first();
-        $localFileStats = TenantFile::query()
-            ->whereIn('disk', $localDisks)
-            ->selectRaw('COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')
-            ->first();
+        $r2UsedBytes = 0;
+        $r2FilesCount = 0;
+        $localFilesUsedBytes = 0;
+        $localFilesCount = 0;
+        $unitStorageSummary = null;
 
-        $r2UsedBytes = (int) ($r2Stats->total_bytes ?? 0);
-        $r2FilesCount = (int) ($r2Stats->total_files ?? 0);
-        $localFilesUsedBytes = (int) ($localFileStats->total_bytes ?? 0);
-        $localFilesCount = (int) ($localFileStats->total_files ?? 0);
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('tenant_files')) {
+                $r2Stats = TenantFile::query()
+                    ->whereIn('disk', $r2Disks)
+                    ->selectRaw('COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')
+                    ->first();
+                $localFileStats = TenantFile::query()
+                    ->whereIn('disk', $localDisks)
+                    ->selectRaw('COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')
+                    ->first();
+
+                $r2UsedBytes = (int) ($r2Stats->total_bytes ?? 0);
+                $r2FilesCount = (int) ($r2Stats->total_files ?? 0);
+                $localFilesUsedBytes = (int) ($localFileStats->total_bytes ?? 0);
+                $localFilesCount = (int) ($localFileStats->total_files ?? 0);
+
+                $unitStorageSummary = $unitSppg ? app(TenantFileService::class)->getStorageUsageSummary($unitSppg->id) : null;
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Gagal memuat statistik storage tenant: ' . $e->getMessage());
+        }
 
         $r2LimitGb = (float) ($storageConfig['quota_limit_gb'] ?? 10);
         $r2LimitBytes = (int) round(max(1, $r2LimitGb) * 1024 * 1024 * 1024);
         $r2RemainingBytes = max(0, $r2LimitBytes - $r2UsedBytes);
         $r2Percent = $r2LimitBytes > 0 ? round(min(100, ($r2UsedBytes / $r2LimitBytes) * 100), 2) : 0;
-
-        $unitStorageSummary = $unitSppg ? app(TenantFileService::class)->getStorageUsageSummary($unitSppg->id) : null;
 
         $storageUsedBytes = $storageDriver === 'cloud' ? $r2UsedBytes : $diskUsedBytes;
         $storageLimitBytes = $storageDriver === 'cloud' ? $r2LimitBytes : $totalBytes;
@@ -294,7 +315,7 @@ class LayananController extends Controller
             'r2_config' => [
                 'account_id' => $storageConfig['account_id'] ?? '',
                 'access_key_id' => $storageConfig['access_key_id'] ?? '',
-                'secret_access_key' => '',
+                'secret_access_key' => (string) ($storageConfig['secret_access_key'] ?? ''),
                 'secret_access_key_masked' => self::maskSecret($storageConfig['secret_access_key'] ?? ''),
                 'has_secret_access_key' => !empty($storageConfig['secret_access_key']),
                 'bucket' => $storageConfig['bucket'] ?? '',
@@ -371,7 +392,7 @@ class LayananController extends Controller
                 'port' => (int) ($mailConfig['port'] ?? 587),
                 'encryption' => $mailConfig['encryption'] ?? 'tls',
                 'username' => $mailConfig['username'] ?? '',
-                'password' => '',
+                'password' => (string) ($mailConfig['password'] ?? ''),
                 'password_masked' => self::maskSecret($mailConfig['password'] ?? ''),
                 'has_password' => !empty($mailConfig['password']),
                 'from_address' => $mailConfig['from_address'] ?? '',
@@ -386,10 +407,33 @@ class LayananController extends Controller
             'quota' => MailConfigService::getUsageSummary($dbMail),
         ];
 
+        // ── 5. Data Layanan FatSecret (API Gizi) ────────────────────
+        $dbFatsecret = PengaturanLayanan::getKategori('fatsecret');
+        $fsConfig = (array) ($dbFatsecret?->konfigurasi ?? []);
+        $fsCatalogCount = 0;
+        try {
+            $fsCatalogCount = count(app(FatSecretService::class)->getPopularFoods());
+        } catch (\Throwable) {
+            $fsCatalogCount = 0;
+        }
+
+        $fatsecretInfo = [
+            'is_active' => (bool) ($dbFatsecret?->is_active ?? false),
+            'client_id' => (string) ($fsConfig['client_id'] ?? ''),
+            'client_secret' => (string) ($fsConfig['client_secret'] ?? ''),
+            'client_secret_masked' => self::maskSecret($fsConfig['client_secret'] ?? ''),
+            'has_client_secret' => !empty($fsConfig['client_secret']),
+            'status_koneksi' => $dbFatsecret?->status_koneksi ?? 'belum_dites',
+            'pesan_koneksi' => $dbFatsecret?->pesan_koneksi ?? null,
+            'last_tested_at' => $dbFatsecret?->last_tested_at?->format('d/m/Y H:i'),
+            'local_catalog_count' => $fsCatalogCount,
+        ];
+
         return Inertia::render('Pengaturan/Layanan/Index', [
             'databaseInfo' => $databaseInfo,
             'storageInfo' => $storageInfo,
             'mailInfo' => $mailInfo,
+            'fatsecretInfo' => $fatsecretInfo,
             'supportedProviders' => $supportedProviders,
             'savedConfigs' => $savedConfigs,
             'aiUsageByProvider' => $aiUsageByProvider,
@@ -634,14 +678,29 @@ class LayananController extends Controller
         $driver = $validated['driver'];
         $existingMail = PengaturanLayanan::getKategori('mail');
         $storedMailPass = (string) ($existingMail?->konfigurasi['password'] ?? '');
+        $port = (int) ($validated['port'] ?? 587);
+        $encryption = trim((string) ($validated['encryption'] ?? ($port === 465 ? 'ssl' : 'tls'))) ?: 'tls';
+        $username = trim((string) ($validated['username'] ?? ''));
+        $password = self::resolveIncomingSecret($validated['password'] ?? '', $storedMailPass);
+        $host = trim((string) ($validated['host'] ?? 'smtp.gmail.com')) ?: 'smtp.gmail.com';
+        $fromAddress = trim((string) ($validated['from_address'] ?? '')) ?: $username;
+        $fromName = trim((string) ($validated['from_name'] ?? 'SIPEGE SPPG')) ?: 'SIPEGE SPPG';
+
+        if ($driver === 'smtp' && ($username === '' || $password === '')) {
+            return back()->withErrors([
+                'username' => $username === '' ? 'Alamat email akun SMTP wajib diisi.' : null,
+                'password' => $password === '' ? 'Sandi Aplikasi SMTP wajib diisi.' : null,
+            ]);
+        }
+
         $configData = [
-            'host' => trim((string) ($validated['host'] ?? 'smtp.gmail.com')) ?: 'smtp.gmail.com',
-            'port' => (int) ($validated['port'] ?? 587),
-            'encryption' => trim((string) ($validated['encryption'] ?? 'tls')) ?: 'tls',
-            'username' => trim((string) ($validated['username'] ?? '')),
-            'password' => self::resolveIncomingSecret($validated['password'] ?? '', $storedMailPass),
-            'from_address' => trim((string) ($validated['from_address'] ?? '')) ?: trim((string) ($validated['username'] ?? '')),
-            'from_name' => trim((string) ($validated['from_name'] ?? 'SIPEGE SPPG')) ?: 'SIPEGE SPPG',
+            'host' => $host,
+            'port' => $port,
+            'encryption' => $encryption,
+            'username' => $username,
+            'password' => $password,
+            'from_address' => $fromAddress,
+            'from_name' => $fromName,
             'templates' => $request->input('templates', MailConfigService::getDefaultTemplates()),
         ];
         if (!empty($existingMail?->konfigurasi['usage'])) {
@@ -667,10 +726,10 @@ class LayananController extends Controller
             $updateData
         );
 
-        \App\Services\MailConfigService::applyConfig();
+        MailConfigService::applyConfig();
 
         $driverLabel = $driver === 'smtp' ? 'Google Mail (SMTP)' : 'Simulasi Local Log';
-        return back()->with('success', "Konfigurasi Layanan Mail ({$driverLabel}) dan template pesan berhasil disimpan ke database.");
+        return back()->with('success', "Konfigurasi Layanan Mail ({$driverLabel}) dan template pesan berhasil disimpan di Pengaturan Layanan.");
     }
 
     /**
@@ -1030,26 +1089,391 @@ class LayananController extends Controller
             Log::warning("Gagal menyimpan database config ke tabel pengaturan_layanans: " . $e->getMessage());
         }
 
-        // 3. Terapkan konfigurasi target terpilih langsung ke berkas .env
-        $targetConfig = $activeTarget === 'cloud' ? $cloudConfig : $localConfig;
-        $this->setEnvValues([
-            'DB_CONNECTION' => $targetConfig['driver'],
-            'DB_HOST' => $targetConfig['host'],
-            'DB_PORT' => (string) $targetConfig['port'],
-            'DB_DATABASE' => $targetConfig['database'],
-            'DB_USERNAME' => (string) ($targetConfig['username'] ?? ''),
-            'DB_PASSWORD' => (string) ($targetConfig['password'] ?? ''),
-        ]);
-
-        // 4. Bersihkan cache bootstrap Laravel agar konfigurasi baru segera aktif
-        try {
-            \Illuminate\Support\Facades\Artisan::call('config:clear');
-        } catch (\Throwable $e) {
-            // Abaikan jika artisan gagal
-        }
+        // 3. Terapkan konfigurasi target terpilih langsung dari Pengaturan Layanan (tanpa tulis ulang .env)
+        DatabaseConfigService::applyConfig(true);
 
         $targetLabel = $activeTarget === 'cloud' ? 'Cloud (Supabase)' : 'Lokal (Server)';
-        return back()->with('success', "Konfigurasi Database {$targetLabel} berhasil disimpan dan diterapkan ke sistem.");
+        return back()->with('success', "Konfigurasi Database {$targetLabel} berhasil disimpan di Pengaturan Layanan.");
+    }
+
+    /**
+     * Ekspor seluruh konfigurasi layanan (Database, Storage, Mail, AI) sebagai berkas JSON.
+     */
+    public function exportConfig(Request $request): \Symfony\Component\HttpFoundation\Response
+    {
+        $dbConfigFile = storage_path('app/database_config.json');
+        $dbJson = file_exists($dbConfigFile)
+            ? (json_decode((string) file_get_contents($dbConfigFile), true) ?: null)
+            : null;
+        if (!$dbJson) {
+            $dbRecord = PengaturanLayanan::getKategori('database');
+            $dbJson = $dbRecord?->konfigurasi ?? null;
+        }
+
+        $storageRecord = PengaturanLayanan::getKategori('storage');
+        $mailRecord = PengaturanLayanan::getKategori('mail');
+        $fatsecretRecord = PengaturanLayanan::getKategori('fatsecret');
+
+        $aiRecords = PengaturanApi::query()
+            ->orderBy('id')
+            ->get()
+            ->map(fn ($cfg) => [
+                'provider' => $cfg->provider,
+                'api_key' => (string) ($cfg->api_key ?? ''),
+                'model' => $cfg->model ?: 'auto',
+                'is_active' => (bool) $cfg->is_active,
+            ])
+            ->values()
+            ->all();
+
+        $payload = [
+            'meta' => [
+                'app' => 'SIPEGE',
+                'format' => 'sipege-layanan-config',
+                'version' => 1,
+                'exported_at' => now()->toIso8601String(),
+                'exported_by' => $request->user()?->email,
+            ],
+            'database' => $dbJson,
+            'storage' => $storageRecord ? [
+                'driver' => $storageRecord->driver,
+                'is_active' => (bool) $storageRecord->is_active,
+                'konfigurasi' => (array) ($storageRecord->konfigurasi ?? []),
+            ] : null,
+            'mail' => $mailRecord ? [
+                'driver' => $mailRecord->driver,
+                'is_active' => (bool) $mailRecord->is_active,
+                'konfigurasi' => (array) ($mailRecord->konfigurasi ?? []),
+            ] : null,
+            'fatsecret' => $fatsecretRecord ? [
+                'driver' => $fatsecretRecord->driver ?: 'oauth2',
+                'is_active' => (bool) $fatsecretRecord->is_active,
+                'konfigurasi' => (array) ($fatsecretRecord->konfigurasi ?? []),
+            ] : null,
+            'ai' => $aiRecords,
+        ];
+
+        $filename = 'sipege-layanan-config-' . now()->format('Y-m-d-His') . '.json';
+
+        return response()->json(
+            $payload,
+            200,
+            ['Content-Disposition' => 'attachment; filename="' . $filename . '"'],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+        );
+    }
+
+    /**
+     * Impor dan terapkan seluruh konfigurasi layanan (Database, Storage, Mail, AI) dari berkas JSON.
+     */
+    public function importConfig(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:json,txt', 'max:2048'],
+        ]);
+
+        $raw = (string) file_get_contents($request->file('file')->getRealPath());
+        $data = json_decode($raw, true);
+
+        if (!is_array($data) || (!isset($data['database']) && !isset($data['storage']) && !isset($data['mail']) && !isset($data['fatsecret']) && !isset($data['ai']))) {
+            return back()->withErrors([
+                'file' => 'Berkas JSON tidak valid atau tidak memuat konfigurasi layanan SIPEGE.',
+            ]);
+        }
+
+        $importedSections = [];
+
+        if (!empty($data['database']) && is_array($data['database'])) {
+            $dbPayload = [
+                'active_target' => ($data['database']['active_target'] ?? '') === 'local' ? 'local' : 'cloud',
+                'cloud' => (array) ($data['database']['cloud'] ?? []),
+                'local' => (array) ($data['database']['local'] ?? []),
+                'updated_at' => now()->toIso8601String(),
+            ];
+            @file_put_contents(storage_path('app/database_config.json'), json_encode($dbPayload, JSON_PRETTY_PRINT));
+
+            try {
+                PengaturanLayanan::updateOrCreate(
+                    ['kategori' => 'database'],
+                    [
+                        'driver' => $dbPayload['active_target'],
+                        'konfigurasi' => [
+                            'active_target' => $dbPayload['active_target'],
+                            'cloud' => $dbPayload['cloud'],
+                            'local' => $dbPayload['local'],
+                        ],
+                        'is_active' => true,
+                    ]
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Import database config ke tabel pengaturan_layanans gagal: ' . $e->getMessage());
+            }
+
+            DatabaseConfigService::applyConfig(true);
+            $importedSections[] = 'Database';
+        }
+
+        if (!empty($data['storage']) && is_array($data['storage'])) {
+            $stDriver = ($data['storage']['driver'] ?? '') === 'cloud' ? 'cloud' : 'local';
+            PengaturanLayanan::updateOrCreate(
+                ['kategori' => 'storage'],
+                [
+                    'driver' => $stDriver,
+                    'konfigurasi' => (array) ($data['storage']['konfigurasi'] ?? []),
+                    'is_active' => (bool) ($data['storage']['is_active'] ?? true),
+                ]
+            );
+            StorageConfigService::applyConfig(true);
+            $importedSections[] = 'Storage';
+        }
+
+        if (!empty($data['mail']) && is_array($data['mail'])) {
+            $mailDriver = ($data['mail']['driver'] ?? '') === 'smtp' ? 'smtp' : 'log';
+            $existingMail = PengaturanLayanan::getKategori('mail');
+            $mailConfig = (array) ($data['mail']['konfigurasi'] ?? []);
+            if (empty($mailConfig['usage']) && !empty($existingMail?->konfigurasi['usage'])) {
+                $mailConfig['usage'] = $existingMail->konfigurasi['usage'];
+            }
+            PengaturanLayanan::updateOrCreate(
+                ['kategori' => 'mail'],
+                [
+                    'driver' => $mailDriver,
+                    'konfigurasi' => $mailConfig,
+                    'is_active' => (bool) ($data['mail']['is_active'] ?? true),
+                ]
+            );
+            MailConfigService::applyConfig();
+            $importedSections[] = 'Mail';
+        }
+
+        if (!empty($data['ai']) && is_array($data['ai'])) {
+            $user = $request->user();
+            $unitId = $user?->getCachedUnitSppg()?->id;
+            $aiCount = 0;
+
+            foreach ($data['ai'] as $entry) {
+                if (!is_array($entry) || empty($entry['provider'])) {
+                    continue;
+                }
+                $provider = strtolower(trim((string) $entry['provider']));
+                $existingAi = PengaturanApi::where('provider', $provider)->first();
+                $targetUnitId = $existingAi ? $existingAi->unit_sppg_id : $unitId;
+
+                PengaturanApi::updateOrCreate(
+                    [
+                        'unit_sppg_id' => $targetUnitId,
+                        'provider' => $provider,
+                    ],
+                    [
+                        'api_key' => (string) ($entry['api_key'] ?? ''),
+                        'model' => trim((string) ($entry['model'] ?? 'auto')) ?: 'auto',
+                        'is_active' => (bool) ($entry['is_active'] ?? false),
+                    ]
+                );
+                $aiCount++;
+            }
+
+            if ($aiCount > 0) {
+                $importedSections[] = "AI ({$aiCount} provider)";
+            }
+        }
+
+        if (!empty($data['fatsecret']) && is_array($data['fatsecret'])) {
+            $fsConf = (array) ($data['fatsecret']['konfigurasi'] ?? []);
+            PengaturanLayanan::updateOrCreate(
+                ['kategori' => 'fatsecret'],
+                [
+                    'driver' => trim((string) ($data['fatsecret']['driver'] ?? 'oauth2')) ?: 'oauth2',
+                    'konfigurasi' => [
+                        'client_id' => trim((string) ($fsConf['client_id'] ?? '')),
+                        'client_secret' => trim((string) ($fsConf['client_secret'] ?? '')),
+                    ],
+                    'is_active' => (bool) ($data['fatsecret']['is_active'] ?? true),
+                ]
+            );
+            FatSecretService::clearTokenCache();
+            $importedSections[] = 'FatSecret';
+        }
+
+        if (empty($importedSections)) {
+            return back()->withErrors([
+                'file' => 'Tidak ada bagian konfigurasi layanan yang valid ditemukan pada berkas tersebut.',
+            ]);
+        }
+
+        $summaryLabel = implode(', ', $importedSections);
+        return back()->with('success', "Berhasil mengimpor dan menerapkan konfigurasi: {$summaryLabel}.");
+    }
+
+    /**
+     * Simpan / Perbarui Konfigurasi FatSecret Platform API (Gizi)
+     */
+    public function updateFatsecret(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'is_active' => ['required', 'boolean'],
+            'client_id' => ['nullable', 'string', 'max:150'],
+            'client_secret' => ['nullable', 'string', 'max:250'],
+            'status_koneksi' => ['nullable', 'string', 'max:30'],
+            'pesan_koneksi' => ['nullable', 'string'],
+        ]);
+
+        $existing = PengaturanLayanan::getKategori('fatsecret');
+        $storedSecret = (string) ($existing?->konfigurasi['client_secret'] ?? '');
+
+        $clientId = trim((string) ($validated['client_id'] ?? ''));
+        $clientSecret = self::resolveIncomingSecret($validated['client_secret'] ?? '', $storedSecret);
+        $isActive = (bool) $validated['is_active'];
+
+        if ($isActive && ($clientId === '' || $clientSecret === '')) {
+            return back()->withErrors([
+                'client_id' => 'Client ID dan Client Secret wajib diisi saat layanan FatSecret API diaktifkan.',
+            ]);
+        }
+
+        $updateData = [
+            'driver' => 'oauth2',
+            'konfigurasi' => [
+                'client_id' => $clientId,
+                'client_secret' => $clientSecret,
+            ],
+            'is_active' => $isActive,
+        ];
+
+        if (isset($validated['status_koneksi'])) {
+            $updateData['status_koneksi'] = $validated['status_koneksi'];
+            $updateData['last_tested_at'] = now();
+        }
+        if (isset($validated['pesan_koneksi'])) {
+            $updateData['pesan_koneksi'] = $validated['pesan_koneksi'];
+        }
+
+        PengaturanLayanan::updateOrCreate(
+            ['kategori' => 'fatsecret'],
+            $updateData
+        );
+
+        FatSecretService::clearTokenCache();
+
+        $label = $isActive ? 'diaktifkan dan disimpan' : 'dinonaktifkan (menggunakan katalog lokal)';
+        return back()->with('success', "Konfigurasi FatSecret API berhasil {$label}.");
+    }
+
+    /**
+     * Uji Koneksi Live OAuth 2.0 & Search API FatSecret
+     */
+    public function testFatsecret(Request $request, FatSecretService $fatSecretService): JsonResponse
+    {
+        $existing = PengaturanLayanan::getKategori('fatsecret');
+        $storedCid = trim((string) ($existing?->konfigurasi['client_id'] ?? ''));
+        $storedSecret = trim((string) ($existing?->konfigurasi['client_secret'] ?? ''));
+
+        $clientId = trim((string) $request->input('client_id', '')) ?: $storedCid;
+        $clientSecret = self::resolveIncomingSecret($request->input('client_secret', ''), $storedSecret);
+
+        if ($clientId === '' || $clientSecret === '') {
+            return response()->json([
+                'success' => false,
+                'status' => 'gagal',
+                'message' => 'Harap lengkapi Client ID dan Client Secret FatSecret terlebih dahulu.',
+                'tested_at' => now()->format('d/m/Y H:i:s'),
+            ], 422);
+        }
+
+        try {
+            $start = microtime(true);
+            $token = $fatSecretService->getAccessToken($clientId, $clientSecret);
+            if (!$token) {
+                $failMsg = 'Gagal otentikasi OAuth 2.0 ke FatSecret. Periksa kembali Client ID & Client Secret Anda.';
+                if ($existing) {
+                    $existing->update([
+                        'status_koneksi' => 'gagal',
+                        'pesan_koneksi' => $failMsg,
+                        'last_tested_at' => now(),
+                    ]);
+                }
+
+                return response()->json([
+                    'success' => false,
+                    'status' => 'gagal',
+                    'message' => $failMsg,
+                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                ], 422);
+            }
+
+            $res = \Illuminate\Support\Facades\Http::withToken($token)
+                ->timeout(12)
+                ->get('https://platform.fatsecret.com/rest/server.api', [
+                    'method' => 'foods.search',
+                    'search_expression' => 'ayam',
+                    'format' => 'json',
+                    'max_results' => 1,
+                ]);
+            $latency = round((microtime(true) - $start) * 1000, 2);
+            $json = $res->json();
+
+            if (isset($json['error'])) {
+                $code = (int) ($json['error']['code'] ?? 0);
+                $errMsg = (string) ($json['error']['message'] ?? 'Kesalahan API FatSecret.');
+                if ($code === 21) {
+                    preg_match("/'([0-9\.]+)'/", $errMsg, $m);
+                    $ip = $m[1] ?? '';
+                    $ipHint = $ip ? " (IP server terdeteksi: {$ip})" : '';
+                    $failMsg = "OAuth berhasil, tetapi FatSecret memblokir akses karena IP Restriction{$ipHint}. Tambahkan IP server di menu App Settings > IP Restrictions pada platform.fatsecret.com.";
+                } else {
+                    $failMsg = "OAuth berhasil, namun API mengembalikan error [{$code}]: {$errMsg}";
+                }
+
+                if ($existing) {
+                    $existing->update([
+                        'status_koneksi' => 'gagal',
+                        'pesan_koneksi' => $failMsg,
+                        'last_tested_at' => now(),
+                    ]);
+                }
+
+                return response()->json([
+                    'success' => false,
+                    'status' => 'gagal',
+                    'latency_ms' => $latency,
+                    'message' => $failMsg,
+                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                ], 422);
+            }
+
+            $okMsg = "Koneksi FatSecret Platform API terhubung (OAuth 2.0 & Search aktif, latency {$latency} ms).";
+            if ($existing) {
+                $existing->update([
+                    'status_koneksi' => 'terhubung',
+                    'pesan_koneksi' => $okMsg,
+                    'last_tested_at' => now(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => true,
+                'status' => 'terhubung',
+                'latency_ms' => $latency,
+                'message' => $okMsg,
+                'tested_at' => now()->format('d/m/Y H:i:s'),
+            ]);
+        } catch (\Throwable $e) {
+            $errMsg = 'Gagal terhubung ke FatSecret API: ' . $e->getMessage();
+            if ($existing) {
+                $existing->update([
+                    'status_koneksi' => 'gagal',
+                    'pesan_koneksi' => $errMsg,
+                    'last_tested_at' => now(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'status' => 'gagal',
+                'message' => $errMsg,
+                'tested_at' => now()->format('d/m/Y H:i:s'),
+            ], 500);
+        }
     }
 
     /**

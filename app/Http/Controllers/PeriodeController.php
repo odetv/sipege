@@ -21,8 +21,8 @@ class PeriodeController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
-        if (!$user?->isSuperAdmin() && (!$unitId || (int) $periode->unit_sppg_id !== (int) $unitId)) {
-            abort(403, 'Anda tidak memiliki izin mengubah periode milik Unit SPPG lain.');
+        if (!$user?->isSuperAdmin() && !$unitId) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
         }
 
         $periodesQuery = Periode::query();
@@ -87,8 +87,8 @@ class PeriodeController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
-        if (!$user?->isSuperAdmin() && (!$unitId || (int) $periode->unit_sppg_id !== (int) $unitId)) {
-            abort(403, 'Anda tidak memiliki izin mengubah periode milik Unit SPPG lain.');
+        if (!$unitId) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
         }
 
         $validated = $request->validate([
@@ -213,8 +213,8 @@ class PeriodeController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
-        if (!$user?->isSuperAdmin() && (!$unitId || (int) $periode->unit_sppg_id !== (int) $unitId)) {
-            abort(403, 'Anda tidak memiliki izin mengubah periode milik Unit SPPG lain.');
+        if (!$unitId) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
         }
 
         $nomorPeriode = (int) $validated['nomor_periode'];

@@ -2,6 +2,7 @@
 import { ref, computed, watch } from "vue";
 import { Deferred, Head, useForm, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import MasterEffectiveDateBox from "@/Components/MasterEffectiveDateBox.vue";
 import MasterHistoryTimelineModal from "@/Components/MasterHistoryTimelineModal.vue";
@@ -33,6 +34,7 @@ import {
     Copy,
     Lock,
     History,
+    MoreVertical,
 } from "lucide-vue-next";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -66,8 +68,38 @@ function openHistoryModal(p) {
     historyModalTarget.value = p;
 }
 
+const openActionPetugasId = ref(null);
+const activeActionPetugas = ref(null);
+const actionDropdownPos = ref({ top: 0, right: 0 });
+
+function toggleRowActionMenu(p, event) {
+    if (openActionPetugasId.value === p.id) {
+        closeRowActionMenu();
+        return;
+    }
+    openActionPetugasId.value = p.id;
+    activeActionPetugas.value = p;
+    if (event?.currentTarget) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const estimatedHeight = 220;
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const topPos =
+            spaceBelow < estimatedHeight
+                ? Math.max(12, rect.top - estimatedHeight)
+                : rect.bottom + 6;
+        actionDropdownPos.value = {
+            top: topPos,
+            right: Math.max(16, window.innerWidth - rect.right),
+        };
+    }
+}
+
+function closeRowActionMenu() {
+    openActionPetugasId.value = null;
+    activeActionPetugas.value = null;
+}
+
 const page = usePage();
-const flash = computed(() => page.props.flash ?? {});
 
 // ─── Preset Jam Kerja per Divisi (Mendukung Normal 1 Rentang & Kustom Multi-Shift) ──
 const presetJamDivisi = {
@@ -633,11 +665,13 @@ function syncSelectedJabatans() {
     }
 }
 
+const toast = useToast();
+
 function toggleJabatan(jab) {
     if (!jab) return;
     if (selectedJabatans.value.includes(jab)) {
         if (isEditing.value && isOriginalKepalaSppg.value && jab.toLowerCase().includes("kepala sppg")) {
-            petugasActionError.value = "Jabatan Kepala SPPG tidak bisa dihapus karena merupakan pemilik utama.";
+            toast.warning("Jabatan Kepala SPPG tidak bisa dihapus karena merupakan pemilik utama.");
             return;
         }
         selectedJabatans.value = selectedJabatans.value.filter((j) => j !== jab);
@@ -657,7 +691,7 @@ function addJabatan(jab) {
 
 function removeJabatan(jab) {
     if (isEditing.value && isOriginalKepalaSppg.value && jab.toLowerCase().includes("kepala sppg")) {
-        petugasActionError.value = "Jabatan Kepala SPPG tidak bisa dihapus karena merupakan pemilik utama.";
+        toast.warning("Jabatan Kepala SPPG tidak bisa dihapus karena merupakan pemilik utama.");
         return;
     }
     selectedJabatans.value = selectedJabatans.value.filter((j) => j !== jab);
@@ -1012,14 +1046,12 @@ function copyRekening(text) {
 const isDeleteModalOpen = ref(false);
 const deletePetugas = ref(null);
 const isDeleting = ref(false);
-const petugasActionError = ref("");
 
 function confirmDelete(p) {
     if (isKepalaSppgPetugas(p)) {
-        petugasActionError.value = "Petugas dengan jabatan Kepala SPPG tidak dapat dihapus karena merupakan pemilik utama.";
+        toast.warning("Petugas dengan jabatan Kepala SPPG tidak dapat dihapus karena merupakan pemilik utama.");
         return;
     }
-    petugasActionError.value = "";
     deletePetugas.value = p;
     isDeleteModalOpen.value = true;
 }
@@ -1102,58 +1134,6 @@ watch(
                 @change="handleAsOfDateChange"
                 @reset="handleAsOfDateChange('')"
             />
-
-            <!-- Flash Alert Notification -->
-            <div
-                v-if="petugasActionError"
-                role="alert"
-                class="flex items-center justify-between p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs shadow-2xs"
-            >
-                <span class="font-medium">{{ petugasActionError }}</span>
-                <button
-                    type="button"
-                    aria-label="Tutup pesan peringatan petugas"
-                    @click="petugasActionError = ''"
-                    class="text-rose-700 hover:text-rose-900 cursor-pointer"
-                >
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
-            <div
-                v-if="flash.success"
-                class="flex items-center justify-between p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs shadow-2xs"
-            >
-                <div class="flex items-center gap-2.5">
-                    <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
-                    <span class="font-medium">{{ flash.success }}</span>
-                </div>
-                <button
-                    type="button"
-                    aria-label="Tutup pesan sukses"
-                    @click="flash.success = null"
-                    class="text-emerald-700 hover:text-emerald-900 cursor-pointer"
-                >
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
-
-            <div
-                v-if="flash.error"
-                class="flex items-center justify-between p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs shadow-2xs animate-in fade-in duration-200"
-            >
-                <div class="flex items-center gap-2.5">
-                    <AlertCircle class="h-4 w-4 text-rose-600 shrink-0" />
-                    <span class="font-medium">{{ flash.error }}</span>
-                </div>
-                <button
-                    type="button"
-                    @click="flash.error = null"
-                    aria-label="Tutup notifikasi error"
-                    class="text-rose-600 hover:text-rose-800 cursor-pointer"
-                >
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
 
             <!-- ─── KPI / Summary Cards (Responsive 2 Kolom di HP) ───────────── -->
             <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2 sm:gap-3.5">
@@ -1571,54 +1551,34 @@ watch(
                                     </td>
 
                                     <!-- Aksi -->
-                                    <td class="px-4 py-3.5 text-center">
-                                        <div class="flex items-center justify-center gap-1">
-                                            <button
-                                                v-if="!asOfDate"
-                                                type="button"
-                                                @click="openHistoryModal(p)"
-                                                aria-label="Riwayat perubahan petugas"
-                                                title="Riwayat Perubahan"
-                                                class="p-1.5 rounded-md hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer"
-                                            >
-                                                <History class="h-3.5 w-3.5" />
-                                            </button>
+                                    <td class="px-4 py-3.5 text-center whitespace-nowrap">
+                                        <div class="inline-flex items-center justify-center gap-1.5">
                                             <button
                                                 type="button"
                                                 @click="openDetailModal(p)"
                                                 aria-label="Lihat detail profil petugas"
                                                 title="Lihat Detail Profil"
-                                                class="p-1.5 rounded-md hover:bg-slate-100 text-slate-600 hover:text-slate-800 transition-colors cursor-pointer"
+                                                class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-blue-700 hover:bg-blue-50 hover:border-blue-300 transition-colors cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-blue-600"
                                             >
-                                                <Eye class="h-3.5 w-3.5" />
+                                                <Eye class="h-4 w-4" />
                                             </button>
+
                                             <button
                                                 v-if="!asOfDate"
                                                 type="button"
-                                                @click="openEditModal(p)"
-                                                aria-label="Edit data petugas"
-                                                title="Edit Data Petugas"
-                                                class="p-1.5 rounded-md hover:bg-blue-50 text-blue-600 transition-colors cursor-pointer"
+                                                @click.stop="toggleRowActionMenu(p, $event)"
+                                                :aria-expanded="openActionPetugasId === p.id"
+                                                aria-label="Menu aksi petugas"
+                                                :class="[
+                                                    'h-8 w-8 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-blue-600',
+                                                    openActionPetugasId === p.id
+                                                        ? 'border-blue-600 bg-blue-50 text-blue-700'
+                                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300',
+                                                ]"
+                                                title="Pilihan Aksi Petugas"
                                             >
-                                                <Pencil class="h-3.5 w-3.5" />
+                                                <MoreVertical class="h-4 w-4" />
                                             </button>
-                                            <button
-                                                v-if="!asOfDate && !isKepalaSppgPetugas(p)"
-                                                type="button"
-                                                @click="confirmDelete(p)"
-                                                aria-label="Arsipkan petugas"
-                                                title="Arsipkan Petugas"
-                                                class="p-1.5 rounded-md hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
-                                            >
-                                                <Trash2 class="h-3.5 w-3.5" />
-                                            </button>
-                                            <span
-                                                v-else-if="!asOfDate"
-                                                title="Petugas Kepala SPPG adalah pemilik utama dan tidak dapat dihapus"
-                                                class="p-1.5 rounded-md text-slate-300 cursor-not-allowed inline-flex items-center justify-center"
-                                            >
-                                                <Lock class="h-3.5 w-3.5 text-slate-400" />
-                                            </span>
                                         </div>
                                     </td>
                                 </tr>
@@ -2660,6 +2620,90 @@ watch(
                     </div>
                 </div>
             </div>
+        </Teleport>
+
+        <Teleport to="body">
+            <template v-if="openActionPetugasId && activeActionPetugas">
+                <button
+                    type="button"
+                    aria-label="Tutup menu aksi petugas"
+                    tabindex="-1"
+                    class="fixed inset-0 z-[99990] cursor-default"
+                    @click="closeRowActionMenu"
+                ></button>
+
+                <div
+                    role="menu"
+                    class="fixed z-[99991] w-56 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden text-left"
+                    :style="{
+                        top: `${actionDropdownPos.top}px`,
+                        right: `${actionDropdownPos.right}px`,
+                    }"
+                >
+                    <div class="px-3 py-2 bg-slate-50 border-b border-slate-100">
+                        <p class="text-[11px] font-bold text-slate-900 truncate">
+                            {{ activeActionPetugas.nama }}
+                        </p>
+                        <p class="text-[10px] text-slate-600 truncate">
+                            {{ activeActionPetugas.jabatan }}
+                        </p>
+                    </div>
+
+                    <div class="py-1 text-xs">
+                        <button
+                            type="button"
+                            role="menuitem"
+                            @click="openDetailModal(activeActionPetugas); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer text-left"
+                        >
+                            <Eye class="w-4 h-4 shrink-0 text-slate-600" />
+                            <span>Lihat Detail Profil</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            role="menuitem"
+                            @click="openHistoryModal(activeActionPetugas); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-indigo-700 hover:bg-indigo-50 transition-colors cursor-pointer text-left"
+                        >
+                            <History class="w-4 h-4 shrink-0 text-indigo-600" />
+                            <span>Riwayat Perubahan</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            role="menuitem"
+                            @click="openEditModal(activeActionPetugas); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-blue-700 hover:bg-blue-50 transition-colors cursor-pointer text-left"
+                        >
+                            <Pencil class="w-4 h-4 shrink-0 text-blue-600" />
+                            <span>Edit Data Petugas</span>
+                        </button>
+
+                        <div class="my-1 border-t border-slate-100"></div>
+
+                        <button
+                            v-if="!isKepalaSppgPetugas(activeActionPetugas)"
+                            type="button"
+                            role="menuitem"
+                            @click="confirmDelete(activeActionPetugas); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer text-left"
+                        >
+                            <Trash2 class="w-4 h-4 shrink-0 text-rose-700" />
+                            <span>Arsipkan Petugas</span>
+                        </button>
+
+                        <div
+                            v-else
+                            class="w-full flex items-center gap-2.5 px-3 py-2 text-[11px] font-medium text-slate-500 bg-slate-50/70 select-none cursor-not-allowed"
+                            title="Petugas Kepala SPPG adalah pemilik utama dan tidak dapat diarsipkan"
+                        >
+                            <Lock class="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                            <span>Pemilik Utama (Terkunci)</span>
+                        </div>
+                    </div>
+                </div>
+            </template>
         </Teleport>
 
         <MasterHistoryTimelineModal

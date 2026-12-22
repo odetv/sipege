@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch } from "vue";
+import { useToast } from "@/Services/toast";
 import { ChevronLeft, ChevronRight, Check, AlertCircle, Calendar } from "lucide-vue-next";
 
 const props = defineProps({
@@ -30,11 +31,11 @@ const monthNames = [
 const dayHeaders = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 const years = [2024, 2025, 2026, 2027, 2028, 2029, 2030];
 
+const toast = useToast();
 // Internal start/end
 const tempStart = ref(props.modelValue?.start || "");
 const tempEnd = ref(props.modelValue?.end || "");
 const hoverDate = ref("");
-const alertMessage = ref("");
 
 function formatDateStr(year, month, day) {
     const m = String(month + 1).padStart(2, "0");
@@ -256,9 +257,8 @@ function rangeContainsOccupied(s, e) {
 }
 
 function selectDate(dateStr) {
-    alertMessage.value = "";
     if (occupiedDatesMap.value[dateStr]) {
-        alertMessage.value = `Tanggal ini sudah terdaftar di Periode ${occupiedDatesMap.value[dateStr].nomor_periode} dan tidak dapat dipilih.`;
+        toast.warning(`Tanggal ini sudah terdaftar di Periode ${occupiedDatesMap.value[dateStr].nomor_periode} dan tidak dapat dipilih.`);
         return;
     }
 
@@ -277,7 +277,7 @@ function selectDate(dateStr) {
 
         const conflict = rangeContainsOccupied(s, e);
         if (conflict) {
-            alertMessage.value = `Rentang tanggal menabrak Periode ${conflict.nomor_periode}. Pilih rentang yang tidak bertabrakan.`;
+            toast.warning(`Rentang tanggal menabrak Periode ${conflict.nomor_periode}. Pilih rentang yang tidak bertabrakan.`);
             return;
         }
 
@@ -321,12 +321,11 @@ const quickPresetInfo = computed(() => {
 });
 
 function applyQuick2Weeks() {
-    alertMessage.value = "";
     const { start, end } = quickPresetInfo.value;
 
     const conflict = rangeContainsOccupied(start, end);
     if (conflict) {
-        alertMessage.value = `Preset 2 minggu menabrak Periode ${conflict.nomor_periode}.`;
+        toast.warning(`Preset 2 minggu menabrak Periode ${conflict.nomor_periode}.`);
         return;
     }
 
@@ -397,15 +396,6 @@ const selectedDaysCount = computed(() => {
                 <Check class="h-3.5 w-3.5" />
                 <span>Terapkan 2 Minggu</span>
             </button>
-        </div>
-
-        <!-- Warning Alert jika mencoba memilih tanggal yang tabrakan -->
-        <div
-            v-if="alertMessage"
-            class="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 animate-in fade-in duration-150"
-        >
-            <AlertCircle class="h-4 w-4 shrink-0 mt-0.5 text-rose-500" />
-            <span class="font-medium">{{ alertMessage }}</span>
         </div>
 
         <!-- ─── KALENDER GRID CONTAINER (Responsive 1 Col di HP, 2 Col di Desktop) ──── -->

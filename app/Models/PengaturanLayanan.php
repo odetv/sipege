@@ -32,6 +32,14 @@ class PengaturanLayanan extends Model
      */
     public static function getKategori(string $kategori): ?self
     {
-        return static::where('kategori', $kategori)->first();
+        try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('pengaturan_layanans')) {
+                return null;
+            }
+
+            return static::where('kategori', $kategori)->first();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }

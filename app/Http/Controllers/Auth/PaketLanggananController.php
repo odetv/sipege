@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\TenantFile;
 use App\Models\User;
+use App\Services\PaketLanggananService;
+use App\Services\TenantFileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PaketLanggananController extends Controller
 {
@@ -19,24 +23,29 @@ class PaketLanggananController extends Controller
     {
         $user = $request->user();
 
-        // Jika status langganan sudah valid, arahkan ke onboarding
-        if ($user->isPaymentVerified()) {
+        // Jika status langganan masih aktif, bukan guest, dan pembayaran sudah valid, arahkan ke onboarding / dashboard
+        if (!$user->isGuest() && $user->isPaymentVerified() && $user->isSubscriptionActive()) {
             if ($user->isProfileCompleted()) {
                 return redirect()->route('dashboard');
             }
             return redirect()->route('onboarding.index');
         }
 
+        $hasUsedTrial = $user->hasUsedTrial();
+        $daftarPaket = PaketLanggananService::getDaftarPaket();
+        $trialDays = PaketLanggananService::getTrialDays();
         $paketAktif = $user->paket_langganan ?? User::PAKET_BASIC;
+        if (($hasUsedTrial || empty($daftarPaket[User::PAKET_FREE]['is_active'])) && $paketAktif === User::PAKET_FREE && $user->status_pembayaran !== 'menunggu_pembayaran') {
+            $paketAktif = User::PAKET_BASIC;
+        }
         $siklusAktif = $user->siklus_langganan ?? User::SIKLUS_BULANAN;
-        $daftarPaket = User::DAFTAR_PAKET;
         $infoPaket = $daftarPaket[$paketAktif] ?? $daftarPaket[User::PAKET_BASIC];
 
         // Hitung nominal dan periode berdasarkan paket dan siklus
         if ($paketAktif === User::PAKET_FREE) {
             $siklusAktif = User::SIKLUS_TRIAL_3_HARI;
             $nominal = 0;
-            $durasiText = '3 Hari Operasional (Uji Coba Trial)';
+            $durasiText = "{$trialDays} Hari Operasional (Uji Coba Trial)";
         } elseif ($siklusAktif === User::SIKLUS_TAHUNAN) {
             $nominal = (float) $infoPaket['harga_tahunan'];
             $durasiText = '1 Tahun (12 Bulan Operasional)';
@@ -47,6 +56,10 @@ class PaketLanggananController extends Controller
         }
 
         $nomorInvoice = 'INV-SUB-' . date('Ym') . '-' . str_pad($user->id, 4, '0', STR_PAD_LEFT);
+
+        $isExpired = !$user->isGuest() && $user->isPaymentVerified() && !$user->isSubscriptionActive();
+        $hasSubmittedBukti = !empty($user->bukti_pembayaran)
+            && ($user->status_pembayaran === 'menunggu_pembayaran' || !$isExpired);
 
         return Inertia::render('Auth/PaketLangganan', [
             'user' => [
@@ -60,7 +73,16 @@ class PaketLanggananController extends Controller
                 'siklus_langganan' => $siklusAktif,
                 'nominal_langganan' => $nominal,
                 'catatan_pembayaran' => $user->catatan_pembayaran,
+                'pengajuan_langganan_at' => $user->pengajuan_langganan_at ? $user->pengajuan_langganan_at->format('d M Y, H:i') : null,
+                'has_used_trial' => $hasUsedTrial,
+                'has_submitted_bukti' => $hasSubmittedBukti,
+                'bukti_pembayaran' => $user->bukti_pembayaran,
+                'bukti_pembayaran_url' => $user->bukti_pembayaran
+                    ? route('paket-langganan.bukti-transfer', ['uuid' => $user->bukti_pembayaran])
+                    : null,
                 'tgl_pembayaran' => $user->tgl_pembayaran ? $user->tgl_pembayaran->format('Y-m-d H:i:s') : null,
+                'tgl_berakhir_langganan' => $user->tgl_berakhir_langganan ? $user->tgl_berakhir_langganan->format('d M Y, H:i') : null,
+                'is_expired' => $isExpired,
                 'created_at' => $user->created_at ? $user->created_at->format('d M Y, H:i') : null,
             ],
             'daftar_paket' => $daftarPaket,
@@ -69,7 +91,7 @@ class PaketLanggananController extends Controller
                 'tanggal' => date('d F Y'),
                 'jatuh_tempo' => date('d F Y', strtotime('+3 days')),
                 'item' => $paketAktif === User::PAKET_FREE
-                    ? 'Paket Free Trial 3 Hari (Bila Disetujui) - Sistem Pengelolaan SPPG (SIPEGE)'
+                    ? "Paket Free Trial {$trialDays} Hari (Bila Disetujui) - Sistem Pengelolaan SPPG (SIPEGE)"
                     : 'Paket Langganan ' . $infoPaket['nama'] . ' (' . ucfirst($siklusAktif) . ') - SIPEGE',
                 'periode' => $durasiText,
                 'subtotal' => $nominal,
@@ -77,26 +99,7 @@ class PaketLanggananController extends Controller
                 'total' => $nominal,
                 'is_free' => $paketAktif === User::PAKET_FREE,
             ],
-            'rekening' => [
-                [
-                    'bank' => 'BCA',
-                    'nomor' => '8730-1234-5678',
-                    'atas_nama' => 'PENGELOLA APLIKASI SIPEGE',
-                    'logo' => 'BCA',
-                ],
-                [
-                    'bank' => 'Mandiri',
-                    'nomor' => '137-00-9876543-2',
-                    'atas_nama' => 'PENGELOLA APLIKASI SIPEGE',
-                    'logo' => 'MANDIRI',
-                ],
-                [
-                    'bank' => 'BRI',
-                    'nomor' => '0206-01-002345-50-8',
-                    'atas_nama' => 'PENGELOLA APLIKASI SIPEGE',
-                    'logo' => 'BRI',
-                ],
-            ],
+            'rekening' => PaketLanggananService::getRekening(),
         ]);
     }
 
@@ -105,6 +108,15 @@ class PaketLanggananController extends Controller
      */
     public function updatePaket(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        $isExpired = !$user->isGuest() && $user->isPaymentVerified() && !$user->isSubscriptionActive();
+        $alreadySubmitted = !empty($user->bukti_pembayaran)
+            && ($user->status_pembayaran === 'menunggu_pembayaran' || !$isExpired);
+
+        if ($alreadySubmitted) {
+            return back()->with('error', 'Bukti transfer Anda sudah pernah diunggah dan sedang menunggu verifikasi Administrator.');
+        }
+
         $request->validate([
             'paket_langganan' => ['required', 'string', 'in:free,basic,standart,pro'],
             'siklus_langganan' => ['nullable', 'string', 'in:bulanan,tahunan,3_hari'],
@@ -112,7 +124,18 @@ class PaketLanggananController extends Controller
 
         $user = $request->user();
         $paket = $request->paket_langganan;
-        $infoPaket = User::DAFTAR_PAKET[$paket];
+        $daftarPaket = PaketLanggananService::getDaftarPaket();
+        $trialDays = PaketLanggananService::getTrialDays();
+
+        if (empty($daftarPaket[$paket]['is_active'])) {
+            return back()->with('error', 'Paket yang dipilih sedang dinonaktifkan oleh Administrator. Silakan pilih paket lainnya.');
+        }
+
+        if ($paket === User::PAKET_FREE && $user->hasUsedTrial()) {
+            return back()->with('error', "Paket Free Trial {$trialDays} Hari hanya dapat diaktifkan satu kali per akun. Silakan pilih paket lainnya.");
+        }
+
+        $infoPaket = $daftarPaket[$paket];
 
         if ($paket === User::PAKET_FREE) {
             $siklus = User::SIKLUS_TRIAL_3_HARI;
@@ -128,79 +151,134 @@ class PaketLanggananController extends Controller
             'nominal_langganan' => $nominal,
         ]);
 
-        return back()->with('success', 'Paket langganan diperbarui ke ' . $infoPaket['nama'] . ' (' . ucfirst($siklus) . ').');
+        $siklusLabel = match ($siklus) {
+            User::SIKLUS_TRIAL_3_HARI => "{$trialDays} Hari",
+            User::SIKLUS_TAHUNAN => 'Tahunan',
+            default => 'Bulanan',
+        };
+
+        return back()->with('success', 'Paket langganan diperbarui ke ' . $infoPaket['nama'] . ' (' . $siklusLabel . ').');
     }
 
     /**
-     * Ajukan persetujuan paket Free 3 Hari ke Administrator.
+     * Ajukan persetujuan paket Free Trial ke Administrator.
      */
     public function ajukanFree(Request $request): RedirectResponse
     {
         $user = $request->user();
+        $daftarPaket = PaketLanggananService::getDaftarPaket();
+        $trialDays = PaketLanggananService::getTrialDays();
+
+        if (empty($daftarPaket[User::PAKET_FREE]['is_active'])) {
+            return back()->with('error', 'Paket Free Trial sedang tidak tersedia saat ini. Silakan pilih paket berbayar.');
+        }
+
+        if ($user->hasUsedTrial()) {
+            return back()->with('error', "Akun ini sudah pernah mengaktifkan Paket Free Trial {$trialDays} Hari. Silakan pilih paket Basic, Standart, atau Pro.");
+        }
 
         $user->update([
             'paket_langganan' => User::PAKET_FREE,
             'siklus_langganan' => User::SIKLUS_TRIAL_3_HARI,
             'nominal_langganan' => 0,
-            'catatan_pembayaran' => 'Pengajuan Paket Free 3 Hari berhasil dikirim. Menunggu persetujuan admin.',
-        ]);
-
-        return back()->with('info', 'Pengajuan Paket Free 3 Hari berhasil dikirim. Akses akan dibuka setelah disetujui admin.');
-    }
-
-    /**
-     * Fitur simulasi pembayaran paket langganan valid / approval free (Dev/Demo Mode).
-     * Mengubah role menjadi 'member', status pembayaran 'lunas', dan mengarahkan ke onboarding.
-     */
-    public function simulasiBayar(Request $request): RedirectResponse
-    {
-        abort_unless(app()->isLocal(), 403, 'Simulasi pembayaran hanya tersedia pada lingkungan pengembangan lokal.');
-
-        $user = $request->user();
-        $isFree = $user->paket_langganan === User::PAKET_FREE;
-
-        $catatan = $isFree
-            ? 'Pengajuan Paket Free 3 Hari telah disetujui admin.'
-            : 'Pembayaran paket langganan telah berhasil diverifikasi valid.';
-
-        $expiry = match ($user->siklus_langganan) {
-            User::SIKLUS_TRIAL_3_HARI => now()->addDays(3),
-            User::SIKLUS_TAHUNAN => now()->addYear(),
-            default => now()->addMonth(),
-        };
-
-        $user->update([
-            'tgl_pembayaran' => now(),
-            'tgl_berakhir_langganan' => $expiry,
-            'status_onboarding' => 'menunggu_data',
-            'catatan_pembayaran' => $catatan,
+            'catatan_pembayaran' => "Pengajuan Paket Free {$trialDays} Hari berhasil dikirim. Menunggu persetujuan admin.",
+            'pengajuan_langganan_at' => now(),
         ]);
         $user->forceFill([
-            'role' => User::ROLE_MEMBER,
-            'status_pembayaran' => 'lunas',
+            'status_pembayaran' => 'menunggu_pembayaran',
         ])->save();
 
-        $msg = $isFree
-            ? 'Paket Free 3 Hari Anda telah disetujui admin! Role Anda kini adalah Member Aktif. Silakan lanjutkan inisialisasi data profil dan unit SPPG.'
-            : 'Pembayaran paket langganan berhasil diverifikasi! Role Anda kini adalah Member Aktif. Silakan lanjutkan inisialisasi data profil dan unit SPPG.';
-
-        return redirect()->route('onboarding.index')->with('success', $msg);
+        return back()->with('success', "Pengajuan Paket Free {$trialDays} Hari berhasil dikirim dan tercatat di Admin. Akses akan dibuka setelah disetujui.");
     }
 
     /**
-     * Konfirmasi pengiriman bukti pembayaran paket langganan oleh pengguna.
+     * Konfirmasi pengiriman 1 foto bukti pembayaran transfer oleh pengguna (wajib <= 100 KB).
      */
-    public function konfirmasi(Request $request): RedirectResponse
+    public function konfirmasi(Request $request, TenantFileService $fileService): RedirectResponse
     {
-        $request->validate([
-            'catatan' => ['nullable', 'string', 'max:500'],
-        ]);
-
         $user = $request->user();
-        $user->update([
-            'catatan_pembayaran' => $request->catatan ?? 'Menunggu konfirmasi verifikasi admin.',
+        $isExpired = !$user->isGuest() && $user->isPaymentVerified() && !$user->isSubscriptionActive();
+        $alreadySubmitted = !empty($user->bukti_pembayaran)
+            && ($user->status_pembayaran === 'menunggu_pembayaran' || !$isExpired);
+
+        if ($alreadySubmitted) {
+            return back()->with('error', 'Bukti transfer Anda sudah pernah diunggah dan sedang menunggu verifikasi Administrator.');
+        }
+
+        $request->validate([
+            'bukti_transfer' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:105'],
+            'catatan' => ['nullable', 'string', 'max:500'],
+        ], [
+            'bukti_transfer.required' => 'Foto bukti transfer wajib diunggah (1 foto).',
+            'bukti_transfer.image' => 'Bukti transfer harus berupa berkas gambar (JPG, PNG, atau WEBP).',
+            'bukti_transfer.mimes' => 'Format foto bukti transfer harus JPG, PNG, atau WEBP.',
+            'bukti_transfer.max' => 'Ukuran foto bukti transfer setelah kompresi maksimal 100 KB.',
+            'catatan.max' => 'Catatan transfer maksimal 500 karakter.',
         ]);
 
-        return back()->with('info', 'Konfirmasi pembayaran paket langganan telah dicatat. Admin kami akan segera melakukan verifikasi.');
+        $unitId = $user->unit_sppg_id ?? $user->getCachedUnitSppg()?->id;
+
+        if (!empty($user->bukti_pembayaran)) {
+            $oldFile = TenantFile::where('uuid', $user->bukti_pembayaran)->first();
+            if ($oldFile) {
+                $fileService->deleteFile($oldFile);
+            }
+        }
+
+        $stored = $fileService->storeUploadedFile(
+            $request->file('bukti_transfer'),
+            'bukti_pembayaran_langganan',
+            [
+                'unit_sppg_id' => $unitId,
+                'uploaded_by' => $user->id,
+                'visibility' => 'private',
+                'date_partition' => true,
+                'skip_quota' => $unitId === null,
+                'optimize_image' => false,
+                'fileable' => $user,
+                'metadata' => ['paket' => $user->paket_langganan, 'siklus' => $user->siklus_langganan],
+            ]
+        );
+
+        $catatan = trim((string) ($request->catatan ?? ''));
+        $user->update([
+            'bukti_pembayaran' => $stored->uuid,
+            'catatan_pembayaran' => $catatan !== '' ? $catatan : 'Bukti transfer telah diunggah. Menunggu konfirmasi verifikasi admin.',
+            'pengajuan_langganan_at' => now(),
+        ]);
+
+        $user->forceFill(['status_pembayaran' => 'menunggu_pembayaran'])->save();
+
+        return back()->with('success', 'Foto bukti transfer berhasil dikirim dan tercatat di Admin. Akses akan diperbarui setelah diverifikasi.');
+    }
+
+    /**
+     * Tampilkan preview foto bukti transfer berdasarkan UUID berkas.
+     */
+    public function streamBukti(Request $request, TenantFileService $fileService, string $uuid): StreamedResponse
+    {
+        $authUser = $request->user();
+        if (!$authUser) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $file = TenantFile::where('uuid', $uuid)
+            ->where('category', 'bukti_pembayaran_langganan')
+            ->firstOrFail();
+
+        $owner = User::where('bukti_pembayaran', $uuid)->first();
+        $isOwner = (int) $authUser->id === (int) ($file->uploaded_by ?? 0)
+            || ($owner && (int) $authUser->id === (int) $owner->id)
+            || $authUser->bukti_pembayaran === $uuid;
+
+        $targetUnitId = $owner?->unit_sppg_id ?? $file->unit_sppg_id;
+        $canAdminView = $authUser->isSuperAdmin()
+            || ($authUser->isAdministrator() && $targetUnitId !== null && (int) ($authUser->unit_sppg_id ?? 0) === (int) $targetUnitId);
+
+        if (!$isOwner && !$canAdminView) {
+            abort(403, 'Anda tidak memiliki izin mengakses bukti transfer ini.');
+        }
+
+        return $fileService->streamResponse($file, false);
     }
 }

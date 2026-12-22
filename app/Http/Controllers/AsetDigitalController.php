@@ -579,6 +579,23 @@ class AsetDigitalController extends Controller
             $config = SettingKopDokumen::create($validated);
         }
 
+        if ($unit) {
+            $syncUnitData = [];
+            if (array_key_exists('email', $validated)) {
+                $syncUnitData['email'] = $validated['email'] ?: null;
+            }
+            if (array_key_exists('nama_instansi_2', $validated)) {
+                $syncUnitData['nama_yayasan'] = $validated['nama_instansi_2'] ?: null;
+            }
+            if (!empty($syncUnitData)) {
+                $unit->update($syncUnitData);
+            }
+            Cache::forget("unit_sppg_user_{$request->user()->id}");
+            foreach ($unit->users()->pluck('id') as $uid) {
+                Cache::forget("unit_sppg_user_{$uid}");
+            }
+        }
+
         if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
@@ -1348,10 +1365,10 @@ class AsetDigitalController extends Controller
         // Teks Tengah Kop
         $cellTengah = $table->addCell(Converter::cmToTwip($textCellWidthCm), ['valign' => 'center']);
 
-        $instansi1 = strtoupper($config->nama_instansi_1 ?? 'SPPG BULELENG SUKASADA TEGALLINGGAH');
-        $instansi2 = strtoupper($config->nama_instansi_2 ?? 'YAYASAN PESANTREN MIFTAHUL ULUM');
+        $instansi1 = strtoupper($config->nama_instansi_1 ?: ($config->nama_unit ?: 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)'));
+        $instansi2 = strtoupper($config->nama_instansi_2 ?? '');
         $namaUnit = strtoupper($config->nama_unit ?? '');
-        $alamat = $config->alamat_lengkap ?? 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali';
+        $alamat = $config->alamat_lengkap ?? '';
 
         $showUnitLine = (!empty($namaUnit) && $namaUnit !== $instansi1 && $namaUnit !== $instansi2 && !str_contains($instansi1, $namaUnit));
 
@@ -1484,7 +1501,7 @@ class AsetDigitalController extends Controller
 
         $r3 = $tableBody->addRow();
         $r3->addCell(Converter::cmToTwip(3.0))->addText('Unit Kerja', ['name' => 'Times New Roman', 'size' => 10.5]);
-        $r3->addCell(Converter::cmToTwip(13.0))->addText(': ' . ($config->nama_unit ?? 'SPPG Buleleng Sukasada Tegallinggah'), ['name' => 'Times New Roman', 'size' => 10.5]);
+        $r3->addCell(Converter::cmToTwip(13.0))->addText(': ' . ($config->nama_unit ?: ($config->nama_instansi_1 ?: 'Unit SPPG')), ['name' => 'Times New Roman', 'size' => 10.5]);
 
         $section->addTextBreak(1);
 
@@ -1514,9 +1531,9 @@ class AsetDigitalController extends Controller
         $trTtd = $ttdTable->addRow();
         $trTtd->addCell(Converter::cmToTwip($isLandscape ? 17.0 : 9.5)); // Spacer
         $cTtd = $trTtd->addCell(Converter::cmToTwip(7.5), ['valign' => 'top']);
-        $cTtd->addText('Ditetapkan di: ' . ($config->kabupaten ?? 'Buleleng'), ['name' => 'Times New Roman', 'size' => 10.5], ['alignment' => Jc::CENTER]);
+        $cTtd->addText('Ditetapkan di: ' . ($config->kabupaten ?: '-'), ['name' => 'Times New Roman', 'size' => 10.5], ['alignment' => Jc::CENTER]);
         $cTtd->addText('Pada tanggal: ' . date('d F Y'), ['name' => 'Times New Roman', 'size' => 10.5], ['alignment' => Jc::CENTER]);
-        $cTtd->addText('Kepala ' . ($config->nama_unit ?? 'SPPG Buleleng'), ['name' => 'Times New Roman', 'size' => 10.5, 'bold' => true], ['alignment' => Jc::CENTER, 'spaceAfter' => 800]);
+        $cTtd->addText('Kepala ' . ($config->nama_unit ?: 'SPPG'), ['name' => 'Times New Roman', 'size' => 10.5, 'bold' => true], ['alignment' => Jc::CENTER, 'spaceAfter' => 800]);
         $cTtd->addText('( .................................................... )', ['name' => 'Times New Roman', 'size' => 10.5, 'bold' => true, 'underline' => 'single'], ['alignment' => Jc::CENTER]);
         $cTtd->addText('NIP. ....................................................', ['name' => 'Times New Roman', 'size' => 10.5], ['alignment' => Jc::CENTER]);
 
@@ -1611,10 +1628,10 @@ class AsetDigitalController extends Controller
         $logoKiriSrc = $hasKiri ? $this->resolvePublicOrStreamUrl($resolvedKiri['url'], '/images/logo/BGN_LOGO_MAIN.png') : '';
         $logoKananSrc = $hasKanan ? $this->resolvePublicOrStreamUrl($resolvedKanan['url'], '/images/logo/Logo_Yayasan.png') : '';
 
-        $instansi1 = strtoupper($config->nama_instansi_1 ?? 'SPPG BULELENG SUKASADA TEGALLINGGAH');
-        $instansi2 = strtoupper($config->nama_instansi_2 ?? 'YAYASAN PESANTREN MIFTAHUL ULUM');
+        $instansi1 = strtoupper($config->nama_instansi_1 ?: ($config->nama_unit ?: 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)'));
+        $instansi2 = strtoupper($config->nama_instansi_2 ?? '');
         $namaUnit = strtoupper($config->nama_unit ?? '');
-        $alamat = $config->alamat_lengkap ?? 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali';
+        $alamat = $config->alamat_lengkap ?? '';
 
         $showUnitLine = (!empty($namaUnit) && $namaUnit !== $instansi1 && $namaUnit !== $instansi2 && !str_contains($instansi1, $namaUnit));
 

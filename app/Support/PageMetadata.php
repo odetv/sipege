@@ -378,6 +378,10 @@ class PageMetadata
             'title' => 'Pengguna',
             'description' => 'Manajemen akun pengguna dan hak akses admin SIPEGE.',
         ],
+        'admin.pengaturan.paket-langganan.*' => [
+            'title' => 'Paket Langganan',
+            'description' => 'Pengaturan tarif, durasi trial, fitur paket, dan rekening langganan pengguna SIPEGE.',
+        ],
         'admin.pengaturan.cadangkan-pulihkan.*' => [
             'title' => 'Cadangkan & Pulihkan',
             'description' => 'Pencadangan dan pemulihan basis data sistem SIPEGE.',

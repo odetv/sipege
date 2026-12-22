@@ -1046,7 +1046,7 @@ function executeTarikSaldoAwal() {
                                 v-model="form.kantor_cabang"
                                 @input="clearRekeningError('kantor_cabang')"
                                 type="text"
-                                placeholder="Contoh: KCP Singaraja Sukasada"
+                                placeholder="Contoh: KCP Kota / Kabupaten"
                                 :class="[
                                     'w-full px-3 py-2 rounded-xl border text-xs font-semibold text-slate-800 focus:ring-2',
                                     rekeningErrors.kantor_cabang
@@ -1068,7 +1068,7 @@ function executeTarikSaldoAwal() {
                             v-model="form.nama_rekening"
                             @input="clearRekeningError('nama_rekening')"
                             type="text"
-                            placeholder="Contoh: SPPG BULELENG SUKASADA TEGALLINGGAH"
+                            placeholder="Contoh: NAMA UNIT SPPG"
                             :class="[
                                 'w-full px-3 py-2 rounded-xl border text-xs font-bold text-slate-900 focus:ring-2 uppercase',
                                 rekeningErrors.nama_rekening

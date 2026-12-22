@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { router, usePage } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -264,33 +265,15 @@ watch(
     },
 );
 
-// State Status Pengajuan Work Order & Global Alerts (Sukses / Error)
+// State Status Pengajuan Work Order
 const statusPengajuanWo = ref("Draft");
-const showSubmitSuccessAlert = ref(false);
-const submitAlertMessage = ref("");
-const showSubmitErrorAlert = ref(false);
-const submitErrorMessage = ref("");
-let submitErrorTimer = null;
-let submitSuccessTimer = null;
 
 function triggerSubmitSuccess(msg) {
-    submitAlertMessage.value = msg;
-    showSubmitSuccessAlert.value = true;
-    showSubmitErrorAlert.value = false;
-    if (submitSuccessTimer) clearTimeout(submitSuccessTimer);
-    submitSuccessTimer = setTimeout(() => {
-        showSubmitSuccessAlert.value = false;
-    }, 4500);
+    toast.success(msg);
 }
 
 function triggerSubmitError(msg) {
-    submitErrorMessage.value = msg;
-    showSubmitErrorAlert.value = true;
-    showSubmitSuccessAlert.value = false;
-    if (submitErrorTimer) clearTimeout(submitErrorTimer);
-    submitErrorTimer = setTimeout(() => {
-        showSubmitErrorAlert.value = false;
-    }, 6000);
+    toast.error(msg);
     const topEl = document.getElementById("rancang-menu-top-anchor");
     if (topEl) {
         topEl.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -3084,14 +3067,11 @@ const showPilihResepPaketModal = ref(false);
 const searchPilihPaketQuery = ref("");
 const selectedPaketToApply = ref(null);
 
+const toast = useToast();
 const isSavingResep = ref(false);
-const resepToast = ref(null);
 
 function showResepNotification(msg, type = "success") {
-    resepToast.value = { msg, type };
-    setTimeout(() => {
-        resepToast.value = null;
-    }, 4500);
+    toast.show(type, msg);
 }
 
 function getSubMenuDefaultCategory(key) {
@@ -8693,70 +8673,6 @@ watch(
             >
                 <RotateCcw class="h-3.5 w-3.5 text-slate-500" />
                 <span>Ganti Work Order</span>
-            </button>
-        </div>
-
-        <!-- Global Alert Feedback Sukses Simpan Draft / Ajukan -->
-        <div
-            v-if="showSubmitSuccessAlert"
-            class="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between gap-3 text-emerald-900 animate-in fade-in slide-in-from-top-2 duration-200 shadow-xs"
-        >
-            <div class="flex items-center gap-3">
-                <div
-                    class="h-9 w-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0"
-                >
-                    <CheckCircle2 class="h-5 w-5" />
-                </div>
-                <div>
-                    <h4 class="text-xs sm:text-sm font-black">
-                        {{ submitAlertMessage }}
-                    </h4>
-                    <p class="text-[11px] text-emerald-700 mt-0.5">
-                        Status dokumen:
-                        <strong class="uppercase">{{
-                            statusPengajuanWo
-                        }}</strong>
-                    </p>
-                </div>
-            </div>
-            <button
-                type="button"
-                @click="showSubmitSuccessAlert = false"
-                aria-label="Tutup notifikasi sukses simpan"
-                class="text-emerald-700 hover:text-emerald-900 p-1 cursor-pointer"
-            >
-                <X class="h-4 w-4" />
-            </button>
-        </div>
-
-        <!-- Global Alert Feedback Peringatan Validasi / Error Form -->
-        <div
-            v-if="showSubmitErrorAlert"
-            class="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between gap-3 text-rose-900 shadow-xs"
-        >
-            <div class="flex items-center gap-3">
-                <div
-                    class="h-9 w-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-2xs"
-                >
-                    <AlertCircle class="h-5 w-5" />
-                </div>
-                <div>
-                    <h4 class="text-xs sm:text-sm font-black">
-                        {{ submitErrorMessage }}
-                    </h4>
-                    <p class="text-[11px] text-rose-700 mt-0.5">
-                        Harap periksa dan lengkapi kolom tabel yang ditandai
-                        merah sebelum melanjutkan.
-                    </p>
-                </div>
-            </div>
-            <button
-                type="button"
-                @click="showSubmitErrorAlert = false"
-                aria-label="Tutup notifikasi galat validasi"
-                class="text-rose-700 hover:text-rose-900 p-1 cursor-pointer"
-            >
-                <X class="h-4 w-4" />
             </button>
         </div>
 
@@ -24445,64 +24361,6 @@ watch(
         </Modal>
 
         <!-- ========================================================================= -->
-        <!-- FLOATING TOAST NOTIFIKASI RESEP                                           -->
-        <!-- ========================================================================= -->
-        <Transition
-            enter-active-class="transform transition ease-out duration-300"
-            enter-from-class="translate-y-2 opacity-0 sm:translate-y-0 sm:translate-x-2"
-            enter-to-class="translate-y-0 opacity-100 sm:translate-x-0"
-            leave-active-class="transition ease-in duration-200"
-            leave-from-class="opacity-100"
-            leave-to-class="opacity-0"
-        >
-            <div
-                v-if="resepToast"
-                class="fixed bottom-6 right-6 z-50 max-w-md p-4 rounded-2xl shadow-lg border flex items-start gap-3"
-                :class="[
-                    resepToast.type === 'error'
-                        ? 'bg-rose-50 border-rose-200 text-rose-900'
-                        : resepToast.type === 'warning'
-                          ? 'bg-amber-50 border-amber-200 text-amber-900'
-                          : 'bg-emerald-50 border-emerald-200 text-emerald-900',
-                ]"
-            >
-                <div
-                    class="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
-                    :class="[
-                        resepToast.type === 'error'
-                            ? 'bg-rose-100 text-rose-600'
-                            : resepToast.type === 'warning'
-                              ? 'bg-amber-100 text-amber-700'
-                              : 'bg-emerald-100 text-emerald-600',
-                    ]"
-                >
-                    <AlertCircle v-if="resepToast.type === 'error'" class="h-5 w-5" />
-                    <AlertTriangle v-else-if="resepToast.type === 'warning'" class="h-5 w-5" />
-                    <CheckCircle2 v-else class="h-5 w-5" />
-                </div>
-                <div class="flex-1 text-xs">
-                    <p class="font-bold">
-                        {{
-                            resepToast.type === 'error'
-                                ? 'Peringatan Gagal'
-                                : resepToast.type === 'warning'
-                                  ? 'Perhatian'
-                                  : 'Berhasil'
-                        }}
-                    </p>
-                    <p class="mt-0.5 leading-relaxed">{{ resepToast.msg }}</p>
-                </div>
-                <button
-                    type="button"
-                    aria-label="Tutup pemberitahuan resep"
-                    @click="resepToast = null"
-                    class="text-slate-600 hover:text-slate-900 cursor-pointer p-1"
-                >
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
-        </Transition>
-
         <!-- Modal Simpan Resep Sub Menu -->
         <Modal
             :show="showSaveResepSubMenuModal"

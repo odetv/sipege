@@ -16,6 +16,8 @@ import {
 } from "@/Services/navigationSkeletonState";
 import { initFormNavigationGuard } from "@/Services/formNavigationGuard";
 import PageRouteSkeleton from "@/Components/Skeletons/PageRouteSkeleton.vue";
+import GlobalToast from "@/Components/GlobalToast.vue";
+import { toast } from "@/Services/toast";
 import { resolvePageMeta } from "@/Services/pageMeta";
 
 const appName = import.meta.env.VITE_APP_NAME || "SIPEGE";
@@ -63,6 +65,7 @@ router.on("success", (event) => {
     if (logos && typeof logos === "object") {
         syncResolvedLogos(logos);
     }
+    toast.fromFlash(pageObj?.props?.flash);
     requestAnimationFrame(() => syncDocumentLinkMeta(pageObj));
 });
 
@@ -81,10 +84,12 @@ createInertiaApp({
         if (props?.initialPage?.props?.resolvedLogos) {
             syncResolvedLogos(props.initialPage.props.resolvedLogos);
         }
+        toast.fromFlash(props?.initialPage?.props?.flash);
         primeInitialPageCache(props?.initialPage);
         return createApp({
             render: () => [
                 h(App, props),
+                h(GlobalToast),
                 isRouteNavigating.value && activeAppLayoutCount.value === 0
                     ? h(
                           "div",

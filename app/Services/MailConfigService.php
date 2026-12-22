@@ -36,13 +36,29 @@ class MailConfigService
     }
 
     /**
+     * Tentukan skema transport Laravel 12 ('smtps' untuk port 465/SSL, 'smtp' untuk TLS/STARTTLS)
+     */
+    public static function resolveScheme(string $encryption, int $port): ?string
+    {
+        $enc = strtolower(trim($encryption));
+        if ($enc === 'ssl' || $port === 465) {
+            return 'smtps';
+        }
+        if ($enc === 'none') {
+            return null;
+        }
+        return 'smtp';
+    }
+
+    /**
      * Terapkan konfigurasi mail dari database ke sistem Laravel runtime
      */
     public static function applyConfig(): void
     {
         try {
             $pengaturan = PengaturanLayanan::getKategori('mail');
-            if (!$pengaturan) {
+            if (!$pengaturan || !($pengaturan->is_active ?? true)) {
+                Config::set('mail.default', 'log');
                 return;
             }
 
@@ -56,11 +72,18 @@ class MailConfigService
             $password = trim((string) ($config['password'] ?? ''));
             $fromAddress = trim((string) ($config['from_address'] ?? '')) ?: $username;
             $fromName = trim((string) ($config['from_name'] ?? 'SIPEGE SPPG')) ?: 'SIPEGE SPPG';
+            $scheme = self::resolveScheme($encryption, $port);
+
+            if ($driver === 'smtp' && ($username === '' || $password === '')) {
+                $driver = 'log';
+            }
 
             Config::set('mail.default', $driver);
+            Config::set('mail.mailers.smtp.scheme', $scheme);
             Config::set('mail.mailers.smtp.host', $host);
             Config::set('mail.mailers.smtp.port', $port);
             Config::set('mail.mailers.smtp.encryption', $encryption);
+            Config::set('mail.mailers.smtp.auto_tls', $encryption !== 'none');
             Config::set('mail.mailers.smtp.username', $username ?: null);
             Config::set('mail.mailers.smtp.password', $password ?: null);
             Config::set('mail.mailers.smtp.timeout', 30);
@@ -114,6 +137,10 @@ class MailConfigService
     public static function recordSentEmail(string $driver = 'smtp', int $count = 1): void
     {
         try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('pengaturan_layanans')) {
+                return;
+            }
+
             $setting = PengaturanLayanan::firstOrCreate(
                 ['kategori' => 'mail'],
                 ['driver' => $driver, 'konfigurasi' => [], 'is_active' => true]

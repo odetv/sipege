@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { router } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -60,6 +61,14 @@ const props = defineProps({
         default: () => [],
     },
     unitSppg: {
+        type: Object,
+        default: null,
+    },
+    pejabatSppg: {
+        type: Object,
+        default: () => ({}),
+    },
+    kopDokumen: {
         type: Object,
         default: null,
     },
@@ -549,14 +558,11 @@ function removeMultiRow(idx) {
     multiRows.value.splice(idx, 1);
 }
 
-const transaksiFeedback = ref("");
-const multiFormError = ref("");
-const manualFormError = ref("");
+const toast = useToast();
 const showConfirmApproveModal = ref(false);
 const trxToApprove = ref(null);
 
 function resetMultiRows() {
-    multiFormError.value = "";
     multiRows.value = [createNewMultiRow()];
 }
 
@@ -772,7 +778,6 @@ function parsePastedMultiText(text) {
 }
 
 function handleApplyPasteBox() {
-    multiFormError.value = "";
     if (!pasteTextRaw.value.trim()) {
         showPasteBox.value = false;
         return;
@@ -780,7 +785,7 @@ function handleApplyPasteBox() {
 
     const items = parsePastedMultiText(pasteTextRaw.value);
     if (items.length === 0) {
-        multiFormError.value = "Tidak ada baris data valid yang terdeteksi dari teks yang ditempel.";
+        toast.warning("Tidak ada baris data valid yang terdeteksi dari teks yang ditempel.");
         return;
     }
 
@@ -828,22 +833,21 @@ function handleTablePasteEvent(event, targetRowIdx = null) {
 }
 
 function submitMultiTransactions() {
-    multiFormError.value = "";
     const filledRows = multiRows.value.filter((r) => (r.nama_transaksi && r.nama_transaksi.trim()) || (r.kategori === 'Operasional' && r.jenis_transaksi));
     for (let i = 0; i < filledRows.length; i++) {
         const r = filledRows[i];
         if (r.kategori === 'Operasional' && !r.jenis_transaksi) {
-            multiFormError.value = "Baris ke-" + (i + 1) + ": Jenis transaksi operasional wajib dipilih.";
+            toast.error("Baris ke-" + (i + 1) + ": Jenis transaksi operasional wajib dipilih.");
             return;
         }
         if (r.kategori === 'Operasional' && r.jenis_transaksi === 'Lainnya' && (!r.nama_transaksi || !r.nama_transaksi.trim())) {
-            multiFormError.value = "Baris ke-" + (i + 1) + ": Rincian transaksi operasional wajib diisi untuk pilihan 'Lainnya'.";
+            toast.error("Baris ke-" + (i + 1) + ": Rincian transaksi operasional wajib diisi untuk pilihan 'Lainnya'.");
             return;
         }
     }
 
     if (filledRows.length === 0) {
-        multiFormError.value = "Harap isi setidaknya satu baris transaksi pada kolom Nama Barang / Uraian.";
+        toast.error("Harap isi setidaknya satu baris transaksi pada kolom Nama Barang / Uraian.");
         return;
     }
 
@@ -853,23 +857,23 @@ function submitMultiTransactions() {
         const isSimp = ["Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(row.kategori);
 
         if (!row.tanggal) {
-            multiFormError.value = `Baris #${rowNum}: Tanggal pembayaran wajib diisi.`;
+            toast.error(`Baris #${rowNum}: Tanggal pembayaran wajib diisi.`);
             return;
         }
         if (!row.kategori) {
-            multiFormError.value = `Baris #${rowNum}: Kategori transaksi wajib dipilih.`;
+            toast.error(`Baris #${rowNum}: Kategori transaksi wajib dipilih.`);
             return;
         }
         if (!row.arus || !["Masuk", "Keluar"].includes(row.arus)) {
-            multiFormError.value = `Baris #${rowNum}: Arus transaksi wajib dipilih (Masuk atau Keluar).`;
+            toast.error(`Baris #${rowNum}: Arus transaksi wajib dipilih (Masuk atau Keluar).`);
             return;
         }
         if (!row.nama_transaksi || !row.nama_transaksi.trim()) {
-            multiFormError.value = `Baris #${rowNum}: ${isSimp ? 'Uraian transaksi' : 'Nama barang/bahan'} wajib diisi.`;
+            toast.error(`Baris #${rowNum}: ${isSimp ? 'Uraian transaksi' : 'Nama barang/bahan'} wajib diisi.`);
             return;
         }
         if (row.nominal === "" || row.nominal === null || row.nominal === undefined || Number(row.nominal) < 0) {
-            multiFormError.value = `Baris #${rowNum}: Nominal transaksi wajib diisi.`;
+            toast.error(`Baris #${rowNum}: Nominal transaksi wajib diisi.`);
             return;
         }
 
@@ -877,15 +881,15 @@ function submitMultiTransactions() {
             const cleanVol = String(row.volume || "").replace(",", ".");
             const volNum = parseFloat(cleanVol);
             if (row.volume === "" || row.volume === null || row.volume === undefined || isNaN(volNum) || volNum <= 0) {
-                multiFormError.value = `Baris #${rowNum}: Volume (jumlah) wajib diisi angka lebih dari 0.`;
+                toast.error(`Baris #${rowNum}: Volume (jumlah) wajib diisi angka lebih dari 0.`);
                 return;
             }
             if (!row.satuan) {
-                multiFormError.value = `Baris #${rowNum}: Satuan wajib dipilih.`;
+                toast.error(`Baris #${rowNum}: Satuan wajib dipilih.`);
                 return;
             }
             if (!row.supplier_id) {
-                multiFormError.value = `Baris #${rowNum}: Supplier wajib dipilih.`;
+                toast.error(`Baris #${rowNum}: Supplier wajib dipilih.`);
                 return;
             }
         }
@@ -934,7 +938,7 @@ function submitMultiTransactions() {
             },
             onError: () => {
                 isSubmittingMulti.value = false;
-                multiFormError.value = "Terjadi kesalahan saat menyimpan transaksi multi. Silakan periksa kembali data Anda.";
+                toast.error("Terjadi kesalahan saat menyimpan transaksi multi. Silakan periksa kembali data Anda.");
             },
         }
     );
@@ -1103,9 +1107,9 @@ async function handleDownloadKuitansiSingleDirect(trx) {
         });
 
         const noKwt = trx.nomor_transaksi ? `KWT-${trx.nomor_transaksi}` : `KWT/TRX/${new Date().toISOString().slice(0, 10).replace(/-/g, "")}/001`;
-        const kopConfig = getActiveKopConfig();
+        const kopConfig = getActiveKopConfig(props.unitSppg);
         const kopLogos = await resolveKopLogosForExport(kopConfig);
-        const fullSppgName = kopConfig?.nama_instansi_1 || props.unitSppg?.nama_sppg || "SPPG BULELENG SUKASADA TEGALLINGGAH";
+        const fullSppgName = kopConfig?.nama_instansi_1 || props.unitSppg?.nama_sppg || props.unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)";
 
         // 1. Kop Dokumen Resmi (cek Pribadi -> Publik)
         try {
@@ -1124,32 +1128,27 @@ async function handleDownloadKuitansiSingleDirect(trx) {
         doc.setFontSize(11.5);
         doc.setTextColor(0, 0, 0);
         doc.text(
-            (kopConfig?.nama_instansi_1 || "SPPG BULELENG SUKASADA TEGALLINGGAH").toUpperCase(),
+            (kopConfig?.nama_instansi_1 || props.unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)").toUpperCase(),
             105,
             18.5,
             { align: "center" }
         );
 
-        doc.setFontSize(10.5);
-        doc.text(
-            (kopConfig?.nama_instansi_2 || "YAYASAN PESANTREN MIFTAHUL ULUM").toUpperCase(),
-            105,
-            23.5,
-            { align: "center" }
-        );
+        const instansi2Pdf = (kopConfig?.nama_instansi_2 || props.unitSppg?.nama_yayasan || "").toUpperCase();
+        if (instansi2Pdf) {
+            doc.setFontSize(10.5);
+            doc.text(instansi2Pdf, 105, 23.5, { align: "center" });
+        }
 
         doc.setFont("times", "normal");
         doc.setFontSize(8.5);
         doc.setTextColor(30, 41, 59);
-        doc.text(
-            kopConfig?.alamat_lengkap ||
-                "Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali",
-            105,
-            28,
-            { align: "center" }
-        );
+        const alamatPdf = kopConfig?.alamat_lengkap || props.unitSppg?.alamat_lengkap || "";
+        if (alamatPdf) {
+            doc.text(alamatPdf, 105, 28, { align: "center" });
+        }
 
-        const emailStr = kopConfig?.email ? `E-mail: ${kopConfig.email}` : "";
+        const emailStr = (kopConfig?.email || props.unitSppg?.email) ? `E-mail: ${kopConfig?.email || props.unitSppg?.email}` : "";
         if (emailStr) {
             doc.text(emailStr, 105, 32, { align: "center" });
         }
@@ -1191,7 +1190,7 @@ async function handleDownloadKuitansiSingleDirect(trx) {
         doc.text("ID SPPG : ", 62, curY);
         const idW = doc.getTextWidth("ID SPPG : ");
         doc.setFont("times", "bold");
-        doc.text(props.unitSppg?.id_sppg || "QQCV0LUG", 62 + idW, curY);
+        doc.text(props.unitSppg?.id_sppg || "-", 62 + idW, curY);
 
         // Baris 2: Uang Sejumlah
         curY += 10.5;
@@ -1272,13 +1271,12 @@ async function handleDownloadKuitansiSingleDirect(trx) {
         const cleanNoTrx = (trx.nomor_transaksi || 'TRX').replace(/[^a-zA-Z0-9_-]/g, '_');
         doc.save(`Kuitansi_${cleanNoTrx}.pdf`);
     } catch (e) {
-        transaksiFeedback.value = "Gagal mengunduh PDF kuitansi: " + (e?.message || "kesalahan sistem");
+        toast.error("Gagal mengunduh PDF kuitansi: " + (e?.message || "kesalahan sistem"));
     }
 }
 
 async function handleDownloadNotaPoSingle(trx) {
     if (!trx) return;
-    transaksiFeedback.value = "";
     try {
         isDownloadingNotaPo.value = true;
         const supObj = (props.suppliers || []).find((s) => String(s.id) === String(trx.supplier_id)) || trx.supplier || {};
@@ -1303,7 +1301,7 @@ async function handleDownloadNotaPoSingle(trx) {
                 id: trx.supplier_id || supObj.id || null,
                 nama_usaha: supObj.nama_usaha || trx.vendor || 'Supplier',
                 namaPemilik: supObj.nama_pemilik || '-',
-                alamat: supObj.alamat_lengkap || supObj.alamat || 'Jl. Raya Angling Darma, Sukasada'
+                alamat: supObj.alamat_lengkap || supObj.alamat || '-'
             },
             vendor: supObj.nama_usaha || trx.vendor || 'Supplier',
             keterangan: trx.keterangan && trx.keterangan !== '-' ? trx.keterangan : '-'
@@ -1329,20 +1327,22 @@ async function handleDownloadNotaPoSingle(trx) {
             tanggalPesanan: basePesananDate,
             filename: filename,
             singleOnly: true,
-            poNumber: trx.nomor_transaksi
+            poNumber: trx.nomor_transaksi,
+            unitSppg: props.unitSppg,
+            pejabatSppg: props.pejabatSppg,
+            kopConfig: getActiveKopConfig(props.kopDokumen || props.unitSppg),
         });
     } catch (err) {
-        transaksiFeedback.value = "Gagal mengunduh file Nota PO: " + (err?.message || "kesalahan sistem");
+        toast.error("Gagal mengunduh file Nota PO: " + (err?.message || "kesalahan sistem"));
     } finally {
         isDownloadingNotaPo.value = false;
     }
 }
 
 async function handleDownloadNotaPoAll() {
-    transaksiFeedback.value = "";
     const list = filteredTransactions.value.filter(t => t.perlu_npo !== false);
     if (list.length === 0) {
-        transaksiFeedback.value = "Tidak ada data transaksi dengan status Perlu NPO pada filter yang dipilih.";
+        toast.warning("Tidak ada data transaksi dengan status Perlu NPO pada filter yang dipilih.");
         return;
     }
 
@@ -1368,7 +1368,7 @@ async function handleDownloadNotaPoAll() {
                     id: trx.supplier_id || supObj.id || null,
                     nama_usaha: supObj.nama_usaha || trx.vendor || 'Supplier',
                     namaPemilik: supObj.nama_pemilik || '-',
-                    alamat: supObj.alamat_lengkap || supObj.alamat || 'Jl. Raya Angling Darma, Sukasada'
+                    alamat: supObj.alamat_lengkap || supObj.alamat || '-'
                 },
                 vendor: supObj.nama_usaha || trx.vendor || 'Supplier',
                 keterangan: trx.keterangan && trx.keterangan !== '-' ? trx.keterangan : '-'
@@ -1388,9 +1388,14 @@ async function handleDownloadNotaPoAll() {
             items: items
         };
 
-        await exportPoExcel(poData, { tanggalPesanan: basePesananDate });
+        await exportPoExcel(poData, {
+            tanggalPesanan: basePesananDate,
+            unitSppg: props.unitSppg,
+            pejabatSppg: props.pejabatSppg,
+            kopConfig: getActiveKopConfig(props.kopDokumen || props.unitSppg),
+        });
     } catch (err) {
-        transaksiFeedback.value = "Gagal mengunduh file Nota PO: " + (err?.message || "kesalahan sistem");
+        toast.error("Gagal mengunduh file Nota PO: " + (err?.message || "kesalahan sistem"));
     } finally {
         isDownloadingNotaPo.value = false;
     }
@@ -1630,64 +1635,63 @@ function openEditManualModal(trx) {
 
 // Submit Simpan / Update Transaksi
 function submitManualTransaction() {
-    manualFormError.value = "";
     if (!manualForm.value.kategori) {
-        manualFormError.value = "Kategori transaksi wajib dipilih.";
+        toast.error("Kategori transaksi wajib dipilih.");
         return;
     }
     if (manualForm.value.kategori === "Operasional" && !manualForm.value.jenis_transaksi) {
-        manualFormError.value = "Jenis transaksi operasional wajib dipilih.";
+        toast.error("Jenis transaksi operasional wajib dipilih.");
         return;
     }
     if (!manualForm.value.arus) {
-        manualFormError.value = "Arus transaksi (Masuk / Keluar) wajib dipilih.";
+        toast.error("Arus transaksi (Masuk / Keluar) wajib dipilih.");
         return;
     }
     if (!manualForm.value.status) {
-        manualFormError.value = "Status transaksi wajib dipilih.";
+        toast.error("Status transaksi wajib dipilih.");
         return;
     }
     if (!manualForm.value.tanggal) {
-        manualFormError.value = "Tanggal pembayaran wajib diisi.";
+        toast.error("Tanggal pembayaran wajib diisi.");
         return;
     }
 
     if (!isSimplifiedCategory.value) {
         if (manualForm.value.perlu_npo && !manualForm.value.tanggal_pesanan) {
-            manualFormError.value = "Tanggal pesanan wajib diisi.";
+            toast.error("Tanggal pesanan wajib diisi.");
             return;
         }
         if (!manualForm.value.work_order_id) {
-            manualFormError.value = "Sandingkan Work Order wajib dipilih.";
+            toast.error("Sandingkan Work Order wajib dipilih.");
             return;
         }
         if (!manualForm.value.nama_transaksi || !manualForm.value.nama_transaksi.trim()) {
-            manualFormError.value = "Nama barang/bahan wajib diisi.";
+            toast.error("Nama barang/bahan wajib diisi.");
             return;
         }
         if (manualForm.value.volume === "" || manualForm.value.volume === null || manualForm.value.volume === undefined) {
-            manualFormError.value = "Volume (jumlah) wajib diisi.";
+            toast.error("Volume (jumlah) wajib diisi.");
             return;
         }
         if (!manualForm.value.satuan) {
-            manualFormError.value = "Satuan wajib dipilih.";
+            toast.error("Satuan wajib dipilih.");
             return;
         }
         if (!manualForm.value.supplier_id) {
-            manualFormError.value = "Supplier wajib dipilih dari daftar supplier yang tersedia.";
+            toast.error("Supplier wajib dipilih dari daftar supplier yang tersedia.");
             return;
         }
         if (manualForm.value.nominal === "" || manualForm.value.nominal === null || manualForm.value.nominal === undefined) {
-            manualFormError.value = "Harga barang/bahan wajib diisi.";
+            toast.error("Harga barang/bahan wajib diisi.");
             return;
         }
     } else {
         if (!manualForm.value.nama_transaksi || !manualForm.value.nama_transaksi.trim()) {
-            manualFormError.value = "Uraian transaksi wajib diisi.";
+            toast.error("Uraian transaksi wajib diisi.");
             return;
         }
         if (manualForm.value.nominal === "" || manualForm.value.nominal === null || manualForm.value.nominal === undefined) {
-            manualFormError.value = "Nominal wajib diisi.";
+            toast.error("Nominal wajib diisi.");
             return;
         }
 
@@ -1826,7 +1830,6 @@ function executeQuickApproveTrx() {
     const targetId = trx.manual_id || trx.db_id || trx.id;
     if (!targetId) return;
 
-    transaksiFeedback.value = "";
     isUpdatingStatus.value = true;
     router.patch(
         `/transaksi/${targetId}/status`,
@@ -1845,7 +1848,7 @@ function executeQuickApproveTrx() {
             onError: () => {
                 isUpdatingStatus.value = false;
                 showConfirmApproveModal.value = false;
-                transaksiFeedback.value = "Gagal menyetujui transaksi. Silakan coba lagi.";
+                toast.error("Gagal menyetujui transaksi. Silakan coba lagi.");
             },
         }
     );
@@ -1932,22 +1935,6 @@ onUnmounted(() => {
 
 <template>
     <div class="space-y-6">
-        <div
-            v-if="transaksiFeedback"
-            role="alert"
-            class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-center justify-between gap-2"
-        >
-            <span>{{ transaksiFeedback }}</span>
-            <button
-                type="button"
-                aria-label="Tutup pesan"
-                @click="transaksiFeedback = ''"
-                class="p-1 rounded-md text-rose-700 hover:bg-rose-100 cursor-pointer"
-            >
-                <X class="h-4 w-4" aria-hidden="true" />
-            </button>
-        </div>
-
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <button
                 type="button"
@@ -2949,14 +2936,6 @@ onUnmounted(() => {
                     </button>
                 </div>
 
-                <div
-                    v-if="multiFormError"
-                    role="alert"
-                    class="px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 shrink-0"
-                >
-                    {{ multiFormError }}
-                </div>
-
                 <!-- Bar Pengaturan Cepat / Batch Defaults -->
                 <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/90 text-xs shrink-0">
                     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -3507,14 +3486,6 @@ onUnmounted(() => {
                     >
                         <X class="h-4 w-4" aria-hidden="true" />
                     </button>
-                </div>
-
-                <div
-                    v-if="manualFormError"
-                    role="alert"
-                    class="px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
-                >
-                    {{ manualFormError }}
                 </div>
 
                 <form @submit.prevent="submitManualTransaction" class="space-y-4 text-xs">

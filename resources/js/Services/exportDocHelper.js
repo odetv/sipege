@@ -96,8 +96,8 @@ export function buildWorkOrderFullExportData(wo) {
     }
 
     const tglDist = formatTanggalIndoFull(wo.tanggal || raw.tanggal_distribusi);
-    const kopConfig = getActiveKopConfig();
-    const sppgName = kopConfig?.nama_instansi || 'SPPG BULELENG SUKASADA TEGALLINGGAH';
+    const kopConfig = getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null);
+    const sppgName = kopConfig?.nama_instansi_1 || kopConfig?.nama_unit || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)';
 
     const createdAt = formatDateTimeIndo(wo.created_at || raw.created_at);
     const updatedAt = formatDateTimeIndo(wo.updated_at || raw.updated_at);
@@ -925,23 +925,24 @@ export async function exportWorkOrderExcel(wo) {
         sheet.getRow(3).height = 15;
         sheet.getRow(4).height = 15;
 
+        const kopCfg = getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null);
         sheet.mergeCells(`A1:${lastColLetter}1`);
-        sheet.getCell('A1').value = 'SPPG BULELENG SUKASADA TEGALLINGGAH';
+        sheet.getCell('A1').value = (kopCfg?.nama_instansi_1 || kopCfg?.nama_unit || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase();
         sheet.getCell('A1').font = { name: 'Arial', size: 13, bold: true };
         sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
 
         sheet.mergeCells(`A2:${lastColLetter}2`);
-        sheet.getCell('A2').value = 'YAYASAN PESANTREN MIFTAHUL ULUM';
+        sheet.getCell('A2').value = (kopCfg?.nama_instansi_2 || '').toUpperCase();
         sheet.getCell('A2').font = { name: 'Arial', size: 12, bold: true };
         sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
 
         sheet.mergeCells(`A3:${lastColLetter}3`);
-        sheet.getCell('A3').value = 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali';
+        sheet.getCell('A3').value = kopCfg?.alamat_lengkap || '';
         sheet.getCell('A3').font = { name: 'Arial', size: 9 };
         sheet.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
         sheet.mergeCells(`A4:${lastColLetter}4`);
-        sheet.getCell('A4').value = 'E-mail: sppgsukasadategallinggah@gmail.com';
+        sheet.getCell('A4').value = kopCfg?.email ? `E-mail: ${kopCfg.email}` : '';
         sheet.getCell('A4').font = { name: 'Arial', size: 9, italic: true };
         sheet.getCell('A4').alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -2480,7 +2481,8 @@ export async function exportWorkOrderWord(wo) {
         return bytes;
     }
 
-    const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(), "Work Order Word (.docx)");
+    const activeKopDocx = getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null);
+    const kopLogos = await resolveKopLogosForExport(activeKopDocx, "Work Order Word (.docx)");
     const bgnBytes = kopLogos.kiri?.rawBase64 && !kopLogos.kiri?.isBlank ? base64ToUint8Array(kopLogos.kiri.rawBase64) : null;
     const yayasanBytes = kopLogos.kanan?.rawBase64 && !kopLogos.kanan?.isBlank ? base64ToUint8Array(kopLogos.kanan.rawBase64) : null;
 
@@ -2597,28 +2599,28 @@ export async function exportWorkOrderWord(wo) {
                             children: [
                                 new Paragraph({
                                     children: [
-                                        new TextRun({ text: 'SPPG BULELENG SUKASADA TEGALLINGGAH', bold: true, size: 21, font: 'Arial' }),
+                                        new TextRun({ text: (activeKopDocx?.nama_instansi_1 || activeKopDocx?.nama_unit || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), bold: true, size: 21, font: 'Arial' }),
                                     ],
                                     alignment: AlignmentType.CENTER,
                                     spacing: { before: 0, after: 20 },
                                 }),
                                 new Paragraph({
                                     children: [
-                                        new TextRun({ text: 'YAYASAN PESANTREN MIFTAHUL ULUM', bold: true, size: 19, font: 'Arial' }),
+                                        new TextRun({ text: (activeKopDocx?.nama_instansi_2 || '').toUpperCase(), bold: true, size: 19, font: 'Arial' }),
                                     ],
                                     alignment: AlignmentType.CENTER,
                                     spacing: { before: 0, after: 20 },
                                 }),
                                 new Paragraph({
                                     children: [
-                                        new TextRun({ text: 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali', size: 15, font: 'Arial' }),
+                                        new TextRun({ text: activeKopDocx?.alamat_lengkap || '', size: 15, font: 'Arial' }),
                                     ],
                                     alignment: AlignmentType.CENTER,
                                     spacing: { before: 0, after: 10 },
                                 }),
                                 new Paragraph({
                                     children: [
-                                        new TextRun({ text: 'E-mail: sppgsukasadategallinggah@gmail.com', size: 14, font: 'Arial' }),
+                                        new TextRun({ text: activeKopDocx?.email ? `E-mail: ${activeKopDocx.email}` : '', size: 14, font: 'Arial' }),
                                     ],
                                     alignment: AlignmentType.CENTER,
                                     spacing: { before: 0, after: 0 },
@@ -3744,17 +3746,22 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
     const sppgName = data.sppgName;
 
     function getKopHtmlSnippet() {
+        const kopCfg = getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null);
         const logoKiriSrc = getResolvedLogoUrl('kop_kiri');
         const logoKananSrc = getResolvedLogoUrl('kop_kanan');
+        const h1 = (kopCfg?.nama_instansi_1 || kopCfg?.nama_unit || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase();
+        const h2 = (kopCfg?.nama_instansi_2 || '').toUpperCase();
+        const addr = kopCfg?.alamat_lengkap || '';
+        const emailLine = kopCfg?.email ? `E-mail: ${kopCfg.email}` : '';
         return `
         <div class="kop-container">
             <div class="kop-spacer"></div>
             <div class="kop-logo-box"><img src="${logoKiriSrc}" class="kop-logo" alt="Logo BGN"></div>
             <div class="kop-text">
-                <h2>SPPG BULELENG SUKASADA TEGALLINGGAH</h2>
-                <h3>YAYASAN PESANTREN MIFTAHUL ULUM</h3>
-                <p>Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali</p>
-                <p class="kop-contact">E-mail: sppgsukasadategallinggah@gmail.com</p>
+                <h2>${h1}</h2>
+                ${h2 ? `<h3>${h2}</h3>` : ''}
+                ${addr ? `<p>${addr}</p>` : ''}
+                ${emailLine ? `<p class="kop-contact">${emailLine}</p>` : ''}
             </div>
             <div class="kop-logo-box"><img src="${logoKananSrc}" class="kop-logo" alt="Logo Yayasan"></div>
             <div class="kop-spacer"></div>
@@ -4471,7 +4478,8 @@ export async function exportWorkOrderPdf(wo) {
     const sppgName = data.sppgName;
     const filename = `${data.noWO}_${(data.namaMenu || 'Menu').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
 
-    const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(), "Rekap Daftar Menu Gizi PDF");
+    const activeKopPdf = getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null);
+    const kopLogos = await resolveKopLogosForExport(activeKopPdf, "Work Order PDF");
 
     const doc = new jsPDF({
         orientation: 'landscape',
@@ -4491,13 +4499,19 @@ export async function exportWorkOrderPdf(wo) {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
         doc.setTextColor(0, 0, 0);
-        doc.text('SPPG BULELENG SUKASADA TEGALLINGGAH', 148.5, yStart + 4, { align: 'center' });
+        doc.text((activeKopPdf?.nama_instansi_1 || activeKopPdf?.nama_unit || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 148.5, yStart + 4, { align: 'center' });
         doc.setFontSize(9.5);
-        doc.text('YAYASAN PESANTREN MIFTAHUL ULUM', 148.5, yStart + 8.5, { align: 'center' });
+        if (activeKopPdf?.nama_instansi_2) {
+            doc.text(activeKopPdf.nama_instansi_2.toUpperCase(), 148.5, yStart + 8.5, { align: 'center' });
+        }
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
-        doc.text('Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali', 148.5, yStart + 12.5, { align: 'center' });
-        doc.text('E-mail: sppgsukasadategallinggah@gmail.com', 148.5, yStart + 16, { align: 'center' });
+        if (activeKopPdf?.alamat_lengkap) {
+            doc.text(activeKopPdf.alamat_lengkap, 148.5, yStart + 12.5, { align: 'center' });
+        }
+        if (activeKopPdf?.email) {
+            doc.text(`E-mail: ${activeKopPdf.email}`, 148.5, yStart + 16, { align: 'center' });
+        }
 
         // Logo Kanan (kosong / clear bila belum diisi)
         if (kopLogos.kanan?.dataUrl && !kopLogos.kanan?.isBlank) {
@@ -5208,34 +5222,35 @@ function sanitizeExcelSheetName(name, existingNames) {
     return finalName;
 }
 
-function renderKopSuratExcel(sheet, maxCols = 8, logoBgnId = null, logoYayasanId = null) {
+function renderKopSuratExcel(sheet, maxCols = 8, logoBgnId = null, logoYayasanId = null, customKop = null) {
     const lastColLetter = String.fromCharCode(64 + maxCols);
+    const kopCfg = getActiveKopConfig(customKop);
 
     // Merge teks kop dari kolom A sampai kolom terakhir agar benar-benar tepat di tengah-tengah secara simetris
     sheet.mergeCells(`A1:${lastColLetter}1`);
     const c1 = sheet.getCell('A1');
-    c1.value = 'SPPG BULELENG SUKASADA TEGALLINGGAH';
+    c1.value = (kopCfg?.nama_instansi_1 || kopCfg?.nama_unit || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase();
     c1.font = { name: 'Arial', size: 12, bold: true };
     c1.alignment = { horizontal: 'center', vertical: 'middle' };
     sheet.getRow(1).height = 18;
 
     sheet.mergeCells(`A2:${lastColLetter}2`);
     const c2 = sheet.getCell('A2');
-    c2.value = 'YAYASAN PESANTREN MIFTAHUL ULUM';
+    c2.value = (kopCfg?.nama_instansi_2 || '').toUpperCase();
     c2.font = { name: 'Arial', size: 11, bold: true };
     c2.alignment = { horizontal: 'center', vertical: 'middle' };
     sheet.getRow(2).height = 17;
 
     sheet.mergeCells(`A3:${lastColLetter}3`);
     const c3 = sheet.getCell('A3');
-    c3.value = 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali';
+    c3.value = kopCfg?.alamat_lengkap || '';
     c3.font = { name: 'Arial', size: 9 };
     c3.alignment = { horizontal: 'center', vertical: 'middle' };
     sheet.getRow(3).height = 15;
 
     sheet.mergeCells(`A4:${lastColLetter}4`);
     const c4 = sheet.getCell('A4');
-    c4.value = 'E-mail: sppgsukasadategallinggah@gmail.com';
+    c4.value = kopCfg?.email ? `E-mail: ${kopCfg.email}` : '';
     c4.font = { name: 'Arial', size: 9, italic: true };
     c4.alignment = { horizontal: 'center', vertical: 'middle' };
     sheet.getRow(4).height = 16;
@@ -5274,11 +5289,21 @@ export async function exportPoExcel(po, options = {}) {
         workbook.creator = 'SIPEGE SPPG';
         workbook.created = new Date();
 
+        const activeKopPo = getActiveKopConfig(options.kopConfig || options.unitSppg || po?.unit_sppg || null);
+        const unitNamaPo = options.unitSppg?.nama || po?.unit_sppg?.nama || activeKopPo?.nama_unit || activeKopPo?.nama_instansi_1 || 'SPPG';
+        const unitIdPo = options.unitSppg?.id_sppg || po?.unit_sppg?.id_sppg || activeKopPo?.id_sppg || '-';
+        const yayasanNamaPo = options.unitSppg?.nama_yayasan || po?.unit_sppg?.nama_yayasan || activeKopPo?.nama_instansi_2 || '-';
+        const kotaPo = options.unitSppg?.kecamatan || options.unitSppg?.kabupaten || po?.unit_sppg?.kecamatan || po?.unit_sppg?.kabupaten || activeKopPo?.kecamatan || activeKopPo?.kabupaten || '-';
+        const pejabatPo = options.pejabatSppg || po?.pejabat_sppg || {};
+        const keuNamaPo = pejabatPo?.pengawas_keuangan || po?.pengawas_keuangan_nama || '( .................................... )';
+        const kepalaNamaPo = pejabatPo?.kepala_sppg || po?.kepala_sppg_nama || '( .................................... )';
+        const picYayasanPo = pejabatPo?.pic_yayasan || po?.pic_yayasan || '( .................................... )';
+
         // 1. Embed Logos (cek Pribadi -> Publik)
         let logoBgnId = null;
         let logoYayasanId = null;
         try {
-            const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(), "Rekap Daftar Menu Gizi PDF");
+            const kopLogos = await resolveKopLogosForExport(activeKopPo, "Nota Pesanan Excel");
             if (kopLogos.kiri?.rawBase64) {
                 logoBgnId = workbook.addImage({
                     base64: kopLogos.kiri.rawBase64,
@@ -5381,9 +5406,9 @@ export async function exportPoExcel(po, options = {}) {
             for (const it of items) {
                 const sup = it.supplier || po.supplier || {};
                 const supId = sup.id || null;
-                const namaUsaha = sup.nama_usaha || it.vendor || po.vendor || 'Rumah Tempe';
-                const namaPemilik = sup.nama_pemilik || (namaUsaha.toLowerCase().includes('tempe') ? 'Noer Hakim' : '-');
-                const alamat = sup.alamat_lengkap || sup.alamat || (namaUsaha.toLowerCase().includes('tempe') ? 'Jl. Pulau Sugara No. 31' : 'Jl. Raya Angling Darma, Sukasada');
+                const namaUsaha = sup.nama_usaha || it.vendor || po.vendor || '-';
+                const namaPemilik = sup.nama_pemilik || '-';
+                const alamat = sup.alamat_lengkap || sup.alamat || '-';
 
                 const key = supId ? `id_${supId}` : `name_${namaUsaha}`;
                 if (!groups.has(key)) {
@@ -5413,7 +5438,7 @@ export async function exportPoExcel(po, options = {}) {
                     id: defSup.id || null,
                     namaUsaha: defSup.nama_usaha || po.vendor || 'Supplier Utama',
                     namaPemilik: defSup.nama_pemilik || '-',
-                    alamat: defSup.alamat_lengkap || defSup.alamat || 'Jl. Raya Angling Darma, Sukasada',
+                    alamat: defSup.alamat_lengkap || defSup.alamat || '-',
                 },
                 items: bbItems,
             });
@@ -5462,7 +5487,7 @@ export async function exportPoExcel(po, options = {}) {
             ];
 
             // Render Kop Surat
-            renderKopSuratExcel(sheet, 8, logoBgnId, logoYayasanId);
+            renderKopSuratExcel(sheet, 8, logoBgnId, logoYayasanId, activeKopPo);
 
             sheet.addRow([]); // Row 5 (gap)
             sheet.getRow(5).height = 10;
@@ -5498,9 +5523,9 @@ export async function exportPoExcel(po, options = {}) {
                 : '-';
 
             const metaRows = [
-                { label: 'Nama SPPG', val: 'SPPG Buleleng Sukasada Tegallinggah', boxLabel: 'Jumlah Porsi Kecil', boxVal: porsiPk, boxFmt: '#,##0' },
-                { label: 'ID SPPG', val: 'QQCV0LUG', boxLabel: 'Jumlah Porsi Besar', boxVal: porsiPb, boxFmt: '#,##0' },
-                { label: 'Nama Yayasan', val: 'Yayasan Pesantren Miftahul Ulum', boxLabel: 'Total Porsi', boxVal: totalPorsi, boxFmt: '#,##0' },
+                { label: 'Nama SPPG', val: unitNamaPo, boxLabel: 'Jumlah Porsi Kecil', boxVal: porsiPk, boxFmt: '#,##0' },
+                { label: 'ID SPPG', val: unitIdPo, boxLabel: 'Jumlah Porsi Besar', boxVal: porsiPb, boxFmt: '#,##0' },
+                { label: 'Nama Yayasan', val: yayasanNamaPo, boxLabel: 'Total Porsi', boxVal: totalPorsi, boxFmt: '#,##0' },
                 { label: 'Hari/Tanggal Order', val: orderDateFormatted, boxLabel: 'Pagu Anggaran', boxVal: paguNominal, boxFmt: accountingNumFmt },
                 { label: 'Hari/Tanggal Kirim', val: kirimDateFormatted, boxLabel: 'Catatan', boxVal: catatanRancangMenu, boxFmt: '@' },
             ];
@@ -5674,8 +5699,8 @@ export async function exportPoExcel(po, options = {}) {
             sheet.addRow([]); // Gap row
             sheet.getRow(sheet.rowCount).height = 14;
 
-            // 1. Tanggal Sukasada: Merge A:D, sejajar dan simetris tepat di atas blok tanda tangan kiri
-            const rDate = sheet.addRow([`Sukasada, ${orderDateFormatted}`, '', '', '']);
+            // 1. Tanggal Lokasi SPPG: Merge A:D, sejajar dan simetris tepat di atas blok tanda tangan kiri
+            const rDate = sheet.addRow([`${kotaPo}, ${orderDateFormatted}`, '', '', '']);
             const dateN = rDate.number;
             sheet.mergeCells(`A${dateN}:D${dateN}`);
             rDate.getCell(1).font = { name: 'Arial', size: 9.5 };
@@ -5686,7 +5711,7 @@ export async function exportPoExcel(po, options = {}) {
             sheet.getRow(sheet.rowCount).height = 10;
 
             // 2. Tanda Tangan Baris 1: Pengawas Keuangan SPPG (A:D) dan PIC Yayasan (E:H)
-            const rSig1 = sheet.addRow(['Pengawas Keuangan SPPG Buleleng Sukasada Tegallinggah', '', '', '', 'PIC Yayasan Pesantren Miftahul Ulum', '', '', '']);
+            const rSig1 = sheet.addRow([`Pengawas Keuangan ${unitNamaPo}`, '', '', '', yayasanNamaPo !== '-' ? `PIC ${yayasanNamaPo}` : 'PIC Yayasan', '', '', '']);
             const sig1N = rSig1.number;
             sheet.mergeCells(`A${sig1N}:D${sig1N}`);
             sheet.mergeCells(`E${sig1N}:H${sig1N}`);
@@ -5704,8 +5729,8 @@ export async function exportPoExcel(po, options = {}) {
             sheet.addRow([]);
             sheet.getRow(sheet.rowCount).height = 16;
 
-            // 3. Nama Penandatangan Baris 1: I Gusti Ayu Made Padmi Swari (A:D) dan Susianah (E:H)
-            const rSig2 = sheet.addRow(['I Gusti Ayu Made Padmi Swari, S.Ak.', '', '', '', 'Susianah', '', '', '']);
+            // 3. Nama Penandatangan Baris 1
+            const rSig2 = sheet.addRow([keuNamaPo, '', '', '', picYayasanPo, '', '', '']);
             const sig2N = rSig2.number;
             sheet.mergeCells(`A${sig2N}:D${sig2N}`);
             sheet.mergeCells(`E${sig2N}:H${sig2N}`);
@@ -5719,7 +5744,7 @@ export async function exportPoExcel(po, options = {}) {
             sheet.getRow(sheet.rowCount).height = 12;
 
             // 4. Baris Jabatan 2: Kepala SPPG di tengah bawah (merge A:H melintasi seluruh lebar tabel)
-            const rSig3 = sheet.addRow(['Kepala SPPG Buleleng Sukasada Tegallinggah', '', '', '', '', '', '', '']);
+            const rSig3 = sheet.addRow([`Kepala ${unitNamaPo}`, '', '', '', '', '', '', '']);
             const sig3N = rSig3.number;
             sheet.mergeCells(`A${sig3N}:H${sig3N}`);
             rSig3.getCell(1).font = { name: 'Arial', size: 9.5 };
@@ -5734,8 +5759,8 @@ export async function exportPoExcel(po, options = {}) {
             sheet.addRow([]);
             sheet.getRow(sheet.rowCount).height = 16;
 
-            // 5. Nama Penandatangan Baris 2: I Gede Gelgel Abdiutama (Merge A:H)
-            const rSig4 = sheet.addRow(['I Gede Gelgel Abdiutama, S.Kom.', '', '', '', '', '', '', '']);
+            // 5. Nama Penandatangan Baris 2: Kepala SPPG
+            const rSig4 = sheet.addRow([kepalaNamaPo, '', '', '', '', '', '', '']);
             const sig4N = rSig4.number;
             sheet.mergeCells(`A${sig4N}:H${sig4N}`);
             rSig4.getCell(1).font = { name: 'Arial', size: 9.5, bold: true };
@@ -5771,7 +5796,7 @@ export async function exportPoExcel(po, options = {}) {
             ];
 
             // Kop Surat
-            renderKopSuratExcel(sheet, 7, logoBgnId, logoYayasanId);
+            renderKopSuratExcel(sheet, 7, logoBgnId, logoYayasanId, activeKopPo);
 
             sheet.addRow([]); // Row 5 (gap)
             sheet.getRow(5).height = 10;
@@ -5795,12 +5820,12 @@ export async function exportPoExcel(po, options = {}) {
 
             // Metadata Supplier (Rows 9 - 16) - Merge A:B untuk label dan C:G untuk value
             const metaRows = [
-                { label: 'Nama SPPG', val: 'SPPG Buleleng Sukasada Tegallinggah' },
-                { label: 'ID SPPG', val: 'QQCV0LUG' },
-                { label: 'Nama Yayasan', val: 'Yayasan Pesantren Miftahul Ulum' },
-                { label: 'Kepada Supplier', val: supplier.namaUsaha || 'Rumah Tempe' },
-                { label: 'Nama Pemilik Supplier', val: supplier.namaPemilik || 'Noer Hakim' },
-                { label: 'Alamat Usaha Supplier', val: supplier.alamat || 'Jl. Pulau Sugara No. 31' },
+                { label: 'Nama SPPG', val: unitNamaPo },
+                { label: 'ID SPPG', val: unitIdPo },
+                { label: 'Nama Yayasan', val: yayasanNamaPo },
+                { label: 'Kepada Supplier', val: supplier.namaUsaha || '-' },
+                { label: 'Nama Pemilik Supplier', val: supplier.namaPemilik || '-' },
+                { label: 'Alamat Usaha Supplier', val: supplier.alamat || '-' },
                 { label: 'Hari/Tanggal Order', val: orderDateFormatted },
                 { label: 'Hari/Tanggal Kirim', val: kirimDateFormatted },
             ];
@@ -5921,8 +5946,8 @@ export async function exportPoExcel(po, options = {}) {
             sheet.addRow([]); // Gap row
             sheet.getRow(sheet.rowCount).height = 14;
 
-            // 1. Tanggal Sukasada: Merge A:D, sejajar dan simetris tepat di atas blok tanda tangan kiri
-            const rDate = sheet.addRow([`Sukasada, ${orderDateFormatted}`, '', '', '']);
+            // 1. Tanggal Lokasi SPPG: Merge A:D, sejajar dan simetris tepat di atas blok tanda tangan kiri
+            const rDate = sheet.addRow([`${kotaPo}, ${orderDateFormatted}`, '', '', '']);
             const dateN = rDate.number;
             sheet.mergeCells(`A${dateN}:D${dateN}`);
             rDate.getCell(1).font = { name: 'Arial', size: 9.5 };
@@ -5933,11 +5958,9 @@ export async function exportPoExcel(po, options = {}) {
             sheet.getRow(sheet.rowCount).height = 10;
 
             // 2. Baris Jabatan 1:
-            // Blok Kiri (A:D lebar 68): Supplier [Nama Usaha]
-            // Blok Kanan (E:G lebar 70): Pengawas Keuangan SPPG Buleleng Sukasada Tegallinggah
             const rSig1 = sheet.addRow([
-                `Supplier ${supplier.namaUsaha || 'Rumah Tempe'}`, '', '', '',
-                'Pengawas Keuangan\nSPPG Buleleng Sukasada Tegallinggah', '', ''
+                `Supplier ${supplier.namaUsaha || '-'}`, '', '', '',
+                `Pengawas Keuangan\n${unitNamaPo}`, '', ''
             ]);
             const s1N = rSig1.number;
             sheet.mergeCells(`A${s1N}:D${s1N}`);
@@ -5957,11 +5980,9 @@ export async function exportPoExcel(po, options = {}) {
             sheet.getRow(sheet.rowCount).height = 16;
 
             // 3. Baris Nama 1:
-            // Blok Kiri (A:D): Pemilik Supplier
-            // Blok Kanan (E:G): I Gusti Ayu Made Padmi Swari, S.Ak.
             const rSig2 = sheet.addRow([
-                supplier.namaPemilik || 'Noer Hakim', '', '', '',
-                'I Gusti Ayu Made Padmi Swari, S.Ak.', '', ''
+                supplier.namaPemilik || '-', '', '', '',
+                keuNamaPo, '', ''
             ]);
             const s2N = rSig2.number;
             sheet.mergeCells(`A${s2N}:D${s2N}`);
@@ -5976,11 +5997,9 @@ export async function exportPoExcel(po, options = {}) {
             sheet.getRow(sheet.rowCount).height = 12;
 
             // 4. Baris Jabatan 2:
-            // Blok Kiri (A:D): Kepala SPPG Buleleng Sukasada Tegallinggah
-            // Blok Kanan (E:G): PIC Yayasan Pesantren Miftahul Ulum
             const rSig3 = sheet.addRow([
-                'Kepala SPPG Buleleng Sukasada Tegallinggah', '', '', '',
-                'PIC Yayasan Pesantren Miftahul Ulum', '', ''
+                `Kepala ${unitNamaPo}`, '', '', '',
+                yayasanNamaPo !== '-' ? `PIC ${yayasanNamaPo}` : 'PIC Yayasan', '', ''
             ]);
             const s3N = rSig3.number;
             sheet.mergeCells(`A${s3N}:D${s3N}`);
@@ -6000,11 +6019,9 @@ export async function exportPoExcel(po, options = {}) {
             sheet.getRow(sheet.rowCount).height = 16;
 
             // 5. Baris Nama 2:
-            // Blok Kiri (A:D): I Gede Gelgel Abdiutama, S.Kom.
-            // Blok Kanan (E:G): Susianah
             const rSig4 = sheet.addRow([
-                'I Gede Gelgel Abdiutama, S.Kom.', '', '', '',
-                'Susianah', '', ''
+                kepalaNamaPo, '', '', '',
+                picYayasanPo, '', ''
             ]);
             const s4N = rSig4.number;
             sheet.mergeCells(`A${s4N}:D${s4N}`);
@@ -6041,7 +6058,7 @@ export async function exportPoExcel(po, options = {}) {
             ];
 
             // Render Kop Surat
-            renderKopSuratExcel(sheet, 8, logoBgnId, logoYayasanId);
+            renderKopSuratExcel(sheet, 8, logoBgnId, logoYayasanId, activeKopPo);
 
             sheet.addRow([]); // Row 5 (gap)
             sheet.getRow(5).height = 10;
@@ -6074,9 +6091,9 @@ export async function exportPoExcel(po, options = {}) {
                 : '-';
 
             const metaRows = [
-                { label: 'Nama SPPG', val: 'SPPG Buleleng Sukasada Tegallinggah', boxLabel: 'Jumlah Porsi Kecil', boxVal: porsiPk, boxFmt: '#,##0' },
-                { label: 'ID SPPG', val: 'QQCV0LUG', boxLabel: 'Jumlah Porsi Besar', boxVal: porsiPb, boxFmt: '#,##0' },
-                { label: 'Nama Yayasan', val: 'Yayasan Pesantren Miftahul Ulum', boxLabel: 'Total Porsi', boxVal: totalPorsi, boxFmt: '#,##0' },
+                { label: 'Nama SPPG', val: unitNamaPo, boxLabel: 'Jumlah Porsi Kecil', boxVal: porsiPk, boxFmt: '#,##0' },
+                { label: 'ID SPPG', val: unitIdPo, boxLabel: 'Jumlah Porsi Besar', boxVal: porsiPb, boxFmt: '#,##0' },
+                { label: 'Nama Yayasan', val: yayasanNamaPo, boxLabel: 'Total Porsi', boxVal: totalPorsi, boxFmt: '#,##0' },
                 { label: 'Hari/Tanggal Order', val: orderDateFormatted, boxLabel: 'Pagu Anggaran', boxVal: paguNominal, boxFmt: accountingNumFmt },
                 { label: 'Hari/Tanggal Kirim', val: kirimDateFormatted, boxLabel: 'Catatan', boxVal: catatanRancangMenu, boxFmt: '@' },
             ];
@@ -6343,8 +6360,8 @@ export async function exportPoExcel(po, options = {}) {
             sheet.addRow([]); // Gap row
             sheet.getRow(sheet.rowCount).height = 14;
 
-            // Tanggal Sukasada
-            const rDate = sheet.addRow([`Sukasada, ${orderDateFormatted}`, '', '', '']);
+            // Tanggal Lokasi SPPG
+            const rDate = sheet.addRow([`${kotaPo}, ${orderDateFormatted}`, '', '', '']);
             const dateN = rDate.number;
             sheet.mergeCells(`A${dateN}:D${dateN}`);
             rDate.getCell(1).font = { name: 'Arial', size: 9.5 };
@@ -6355,7 +6372,7 @@ export async function exportPoExcel(po, options = {}) {
             sheet.getRow(sheet.rowCount).height = 10;
 
             // Tanda Tangan Baris 1: Pengawas Keuangan SPPG & PIC Yayasan
-            const rSig1 = sheet.addRow(['Pengawas Keuangan SPPG Buleleng Sukasada Tegallinggah', '', '', '', 'PIC Yayasan Pesantren Miftahul Ulum', '', '', '']);
+            const rSig1 = sheet.addRow([`Pengawas Keuangan ${unitNamaPo}`, '', '', '', yayasanNamaPo !== '-' ? `PIC ${yayasanNamaPo}` : 'PIC Yayasan', '', '', '']);
             const sig1N = rSig1.number;
             sheet.mergeCells(`A${sig1N}:D${sig1N}`);
             sheet.mergeCells(`E${sig1N}:H${sig1N}`);
@@ -6374,7 +6391,7 @@ export async function exportPoExcel(po, options = {}) {
             sheet.getRow(sheet.rowCount).height = 16;
 
             // Nama Penandatangan Baris 1
-            const rSig2 = sheet.addRow(['I Gusti Ayu Made Padmi Swari, S.Ak.', '', '', '', 'Susianah', '', '', '']);
+            const rSig2 = sheet.addRow([keuNamaPo, '', '', '', picYayasanPo, '', '', '']);
             const sig2N = rSig2.number;
             sheet.mergeCells(`A${sig2N}:D${sig2N}`);
             sheet.mergeCells(`E${sig2N}:H${sig2N}`);
@@ -6388,7 +6405,7 @@ export async function exportPoExcel(po, options = {}) {
             sheet.getRow(sheet.rowCount).height = 12;
 
             // Baris Jabatan 2: Kepala SPPG
-            const rSig3 = sheet.addRow(['Kepala SPPG Buleleng Sukasada Tegallinggah', '', '', '', '', '', '', '']);
+            const rSig3 = sheet.addRow([`Kepala ${unitNamaPo}`, '', '', '', '', '', '', '']);
             const sig3N = rSig3.number;
             sheet.mergeCells(`A${sig3N}:H${sig3N}`);
             rSig3.getCell(1).font = { name: 'Arial', size: 9.5 };
@@ -6404,7 +6421,7 @@ export async function exportPoExcel(po, options = {}) {
             sheet.getRow(sheet.rowCount).height = 16;
 
             // Nama Penandatangan Baris 2: Kepala SPPG
-            const rSig4 = sheet.addRow(['I Gede Gelgel Abdiutama, S.Kom.', '', '', '', '', '', '', '']);
+            const rSig4 = sheet.addRow([kepalaNamaPo, '', '', '', '', '', '', '']);
             const sig4N = rSig4.number;
             sheet.mergeCells(`A${sig4N}:H${sig4N}`);
             rSig4.getCell(1).font = { name: 'Arial', size: 9.5, bold: true };
@@ -6456,9 +6473,9 @@ export async function exportPoExcel(po, options = {}) {
                     classification: 'BB',
                     poNumber,
                     supplier: {
-                        namaUsaha: po.supplier?.nama_usaha || po.vendor || 'Rumah Tempe',
-                        namaPemilik: po.supplier?.nama_pemilik || 'Noer Hakim',
-                        alamat: po.supplier?.alamat_lengkap || 'Jl. Pulau Sugara No. 31',
+                        namaUsaha: po.supplier?.nama_usaha || po.vendor || '-',
+                        namaPemilik: po.supplier?.nama_pemilik || '-',
+                        alamat: po.supplier?.alamat_lengkap || '-',
                     },
                     items: [],
                 });

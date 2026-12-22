@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { Deferred, Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
 import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
@@ -263,12 +264,11 @@ function getKondisiBadgeClass(kondisi) {
     return "bg-emerald-50 text-emerald-700 border-emerald-200";
 }
 
+const toast = useToast();
 // ─── MODAL TAMBAH / EDIT PENERIMAAN ─────────────────────────────────────────
 const formModalOpen = ref(false);
 const editingItem = ref(null);
 const isSubmitting = ref(false);
-const formError = ref("");
-const pageNotice = ref("");
 
 const formData = ref({
     supplier_id: "",
@@ -358,7 +358,6 @@ function removeBarangRow(idx) {
 
 function openCreateModal() {
     editingItem.value = null;
-    formError.value = "";
     confirmDiscardOpen.value = false;
     pendingNavigationVisit.value = null;
     useCustomSupplier.value = props.suppliersList.length === 0;
@@ -382,7 +381,6 @@ function openCreateModal() {
 
 function openEditModal(item) {
     editingItem.value = item;
-    formError.value = "";
     confirmDiscardOpen.value = false;
     pendingNavigationVisit.value = null;
     useCustomSupplier.value = !item.supplier_id;
@@ -497,18 +495,17 @@ async function processRowRawFiles(row, rawFiles) {
             /\.(jpe?g|png|webp)$/i.test(f.name || ""),
     );
     if (!imageFiles.length) {
-        formError.value = "Harap pilih berkas gambar (JPG, PNG, atau WEBP).";
+        toast.warning("Harap pilih berkas gambar (JPG, PNG, atau WEBP).");
         return;
     }
 
     const currentCount = row.queuedPhotos?.length || 0;
     const remaining = Math.max(0, MAX_PENERIMAAN_PHOTOS - currentCount);
     if (remaining === 0) {
-        formError.value = `Maksimal ${MAX_PENERIMAAN_PHOTOS} foto untuk masing-masing barang.`;
+        toast.warning(`Maksimal ${MAX_PENERIMAAN_PHOTOS} foto untuk masing-masing barang.`);
         return;
     }
 
-    formError.value = "";
     const sliced = imageFiles.slice(0, remaining);
     const validFiles = sliced.filter((f) => f.size <= MAX_PHOTO_SIZE_BYTES);
     const oversizedFiles = sliced.filter((f) => f.size > MAX_PHOTO_SIZE_BYTES);
@@ -531,7 +528,6 @@ async function confirmCompressQueue() {
     }
 
     isCompressingQueue.value = true;
-    formError.value = "";
     const total = data.oversizedFiles.length;
     const startedAt = Date.now();
     try {
@@ -556,7 +552,7 @@ async function confirmCompressQueue() {
         pushValidFilesToRow(targetRow, [...data.validFiles, ...compressed]);
         queueCompressionPrompt.value = null;
     } catch (err) {
-        formError.value = err?.message || "Gagal mengompresi foto.";
+        toast.error(err?.message || "Gagal mengompresi foto.");
     } finally {
         isCompressingQueue.value = false;
         queueProgress.value = null;
@@ -616,12 +612,11 @@ async function onRowDrop(row, e) {
 
 // ─── SUBMIT CREATE / UPDATE ─────────────────────────────────────────────────
 async function submitForm() {
-    formError.value = "";
     const d = formData.value;
     const rows = d.items || [];
 
     if (!rows.length) {
-        formError.value = "Minimal harus ada 1 bahan atau barang.";
+        toast.error("Minimal harus ada 1 bahan atau barang.");
         return;
     }
 
@@ -629,23 +624,23 @@ async function submitForm() {
         const row = rows[i];
         const prefix = rows.length > 1 ? `Barang #${i + 1}: ` : "";
         if (!row.nama_barang.trim()) {
-            formError.value = `${prefix}Nama bahan atau barang wajib diisi.`;
+            toast.error(`${prefix}Nama bahan atau barang wajib diisi.`);
             return;
         }
         if (!row.jumlah || Number(row.jumlah) <= 0) {
-            formError.value = `${prefix}Jumlah barang harus lebih dari 0.`;
+            toast.error(`${prefix}Jumlah barang harus lebih dari 0.`);
             return;
         }
         if (!row.satuan || !row.satuan.trim()) {
-            formError.value = `${prefix}Satuan wajib dipilih atau diisi.`;
+            toast.error(`${prefix}Satuan wajib dipilih atau diisi.`);
             return;
         }
         if (!row.kondisi) {
-            formError.value = `${prefix}Kondisi barang wajib dipilih.`;
+            toast.error(`${prefix}Kondisi barang wajib dipilih.`);
             return;
         }
         if (!editingItem.value && (!row.queuedPhotos || row.queuedPhotos.length < MIN_PENERIMAAN_PHOTOS)) {
-            formError.value = `${prefix}Wajib melampirkan minimal 1 foto bukti penerimaan.`;
+            toast.error(`${prefix}Wajib melampirkan minimal 1 foto bukti penerimaan.`);
             return;
         }
     }
@@ -656,7 +651,7 @@ async function submitForm() {
           d.supplier_nama.trim() ||
           "";
     if (!resolvedSupplierName) {
-        formError.value = "Supplier wajib dipilih atau diisi.";
+        toast.error("Supplier wajib dipilih atau diisi.");
         return;
     }
     const resolvedPenerimaName = useCustomPenerima.value
@@ -665,7 +660,7 @@ async function submitForm() {
           d.penerima_nama.trim() ||
           "";
     if (!resolvedPenerimaName) {
-        formError.value = "Nama penerima wajib dipilih atau diisi.";
+        toast.error("Nama penerima wajib dipilih atau diisi.");
         return;
     }
 
@@ -697,7 +692,7 @@ async function submitForm() {
             );
             if (!json?.success) throw new Error(json?.message || "Gagal memperbarui penerimaan.");
 
-            pageNotice.value = json.message || "Data penerimaan diperbarui.";
+            toast.success(json.message || "Data penerimaan diperbarui.");
             allowNextNavigation.value = true;
             forceCloseFormModal();
             router.reload({
@@ -742,7 +737,7 @@ async function submitForm() {
             });
             if (!json?.success) throw new Error(json?.message || "Gagal menyimpan penerimaan.");
 
-            pageNotice.value = json.message || "Penerimaan berhasil dicatat.";
+            toast.success(json.message || "Penerimaan berhasil dicatat.");
             allowNextNavigation.value = true;
             forceCloseFormModal();
             router.reload({
@@ -756,9 +751,9 @@ async function submitForm() {
         const errs = err?.response?.data?.errors;
         if (errs) {
             const firstErr = Object.values(errs).flat()[0];
-            formError.value = firstErr || err.response?.data?.message || "Validasi gagal.";
+            toast.error(firstErr || err.response?.data?.message || "Validasi gagal.");
         } else {
-            formError.value = err?.response?.data?.message || err?.message || "Terjadi kesalahan saat menyimpan.";
+            toast.error(err?.response?.data?.message || err?.message || "Terjadi kesalahan saat menyimpan.");
         }
     } finally {
         isSubmitting.value = false;
@@ -772,7 +767,6 @@ const deletingItem = ref(null);
 const isDeletingItem = ref(false);
 const selectedPdfDate = ref("");
 const exportingPdfDate = ref("");
-const pdfError = ref("");
 
 const groupedByDate = computed(() => {
     const map = {};
@@ -827,13 +821,12 @@ function onEditFilesChanged() {
 async function downloadPdfForDate(tanggal) {
     const targetDate = tanggal || selectedPdfDate.value;
     if (!targetDate) {
-        pdfError.value = "Silakan pilih 1 tanggal tunggal terlebih dahulu.";
+        toast.warning("Silakan pilih 1 tanggal tunggal terlebih dahulu.");
         return;
     }
     if (exportingPdfDate.value) return;
 
     selectedPdfDate.value = targetDate;
-    pdfError.value = "";
     exportingPdfDate.value = targetDate;
     try {
         const { data: json } = await window.axios.get(route("penerimaan.by-date"), {
@@ -841,7 +834,7 @@ async function downloadPdfForDate(tanggal) {
         });
         const items = json?.items || [];
         if (!items.length) {
-            pdfError.value = `Tidak ada data penerimaan pada tanggal ${formatDateDDMMYYYY(targetDate)}.`;
+            toast.warning(`Tidak ada data penerimaan pada tanggal ${formatDateDDMMYYYY(targetDate)}.`);
             return;
         }
 
@@ -852,9 +845,9 @@ async function downloadPdfForDate(tanggal) {
             petugasList: props.petugasList,
         });
         if (!fileName) return;
-        pageNotice.value = `PDF "${fileName}" berhasil diunduh.`;
+        toast.success(`PDF "${fileName}" berhasil diunduh.`);
     } catch (err) {
-        pdfError.value = err?.response?.data?.message || err?.message || "Gagal membuat PDF laporan penerimaan.";
+        toast.error(err?.response?.data?.message || err?.message || "Gagal membuat PDF laporan penerimaan.");
     } finally {
         exportingPdfDate.value = "";
     }
@@ -930,7 +923,7 @@ function confirmRegenerateToken() {
         {
             preserveScroll: true,
             onSuccess: () => {
-                pageNotice.value = "Link formulir penerimaan berhasil diperbarui! Link lama dinonaktifkan.";
+                toast.success("Link formulir penerimaan berhasil diperbarui! Link lama dinonaktifkan.");
             },
             onFinish: () => {
                 isRegeneratingToken.value = false;
@@ -1091,25 +1084,6 @@ onBeforeUnmount(() => {
                         class="w-full min-w-0 flex-1 bg-transparent border-none p-0 text-[11px] font-mono font-bold text-slate-800 focus:ring-0 select-all truncate"
                     />
                 </div>
-            </div>
-
-            <!-- Feedback Banner -->
-            <div
-                v-if="pageNotice"
-                class="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold"
-            >
-                <div class="flex items-center gap-2">
-                    <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
-                    <span>{{ pageNotice }}</span>
-                </div>
-                <button
-                    type="button"
-                    @click="pageNotice = ''"
-                    aria-label="Tutup pemberitahuan"
-                    class="text-emerald-700 hover:text-emerald-900 cursor-pointer"
-                >
-                    <X class="h-4 w-4" />
-                </button>
             </div>
 
             <!-- KPI Cards -->
@@ -1278,14 +1252,6 @@ onBeforeUnmount(() => {
                             </button>
                         </div>
                     </div>
-                </div>
-
-                <div
-                    v-if="pdfError"
-                    class="mx-4 mt-3 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between gap-2"
-                >
-                    <span>{{ pdfError }}</span>
-                    <button type="button" @click="pdfError = ''" aria-label="Tutup pesan galat PDF" class="cursor-pointer"><X class="h-3.5 w-3.5" /></button>
                 </div>
 
                 <div v-if="localItems.length === 0" class="p-10 text-center space-y-2">
@@ -1614,14 +1580,6 @@ onBeforeUnmount(() => {
 
                     <form @submit.prevent="submitForm" class="flex flex-col flex-1 min-h-0">
                         <div class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
-                            <div
-                                v-if="formError"
-                                class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-2"
-                            >
-                                <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
-                                <span>{{ formError }}</span>
-                            </div>
-
                             <!-- 1. INFORMASI UMUM PENERIMAAN -->
                             <div class="rounded-xl border border-slate-200/90 bg-slate-50/60 p-3 sm:p-3.5 space-y-3">
                                 <div class="flex flex-wrap items-center justify-between gap-1 border-b border-slate-200/70 pb-2">

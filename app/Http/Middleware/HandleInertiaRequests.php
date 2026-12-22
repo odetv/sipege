@@ -49,49 +49,77 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
-        if ($user) {
-            $user->loadMissing('unitSppg');
+        $skipUnitContext = $request->routeIs(
+            'account.deactivated',
+            'subscription.expired',
+            'paket-langganan.*',
+            'pembayaran.*',
+            'verification.*',
+            'login',
+            'register'
+        ) || ($user && !$user->isSuperAdmin() && (!$user->isActiveAccount() || !$user->isSubscriptionActive() || $user->isGuest()));
+
+        $unitSppg = null;
+        if ($user && !$skipUnitContext) {
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('unit_sppg')) {
+                    $user->loadMissing('unitSppg.settingKopDokumen');
+                    $unitSppg = $user->getCachedUnitSppg();
+                }
+            } catch (\Throwable) {
+                $unitSppg = null;
+            }
         }
 
-        $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
         $jabatan = null;
-        if ($user) {
+        if ($user && !$skipUnitContext) {
             if (!empty($user->jabatan)) {
                 $jabatan = $user->jabatan;
             } else {
-                $jabatan = Cache::remember("inertia_v1_jabatan_{$user->id}", 300, function () use ($user, $unitId, $unitSppg) {
-                    $petugasQuery = \App\Models\Petugas::query();
-                    if ($unitId) {
-                        $petugasQuery->where('unit_sppg_id', $unitId);
-                    }
+                $roleFallbackJabatan = match ($user->role) {
+                    \App\Models\User::ROLE_SUPERADMIN,
+                    \App\Models\User::ROLE_ADMINISTRATOR => $unitSppg ? 'Kepala SPPG' : 'Administrator',
+                    \App\Models\User::ROLE_STAF_GIZI => 'Pengawas Gizi',
+                    \App\Models\User::ROLE_STAF_KEUANGAN => 'Pengawas Keuangan',
+                    \App\Models\User::ROLE_PETUGAS_KEAMANAN => 'Petugas Keamanan',
+                    default => null,
+                };
 
-                    $petugas = null;
-                    if (!empty($user->nik) || !empty($user->email)) {
-                        $petugas = $petugasQuery->where(function ($q) use ($user) {
-                            if (!empty($user->nik)) {
-                                $q->where('nik', $user->nik);
+                try {
+                    if (\Illuminate\Support\Facades\Schema::hasTable('petugas')) {
+                        $jabatan = Cache::remember("inertia_v1_jabatan_{$user->id}", 300, function () use ($user, $unitId, $roleFallbackJabatan) {
+                            $petugasQuery = \App\Models\Petugas::query();
+                            if ($unitId) {
+                                $petugasQuery->where('unit_sppg_id', $unitId);
                             }
-                            if (!empty($user->email)) {
-                                $q->orWhere('email', $user->email);
-                            }
-                        })->first(['jabatan']);
-                    }
 
-                    $rawJabatan = $petugas?->jabatan;
-                    if ($rawJabatan) {
-                        return \App\Models\Petugas::JABATAN_LIST[$rawJabatan] ?? $rawJabatan;
+                            $petugas = null;
+                            if (!empty($user->nik) || !empty($user->email)) {
+                                $petugas = $petugasQuery->where(function ($q) use ($user) {
+                                    if (!empty($user->nik)) {
+                                        $q->where('nik', $user->nik);
+                                    }
+                                    if (!empty($user->email)) {
+                                        $q->orWhere('email', $user->email);
+                                    }
+                                })->first(['jabatan']);
+                            }
+
+                            $rawJabatan = $petugas?->jabatan;
+                            if ($rawJabatan) {
+                                return \App\Models\Petugas::JABATAN_LIST[$rawJabatan] ?? $rawJabatan;
+                            }
+
+                            return $roleFallbackJabatan;
+                        });
+                    } else {
+                        $jabatan = $roleFallbackJabatan;
                     }
-                    return match ($user->role) {
-                        \App\Models\User::ROLE_SUPERADMIN,
-                        \App\Models\User::ROLE_ADMINISTRATOR => $unitSppg ? 'Kepala SPPG' : 'Administrator',
-                        \App\Models\User::ROLE_STAF_GIZI => 'Pengawas Gizi',
-                        \App\Models\User::ROLE_STAF_KEUANGAN => 'Pengawas Keuangan',
-                        \App\Models\User::ROLE_PETUGAS_KEAMANAN => 'Petugas Keamanan',
-                        default => null,
-                    };
-                });
+                } catch (\Throwable) {
+                    $jabatan = $roleFallbackJabatan;
+                }
             }
         }
 
@@ -111,11 +139,20 @@ class HandleInertiaRequests extends Middleware
                 'initialization_success' => fn () => $request->session()->get('initialization_success'),
             ],
             'unitSppg' => $unitSppg,
-            'resolvedLogos' => fn () => $unitId
-                ? Cache::remember("inertia_v1_logos_{$unitId}", 300, fn () => \App\Services\LogoResolverService::resolveAllForUnit($unitId))
-                : \App\Services\LogoResolverService::resolveAllForUnit($unitId),
-            'kasBankStatus' => function () use ($user, $unitId) {
-                if (!$user || !$unitId) {
+            'resolvedLogos' => function () use ($unitId, $skipUnitContext) {
+                if ($skipUnitContext) {
+                    return [];
+                }
+                try {
+                    return $unitId
+                        ? Cache::remember("inertia_v1_logos_{$unitId}", 300, fn () => \App\Services\LogoResolverService::resolveAllForUnit($unitId))
+                        : \App\Services\LogoResolverService::resolveAllForUnit($unitId);
+                } catch (\Throwable) {
+                    return [];
+                }
+            },
+            'kasBankStatus' => function () use ($user, $unitId, $skipUnitContext) {
+                if ($skipUnitContext || !$user || !$unitId) {
                     return [
                         'has_rekening' => true,
                         'missing_rekening' => false,
@@ -123,50 +160,86 @@ class HandleInertiaRequests extends Middleware
                     ];
                 }
 
-                return Cache::remember("inertia_v1_kas_bank_{$unitId}", 300, function () use ($unitId) {
-                    $count = \App\Models\RekeningBank::where('unit_sppg_id', $unitId)
-                        ->where('status_aktif', true)
-                        ->where(function ($q) {
-                            $q->where(function ($q2) {
-                                $q2->whereNotNull('nomor_virtual_account')->where('nomor_virtual_account', '!=', '');
-                            })->orWhere(function ($q2) {
-                                $q2->whereNotNull('nomor_rekening')->where('nomor_rekening', '!=', '');
-                            });
-                        })
-                        ->count();
-
-                    return [
-                        'has_rekening' => $count > 0,
-                        'missing_rekening' => $count === 0,
-                        'rekening_count' => $count,
-                    ];
-                });
-            },
-            'periodes' => fn () => ($user && $unitId)
-                ? Cache::remember("inertia_v1_periodes_{$unitId}", 300, function () use ($unitId) {
-                    return \App\Models\Periode::getUntukDropdown($unitId)->map(function ($p) {
+                try {
+                    if (!\Illuminate\Support\Facades\Schema::hasTable('rekening_banks')) {
                         return [
-                            'id'                => $p->id,
-                            'nomor_periode'     => $p->nomor_periode,
-                            'tanggal_mulai'     => $p->tanggal_mulai ? $p->tanggal_mulai->format('Y-m-d') : null,
-                            'tanggal_selesai'   => $p->tanggal_selesai ? $p->tanggal_selesai->format('Y-m-d') : null,
-                            'status'            => $p->status,
-                            'is_penyesuaian'    => (bool) $p->is_penyesuaian,
-                            'tampilkan_di_list' => (bool) $p->tampilkan_di_list,
+                            'has_rekening' => true,
+                            'missing_rekening' => false,
+                            'rekening_count' => 0,
                         ];
-                    })->values()->all();
-                })
-                : [],
-            'periodeAlert' => fn () => ($user && $unitId)
-                ? Cache::remember("inertia_v1_periode_alert_{$unitId}", 120, fn () => $this->getPeriodeExpirationAlert($unitId))
-                : null,
-            'laporanHarianWarning' => fn () => ($user && $unitId)
+                    }
+
+                    return Cache::remember("inertia_v1_kas_bank_{$unitId}", 300, function () use ($unitId) {
+                        $count = \App\Models\RekeningBank::where('unit_sppg_id', $unitId)
+                            ->where('status_aktif', true)
+                            ->where(function ($q) {
+                                $q->where(function ($q2) {
+                                    $q2->whereNotNull('nomor_virtual_account')->where('nomor_virtual_account', '!=', '');
+                                })->orWhere(function ($q2) {
+                                    $q2->whereNotNull('nomor_rekening')->where('nomor_rekening', '!=', '');
+                                });
+                            })
+                            ->count();
+
+                        return [
+                            'has_rekening' => $count > 0,
+                            'missing_rekening' => $count === 0,
+                            'rekening_count' => $count,
+                        ];
+                    });
+                } catch (\Throwable) {
+                    return [
+                        'has_rekening' => true,
+                        'missing_rekening' => false,
+                        'rekening_count' => 0,
+                    ];
+                }
+            },
+            'periodes' => function () use ($user, $unitId, $skipUnitContext) {
+                if ($skipUnitContext || !$user || !$unitId) {
+                    return [];
+                }
+
+                try {
+                    if (!\Illuminate\Support\Facades\Schema::hasTable('periodes')) {
+                        return [];
+                    }
+
+                    return Cache::remember("inertia_v1_periodes_{$unitId}", 300, function () use ($unitId) {
+                        return \App\Models\Periode::getUntukDropdown($unitId)->map(function ($p) {
+                            return [
+                                'id'                => $p->id,
+                                'nomor_periode'     => $p->nomor_periode,
+                                'tanggal_mulai'     => $p->tanggal_mulai ? $p->tanggal_mulai->format('Y-m-d') : null,
+                                'tanggal_selesai'   => $p->tanggal_selesai ? $p->tanggal_selesai->format('Y-m-d') : null,
+                                'status'            => $p->status,
+                                'is_penyesuaian'    => (bool) $p->is_penyesuaian,
+                                'tampilkan_di_list' => (bool) $p->tampilkan_di_list,
+                            ];
+                        })->values()->all();
+                    });
+                } catch (\Throwable) {
+                    return [];
+                }
+            },
+            'periodeAlert' => function () use ($user, $unitId, $skipUnitContext) {
+                if ($skipUnitContext || !$user || !$unitId) {
+                    return null;
+                }
+
+                try {
+                    return Cache::remember("inertia_v1_periode_alert_{$unitId}", 120, fn () => $this->getPeriodeExpirationAlert($unitId));
+                } catch (\Throwable) {
+                    return null;
+                }
+            },
+            'laporanHarianWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_lh_warn_{$unitId}", 300, fn () => $this->getLaporanHarianDokumentasiWarning($unitId))
                 : null,
-            'supplierWarning' => fn () => ($user && $unitId)
+            'supplierWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_supplier_warn_{$unitId}", 300, fn () => $this->getSupplierWarning($unitId))
                 : null,
-            'persuratanWarning' => fn () => ($user && $unitId)
+            'persuratanWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_persuratan_warn_{$unitId}", 180, fn () => $this->getPersuratanWarning($unitId))
                 : null,
         ];
@@ -239,37 +312,45 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        $suppliers = \App\Models\Supplier::where('unit_sppg_id', $unitId)
-            ->get([
-                'id',
-                'nama_usaha',
-                'jenis_supplier',
-                'nib',
-                'nib_file_uuid',
-                'nama_sesuai_nib',
-                'npwp',
-                'npwp_file_uuid',
-                'nama_bank',
-                'nomor_rekening',
-                'nama_pemilik_rekening',
-            ]);
-
-        $totalCount = $suppliers->count();
-        $incompleteNames = [];
-        foreach ($suppliers as $supplier) {
-            if (count(\App\Models\Supplier::missingRequiredFieldsFor($supplier)) > 0) {
-                $incompleteNames[] = trim((string) ($supplier->nama_usaha ?: ('Supplier #' . $supplier->id)));
+        try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('suppliers')) {
+                return null;
             }
-        }
-        $incompleteCount = count($incompleteNames);
 
-        return [
-            'has_warning' => ($totalCount === 0 || $incompleteCount > 0),
-            'is_empty' => ($totalCount === 0),
-            'total_count' => $totalCount,
-            'incomplete_count' => $incompleteCount,
-            'incomplete_names' => array_slice($incompleteNames, 0, 5),
-        ];
+            $suppliers = \App\Models\Supplier::where('unit_sppg_id', $unitId)
+                ->get([
+                    'id',
+                    'nama_usaha',
+                    'jenis_supplier',
+                    'nib',
+                    'nib_file_uuid',
+                    'nama_sesuai_nib',
+                    'npwp',
+                    'npwp_file_uuid',
+                    'nama_bank',
+                    'nomor_rekening',
+                    'nama_pemilik_rekening',
+                ]);
+
+            $totalCount = $suppliers->count();
+            $incompleteNames = [];
+            foreach ($suppliers as $supplier) {
+                if (count(\App\Models\Supplier::missingRequiredFieldsFor($supplier)) > 0) {
+                    $incompleteNames[] = trim((string) ($supplier->nama_usaha ?: ('Supplier #' . $supplier->id)));
+                }
+            }
+            $incompleteCount = count($incompleteNames);
+
+            return [
+                'has_warning' => ($totalCount === 0 || $incompleteCount > 0),
+                'is_empty' => ($totalCount === 0),
+                'total_count' => $totalCount,
+                'incomplete_count' => $incompleteCount,
+                'incomplete_names' => array_slice($incompleteNames, 0, 5),
+            ];
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -282,53 +363,61 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        $tz = config('app.timezone', 'Asia/Makassar') ?: 'Asia/Makassar';
-        $todayStr = \Illuminate\Support\Carbon::now($tz)->format('Y-m-d');
-
-        $periodes = \App\Models\Periode::getUntukDropdown($unitId);
-        $activePeriode = $periodes->first(function ($p) use ($todayStr) {
-            $s = $p->tanggal_mulai?->format('Y-m-d');
-            $e = $p->tanggal_selesai?->format('Y-m-d');
-            return $s && $e && $todayStr >= $s && $todayStr <= $e;
-        });
-
-        if (!$activePeriode) {
-            return [
-                'incomplete_count' => 0,
-                'empty_count' => 0,
-                'partial_count' => 0,
-                'periode_nomor' => null,
-            ];
-        }
-
-        $startStr = $activePeriode->tanggal_mulai->format('Y-m-d');
-        $endStr = min($todayStr, $activePeriode->tanggal_selesai->format('Y-m-d'));
-
-        $wos = \App\Models\WorkOrder::where('unit_sppg_id', $unitId)
-            ->whereDate('tanggal_distribusi', '>=', $startStr)
-            ->whereDate('tanggal_distribusi', '<=', $endStr)
-            ->withCount(['files as dokumentasi_count' => fn ($q) => $q->where('category', 'wo_dokumentasi')])
-            ->get(['id', 'tanggal_distribusi']);
-
-        $emptyCount = 0;
-        $partialCount = 0;
-        foreach ($wos as $wo) {
-            $cnt = (int) ($wo->dokumentasi_count ?? 0);
-            if ($cnt === 0) {
-                $emptyCount++;
-            } elseif ($cnt < 4) {
-                $partialCount++;
+        try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('periodes') || !\Illuminate\Support\Facades\Schema::hasTable('work_orders')) {
+                return null;
             }
-        }
 
-        return [
-            'incomplete_count' => $emptyCount + $partialCount,
-            'empty_count' => $emptyCount,
-            'partial_count' => $partialCount,
-            'periode_nomor' => $activePeriode->nomor_periode,
-            'tanggal_mulai' => $startStr,
-            'tanggal_selesai' => $activePeriode->tanggal_selesai->format('Y-m-d'),
-        ];
+            $tz = config('app.timezone', 'Asia/Makassar') ?: 'Asia/Makassar';
+            $todayStr = \Illuminate\Support\Carbon::now($tz)->format('Y-m-d');
+
+            $periodes = \App\Models\Periode::getUntukDropdown($unitId);
+            $activePeriode = $periodes->first(function ($p) use ($todayStr) {
+                $s = $p->tanggal_mulai?->format('Y-m-d');
+                $e = $p->tanggal_selesai?->format('Y-m-d');
+                return $s && $e && $todayStr >= $s && $todayStr <= $e;
+            });
+
+            if (!$activePeriode) {
+                return [
+                    'incomplete_count' => 0,
+                    'empty_count' => 0,
+                    'partial_count' => 0,
+                    'periode_nomor' => null,
+                ];
+            }
+
+            $startStr = $activePeriode->tanggal_mulai->format('Y-m-d');
+            $endStr = min($todayStr, $activePeriode->tanggal_selesai->format('Y-m-d'));
+
+            $wos = \App\Models\WorkOrder::where('unit_sppg_id', $unitId)
+                ->whereDate('tanggal_distribusi', '>=', $startStr)
+                ->whereDate('tanggal_distribusi', '<=', $endStr)
+                ->withCount(['files as dokumentasi_count' => fn ($q) => $q->where('category', 'wo_dokumentasi')])
+                ->get(['id', 'tanggal_distribusi']);
+
+            $emptyCount = 0;
+            $partialCount = 0;
+            foreach ($wos as $wo) {
+                $cnt = (int) ($wo->dokumentasi_count ?? 0);
+                if ($cnt === 0) {
+                    $emptyCount++;
+                } elseif ($cnt < 4) {
+                    $partialCount++;
+                }
+            }
+
+            return [
+                'incomplete_count' => $emptyCount + $partialCount,
+                'empty_count' => $emptyCount,
+                'partial_count' => $partialCount,
+                'periode_nomor' => $activePeriode->nomor_periode,
+                'tanggal_mulai' => $startStr,
+                'tanggal_selesai' => $activePeriode->tanggal_selesai->format('Y-m-d'),
+            ];
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

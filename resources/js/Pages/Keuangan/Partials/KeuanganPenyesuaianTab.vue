@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { router, Link } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import Modal from "@/Components/Modal.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
 import {
@@ -312,13 +313,11 @@ function onSaldoAwalNominalInput(e) {
     saldoAwalForm.value.nominalDisplay = "Rp " + num.toLocaleString("id-ID");
 }
 
-const saldoErrorMsg = ref("");
-const formErrorMsg = ref("");
+const toast = useToast();
 
 function openSaldoAwalConfirm() {
-    saldoErrorMsg.value = "";
     if (!saldoAwalForm.value.nominal || Number(saldoAwalForm.value.nominal) < 0) {
-        saldoErrorMsg.value = "Silakan masukkan nominal saldo awal yang valid.";
+        toast.error("Silakan masukkan nominal saldo awal yang valid.");
         return;
     }
     showSaldoAwalConfirmModal.value = true;
@@ -381,9 +380,8 @@ function onEditSaldoAwalNominalInput(e) {
 }
 
 function submitUpdateSaldoAwal() {
-    saldoErrorMsg.value = "";
     if (editSaldoAwalForm.value.nominal === "" || Number(editSaldoAwalForm.value.nominal) < 0) {
-        saldoErrorMsg.value = "Silakan masukkan nominal saldo awal yang valid.";
+        toast.error("Silakan masukkan nominal saldo awal yang valid.");
         return;
     }
     isSubmittingEditSaldoAwal.value = true;
@@ -486,17 +484,16 @@ function openEditPenyesuaian(item) {
 }
 
 function submitPenyesuaian() {
-    formErrorMsg.value = "";
     if (!formPenyesuaian.value.tanggal) {
-        formErrorMsg.value = "Tanggal wajib diisi.";
+        toast.error("Tanggal wajib diisi.");
         return;
     }
     if (!formPenyesuaian.value.jumlah || Number(formPenyesuaian.value.jumlah) <= 0) {
-        formErrorMsg.value = "Jumlah nominal wajib diisi dan lebih dari 0.";
+        toast.error("Jumlah nominal wajib diisi dan lebih dari 0.");
         return;
     }
     if (!formPenyesuaian.value.alasan || !formPenyesuaian.value.alasan.trim()) {
-        formErrorMsg.value = "Alasan penyesuaian wajib diisi.";
+        toast.error("Alasan penyesuaian wajib diisi.");
         return;
     }
 
@@ -973,14 +970,6 @@ const totalSaldoBerjalan = computed(() => {
                             </p>
                         </div>
                     </div>
-                </div>
-
-                <div
-                    v-if="formErrorMsg"
-                    role="alert"
-                    class="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
-                >
-                    {{ formErrorMsg }}
                 </div>
 
                 <form @submit.prevent="submitPenyesuaian" class="space-y-3.5">

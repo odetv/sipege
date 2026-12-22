@@ -62,6 +62,8 @@ const formUnit = useForm({
     id_sppg: props.unitSppg?.id_sppg || "",
     kode_sppg: props.unitSppg?.kode_sppg || "",
     nama: props.unitSppg?.nama || "",
+    email: props.unitSppg?.email || props.unitSppg?.setting_kop_dokumen?.email || "",
+    nama_yayasan: props.unitSppg?.nama_yayasan || props.unitSppg?.setting_kop_dokumen?.nama_instansi_2 || "",
     status: props.unitSppg?.status || "Operasional",
     tanggal_operasional: props.unitSppg?.tanggal_operasional
         ? String(props.unitSppg.tanggal_operasional).substring(0, 10)
@@ -133,6 +135,8 @@ async function startEditUnit() {
     formUnit.id_sppg = props.unitSppg?.id_sppg || "";
     formUnit.kode_sppg = props.unitSppg?.kode_sppg || "";
     formUnit.nama = props.unitSppg?.nama || "";
+    formUnit.email = props.unitSppg?.email || props.unitSppg?.setting_kop_dokumen?.email || "";
+    formUnit.nama_yayasan = props.unitSppg?.nama_yayasan || props.unitSppg?.setting_kop_dokumen?.nama_instansi_2 || "";
     formUnit.status = props.unitSppg?.status || "Operasional";
     formUnit.tanggal_operasional = props.unitSppg?.tanggal_operasional
         ? String(props.unitSppg.tanggal_operasional).substring(0, 10)
@@ -231,6 +235,10 @@ function validateUnitForm() {
 
     if (!formUnit.nama || !formUnit.nama.trim()) {
         errs.nama = "Nama SPPG wajib diisi.";
+    }
+
+    if (formUnit.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formUnit.email.trim())) {
+        errs.email = "Format email SPPG tidak valid.";
     }
 
     if (!formUnit.status) {
@@ -460,6 +468,32 @@ async function onUnitDistChange() {
                         >
                             <span
                                 class="text-xs text-slate-500 font-medium block"
+                                >Email Resmi SPPG</span
+                            >
+                            <span
+                                class="text-sm font-semibold text-slate-800 break-all"
+                                >{{ unitSppg?.email || unitSppg?.setting_kop_dokumen?.email || "-" }}</span
+                            >
+                        </div>
+
+                        <div
+                            class="p-3.5 rounded-lg bg-slate-50 border border-slate-100"
+                        >
+                            <span
+                                class="text-xs text-slate-500 font-medium block"
+                                >Nama Yayasan / Mitra</span
+                            >
+                            <span
+                                class="text-sm font-semibold text-slate-800"
+                                >{{ unitSppg?.nama_yayasan || unitSppg?.setting_kop_dokumen?.nama_instansi_2 || "-" }}</span
+                            >
+                        </div>
+
+                        <div
+                            class="p-3.5 rounded-lg bg-slate-50 border border-slate-100"
+                        >
+                            <span
+                                class="text-xs text-slate-500 font-medium block"
                                 >Status Operasional</span
                             >
                             <span
@@ -601,7 +635,8 @@ async function onUnitDistChange() {
                                 <Input
                                     id="edit_unit_nama"
                                     v-model="formUnit.nama"
-                                    placeholder="Contoh: SPPG Buleleng Sukasada Tegallinggah"
+                                    autocomplete="off"
+                                    placeholder="Contoh: SPPG Sukasada Utama"
                                     required
                                     @input="clearUnitError('nama')"
                                     :className="
@@ -618,6 +653,53 @@ async function onUnitDistChange() {
                                         class="h-3.5 w-3.5 shrink-0"
                                     />
                                     {{ getUnitError("nama") }}
+                                </p>
+                            </div>
+
+                            <div class="space-y-1.5">
+                                <Label for="edit_unit_email"
+                                    >Email Resmi SPPG</Label
+                                >
+                                <Input
+                                    id="edit_unit_email"
+                                    type="email"
+                                    v-model="formUnit.email"
+                                    autocomplete="off"
+                                    placeholder="Contoh: sppg.unit@gmail.com"
+                                    @input="clearUnitError('email')"
+                                    :className="
+                                        getUnitError('email')
+                                            ? 'border-destructive'
+                                            : ''
+                                    "
+                                />
+                                <p class="text-[11px] text-slate-500">
+                                    Otomatis tampil di kop surat dan dokumen ekspor
+                                </p>
+                                <p
+                                    v-if="getUnitError('email')"
+                                    class="text-xs text-destructive font-medium flex items-center gap-1"
+                                >
+                                    <AlertCircle
+                                        class="h-3.5 w-3.5 shrink-0"
+                                    />
+                                    {{ getUnitError("email") }}
+                                </p>
+                            </div>
+
+                            <div class="space-y-1.5">
+                                <Label for="edit_unit_yayasan"
+                                    >Nama Yayasan / Mitra</Label
+                                >
+                                <Input
+                                    id="edit_unit_yayasan"
+                                    v-model="formUnit.nama_yayasan"
+                                    autocomplete="off"
+                                    placeholder="Contoh: YAYASAN MAJU BERSAMA"
+                                    @input="clearUnitError('nama_yayasan')"
+                                />
+                                <p class="text-[11px] text-slate-500">
+                                    Otomatis dipakai pada kop surat, RAB, dan dokumen resmi
                                 </p>
                             </div>
 

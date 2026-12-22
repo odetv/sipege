@@ -22,8 +22,13 @@ class EnsureUserIsAdministrator
         }
 
         if (!$user->isAdministrator()) {
-            if ($request->expectsJson()) {
+            if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json(['message' => 'Akses ditolak. Area ini hanya untuk Administrator.'], 403);
+            }
+
+            if ($user->isGuest()) {
+                return redirect()->route('paket-langganan.index')
+                    ->with('warning', 'Akun dengan role Guest tidak memiliki akses ke Admin Panel maupun fitur operasional.');
             }
 
             return redirect()->route('dashboard')->with('error', 'Akses ditolak. Anda tidak memiliki izin untuk membuka Admin Panel.');

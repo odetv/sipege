@@ -2,6 +2,7 @@
 import { ref, computed, watch } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import InsentifControlBar from "./Partials/InsentifControlBar.vue";
 import InsentifKpiCards from "./Partials/InsentifKpiCards.vue";
 import InsentifTable from "./Partials/InsentifTable.vue";
@@ -487,25 +488,25 @@ function selectPeriode(pId) {
 const selectedReceiptItem = ref(null);
 const showReceiptModal = ref(false);
 
+const toast = useToast();
+
 function openReceipt(item) {
     if (!item) return;
     const hari = Number(item.hari_distribusi ?? item.hari_operasional) || 0;
     const amount = Number(item.amount) || 0;
     if (hari <= 0 || amount <= 0) {
-        actionErrorMsg.value = `Titik sasaran "${item.nama_kelompok}" tidak menerima MBG pada tanggal/periode ini sehingga tidak memiliki kuitansi insentif.`;
+        toast.warning(`Titik sasaran "${item.nama_kelompok}" tidak menerima MBG pada tanggal/periode ini sehingga tidak memiliki kuitansi insentif.`);
         return;
     }
-    actionErrorMsg.value = "";
     selectedReceiptItem.value = item;
     showReceiptModal.value = true;
 }
 
 function printAllReceipts() {
     if (selectedRows.value.length === 0 && editableItems.value.length === 0) {
-        actionErrorMsg.value = "Tidak ada titik sasaran untuk mengunduh kuitansi.";
+        toast.warning("Tidak ada titik sasaran untuk mengunduh kuitansi.");
         return;
     }
-    actionErrorMsg.value = "";
     selectedReceiptItem.value = null;
     showReceiptModal.value = true;
 }
@@ -528,7 +529,7 @@ async function handleExportExcel() {
             unitSppg: props.unitSppg,
         });
     } catch {
-        actionErrorMsg.value = "Terjadi kesalahan saat mengekspor Excel.";
+        toast.error("Terjadi kesalahan saat mengekspor Excel.");
     } finally {
         isExporting.value = false;
     }
@@ -536,11 +537,8 @@ async function handleExportExcel() {
 
 // ─── Ekspor Excel Template Resmi Daftar Relawan Harian (.XLSX) ─────────────────
 const isExportingRelawan = ref(false);
-const exportRelawanSuccess = ref(false);
-const actionErrorMsg = ref("");
 
 async function handleExportRelawanExcel() {
-    actionErrorMsg.value = "";
     // Ambil data yang terdistribusi (hari_distribusi > 0 dan amount > 0)
     const selectedDistributed = selectedRows.value.filter(
         (it) => (parseInt(it.hari_distribusi, 10) || 0) > 0 && (Number(it.amount) || 0) > 0
@@ -552,7 +550,7 @@ async function handleExportRelawanExcel() {
         );
 
     if (candidates.length === 0) {
-        actionErrorMsg.value = "Tidak ada sasaran sekolah atau posyandu yang memiliki catatan distribusi (hari distribusi > 0) pada periode/rentang tanggal ini.";
+        toast.warning("Tidak ada sasaran sekolah atau posyandu yang memiliki catatan distribusi (hari distribusi > 0) pada periode/rentang tanggal ini.");
         return;
     }
 
@@ -579,7 +577,7 @@ async function handleExportRelawanExcel() {
         });
 
         if (flattenedItems.length === 0) {
-            actionErrorMsg.value = "Tidak ada sasaran sekolah atau posyandu yang terdistribusi aktif (hari distribusi > 0) untuk diekspor ke format Payroll ERP.";
+            toast.warning("Tidak ada sasaran sekolah atau posyandu yang terdistribusi aktif (hari distribusi > 0) untuk diekspor ke format Payroll ERP.");
             isExportingRelawan.value = false;
             return;
         }
@@ -643,10 +641,7 @@ async function handleExportRelawanExcel() {
         link.remove();
         window.URL.revokeObjectURL(url);
 
-        exportRelawanSuccess.value = true;
-        setTimeout(() => {
-            exportRelawanSuccess.value = false;
-        }, 5000);
+        toast.success("File Payroll ERP Insentif PIC KPM Berhasil Diunduh!");
     } catch (err) {
         let errorMsg = "Terjadi kesalahan saat mengekspor Payroll ERP Insentif PIC KPM.";
         if (err.response?.data instanceof Blob) {
@@ -663,7 +658,7 @@ async function handleExportRelawanExcel() {
         } else if (err.message) {
             errorMsg = err.message;
         }
-        actionErrorMsg.value = errorMsg;
+        toast.error(errorMsg);
     } finally {
         isExportingRelawan.value = false;
     }
@@ -778,46 +773,7 @@ async function confirmAjukanPembayaranInsentif() {
                 @ajukanPembayaran="handleAjukanPembayaranInsentif"
             />
 
-            <!-- Banner Alert Error Aksi -->
-            <div
-                v-if="actionErrorMsg"
-                role="alert"
-                class="flex items-center justify-between p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs shadow-2xs"
-            >
-                <p class="font-semibold">{{ actionErrorMsg }}</p>
-                <button
-                    type="button"
-                    @click="actionErrorMsg = ''"
-                    aria-label="Tutup pesan galat"
-                    class="p-1 rounded-md text-rose-700 hover:bg-rose-100 cursor-pointer"
-                >
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
-
-            <!-- Relawan Harian Insentif Download Success Alert -->
-            <div
-                v-if="exportRelawanSuccess"
-                class="flex items-center justify-between p-4 rounded-xl bg-blue-50 border border-blue-300 text-blue-900 text-xs shadow-2xs"
-            >
-                <div class="flex items-center gap-2.5">
-                    <CheckCircle2 class="h-5 w-5 text-blue-600 shrink-0" />
-                    <div>
-                        <p class="font-bold">File Payroll ERP Insentif PIC KPM Berhasil Diunduh!</p>
-                        <p class="text-[11px] text-blue-700 mt-0.5">
-                            File format Payroll ERP telah terisi data nominatif nama sekolah/posyandu, PIC, peran (PJ Satuan Pendidikan &amp; Kader Posyandu), hari distribusi, tarif insentif harian, metode Tunai, dan rekap per peran otomatis.
-                        </p>
-                    </div>
-                </div>
-                <button
-                    type="button"
-                    @click="exportRelawanSuccess = false"
-                    aria-label="Tutup pesan berhasil ekspor"
-                    class="p-1 rounded-md text-blue-700 hover:bg-blue-100/60 cursor-pointer"
-                >
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
+            <!-- ─── KONTEN RINGKASAN & TABEL KPM ─── -->
 
             <!-- ─── Komponen 2: KPI Statistics Cards (5 Cards) ────────────────── -->
             <InsentifKpiCards

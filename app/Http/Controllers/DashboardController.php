@@ -102,20 +102,22 @@ class DashboardController extends Controller
                 $pengawasRows = \App\Models\Petugas::where('unit_sppg_id', $unitSppg->id)
                     ->where(function ($q) {
                         $q->where('jabatan', 'like', '%Pengawas Gizi%')
+                          ->orWhere('jabatan', 'like', '%pengawas_gizi%')
                           ->orWhere('jabatan', 'like', '%PLOG%')
                           ->orWhere('jabatan', 'like', '%Pengawas Keuangan%')
+                          ->orWhere('jabatan', 'like', '%pengawas_keuangan%')
                           ->orWhere('jabatan', 'like', '%PLOK%');
                     })
                     ->orderByRaw("CASE WHEN status = 'Aktif' THEN 0 ELSE 1 END")
                     ->get(['id', 'nama', 'jabatan', 'status']);
 
                 $pengawasGizi = $pengawasRows->first(function ($p) {
-                    $j = (string) $p->jabatan;
-                    return str_contains($j, 'Pengawas Gizi') || str_contains($j, 'PLOG');
+                    $j = str_replace('_', ' ', strtolower((string) $p->jabatan));
+                    return str_contains($j, 'pengawas gizi') || str_contains($j, 'plog');
                 });
                 $pengawasKeuangan = $pengawasRows->first(function ($p) {
-                    $j = (string) $p->jabatan;
-                    return str_contains($j, 'Pengawas Keuangan') || str_contains($j, 'PLOK');
+                    $j = str_replace('_', ' ', strtolower((string) $p->jabatan));
+                    return str_contains($j, 'pengawas keuangan') || str_contains($j, 'plok');
                 });
             }
 
@@ -295,6 +297,8 @@ class DashboardController extends Controller
             'id_sppg' => ['required', 'string', 'size:8', 'alpha_num', Rule::unique('unit_sppg', 'id_sppg')->ignore($unitSppg->id)],
             'kode_sppg' => ['required', 'string', 'max:100'],
             'nama' => ['required', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'nama_yayasan' => ['nullable', 'string', 'max:255'],
             'status' => ['required', 'in:Belum Operasional,Operasional,Suspend Ringan,Suspend Sedang,Suspend Berat,Suspend Permanen'],
             'tanggal_operasional' => ['nullable', 'date'],
             'provinsi' => ['required', 'string', 'max:100'],
@@ -311,6 +315,7 @@ class DashboardController extends Controller
             'id_sppg.unique' => 'ID SPPG ini sudah digunakan oleh unit lain.',
             'kode_sppg.required' => 'Kode unit SPPG wajib diisi.',
             'nama.required' => 'Nama unit SPPG wajib diisi.',
+            'email.email' => 'Format email SPPG tidak valid.',
             'status.required' => 'Status operasional wajib dipilih.',
             'kode_pos.digits' => 'Kode pos Unit SPPG harus berupa 5 digit angka.',
             'latitude.required' => 'Titik koordinat unit SPPG wajib ditentukan.',
@@ -320,11 +325,19 @@ class DashboardController extends Controller
 
         // Ensure id_sppg is stored in uppercase
         $validated['id_sppg'] = strtoupper($validated['id_sppg']);
+        $validated['email'] = !empty($validated['email']) ? trim((string) $validated['email']) : null;
+        $validated['nama_yayasan'] = !empty($validated['nama_yayasan']) ? trim((string) $validated['nama_yayasan']) : null;
 
         $unitSppg->fill($validated);
         $unitSppg->save();
 
+        \App\Models\SettingKopDokumen::syncFromUnit($unitSppg);
+
         \Illuminate\Support\Facades\Cache::forget("unit_sppg_user_{$user->id}");
+        foreach ($unitSppg->users()->pluck('id') as $uid) {
+            \Illuminate\Support\Facades\Cache::forget("unit_sppg_user_{$uid}");
+        }
+        \App\Http\Middleware\HandleInertiaRequests::forgetUnitCache((int) $unitSppg->id);
 
         return redirect()->route('dashboard')->with('success', 'Data Unit SPPG berhasil diperbarui.');
     }

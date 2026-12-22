@@ -459,6 +459,9 @@ const pageTitle = computed(() => {
                 :suppliers="suppliers"
                 :available-work-orders="availableWorkOrders || []"
                 :periodes="props.periodes || []"
+                :unit-sppg="props.unitSppg"
+                :pejabat-sppg="props.pejabatSppg"
+                :kop-dokumen="props.kopDokumen"
                 :format-rupiah="formatRupiah"
                 :format-tanggal-indo="formatTanggalIndo"
             />
@@ -471,6 +474,8 @@ const pageTitle = computed(() => {
                 :work-orders-list="props.workOrdersList || []"
                 :periodes="props.periodes || []"
                 :unit-sppg="props.unitSppg"
+                :pejabat-sppg="props.pejabatSppg"
+                :kop-dokumen="props.kopDokumen"
                 :format-rupiah="formatRupiah"
                 :format-tanggal-indo="formatTanggalIndo"
             />

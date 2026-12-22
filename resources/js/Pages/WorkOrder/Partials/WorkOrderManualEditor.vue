@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { router } from "@inertiajs/vue3";
 import Modal from "@/Components/Modal.vue";
+import { useToast } from "@/Services/toast";
 import {
     FileSpreadsheet,
     Plus,
@@ -73,10 +74,9 @@ const akgPk = ref({
 const akgAlergi = ref({});
 const catatan = ref("");
 const isSubmitting = ref(false);
+const toast = useToast();
 const activeTabGizi = ref("normal"); // 'normal' | 'alergi'
 const selectedAlergiTab = ref("");
-const showSuccessNotice = ref(false);
-const successMessage = ref("");
 
 // Helper pembersih jenis alergi
 function extractCleanJenis(val) {
@@ -428,11 +428,7 @@ function handleSave(statusOverride = null) {
         preserveScroll: true,
         onSuccess: () => {
             isSubmitting.value = false;
-            successMessage.value = "Data perencanaan dan kandungan gizi manual berhasil disimpan.";
-            showSuccessNotice.value = true;
-            setTimeout(() => {
-                showSuccessNotice.value = false;
-            }, 5000);
+            toast.success("Data perencanaan dan kandungan gizi manual berhasil disimpan.");
             nextTick(() => {
                 initialSnapshot.value = takeSnapshot();
             });
@@ -561,25 +557,6 @@ defineExpose({
 
 <template>
     <div class="space-y-6">
-        <!-- Banner Sukses -->
-        <div
-            v-if="showSuccessNotice"
-            class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-between animate-in fade-in"
-        >
-            <div class="flex items-center gap-2.5">
-                <CheckCircle2 class="h-5 w-5 text-emerald-600 shrink-0" />
-                <span class="text-xs sm:text-sm font-bold">{{ successMessage }}</span>
-            </div>
-            <button
-                type="button"
-                aria-label="Tutup notifikasi berhasil"
-                @click="showSuccessNotice = false"
-                class="text-emerald-700 hover:text-emerald-900 p-1.5 text-xs font-bold cursor-pointer"
-            >
-                ✕
-            </button>
-        </div>
-
         <div
             :class="[
                 isEmbedded

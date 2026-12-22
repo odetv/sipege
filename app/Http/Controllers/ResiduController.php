@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use App\Services\AiResiduService;
+use App\Services\MasterHistoryService;
 
 class ResiduController extends Controller
 {
@@ -32,34 +33,15 @@ class ResiduController extends Controller
             ->values();
 
         // Pejabat Penandatangan Dokumen (4 TTD: Kepala SPPG, Pengawas Gizi, Pengawas Keuangan, Koordinator Lapangan)
-        $kepalaSppg = Petugas::where('unit_sppg_id', $unitId)
-            ->where('jabatan', 'like', '%Kepala%')
-            ->value('nama')
-            ?? $unitSppg?->nama_kepala
-            ?? $user?->nama_lengkap
-            ?? $user?->nama
-            ?? 'I Gede Gelgel Abdiutama, S.Kom.';
+        $pejabatHistory = $unitId ? MasterHistoryService::pejabatAsOf($unitId, now()->toDateString()) : [];
 
-        $pengawasGizi = Petugas::where('unit_sppg_id', $unitId)
-            ->where(function ($q) {
-                $q->where('jabatan', 'like', '%Pengawas Gizi%')
-                  ->orWhere('jabatan', 'like', '%PLOG%');
-            })
-            ->value('nama') ?? 'Ika Septiana';
+        $kepalaSppg = !empty($pejabatHistory['kepala_sppg'])
+            ? $pejabatHistory['kepala_sppg']
+            : ($unitSppg?->nama_kepala ?: ($user?->nama_lengkap ?: ($user?->nama ?: '')));
 
-        $pengawasKeuangan = Petugas::where('unit_sppg_id', $unitId)
-            ->where(function ($q) {
-                $q->where('jabatan', 'like', '%Pengawas Keuangan%')
-                  ->orWhere('jabatan', 'like', '%PLOK%');
-            })
-            ->value('nama') ?? 'I Gusti Ayu Made Padmi Swari';
-
-        $koordinatorLapangan = Petugas::where('unit_sppg_id', $unitId)
-            ->where(function ($q) {
-                $q->where('jabatan', 'like', '%Koordinator Lapangan%')
-                  ->orWhere('jabatan', 'like', '%Korlap%');
-            })
-            ->value('nama') ?? 'Didik Marhadi';
+        $pengawasGizi = $pejabatHistory['pengawas_gizi'] ?? '';
+        $pengawasKeuangan = $pejabatHistory['pengawas_keuangan'] ?? '';
+        $koordinatorLapangan = $pejabatHistory['koordinator_lapangan'] ?? '';
 
         $pejabatTtd = [
             'kepala_sppg' => $kepalaSppg,

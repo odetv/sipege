@@ -164,6 +164,9 @@ const resolvedSpec = computed(() => {
     if (path.startsWith("/admin/pengguna") || comp.startsWith("Admin/Pengguna")) {
         return { kind: "master", variant: "admin-pengguna" };
     }
+    if (path.startsWith("/admin/pengaturan/paket-langganan") || comp === "Admin/Pengaturan/PaketLangganan") {
+        return { kind: "operational", variant: "layanan" };
+    }
     if (path.startsWith("/admin/pengaturan/cadangkan-pulihkan") || path.startsWith("/admin/pengaturan/backup-restore") || comp === "Pengaturan/BackupRestore") {
         return { kind: "master", variant: "backup-restore" };
     }

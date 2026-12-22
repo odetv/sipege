@@ -1,7 +1,8 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { Head, Link, useForm, usePage, router } from "@inertiajs/vue3";
-import { MailCheck, Send, LogOut, CheckCircle2, ShieldCheck } from "lucide-vue-next";
+import { MailCheck, Send, LogOut, ShieldCheck } from "lucide-vue-next";
+import { useToast } from "@/Services/toast";
 
 const props = defineProps({
     status: {
@@ -29,8 +30,18 @@ const simulateVerify = () => {
     });
 };
 
+const toast = useToast();
 const verificationLinkSent = computed(
     () => props.status === "verification-link-sent"
+);
+watch(
+    verificationLinkSent,
+    (sent) => {
+        if (sent) {
+            toast.success("Tautan verifikasi baru berhasil dikirim ke email Anda.");
+        }
+    },
+    { immediate: true },
 );
 </script>
 
@@ -73,14 +84,6 @@ const verificationLinkSent = computed(
                 <p class="text-xs text-slate-600 leading-relaxed">
                     Buka kotak masuk email Anda lalu klik tombol <strong>"Verifikasi Email Sekarang"</strong> untuk mengaktifkan akun.
                 </p>
-
-                <div
-                    v-if="verificationLinkSent"
-                    class="my-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-center gap-2"
-                >
-                    <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-                    <span class="font-medium text-left">Tautan verifikasi baru berhasil dikirim ke email Anda.</span>
-                </div>
 
                 <div class="my-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 text-left flex items-start gap-2">
                     <ShieldCheck class="h-4 w-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />

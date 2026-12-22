@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { Deferred, Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import {
     DatabaseBackup,
@@ -170,8 +171,8 @@ watch(restorePasswordInput, () => {
     modalInspectResult.value = null;
     modalInspectError.value = null;
 });
+const toast = useToast();
 const isBusy = ref(false);
-const feedbackMessage = ref(null);
 const lastOperationReport = ref(null);
 
 // Modal Detail Log Pemulihan
@@ -200,12 +201,7 @@ const trackedTasks = ref([...(props.activeTasks || [])]);
 let pollTimer = null;
 
 function showFeedback(type, text) {
-    feedbackMessage.value = { type, text };
-    setTimeout(() => {
-        if (feedbackMessage.value?.text === text) {
-            feedbackMessage.value = null;
-        }
-    }, 8000);
+    toast.show(type, text);
 }
 
 function formatBytes(bytes) {
@@ -219,15 +215,33 @@ function formatBytes(bytes) {
 function categoryLabel(cat) {
     const map = {
         wo_dokumentasi: "Foto Dokumentasi Work Order",
+        desain_menu: "Desain Menu Harian WO",
+        menu_design: "Desain Menu Harian WO",
         penerimaan_foto: "Foto Bukti Penerimaan",
+        penerimaan: "Foto Bukti Penerimaan",
         unit_sppg_photo: "Foto Profil Unit SPPG",
         profil_unit: "Foto Profil Unit SPPG",
         profil_avatar: "Avatar Pengguna",
         kop_logo: "Logo Kop Dokumen",
+        logo: "Aset Digital Logo",
+        denah: "Aset Digital Denah",
+        struktur: "Aset Digital Struktur Organisasi",
+        "plang-ruangan": "Aset Digital Plang Ruangan",
+        poster: "Aset Digital Poster",
+        lainnya: "Aset Digital Lainnya",
         bukti_keuangan: "Bukti Keuangan",
         bukti_po: "Bukti Purchase Order",
         bukti_residu: "Bukti Residu Limbah",
         keamanan: "Dokumentasi Keamanan",
+        keamanan_foto: "Dokumentasi Keamanan",
+        persuratan: "Arsip Persuratan SPPG",
+        surat_masuk: "Berkas Surat Masuk",
+        surat_keluar: "Berkas Surat Keluar",
+        surat_lampiran: "Lampiran Persuratan",
+        supplier_legal: "Dokumen Legal Supplier (NIB/NPWP)",
+        supplier_nib: "Dokumen NIB Supplier",
+        supplier_npwp: "Dokumen NPWP Supplier",
+        bukti_pembayaran_langganan: "Bukti Transfer Langganan",
         storage_assets: "Aset Penyimpanan Publik",
     };
     return map[cat] || cat;
@@ -807,31 +821,6 @@ function hasSchemaAdaptations(obj) {
             </template>
 
             <div class="space-y-4 max-w-full pb-16">
-            <!-- ─── BANNER NOTIFIKASI OPERASIONAL ─── -->
-            <div
-                v-if="feedbackMessage"
-                :class="[
-                    'p-3.5 rounded-xl border shadow-2xs flex items-start justify-between gap-3 text-xs',
-                    feedbackMessage.type === 'success'
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                        : 'bg-rose-50 border-rose-200 text-rose-900',
-                ]"
-            >
-                <div class="flex items-start gap-2.5">
-                    <CheckCircle2 v-if="feedbackMessage.type === 'success'" class="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                    <AlertTriangle v-else class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-                    <p class="font-semibold">{{ feedbackMessage.text }}</p>
-                </div>
-                <button
-                    type="button"
-                    @click="feedbackMessage = null"
-                    aria-label="Tutup notifikasi"
-                    class="p-1 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
-                >
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
-
             <!-- ─── PEMANTAU PROGRES LATAR BELAKANG REAL-TIME ─── -->
             <div v-if="trackedTasks.length > 0" class="space-y-2.5">
                 <div
@@ -2305,11 +2294,11 @@ function hasSchemaAdaptations(obj) {
                     aria-modal="true"
                     tabindex="-1"
                     @keydown.esc="closeRestoreModal"
-                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200"
+                    class="fixed inset-0 z-[99999] min-h-[100dvh] w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-2.5 sm:p-5 animate-in fade-in duration-200"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-lg p-5 space-y-4 my-auto">
-                        <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+                    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[92dvh] flex flex-col border border-slate-200 shadow-lg p-4 sm:p-5 gap-3.5 my-auto overflow-hidden">
+                        <div class="flex items-start justify-between border-b border-slate-100 pb-3 shrink-0">
                             <div class="flex items-center gap-2.5 text-rose-600">
                                 <div class="p-2 rounded-xl bg-rose-100">
                                     <AlertTriangle class="h-5 w-5 text-rose-600" />
@@ -2329,7 +2318,7 @@ function hasSchemaAdaptations(obj) {
                             </button>
                         </div>
 
-                        <div class="space-y-3 text-xs">
+                        <div class="space-y-3 text-xs flex-1 min-h-0 overflow-y-auto pr-0.5">
                             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 font-mono space-y-1">
                                 <div class="flex items-center justify-between gap-2 font-sans">
                                     <p class="font-bold text-slate-800">Berkas yang akan dipulihkan:</p>
@@ -2434,12 +2423,12 @@ function hasSchemaAdaptations(obj) {
                             </div>
                         </div>
 
-                        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 shrink-0">
                             <button
                                 type="button"
                                 :disabled="isBusy"
                                 @click="executeRestoreFromHistory('dry_run')"
-                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-40"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-40"
                             >
                                 <Loader2 v-if="isBusy" class="h-3.5 w-3.5 animate-spin" />
                                 <FileCheck v-else class="h-3.5 w-3.5" />
@@ -2480,12 +2469,12 @@ function hasSchemaAdaptations(obj) {
                     aria-modal="true"
                     tabindex="-1"
                     @keydown.esc="closeRowActionModal"
-                    class="fixed inset-0 z-[99998] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
+                    class="fixed inset-0 z-[99998] min-h-[100dvh] w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-2.5 sm:p-5"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
                     <button type="button" aria-label="Tutup modal aksi" tabindex="-1" class="fixed inset-0 cursor-default" @click="closeRowActionModal"></button>
-                    <div class="relative z-10 bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-lg overflow-hidden my-auto text-xs">
-                        <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+                    <div class="relative z-10 bg-white rounded-2xl max-w-md w-full max-h-[92dvh] flex flex-col border border-slate-200 shadow-lg overflow-hidden my-auto text-xs">
+                        <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <div
                                     class="p-2 rounded-xl border shrink-0"
@@ -2528,7 +2517,7 @@ function hasSchemaAdaptations(obj) {
                             </button>
                         </div>
 
-                        <div class="p-5 space-y-4">
+                        <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
                             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
                                 <div class="flex items-center justify-between gap-2 text-slate-600">
                                     <span>Waktu: <strong class="text-slate-900 font-mono">{{ selectedRowActionItem.created_at }}</strong></span>
@@ -2618,11 +2607,11 @@ function hasSchemaAdaptations(obj) {
                             </div>
                         </div>
 
-                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end">
+                        <div class="px-4 sm:px-5 py-3 border-t border-slate-100 bg-slate-50 flex justify-end shrink-0">
                             <button
                                 type="button"
                                 @click="closeRowActionModal"
-                                class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer text-center"
                             >
                                 Tutup
                             </button>

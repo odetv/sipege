@@ -143,6 +143,9 @@ class User extends Authenticatable implements MustVerifyEmail
         'paket_langganan',
         'nominal_langganan',
         'siklus_langganan',
+        'has_used_trial',
+        'trial_activated_at',
+        'pengajuan_langganan_at',
     ];
 
     /**
@@ -175,12 +178,38 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'tgl_pembayaran' => 'datetime',
             'tgl_berakhir_langganan' => 'datetime',
+            'trial_activated_at' => 'datetime',
+            'pengajuan_langganan_at' => 'datetime',
+            'dinonaktifkan_pada' => 'datetime',
+            'has_used_trial' => 'boolean',
+            'is_active' => 'boolean',
             'nominal_langganan' => 'decimal:2',
             'tanggal_lahir' => 'date',
             'latitude_domisili' => 'float',
             'longitude_domisili' => 'float',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * Cek apakah akun pengguna sedang aktif (belum dinonaktifkan oleh administrator).
+     */
+    public function isActiveAccount(): bool
+    {
+        return (bool) ($this->is_active ?? true);
+    }
+
+    /**
+     * Cek apakah akun ini sudah pernah mengaktifkan Free Trial 3 Hari (hanya 1x per akun).
+     */
+    public function hasUsedTrial(): bool
+    {
+        if ((bool) ($this->has_used_trial ?? false)) {
+            return true;
+        }
+
+        return ($this->paket_langganan === self::PAKET_FREE || $this->siklus_langganan === self::SIKLUS_TRIAL_3_HARI)
+            && $this->tgl_pembayaran !== null;
     }
 
     /**
@@ -311,15 +340,17 @@ class User extends Authenticatable implements MustVerifyEmail
     public function getCachedUnitSppg(): ?UnitSppg
     {
         if ($this->relationLoaded('unitSppg') && $this->getRelation('unitSppg')) {
-            return $this->getRelation('unitSppg');
+            $loaded = $this->getRelation('unitSppg');
+            $loaded->loadMissing('settingKopDokumen');
+            return $loaded;
         }
 
         $unit = null;
         if ($this->unit_sppg_id) {
-            $unit = UnitSppg::find($this->unit_sppg_id);
+            $unit = UnitSppg::with('settingKopDokumen')->find($this->unit_sppg_id);
         }
         if (!$unit) {
-            $unit = $this->ownedUnitSppg()->first();
+            $unit = $this->ownedUnitSppg()->with('settingKopDokumen')->first();
         }
 
         if ($unit) {

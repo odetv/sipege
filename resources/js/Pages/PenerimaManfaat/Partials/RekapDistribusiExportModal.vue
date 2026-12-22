@@ -77,12 +77,12 @@ function onConfirmClick() {
             aria-label="Ekspor Laporan Distribusi"
             tabindex="-1"
             @keydown.esc="$emit('close')"
-            class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-3 sm:p-5"
+            class="fixed inset-0 z-[99999] min-h-[100dvh] w-screen overflow-y-auto bg-slate-950/75 flex items-center justify-center p-2.5 sm:p-5"
             style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
         >
-        <div class="relative w-full max-w-xl rounded-xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
+        <div class="relative w-full max-w-xl max-h-[92dvh] flex flex-col rounded-xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
             <!-- Modal Header -->
-            <div class="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between">
+            <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-emerald-700 text-white flex items-center justify-between gap-2 shrink-0">
                 <div class="flex items-center gap-2.5">
                     <component :is="exportDocType === 'bukti_distribusi_pdf' ? FileText : FileSpreadsheet" class="h-5 w-5 text-emerald-100" />
                     <div>
@@ -101,7 +101,7 @@ function onConfirmClick() {
             </div>
 
             <!-- Modal Content -->
-            <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+            <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
                 <!-- Pilihan Format Dokumen -->
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-wider">
@@ -202,7 +202,7 @@ function onConfirmClick() {
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
                     <div class="flex items-center justify-between text-slate-700 font-semibold border-b border-slate-200/80 pb-2">
                         <span>Unit SPPG:</span>
-                        <span class="text-slate-900 font-bold">{{ unitSppg?.nama ?? unitSppg?.nama_sppg ?? 'SPPG Buleleng Sukasada Tegallinggah' }}</span>
+                        <span class="text-slate-900 font-bold">{{ unitSppg?.nama ?? unitSppg?.nama_sppg ?? '-' }}</span>
                     </div>
                     <div class="flex items-center justify-between text-slate-700 font-semibold border-b border-slate-200/80 pb-2">
                         <span>PM Sekolah yang Dihitung:</span>
@@ -221,7 +221,7 @@ function onConfirmClick() {
                                 <span>Rincian Setiap Lembar Tanda Terima:</span>
                             </p>
                             <ul class="list-disc list-inside space-y-0.5 pl-1 text-slate-700">
-                                <li>Kop resmi SPPG (Logo BGN & Logo Yayasan Pesantren Miftahul Ulum seimbang)</li>
+                                <li>Kop resmi SPPG (Logo BGN &amp; Logo Yayasan / Mitra seimbang)</li>
                                 <li>Identitas lembaga (Nama Kelompok PM, NPSN/Kode, PIC, Desa/Kelurahan)</li>
                                 <li>Alokasi porsi harian terdistribusi (Porsi Kecil PK & Porsi Besar PB)</li>
                                 <li>Total porsi terkirim callout box & terbilang porsi Bahasa Indonesia</li>
@@ -270,11 +270,11 @@ function onConfirmClick() {
             </div>
 
             <!-- Modal Footer -->
-            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+            <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
                 <button
                     type="button"
                     @click="$emit('close')"
-                    class="px-4 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                    class="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer text-center"
                 >
                     Batal
                 </button>
@@ -282,10 +282,10 @@ function onConfirmClick() {
                     type="button"
                     @click="onConfirmClick"
                     :disabled="isExporting"
-                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                 >
-                    <component :is="exportDocType === 'bukti_distribusi_pdf' ? FileText : FileSpreadsheet" class="h-4 w-4" />
-                    <span>
+                    <component :is="exportDocType === 'bukti_distribusi_pdf' ? FileText : FileSpreadsheet" class="h-4 w-4 shrink-0" />
+                    <span class="truncate">
                         {{
                             isExporting
                                 ? 'Mengekspor File...'

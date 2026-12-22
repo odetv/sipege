@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { useToast } from '@/Services/toast';
 import { X, ArrowLeftRight, Users, Clock, Building2, FileText, CheckCircle2 } from 'lucide-vue-next';
 import KeamananLivePhotoBox from './KeamananLivePhotoBox.vue';
 
@@ -33,8 +34,8 @@ const props = defineProps({
 
 const emit = defineEmits(['close']);
 
+const toast = useToast();
 const isSubmitting = ref(false);
-const errorMsg = ref('');
 const fotoFile = ref(null);
 
 const form = ref({
@@ -51,7 +52,6 @@ watch(
     () => props.show,
     (val) => {
         if (val && props.serahTerima) {
-            errorMsg.value = '';
             fotoFile.value = null;
             form.value = {
                 petugas_id: props.serahTerima.petugas_id || null,
@@ -69,24 +69,23 @@ watch(
 function submitEdit() {
     if (!props.serahTerima) return;
     if (!form.value.petugas_id) {
-        errorMsg.value = 'Silakan pilih petugas keamanan.';
+        toast.error('Silakan pilih petugas keamanan.');
         return;
     }
     if (!form.value.jenis) {
-        errorMsg.value = 'Pilih jenis serah terima (Masuk Jaga atau Lepas Jaga).';
+        toast.error('Pilih jenis serah terima (Masuk Jaga atau Lepas Jaga).');
         return;
     }
     if (!form.value.waktu?.trim()) {
-        errorMsg.value = 'Waktu serah terima wajib diisi.';
+        toast.error('Waktu serah terima wajib diisi.');
         return;
     }
     if (!fotoFile.value && !props.serahTerima?.foto_url && !props.serahTerima?.foto_uuid) {
-        errorMsg.value = 'Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB).';
+        toast.error('Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB).');
         return;
     }
 
     isSubmitting.value = true;
-    errorMsg.value = '';
 
     router.post(
         route('keamanan.serah-terima.update', props.serahTerima.id),
@@ -104,7 +103,7 @@ function submitEdit() {
             },
             onError: (err) => {
                 isSubmitting.value = false;
-                errorMsg.value = Object.values(err)[0] || 'Terjadi kesalahan saat mengupdate data.';
+                toast.error(Object.values(err)[0] || 'Terjadi kesalahan saat mengupdate data.');
             },
         }
     );
@@ -149,11 +148,6 @@ function submitEdit() {
 
                 <!-- Form Content -->
                 <div class="p-5 sm:p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-                    <!-- Error Alert -->
-                    <div v-if="errorMsg" class="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium">
-                        {{ errorMsg }}
-                    </div>
-
                     <!-- 1. Petugas Keamanan -->
                     <div class="space-y-1.5">
                         <label class="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">

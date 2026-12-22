@@ -273,21 +273,14 @@ const displaySppg = computed(() => {
         const val = props.unitSppg.nama.trim().toUpperCase();
         return val.startsWith("SPPG") ? val : `SPPG ${val}`;
     }
-    return "SPPG BULELENG SUKASADA TEGALLINGGAH";
+    return "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)";
 });
 
 const socialMediaHandle = computed(() => {
     const raw = displaySppg.value.toLowerCase();
-    if (raw.includes("tegallinggah")) {
-        return {
-            ig: "Instagram: @sppg.tegallinggah",
-            tiktok: "Tiktok: @sppg.tegallinggah",
-            fb: "Facebook: SPPG Tegallinggah",
-        };
-    }
-    const words = raw.replace(/^sppg\s+/, "").trim().split(/\s+/);
+    const words = raw.replace(/^sppg\s+/, "").trim().split(/\s+/).filter(Boolean);
     const suffix = words.length > 0 ? words[words.length - 1] : "bgn";
-    const slug = suffix.replace(/[^a-z0-9]/g, "");
+    const slug = suffix.replace(/[^a-z0-9]/g, "") || "bgn";
     return {
         ig: `Instagram: @sppg.${slug}`,
         tiktok: `Tiktok: @sppg.${slug}`,

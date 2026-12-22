@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { Deferred, Head, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import AsetDigitalSkeleton from "@/Components/AsetDigitalSkeleton.vue";
+import { useToast } from "@/Services/toast";
 import { getPlaceholderLogoSvgDataUrl } from "@/Services/unitLogoResolver";
 import {
     Layers,
@@ -186,35 +187,14 @@ watch(
     },
 );
 
+const toast = useToast();
 const searchQuery = ref("");
 const visibilityFilter = ref("all"); // 'all' | 'public' | 'private'
 const viewMode = ref("grid"); // 'grid' | 'list'
-const toastFeedback = ref(null);
-let toastTimer = null;
 
 function showToast(type, message) {
-    toastFeedback.value = { type, message };
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-        toastFeedback.value = null;
-    }, 4500);
+    toast.show(type, message);
 }
-
-watch(
-    () => page.props.flash?.success,
-    (msg) => {
-        if (msg) showToast("success", msg);
-    },
-    { immediate: true },
-);
-
-watch(
-    () => page.props.flash?.error,
-    (msg) => {
-        if (msg) showToast("error", msg);
-    },
-    { immediate: true },
-);
 
 const slotComplianceSummary = computed(() => {
     const metas = props.logoSlotsMeta || [];
@@ -433,7 +413,6 @@ const uploadDescription = ref("");
 const uploadQueue = ref([]); // [{ id, file, title, sizeText, isImage, previewUrl, compressedFromText }]
 const pendingCompressQueue = ref([]); // [{ id, file, isImage, extension, sizeText, maxBytes, maxLabel, error, isCompressing }]
 const isCompressingUploadQueue = ref(false);
-const uploadError = ref("");
 const isDraggingOver = ref(false);
 const isUploadingAsset = ref(false);
 const uploadProgressPct = ref(0);
@@ -619,7 +598,6 @@ function openUploadModal() {
     uploadUsageSlots.value = [];
     uploadDescription.value = "";
     clearUploadQueue();
-    uploadError.value = "";
     uploadProgressPct.value = 0;
     isUploadModalOpen.value = true;
 }
@@ -629,7 +607,6 @@ function closeUploadModal() {
     isUploadModalOpen.value = false;
     isDraggingOver.value = false;
     clearUploadQueue();
-    uploadError.value = "";
 }
 
 function clearUploadQueue() {
@@ -656,7 +633,6 @@ function appendReadyFileToQueue(file, ext, compressedFromText = "") {
 }
 
 function validateAndAppendFiles(fileList) {
-    uploadError.value = "";
     const incoming = Array.from(fileList || []);
     if (!incoming.length) return;
 
@@ -718,8 +694,10 @@ function validateAndAppendFiles(fileList) {
     }
 
     if (rejected.length > 0) {
-        uploadError.value =
-            "Sebagian berkas ditolak validasi: " + rejected.slice(0, 4).join("; ") + (rejected.length > 4 ? ` (+${rejected.length - 4} lainnya)` : "");
+        showToast(
+            "error",
+            "Sebagian berkas ditolak validasi: " + rejected.slice(0, 4).join("; ") + (rejected.length > 4 ? ` (+${rejected.length - 4} lainnya)` : "")
+        );
     }
 }
 
@@ -727,7 +705,6 @@ async function compressPendingQueueItem(pendingItem) {
     if (!pendingItem || pendingItem.isCompressing) return;
     pendingItem.isCompressing = true;
     pendingItem.error = "";
-    uploadError.value = "";
     try {
         const res = await compressAssetFileToMaxBytes(pendingItem.file);
         if (res.file.size > pendingItem.maxBytes) {
@@ -785,17 +762,16 @@ const hasInvalidQueueTitle = computed(() =>
 );
 
 function submitUploadModal() {
-    uploadError.value = "";
     if (!uploadCategory.value) {
-        uploadError.value = "Kategori aset wajib dipilih.";
+        showToast("error", "Kategori aset wajib dipilih.");
         return;
     }
     if (uploadQueue.value.length === 0) {
-        uploadError.value = "Pilih minimal satu berkas aset untuk diunggah.";
+        showToast("error", "Pilih minimal satu berkas aset untuk diunggah.");
         return;
     }
     if (hasInvalidQueueTitle.value) {
-        uploadError.value = "Judul tampilan tiap berkas tidak boleh kosong.";
+        showToast("error", "Judul tampilan tiap berkas tidak boleh kosong.");
         return;
     }
 
@@ -837,7 +813,7 @@ function submitUploadModal() {
         onError: (errors) => {
             isUploadingAsset.value = false;
             const firstErr = Object.values(errors || {})[0];
-            uploadError.value = Array.isArray(firstErr) ? firstErr[0] : (firstErr || "Gagal mengunggah aset. Periksa validasi berkas.");
+            showToast("error", Array.isArray(firstErr) ? firstErr[0] : (firstErr || "Gagal mengunggah aset. Periksa validasi berkas."));
         },
         onFinish: () => {
             isUploadingAsset.value = false;
@@ -855,7 +831,6 @@ const editForm = ref({
     description: "",
     usage_slots: [],
 });
-const editError = ref("");
 const isSavingEdit = ref(false);
 
 function openEditModal(item) {
@@ -868,7 +843,6 @@ function openEditModal(item) {
         description: item.description || "",
         usage_slots: Array.isArray(item.usage_slots) ? [...item.usage_slots] : [],
     };
-    editError.value = "";
     isEditModalOpen.value = true;
 }
 
@@ -876,24 +850,22 @@ function closeEditModal() {
     if (isSavingEdit.value) return;
     isEditModalOpen.value = false;
     editingItem.value = null;
-    editError.value = "";
 }
 
 function submitEditModal() {
     if (!editingItem.value?.uuid) return;
-    editError.value = "";
 
     const trimmedTitle = String(editForm.value.title || "").trim();
     if (!trimmedTitle) {
-        editError.value = "Judul aset wajib diisi.";
+        showToast("error", "Judul aset wajib diisi.");
         return;
     }
     if (trimmedTitle.length > 160) {
-        editError.value = "Judul aset maksimal 160 karakter.";
+        showToast("error", "Judul aset maksimal 160 karakter.");
         return;
     }
     if (String(editForm.value.description || "").length > 500) {
-        editError.value = "Keterangan maksimal 500 karakter.";
+        showToast("error", "Keterangan maksimal 500 karakter.");
         return;
     }
 
@@ -924,7 +896,7 @@ function submitEditModal() {
             onError: (errors) => {
                 isSavingEdit.value = false;
                 const firstErr = Object.values(errors || {})[0];
-                editError.value = Array.isArray(firstErr) ? firstErr[0] : (firstErr || "Gagal memperbarui aset.");
+                showToast("error", Array.isArray(firstErr) ? firstErr[0] : (firstErr || "Gagal memperbarui aset."));
             },
         },
     );
@@ -997,7 +969,6 @@ const slotUploadFile = ref(null);
 const slotUploadPreviewUrl = ref(null);
 const slotUploadTitle = ref("");
 const slotUploadVisibility = ref("private");
-const slotModalError = ref("");
 const isSavingSlot = ref(false);
 const slotUploadInputRef = ref(null);
 
@@ -1029,7 +1000,6 @@ function openSlotModal(slotMeta, initialMode = "pick") {
     }
     activeSlotMeta.value = slotMeta;
     slotModalMode.value = initialMode;
-    slotModalError.value = "";
     const cur = resolvedLogosData.value?.[slotMeta.key];
     if (cur?.file_uuid) {
         slotSelectedChoice.value = { type: "tenant", value: cur.file_uuid };
@@ -1048,7 +1018,6 @@ function closeSlotModal() {
     if (isSavingSlot.value) return;
     isSlotModalOpen.value = false;
     activeSlotMeta.value = null;
-    slotModalError.value = "";
     clearSlotUploadFile();
 }
 
@@ -1066,12 +1035,11 @@ function clearSlotUploadFile() {
 }
 
 function onSlotUploadFileChange(e) {
-    slotModalError.value = "";
     const file = e.target?.files?.[0];
     if (!file) return;
     const ext = (file.name.split(".").pop() || "").toLowerCase();
     if (!IMAGE_EXTS.includes(ext)) {
-        slotModalError.value = "Logo slot harus berupa gambar (PNG, JPG, JPEG, WEBP, atau SVG).";
+        showToast("error", "Logo slot harus berupa gambar (PNG, JPG, JPEG, WEBP, atau SVG).");
         return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
@@ -1086,7 +1054,7 @@ function onSlotUploadFileChange(e) {
         return;
     }
     if (file.size > remainingQuotaBytes.value) {
-        slotModalError.value = `Ukuran berkas melebihi sisa kapasitas Aset Digital (${quotaData.value?.remaining_mb} MB tersisa dari batas 100 MB).`;
+        showToast("error", `Ukuran berkas melebihi sisa kapasitas Aset Digital (${quotaData.value?.remaining_mb} MB tersisa dari batas 100 MB).`);
         return;
     }
     clearSlotUploadFile();
@@ -1101,7 +1069,6 @@ async function compressPendingSlotFile() {
     if (!pendingSlotOversized.value?.file || isCompressingSlotFile.value) return;
     isCompressingSlotFile.value = true;
     pendingSlotOversized.value.error = "";
-    slotModalError.value = "";
     try {
         const res = await compressImageToMaxBytes(pendingSlotOversized.value.file, MAX_IMAGE_BYTES);
         if (res.file.size > MAX_IMAGE_BYTES) {
@@ -1128,14 +1095,13 @@ async function compressPendingSlotFile() {
 
 function submitSlotModal() {
     if (!activeSlotMeta.value?.key || isSavingSlot.value) return;
-    slotModalError.value = "";
 
     const fd = new FormData();
     fd.append("slot", activeSlotMeta.value.key);
 
     if (slotModalMode.value === "upload") {
         if (!slotUploadFile.value) {
-            slotModalError.value = "Pilih berkas gambar logo terlebih dahulu.";
+            showToast("error", "Pilih berkas gambar logo terlebih dahulu.");
             return;
         }
         fd.append("mode", "upload");
@@ -1146,7 +1112,7 @@ function submitSlotModal() {
         }
     } else {
         if (!slotSelectedChoice.value) {
-            slotModalError.value = "Pilih salah satu logo dari koleksi terlebih dahulu.";
+            showToast("error", "Pilih salah satu logo dari koleksi terlebih dahulu.");
             return;
         }
         fd.append("mode", slotSelectedChoice.value.type);
@@ -1168,7 +1134,7 @@ function submitSlotModal() {
         onError: (errors) => {
             isSavingSlot.value = false;
             const firstErr = Object.values(errors || {})[0];
-            slotModalError.value = Array.isArray(firstErr) ? firstErr[0] : (firstErr || "Gagal menyimpan slot logo.");
+            showToast("error", Array.isArray(firstErr) ? firstErr[0] : (firstErr || "Gagal menyimpan slot logo."));
         },
         onFinish: () => {
             isSavingSlot.value = false;
@@ -1226,7 +1192,6 @@ onUnmounted(() => {
     document.body.style.overflow = "";
     clearUploadQueue();
     clearSlotUploadFile();
-    if (toastTimer) clearTimeout(toastTimer);
     if (copyResetTimer) clearTimeout(copyResetTimer);
 });
 
@@ -1246,26 +1211,6 @@ const pageTitle = computed(() => {
         <Head :title="pageTitle" />
 
         <div class="space-y-5">
-            <!-- Toast Feedback -->
-            <div
-                v-if="toastFeedback"
-                :class="[
-                    'p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 shadow-xs',
-                    toastFeedback.type === 'error'
-                        ? 'bg-rose-50 border-rose-200 text-rose-800'
-                        : 'bg-emerald-50 border-emerald-200 text-emerald-800',
-                ]"
-            >
-                <div class="flex items-center gap-2">
-                    <AlertTriangle v-if="toastFeedback.type === 'error'" class="h-4 w-4 text-rose-600 shrink-0" />
-                    <CheckCircle2 v-else class="h-4 w-4 text-emerald-600 shrink-0" />
-                    <span>{{ toastFeedback.message }}</span>
-                </div>
-                <button type="button" @click="toastFeedback = null" aria-label="Tutup notifikasi" class="opacity-70 hover:opacity-100 cursor-pointer">
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
-
             <Deferred data="asetData">
                 <template #fallback>
                     <AsetDigitalSkeleton
@@ -2501,12 +2446,6 @@ const pageTitle = computed(() => {
                             </div>
                         </button>
 
-                        <!-- Error Validation -->
-                        <div v-if="uploadError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2">
-                            <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-                            <p class="text-[11px] font-semibold">{{ uploadError }}</p>
-                        </div>
-
                         <!-- Offer Kompresi untuk Berkas Melebihi Batas (100 KB Gambar / 5 MB PDF) -->
                         <div
                             v-if="pendingCompressQueue.length > 0"
@@ -2738,11 +2677,6 @@ const pageTitle = computed(() => {
                     </div>
 
                     <div class="p-5 space-y-4">
-                        <div v-if="editError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2">
-                            <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-                            <p class="text-[11px] font-semibold">{{ editError }}</p>
-                        </div>
-
                         <div class="space-y-1">
                             <label class="block font-bold text-slate-800">Judul Tampilan Aset <span class="text-rose-500">*</span></label>
                             <input
@@ -2842,11 +2776,11 @@ const pageTitle = computed(() => {
                     aria-modal="true"
                     tabindex="-1"
                     @keydown.esc="closePreview"
-                    class="fixed inset-0 z-[999999] bg-slate-950/80 flex items-center justify-center p-4 sm:p-6"
+                    class="fixed inset-0 z-[999999] bg-slate-950/80 flex items-center justify-center p-2.5 sm:p-6 overflow-y-auto"
                 >
                     <button type="button" aria-label="Tutup modal pratinjau" tabindex="-1" class="fixed inset-0 cursor-default" @click="closePreview"></button>
-                    <div class="relative z-10 bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-lg border border-slate-200 overflow-hidden">
-                        <div class="p-4 sm:px-6 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-4 bg-slate-50/70">
+                    <div class="relative z-10 bg-white rounded-2xl sm:rounded-3xl max-w-4xl w-full max-h-[92dvh] flex flex-col shadow-lg border border-slate-200 overflow-hidden my-auto">
+                        <div class="p-3.5 sm:px-6 sm:py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 bg-slate-50/70 shrink-0">
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
@@ -2891,7 +2825,7 @@ const pageTitle = computed(() => {
                                 </p>
                             </div>
 
-                            <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                            <div class="flex items-center gap-1.5 w-full sm:w-auto shrink-0 flex-wrap justify-end">
                                 <button
                                     v-if="selectedPreviewItem.can_compress && selectedPreviewItem.is_oversized"
                                     type="button"
@@ -2950,7 +2884,7 @@ const pageTitle = computed(() => {
                             </div>
                         </div>
 
-                        <div class="p-4 sm:p-6 overflow-y-auto flex-1 flex flex-col items-center justify-center bg-slate-900/5 min-h-[300px] gap-4">
+                        <div class="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 flex flex-col items-center justify-center bg-slate-900/5 min-h-[220px] gap-4">
                             <div
                                 v-if="selectedPreviewItem.is_image"
                                 class="relative flex items-center justify-center w-full min-h-[260px]"
@@ -3164,11 +3098,6 @@ const pageTitle = computed(() => {
                     </div>
 
                     <div class="p-5 overflow-y-auto space-y-4 flex-1">
-                        <div v-if="slotModalError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2">
-                            <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-                            <p class="text-[11px] font-semibold">{{ slotModalError }}</p>
-                        </div>
-
                         <!-- MODE 1: PILIH DARI KOLEKSI -->
                         <div v-if="slotModalMode === 'pick'" class="space-y-4">
                             <div class="p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200 text-[11px] text-indigo-900">

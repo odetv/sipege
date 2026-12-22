@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch } from "vue";
+import { useToast } from "@/Services/toast";
 import {
     X,
     FileText,
@@ -173,10 +174,10 @@ const fullSppgName = computed(() => {
     return raw.toUpperCase().startsWith("SPPG") ? raw : `SPPG ${raw}`;
 });
 
+const toast = useToast();
 // ─── State Konfigurasi & Variabel Kuitansi ────────────────────────────────────
 const showSettings = ref(false);
 const isGeneratingPdf = ref(false);
-const pdfErrorMsg = ref("");
 
 const startNoUrut = ref(1);
 const jenisKuitansi = ref("KUI.Ops"); // Ops = Operasional (Gaji), BanPer, BB, IF
@@ -342,32 +343,27 @@ async function downloadPdfKwitansi() {
             doc.setFontSize(11.5);
             doc.setTextColor(0, 0, 0);
             doc.text(
-                (kopConfig.value?.nama_instansi_1 || "SPPG BULELENG SUKASADA TEGALLINGGAH").toUpperCase(),
+                (kopConfig.value?.nama_instansi_1 || props.unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)").toUpperCase(),
                 105,
                 18.5,
                 { align: "center" }
             );
 
-            doc.setFontSize(10.5);
-            doc.text(
-                (kopConfig.value?.nama_instansi_2 || "YAYASAN PESANTREN MIFTAHUL ULUM").toUpperCase(),
-                105,
-                23.5,
-                { align: "center" }
-            );
+            const instansi2Pdf = (kopConfig.value?.nama_instansi_2 || props.unitSppg?.nama_yayasan || "").toUpperCase();
+            if (instansi2Pdf) {
+                doc.setFontSize(10.5);
+                doc.text(instansi2Pdf, 105, 23.5, { align: "center" });
+            }
 
             doc.setFont("times", "normal");
             doc.setFontSize(8.5);
             doc.setTextColor(30, 41, 59);
-            doc.text(
-                kopConfig.value?.alamat_lengkap ||
-                    "Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali",
-                105,
-                28,
-                { align: "center" }
-            );
+            const alamatPdf = kopConfig.value?.alamat_lengkap || props.unitSppg?.alamat_lengkap || "";
+            if (alamatPdf) {
+                doc.text(alamatPdf, 105, 28, { align: "center" });
+            }
 
-            const emailStr = kopConfig.value?.email ? `E-mail: ${kopConfig.value.email}` : "";
+            const emailStr = (kopConfig.value?.email || props.unitSppg?.email) ? `E-mail: ${kopConfig.value?.email || props.unitSppg?.email}` : "";
             if (emailStr) {
                 doc.text(emailStr, 105, 32, { align: "center" });
             }
@@ -409,7 +405,7 @@ async function downloadPdfKwitansi() {
             doc.text("ID SPPG : ", 62, curY);
             const idW = doc.getTextWidth("ID SPPG : ");
             doc.setFont("times", "bold");
-            doc.text(props.unitSppg?.id_sppg || "QQCV0LUG", 62 + idW, curY);
+            doc.text(props.unitSppg?.id_sppg || "-", 62 + idW, curY);
 
             // Baris 2: Uang Sejumlah
             curY += 10.5;
@@ -494,7 +490,7 @@ async function downloadPdfKwitansi() {
 
         doc.save(fileName);
     } catch {
-        pdfErrorMsg.value = "Terjadi kendala saat membuat PDF. Silakan coba kembali.";
+        toast.error("Terjadi kendala saat membuat PDF. Silakan coba kembali.");
     } finally {
         isGeneratingPdf.value = false;
     }
@@ -519,27 +515,27 @@ async function downloadPdfKwitansi() {
 
             <!-- Centering Container -->
             <div class="fixed inset-0 z-10 flex items-center justify-center p-2 sm:p-4 pointer-events-none">
-                <div class="relative w-full max-w-4xl bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] pointer-events-auto">
+                <div class="relative w-full max-w-4xl bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh] pointer-events-auto">
             <!-- Modal Header -->
-            <div class="px-5 sm:px-6 py-3.5 bg-emerald-900 text-white flex items-center justify-between shrink-0">
-                <div class="flex items-center gap-3">
-                    <div class="p-2 rounded-xl bg-emerald-800 text-emerald-200 border border-emerald-700">
-                        <FileText class="h-5 w-5" />
+            <div class="px-3.5 sm:px-6 py-3 sm:py-3.5 bg-emerald-900 text-white flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                    <div class="p-2 rounded-xl bg-emerald-800 text-emerald-200 border border-emerald-700 shrink-0">
+                        <FileText class="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <div class="flex items-center gap-2">
-                            <h3 id="kwitansi-gaji-modal-title" class="text-sm sm:text-base font-bold">Download Kuitansi Gaji Petugas</h3>
-                            <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-800 text-emerald-100 border border-emerald-600">
+                            <h3 id="kwitansi-gaji-modal-title" class="text-xs sm:text-base font-bold truncate">Download Kuitansi Gaji Petugas</h3>
+                            <span class="hidden sm:inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-800 text-emerald-100 border border-emerald-600 shrink-0">
                                 Format PDF Resmi (1 Hal / Kuitansi)
                             </span>
                         </div>
-                        <p class="text-[11px] text-emerald-100">
+                        <p class="hidden sm:block text-[11px] text-emerald-100 truncate">
                             Format kedinasan SPPG BGN lengkap dengan kop resmi dan langsung diunduh sebagai file PDF
                         </p>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <button
                         type="button"
                         @click="showSettings = !showSettings"
@@ -565,13 +561,9 @@ async function downloadPdfKwitansi() {
                     </button>
                 </div>
             </div>
-            <div v-if="pdfErrorMsg" role="alert" class="mx-5 mt-3 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2 shrink-0">
-                <span>{{ pdfErrorMsg }}</span>
-                <button type="button" @click="pdfErrorMsg = ''" aria-label="Tutup pesan galat PDF" class="cursor-pointer"><X class="h-3.5 w-3.5" /></button>
-            </div>
 
             <!-- ─── Sub-Bar Filter: Mode Semua vs Per Orangan ─── -->
-            <div class="px-5 sm:px-6 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0 text-xs">
+            <div class="px-3.5 sm:px-6 py-2 sm:py-2.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-2.5 shrink-0 text-xs">
                 <!-- Mode View Selector -->
                 <div class="flex items-center gap-1.5 p-1 bg-white rounded-xl border border-slate-200 shadow-2xs">
                     <button
@@ -637,14 +629,14 @@ async function downloadPdfKwitansi() {
             <!-- Drawer Pengaturan Variabel Kuitansi -->
             <div
                 v-if="showSettings"
-                class="px-5 sm:px-6 py-3.5 bg-emerald-50/70 border-b border-emerald-200 text-xs space-y-3 shrink-0"
+                class="px-3.5 sm:px-6 py-3 bg-emerald-50/70 border-b border-emerald-200 text-xs space-y-3 shrink-0 max-h-[38dvh] overflow-y-auto"
             >
-                <div class="flex items-center justify-between pb-1 border-b border-emerald-200/60">
+                <div class="flex items-center justify-between gap-2 pb-1 border-b border-emerald-200/60">
                     <div class="flex items-center gap-1.5 font-bold text-emerald-950">
-                        <Settings2 class="h-4 w-4 text-emerald-700" />
+                        <Settings2 class="h-4 w-4 text-emerald-700 shrink-0" />
                         <span>Pengaturan Parameter &amp; Variabel Nomor Kuitansi</span>
                     </div>
-                    <span class="text-[10px] text-emerald-700 font-mono">
+                    <span class="hidden sm:inline text-[10px] text-emerald-700 font-mono">
                         Format: [No Urut]/[Jenis]/[Singkatan SPPG]/[Bulan Romawi]/[Tahun]
                     </span>
                 </div>
@@ -859,19 +851,19 @@ async function downloadPdfKwitansi() {
             </div>
 
             <!-- ─── Modal Footer ─── -->
-            <div class="px-5 sm:px-6 py-3 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0 text-xs">
-                <div class="flex items-center gap-2 text-slate-500">
-                    <Check class="h-4 w-4 text-emerald-600" />
+            <div class="px-3.5 sm:px-6 py-3 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-2.5 shrink-0 text-xs">
+                <div class="flex items-center justify-center sm:justify-start gap-2 text-slate-500">
+                    <Check class="h-4 w-4 text-emerald-600 shrink-0" />
                     <span>
                         Siap mengunduh <b>{{ displayedReceipts.length }}</b> lembar kuitansi resmi (A4 PDF).
                     </span>
                 </div>
 
-                <div class="flex items-center gap-2 justify-end">
+                <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:justify-end">
                     <button
                         type="button"
                         @click="$emit('close')"
-                        class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 transition-colors cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 transition-colors cursor-pointer text-center"
                     >
                         Tutup
                     </button>
@@ -881,11 +873,11 @@ async function downloadPdfKwitansi() {
                         type="button"
                         @click="downloadPdfKwitansi"
                         :disabled="isGeneratingPdf"
-                        class="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
                         title="Langsung unduh kuitansi resmi dalam format file PDF (1 lembar per halaman A4)"
                     >
-                        <RefreshCw v-if="isGeneratingPdf" class="h-4 w-4 animate-spin" />
-                        <Download v-else class="h-4 w-4" />
+                        <RefreshCw v-if="isGeneratingPdf" class="h-4 w-4 animate-spin shrink-0" />
+                        <Download v-else class="h-4 w-4 shrink-0" />
                         <span>{{ isGeneratingPdf ? "Menyiapkan PDF..." : "Download PDF Kuitansi" }}</span>
                     </button>
                 </div>

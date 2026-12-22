@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from "vue";
+import { useToast } from "@/Services/toast";
 import Button from "@/Components/ui/Button.vue";
 import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
 import {
@@ -88,13 +89,12 @@ const props = defineProps({
 
 const emit = defineEmits(["files-changed"]);
 
+const toast = useToast();
 const isUploading = ref(false);
 const deletingFileUuid = ref(null);
 const isDeletingAll = ref(false);
 const confirmDeleteAllModal = ref(false);
 const isDraggingOver = ref(false);
-const localError = ref("");
-const localSuccess = ref("");
 const isCompressing = ref(false);
 const compressionPrompt = ref(null);
 const compressingStoredUuid = ref(null);
@@ -154,7 +154,6 @@ async function executeUploadFiles(filesToSend, compressionSummaries = []) {
     if (!filesToSend.length || !props.workOrder) return;
 
     isUploading.value = true;
-    localError.value = "";
     let uploadedCount = 0;
     const total = filesToSend.length;
     const startedAt = Date.now();
@@ -227,16 +226,17 @@ async function executeUploadFiles(filesToSend, compressionSummaries = []) {
         }
 
         if (compressionSummaries.length > 0) {
-            localSuccess.value = `${uploadedCount} foto berhasil diunggah (terkompresi: ${compressionSummaries.join(", ")}).`;
+            toast.success(`${uploadedCount} foto berhasil diunggah (terkompresi: ${compressionSummaries.join(", ")}).`);
         } else if (uploadedCount > 0) {
-            localSuccess.value = `${uploadedCount} foto dokumentasi berhasil diunggah.`;
+            toast.success(`${uploadedCount} foto dokumentasi berhasil diunggah.`);
         }
         notifyFilesChanged();
     } catch (err) {
-        localError.value =
+        toast.error(
             err?.response?.data?.message ||
             err?.message ||
-            "Gagal mengunggah foto.";
+            "Gagal mengunggah foto."
+        );
     } finally {
         isUploading.value = false;
         operationProgress.value = null;
@@ -250,23 +250,19 @@ async function processRawFiles(rawFiles) {
             /\.(jpe?g|png|webp)$/i.test(f.name || ""),
     );
     if (!imageFiles.length) {
-        localError.value =
-            "Harap pilih atau jatuhkan berkas gambar (JPG, PNG, atau WEBP).";
+        toast.warning("Harap pilih atau jatuhkan berkas gambar (JPG, PNG, atau WEBP).");
         return;
     }
 
-    localError.value = "";
-    localSuccess.value = "";
-
     const remaining = Math.max(0, effectiveMaxPhotos.value - files.value.length);
     if (remaining === 0) {
-        localError.value = `Maksimal ${effectiveMaxPhotos.value} foto sudah tercapai.`;
+        toast.warning(`Maksimal ${effectiveMaxPhotos.value} foto sudah tercapai.`);
         return;
     }
 
     const filesToUpload = imageFiles.slice(0, remaining);
     if (imageFiles.length > remaining) {
-        localError.value = `Hanya ${remaining} foto pertama yang diproses karena batas maksimal ${effectiveMaxPhotos.value} foto.`;
+        toast.warning(`Hanya ${remaining} foto pertama yang diproses karena batas maksimal ${effectiveMaxPhotos.value} foto.`);
     }
 
     const validFiles = filesToUpload.filter(
@@ -292,8 +288,6 @@ async function confirmCompressAndUpload() {
     if (!promptData || isCompressing.value) return;
 
     isCompressing.value = true;
-    localError.value = "";
-    localSuccess.value = "";
 
     const totalCompress = promptData.oversizedFiles.length;
     const startedAt = Date.now();
@@ -334,7 +328,7 @@ async function confirmCompressAndUpload() {
 
         await executeUploadFiles(allReadyFiles, summaries);
     } catch (err) {
-        localError.value = err?.message || "Gagal mengompresi foto.";
+        toast.error(err?.message || "Gagal mengompresi foto.");
         compressionPrompt.value = null;
         operationProgress.value = null;
         isCompressing.value = false;
@@ -359,8 +353,6 @@ function cancelCompressionPrompt() {
 async function handleCompressSingleStored(foto) {
     if (compressingStoredUuid.value || isCompressingAllStored.value) return;
     compressingStoredUuid.value = foto.uuid;
-    localError.value = "";
-    localSuccess.value = "";
     try {
         const result = await compressAndReplaceStoredPhoto(
             props.workOrder,
@@ -368,13 +360,14 @@ async function handleCompressSingleStored(foto) {
             MAX_PHOTO_SIZE_BYTES,
             props.replaceRouteName,
         );
-        localSuccess.value = `Foto "${result.name}" berhasil dikompresi (${formatFileSize(result.originalSize)} menjadi ${formatFileSize(result.finalSize)}) dan disimpan ulang.`;
+        toast.success(`Foto "${result.name}" berhasil dikompresi (${formatFileSize(result.originalSize)} menjadi ${formatFileSize(result.finalSize)}) dan disimpan ulang.`);
         notifyFilesChanged();
     } catch (err) {
-        localError.value =
+        toast.error(
             err?.response?.data?.message ||
             err?.message ||
-            "Gagal mengompresi foto tersimpan.";
+            "Gagal mengompresi foto tersimpan."
+        );
     } finally {
         compressingStoredUuid.value = null;
     }
@@ -384,8 +377,6 @@ async function handleCompressAllStored() {
     if (isCompressingAllStored.value || oversizedStoredFiles.value.length === 0)
         return;
     isCompressingAllStored.value = true;
-    localError.value = "";
-    localSuccess.value = "";
 
     const targets = [...oversizedStoredFiles.value];
     const total = targets.length;
@@ -427,13 +418,14 @@ async function handleCompressAllStored() {
             });
         }
         storedCompressionModal.value = false;
-        localSuccess.value = `${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} menjadi ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`;
+        toast.success(`${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} menjadi ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`);
         notifyFilesChanged();
     } catch (err) {
-        localError.value =
+        toast.error(
             err?.response?.data?.message ||
             err?.message ||
-            "Sebagian foto gagal dikompresi.";
+            "Sebagian foto gagal dikompresi."
+        );
     } finally {
         compressingStoredUuid.value = null;
         isCompressingAllStored.value = false;
@@ -496,8 +488,6 @@ async function handleCapturedCameraFile(file) {
 
 async function handleDeletePhoto(uuid) {
     deletingFileUuid.value = uuid;
-    localError.value = "";
-    localSuccess.value = "";
     try {
         const { data: json } = await window.axios.delete(
             route(props.deleteRouteName, uuid),
@@ -517,10 +507,11 @@ async function handleDeletePhoto(uuid) {
         }
         notifyFilesChanged();
     } catch (err) {
-        localError.value =
+        toast.error(
             err?.response?.data?.message ||
             err?.message ||
-            "Gagal menghapus foto.";
+            "Gagal menghapus foto."
+        );
     } finally {
         deletingFileUuid.value = null;
     }
@@ -531,8 +522,6 @@ async function handleDeleteAllPhotos() {
     const targets = [...files.value];
     confirmDeleteAllModal.value = false;
     isDeletingAll.value = true;
-    localError.value = "";
-    localSuccess.value = "";
 
     const total = targets.length;
     const startedAt = Date.now();
@@ -575,13 +564,14 @@ async function handleDeleteAllPhotos() {
         }
 
         previewIndex.value = null;
-        localSuccess.value = `${removedCount} foto dokumentasi berhasil dihapus.`;
+        toast.success(`${removedCount} foto dokumentasi berhasil dihapus.`);
         notifyFilesChanged();
     } catch (err) {
-        localError.value =
+        toast.error(
             err?.response?.data?.message ||
             err?.message ||
-            "Gagal menghapus semua foto.";
+            "Gagal menghapus semua foto."
+        );
         notifyFilesChanged();
     } finally {
         deletingFileUuid.value = null;
@@ -724,43 +714,6 @@ const {
                     />
                 </label>
             </div>
-        </div>
-
-        <!-- Inline Alert Feedback -->
-        <div
-            v-if="localSuccess && !localError"
-            class="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] font-semibold text-emerald-800 flex items-center justify-between gap-2"
-        >
-            <div class="flex items-center gap-1.5 min-w-0">
-                <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                <span class="truncate">{{ localSuccess }}</span>
-            </div>
-            <button
-                type="button"
-                @click="localSuccess = ''"
-                aria-label="Tutup pesan sukses"
-                class="text-emerald-700 hover:text-emerald-900 cursor-pointer shrink-0"
-            >
-                <X class="h-3 w-3" />
-            </button>
-        </div>
-
-        <div
-            v-if="localError"
-            class="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-[11px] font-semibold text-rose-700 flex items-center justify-between gap-2"
-        >
-            <div class="flex items-center gap-1.5 min-w-0">
-                <AlertTriangle class="h-3.5 w-3.5 shrink-0" />
-                <span>{{ localError }}</span>
-            </div>
-            <button
-                type="button"
-                @click="localError = ''"
-                aria-label="Tutup pesan galat"
-                class="text-rose-700 hover:text-rose-900 cursor-pointer shrink-0"
-            >
-                <X class="h-3 w-3" />
-            </button>
         </div>
 
         <!-- Indikator Proses & Estimasi (Upload / Kompres / Hapus Semua) -->

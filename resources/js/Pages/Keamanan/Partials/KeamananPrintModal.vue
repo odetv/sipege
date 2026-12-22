@@ -76,31 +76,31 @@ const securitySigners = computed(() => {
             aria-modal="true"
             aria-labelledby="keamanan-print-modal-title"
             @keydown.esc="emit('close')"
-            class="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 overflow-y-auto print:p-0 print:bg-white print:static"
+            class="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-5 bg-slate-950/60 overflow-y-auto print:p-0 print:bg-white print:static"
             style="z-index: 99999;"
         >
             <div
-                class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-4xl overflow-hidden my-auto flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-none print:w-full print:rounded-none"
+                class="bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-4xl overflow-hidden my-auto flex flex-col max-h-[92dvh] print:max-h-none print:shadow-none print:border-none print:w-full print:rounded-none"
             >
-                <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0 print:hidden">
-                    <div class="flex items-center gap-2">
-                        <Printer class="h-4 w-4 text-emerald-300" aria-hidden="true" />
-                        <span id="keamanan-print-modal-title" class="text-sm font-bold">Cetak Berita Acara &amp; Jurnal Mutasi Keamanan SPPG (24 Jam)</span>
+                <div class="px-3.5 sm:px-5 py-3 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0 print:hidden">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <Printer class="h-4 w-4 text-emerald-300 shrink-0" aria-hidden="true" />
+                        <span id="keamanan-print-modal-title" class="text-xs sm:text-sm font-bold truncate">Cetak Berita Acara &amp; Jurnal Mutasi Keamanan SPPG</span>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         <button
                             type="button"
                             @click="printDocument"
-                            class="h-9 px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                            class="h-8.5 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
                         >
-                            <Printer class="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Cetak Sekarang</span>
+                            <Printer class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Cetak</span>
                         </button>
                         <button
                             type="button"
                             aria-label="Tutup jendela cetak"
                             @click="emit('close')"
-                            class="h-9 w-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                            class="h-8.5 w-8.5 sm:h-9 sm:w-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                         >
                             <X class="h-4 w-4" aria-hidden="true" />
                         </button>

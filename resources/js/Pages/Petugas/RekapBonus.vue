@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted } from "vue";
 import { Head, Link, usePage, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import {
     Coins,
     Users,
@@ -361,18 +362,17 @@ function handleSimpanBonus() {
     }
 }
 
-// ─── Toast Notification ──────────────────────────────────────────────────────
-const toastMessage = ref("");
-const isToastVisible = ref(false);
-let toastTimer = null;
+const toast = useToast();
 
 function showToast(msg) {
-    toastMessage.value = msg;
-    isToastVisible.value = true;
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-        isToastVisible.value = false;
-    }, 3500);
+    const text = String(msg || "");
+    if (/^(gagal|terjadi kesalahan)/i.test(text)) {
+        toast.error(text);
+    } else if (/dikosongkan|dikembalikan/i.test(text)) {
+        toast.info(text);
+    } else {
+        toast.success(text);
+    }
 }
 
 // ─── Formatters & Badges ─────────────────────────────────────────────────────
@@ -949,24 +949,6 @@ async function downloadSlipBonusSinglePetugas(p) {
         <Head title="Rekap Bonus - SIPEGE" />
 
         <div class="space-y-3.5 sm:space-y-4">
-            <!-- ─── Notification Toast ────────────────────────────────────── -->
-            <transition
-                enter-active-class="transform transition ease-out duration-300"
-                enter-from-class="translate-y-2 opacity-0 sm:translate-y-0 sm:translate-x-2"
-                enter-to-class="translate-y-0 opacity-100 sm:translate-x-0"
-                leave-active-class="transition ease-in duration-200"
-                leave-from-class="opacity-100"
-                leave-to-class="opacity-0"
-            >
-                <div
-                    v-if="isToastVisible"
-                    class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 z-[99999] flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-900 text-white shadow-xl border border-slate-700 text-xs"
-                >
-                    <CheckCircle2 class="h-4 w-4 text-emerald-400 shrink-0" />
-                    <span class="font-medium">{{ toastMessage }}</span>
-                </div>
-            </transition>
-
             <!-- ─── Header Section (Responsive Mobile & Desktop) ───────────── -->
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div class="flex items-center gap-2.5 sm:gap-3">
@@ -1927,12 +1909,12 @@ async function downloadSlipBonusSinglePetugas(p) {
                     aria-labelledby="rekap-bonus-export-title"
                     @keydown.esc="closeExportModal"
                     @click.self="closeExportModal"
-                    class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/80 flex items-center justify-center p-4"
+                    class="fixed inset-0 z-[99999] min-h-[100dvh] w-screen overflow-y-auto bg-slate-950/80 flex items-center justify-center p-2.5 sm:p-4"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
+                    <div class="relative w-full max-w-lg max-h-[92dvh] flex flex-col rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
                         <!-- Modal Header -->
-                        <div class="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between">
+                        <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-emerald-700 text-white flex items-center justify-between gap-2 shrink-0">
                             <div class="flex items-center gap-2.5">
                                 <div class="p-2 rounded-xl bg-emerald-800 border border-emerald-600">
                                     <FileSpreadsheet class="h-5 w-5 text-emerald-200" />
@@ -1956,7 +1938,7 @@ async function downloadSlipBonusSinglePetugas(p) {
                             </button>
                         </div>
 
-                        <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+                        <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
                             <div class="space-y-1.5">
                                 <label class="text-xs font-bold text-slate-700">
                                     Pilih Jenis Dokumen Excel
@@ -2054,7 +2036,7 @@ async function downloadSlipBonusSinglePetugas(p) {
                             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
                                 <div class="flex items-center justify-between text-slate-700 font-semibold border-b border-slate-200/80 pb-2">
                                     <span>Unit SPPG:</span>
-                                    <span class="text-slate-900 font-bold">{{ unitSppg?.nama ?? 'SPPG Buleleng Sukasada Tegallinggah' }}</span>
+                                    <span class="text-slate-900 font-bold">{{ unitSppg?.nama ?? 'Unit SPPG' }}</span>
                                 </div>
 
                                 <!-- Preview Khusus Slip Bonus PDF -->
@@ -2069,7 +2051,7 @@ async function downloadSlipBonusSinglePetugas(p) {
                                             <span>Rincian Setiap Lembar Slip:</span>
                                         </p>
                                         <ul class="list-disc list-inside space-y-0.5 pl-1 text-slate-700">
-                                            <li>Kop resmi SPPG (Logo BGN & Logo Yayasan Pesantren Miftahul Ulum)</li>
+                                            <li>Kop resmi SPPG (Logo BGN &amp; Logo Yayasan / Mitra)</li>
                                             <li>Identitas personil (Nama, NIK, Jabatan, Bank/Rekening, Jam Kerja)</li>
                                             <li>Rekapitulasi kehadiran (Hadir H, ½ Hari, Libur, Izin, Sakit, TK & Total Mandays)</li>
                                             <li>Perhitungan bonus mandays (Mandays x Tarif Bonus Harian Mitra)</li>
@@ -2122,7 +2104,7 @@ async function downloadSlipBonusSinglePetugas(p) {
                         </div>
 
                         <!-- Modal Actions -->
-                        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-end gap-2 sm:gap-2.5">
+                        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
                             <button
                                 type="button"
                                 @click="closeExportModal"
@@ -2177,7 +2159,7 @@ async function downloadSlipBonusSinglePetugas(p) {
                             </button>
                         </div>
 
-                        <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+                        <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
                             <!-- Info Petugas -->
                             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                                 <h4 class="font-bold text-slate-900 text-base leading-tight">{{ detailPetugas.nama }}</h4>

@@ -1,13 +1,24 @@
 <script setup>
+import { watch } from "vue";
 import { Head, Link, useForm } from "@inertiajs/vue3";
-import { Mail, ArrowLeft, Send, CheckCircle2, AlertCircle } from "lucide-vue-next";
+import { Mail, ArrowLeft, Send, AlertCircle } from "lucide-vue-next";
+import { useToast } from "@/Services/toast";
 
-defineProps({
+const props = defineProps({
     status: {
         type: String,
         default: null,
     },
 });
+
+const toast = useToast();
+watch(
+    () => props.status,
+    (val) => {
+        if (val) toast.success(val, { title: "Tautan Berhasil Dikirim" });
+    },
+    { immediate: true },
+);
 
 const form = useForm({
     email: "",
@@ -44,17 +55,6 @@ const submit = () => {
                     <p class="text-xs text-slate-600 font-normal mt-1.5 leading-relaxed">
                         Masukkan alamat email terdaftar akun Anda. Sistem akan mengirimkan tautan untuk mengatur ulang kata sandi.
                     </p>
-                </div>
-
-                <div
-                    v-if="status"
-                    class="mb-5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-start gap-2.5"
-                >
-                    <CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-700 mt-0.5" aria-hidden="true" />
-                    <div>
-                        <p class="font-bold mb-0.5">Tautan Berhasil Dikirim</p>
-                        <p class="text-emerald-800 leading-relaxed">{{ status }}</p>
-                    </div>
                 </div>
 
                 <div

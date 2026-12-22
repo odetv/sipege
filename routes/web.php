@@ -92,12 +92,13 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/paket-langganan', [PaketLanggananController::class, 'index'])->name('paket-langganan.index');
     Route::post('/paket-langganan/pilih', [PaketLanggananController::class, 'updatePaket'])->name('paket-langganan.update-paket');
     Route::post('/paket-langganan/ajukan-free', [PaketLanggananController::class, 'ajukanFree'])->name('paket-langganan.ajukan-free');
-    Route::post('/paket-langganan/simulasi-bayar', [PaketLanggananController::class, 'simulasiBayar'])->name('paket-langganan.simulasi');
     Route::post('/paket-langganan/konfirmasi', [PaketLanggananController::class, 'konfirmasi'])->name('paket-langganan.konfirmasi');
+    Route::get('/paket-langganan/bukti-transfer/{uuid}', [PaketLanggananController::class, 'streamBukti'])
+        ->whereUuid('uuid')
+        ->name('paket-langganan.bukti-transfer');
 
     // Alias redirect URL lama /pembayaran-sewa -> /paket-langganan
     Route::get('/pembayaran-sewa', fn () => redirect()->route('paket-langganan.index'))->name('pembayaran.index');
-    Route::post('/pembayaran-sewa/simulasi-bayar', [PaketLanggananController::class, 'simulasiBayar'])->name('pembayaran.simulasi');
 
 
 
@@ -106,6 +107,69 @@ Route::middleware(['auth'])->group(function () {
     // 2. Onboarding Lengkapi Data Profil Kepala SPPG & Data Unit SPPG (setelah paket langganan aktif)
     Route::get('/onboarding', [OnboardingController::class, 'index'])->name('onboarding.index');
     Route::post('/onboarding', [OnboardingController::class, 'store'])->name('onboarding.store');
+
+    // 3. Halaman Peringatan Akun Dinonaktifkan
+    Route::get('/akun-dinonaktifkan', function (\Illuminate\Http\Request $request) {
+        $user = $request->user();
+        if (!$user || $user->isSuperAdmin() || $user->isActiveAccount()) {
+            return redirect()->route('dashboard');
+        }
+
+        $unitSppg = $user->getCachedUnitSppg();
+
+        return Inertia::render('Auth/AccountDeactivated', [
+            'user' => [
+                'nama' => $user->nama_lengkap ?: $user->nama,
+                'email' => $user->email,
+                'role' => $user->role,
+            ],
+            'unitNama' => $unitSppg?->nama,
+            'alasan' => $user->alasan_nonaktif,
+            'dinonaktifkanPada' => $user->dinonaktifkan_pada?->format('d M Y, H:i'),
+        ]);
+    })->name('account.deactivated');
+
+    // 4. Halaman Peringatan Masa Aktif Langganan Berakhir
+    Route::get('/langganan-berakhir', function (\Illuminate\Http\Request $request) {
+        $user = $request->user();
+        if (!$user || $user->isSuperAdmin()) {
+            return redirect()->route('dashboard');
+        }
+
+        if ($user->isGuest() && !$user->isPaymentVerified()) {
+            return redirect()->route('paket-langganan.index');
+        }
+
+        if ($user->isSubscriptionActive() && !$user->isGuest()) {
+            return $user->isProfileCompleted()
+                ? redirect()->route('dashboard')
+                : redirect()->route('onboarding.index');
+        }
+
+        $unitSppg = $user->getCachedUnitSppg();
+        $paketKey = $user->paket_langganan ?? \App\Models\User::PAKET_BASIC;
+        $daftarPaket = \App\Services\PaketLanggananService::getDaftarPaket();
+        $infoPaket = $daftarPaket[$paketKey] ?? ['nama' => ucfirst($paketKey)];
+        $trialDays = \App\Services\PaketLanggananService::getTrialDays();
+        $siklusLabel = match ($user->siklus_langganan) {
+            \App\Models\User::SIKLUS_TRIAL_3_HARI => "{$trialDays} Hari",
+            \App\Models\User::SIKLUS_TAHUNAN => 'Tahunan',
+            default => 'Bulanan',
+        };
+
+        return Inertia::render('Auth/SubscriptionExpired', [
+            'user' => [
+                'nama' => $user->nama_lengkap ?: $user->nama,
+                'email' => $user->email,
+                'role' => $user->role,
+            ],
+            'unitNama' => $unitSppg?->nama,
+            'paketNama' => $infoPaket['nama'] ?? ucfirst($paketKey),
+            'siklusLabel' => $siklusLabel,
+            'tglMulai' => $user->tgl_pembayaran?->format('d M Y, H:i'),
+            'tglBerakhir' => $user->tgl_berakhir_langganan?->format('d M Y, H:i'),
+        ]);
+    })->name('subscription.expired');
 });
 
 Route::middleware(['auth', 'verified', 'subscription.active'])->group(function () {
@@ -449,11 +513,23 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     // 1. Monitoring & Manajemen Pengguna
     Route::get('/pengguna', [PenggunaController::class, 'index'])->name('pengguna.index');
     Route::put('/pengguna/{user}/role', [PenggunaController::class, 'updateRole'])->name('pengguna.update-role');
+    Route::post('/pengguna/{user}/approve-subscription', [PenggunaController::class, 'approveSubscription'])->name('pengguna.approve-subscription');
+    Route::post('/pengguna/{user}/reject-subscription', [PenggunaController::class, 'rejectSubscription'])->name('pengguna.reject-subscription');
+    Route::patch('/pengguna/{user}/toggle-status', [PenggunaController::class, 'toggleStatus'])->name('pengguna.toggle-status');
     Route::post('/pengguna/{user}/verify-email', [PenggunaController::class, 'verifyEmailManual'])->name('pengguna.verify-email');
     Route::delete('/pengguna/{user}', [PenggunaController::class, 'destroy'])->name('pengguna.destroy');
 
     // 2. Pengaturan Sistem & Layanan Admin Panel
     Route::prefix('pengaturan')->name('pengaturan.')->group(function () {
+        // Pengaturan Paket Langganan Pengguna
+        Route::prefix('paket-langganan')->name('paket-langganan.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\Admin\PaketLanggananSettingController::class, 'index'])->name('index');
+            Route::get('/export', [\App\Http\Controllers\Admin\PaketLanggananSettingController::class, 'exportConfig'])->name('export');
+            Route::post('/import', [\App\Http\Controllers\Admin\PaketLanggananSettingController::class, 'importConfig'])->name('import');
+            Route::put('/', [\App\Http\Controllers\Admin\PaketLanggananSettingController::class, 'update'])->name('update');
+            Route::post('/reset', [\App\Http\Controllers\Admin\PaketLanggananSettingController::class, 'reset'])->name('reset');
+        });
+
         // Cadangkan & Pulihkan Sistem
         Route::prefix('cadangkan-pulihkan')->name('cadangkan-pulihkan.')->group(function () {
             Route::get('/', [BackupRestoreController::class, 'index'])->name('index');
@@ -471,15 +547,19 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         // Layanan Terpadu (Database, Storage, Mail, AI - Khusus Superadmin Platform)
         Route::prefix('layanan')->name('layanan.')->middleware('superadmin')->group(function () {
             Route::get('/', [\App\Http\Controllers\LayananController::class, 'index'])->name('index');
+            Route::get('/export', [\App\Http\Controllers\LayananController::class, 'exportConfig'])->name('export');
+            Route::post('/import', [\App\Http\Controllers\LayananController::class, 'importConfig'])->name('import');
             Route::post('/database', [\App\Http\Controllers\LayananController::class, 'updateDatabase'])->name('update-database');
             Route::post('/storage', [\App\Http\Controllers\LayananController::class, 'updateStorage'])->name('update-storage');
             Route::post('/mail', [\App\Http\Controllers\LayananController::class, 'updateMail'])->name('update-mail');
+            Route::post('/fatsecret', [\App\Http\Controllers\LayananController::class, 'updateFatsecret'])->name('update-fatsecret');
             Route::post('/ai',  [\App\Http\Controllers\LayananController::class, 'updateAi'])->name('update-ai');
             Route::post('/ai/test-koneksi', [\App\Http\Controllers\LayananController::class, 'testKoneksiAi'])->name('test-koneksi-ai');
             Route::post('/test-database', [\App\Http\Controllers\LayananController::class, 'testDatabase'])->name('test-database');
             Route::post('/test-storage', [\App\Http\Controllers\LayananController::class, 'testStorage'])->name('test-storage');
             Route::post('/test-mail', [\App\Http\Controllers\LayananController::class, 'testMail'])->name('test-mail');
             Route::post('/test-mail-template', [\App\Http\Controllers\LayananController::class, 'testMailTemplate'])->name('test-mail-template');
+            Route::post('/test-fatsecret', [\App\Http\Controllers\LayananController::class, 'testFatsecret'])->name('test-fatsecret');
         });
     });
 });

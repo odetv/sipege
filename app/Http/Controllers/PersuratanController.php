@@ -50,7 +50,13 @@ class PersuratanController extends Controller
 
     private function canManage(User $user): bool
     {
-        return $user->isTenantAdmin() || $user->isSuperAdmin();
+        if ($user->isTenantAdmin() || $user->isSuperAdmin() || $user->isMember()) {
+            return true;
+        }
+
+        $unitSppg = $user->getCachedUnitSppg();
+
+        return $unitSppg && (int) $unitSppg->user_id === (int) $user->id;
     }
 
     private function resolveUnit(User $user): array
@@ -305,23 +311,18 @@ class PersuratanController extends Controller
             ->orderBy('nama', 'asc')
             ->get(['id', 'nama', 'jabatan', 'no_telp']);
 
-        $kepalaSppg = Petugas::where('unit_sppg_id', $unitId)
-            ->where('status', 'Aktif')
-            ->where('jabatan', 'like', '%Kepala%')
-            ->orderBy('urutan', 'asc')
-            ->value('nama')
-            ?? $unitSppg?->nama_kepala
-            ?? $user->nama_lengkap
-            ?? $user->nama
-            ?? 'Kepala SPPG';
+        $pejabatSnap = $unitId ? \App\Services\MasterHistoryService::pejabatAsOf($unitId, Carbon::today()->toDateString()) : [];
 
-        $korlap = Petugas::where('unit_sppg_id', $unitId)
-            ->where('status', 'Aktif')
-            ->where(function ($q) {
-                $q->where('jabatan', 'like', '%Koordinator Lapangan%')
-                    ->orWhere('jabatan', 'like', '%Korlap%');
-            })
-            ->value('nama') ?? 'Koordinator Lapangan';
+        $kepalaSppg = !empty($pejabatSnap['kepala_sppg'])
+            ? $pejabatSnap['kepala_sppg']
+            : ($unitSppg?->nama_kepala
+                ?: ($user->nama_lengkap
+                ?: ($user->nama
+                ?: 'Kepala SPPG')));
+
+        $korlap = !empty($pejabatSnap['koordinator_lapangan'])
+            ? $pejabatSnap['koordinator_lapangan']
+            : 'Koordinator Lapangan';
 
         $userList = User::where('unit_sppg_id', $unitId)
             ->orderBy('nama', 'asc')

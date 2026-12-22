@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
+use App\Services\DatabaseConfigService;
 use App\Services\MailConfigService;
 use App\Services\StorageConfigService;
 
@@ -27,7 +28,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        if (!app()->runningUnitTests()) {
+            DatabaseConfigService::applyConfig();
+        }
     }
 
     /**
@@ -37,8 +40,10 @@ class AppServiceProvider extends ServiceProvider
     {
         Vite::prefetch(concurrency: 3);
 
-        MailConfigService::applyConfig();
-        StorageConfigService::applyConfig();
+        if (!app()->runningUnitTests()) {
+            MailConfigService::applyConfig();
+            StorageConfigService::applyConfig();
+        }
 
         Event::listen(MessageSent::class, function () {
             MailConfigService::recordSentEmail(config('mail.default', 'log'));

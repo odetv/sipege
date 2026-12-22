@@ -2,6 +2,7 @@
 import { ref, computed } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import {
     Landmark,
     CreditCard,
@@ -83,6 +84,8 @@ function copyToClipboard(text, id) {
     }, 2000);
 }
 
+const toast = useToast();
+
 function openTambahModal() {
     isEditing.value = false;
     editingId.value = null;
@@ -97,15 +100,11 @@ function openTambahModal() {
         is_utama: props.rekeningList.length === 0,
     };
     showModal.value = true;
-    formError.value = "";
 }
-
-const formError = ref("");
 
 function openEditModal(rek) {
     isEditing.value = true;
     editingId.value = rek.id;
-    formError.value = "";
     form.value = {
         jenis_bank: rek.jenis_bank || "BNI",
         nama_bank_lainnya: rek.nama_bank_lainnya || "",
@@ -121,10 +120,9 @@ function openEditModal(rek) {
 
 function submitForm() {
     if (!form.value.nama_rekening || !form.value.nomor_rekening) {
-        formError.value = "Nama rekening dan nomor rekening wajib diisi.";
+        toast.error("Nama rekening dan nomor rekening wajib diisi.");
         return;
     }
-    formError.value = "";
 
     isSubmitting.value = true;
 
@@ -437,12 +435,6 @@ function getBankBadgeStyle(bank) {
                 </div>
 
                 <form @submit.prevent="submitForm" class="space-y-4">
-                    <div
-                        v-if="formError"
-                        class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"
-                    >
-                        {{ formError }}
-                    </div>
                     <!-- Jenis Bank -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
@@ -481,7 +473,7 @@ function getBankBadgeStyle(bank) {
                             <input
                                 v-model="form.kantor_cabang"
                                 type="text"
-                                placeholder="Contoh: KCP Singaraja Sukasada"
+                                placeholder="Contoh: KCP Kota / Kabupaten"
                                 class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:ring-1 focus:ring-primary focus:border-primary"
                             />
                         </div>
@@ -496,7 +488,7 @@ function getBankBadgeStyle(bank) {
                             v-model="form.nama_rekening"
                             type="text"
                             required
-                            placeholder="Contoh: SPPG BULELENG SUKASADA TEGALLINGGAH"
+                            placeholder="Contoh: NAMA UNIT SPPG"
                             class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-900 focus:ring-1 focus:ring-primary focus:border-primary uppercase"
                         />
                     </div>

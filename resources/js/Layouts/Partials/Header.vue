@@ -193,10 +193,10 @@ function logout() {
                     :title="fullName"
                     aria-label="Menu Profil Akun"
                     :aria-expanded="isProfileMenuOpen"
-                    class="relative z-[9991] flex items-center gap-1.5 h-10 p-1 pr-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 shadow-2xs transition-colors cursor-pointer"
+                    class="relative z-[9991] flex items-center gap-1.5 h-10 p-1 pr-2.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 shadow-2xs transition-colors cursor-pointer"
                 >
                     <div
-                        class="h-8 w-8 rounded-lg bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0"
+                        class="h-8 w-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0"
                     >
                         {{ userInitials }}
                     </div>
@@ -225,7 +225,7 @@ function logout() {
                         <!-- Info Akun -->
                         <div class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
                             <div
-                                class="h-10 w-10 rounded-lg bg-blue-600 text-white font-bold text-sm flex items-center justify-center shrink-0"
+                                class="h-10 w-10 rounded-full bg-blue-600 text-white font-bold text-sm flex items-center justify-center shrink-0"
                             >
                                 {{ userInitials }}
                             </div>

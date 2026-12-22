@@ -130,7 +130,7 @@ const maxWidthClass = computed(() => {
             style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
         >
             <div
-                class="fixed inset-0 z-[99999] overflow-y-auto p-3 sm:p-5 lg:p-6 flex min-h-full items-center justify-center"
+                class="fixed inset-0 z-[99999] overflow-y-auto p-2.5 sm:p-5 lg:p-6 flex min-h-full items-center justify-center"
                 scroll-region
                 style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
             >
@@ -162,7 +162,7 @@ const maxWidthClass = computed(() => {
                         ref="panelRef"
                         tabindex="-1"
                         v-show="show"
-                        class="relative transform overflow-hidden rounded-2xl bg-white shadow-lg transition-all w-full max-w-[95vw] border border-slate-200 my-auto"
+                        class="relative transform overflow-x-hidden overflow-y-auto rounded-2xl bg-white shadow-lg transition-all w-full max-w-[95vw] max-h-[92dvh] border border-slate-200 my-auto"
                         :class="maxWidthClass"
                     >
                         <slot v-if="showSlot" />

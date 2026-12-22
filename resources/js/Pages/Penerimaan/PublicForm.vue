@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { Deferred, Head, router } from "@inertiajs/vue3";
 import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
+import { useToast } from "@/Services/toast";
 import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
 import {
     PackageCheck,
@@ -189,14 +190,13 @@ const formData = ref({
 const useCustomSupplier = ref(props.suppliersList.length === 0);
 const useCustomPenerima = ref(props.petugasList.length === 0);
 const isSubmitting = ref(false);
+const toast = useToast();
 const isCompressingQueue = ref(false);
 const queueCompressionPrompt = ref(null);
 const queueProgress = ref(null);
 const showCameraModal = ref(false);
 const cameraTargetRowUid = ref("");
 const nativeCameraRef = ref(null);
-const formError = ref("");
-const successMessage = ref("");
 const showRecentHistory = ref(false);
 
 const totalQueuedPhotos = computed(() =>
@@ -297,18 +297,17 @@ async function processRowRawFiles(row, rawFiles) {
             /\.(jpe?g|png|webp)$/i.test(f.name || ""),
     );
     if (!imageFiles.length) {
-        formError.value = "Harap pilih berkas gambar (JPG, PNG, atau WEBP).";
+        toast.warning("Harap pilih berkas gambar (JPG, PNG, atau WEBP).");
         return;
     }
 
     const currentCount = row.queuedPhotos?.length || 0;
     const remaining = Math.max(0, MAX_PENERIMAAN_PHOTOS - currentCount);
     if (remaining === 0) {
-        formError.value = `Maksimal ${MAX_PENERIMAAN_PHOTOS} foto untuk masing-masing barang.`;
+        toast.warning(`Maksimal ${MAX_PENERIMAAN_PHOTOS} foto untuk masing-masing barang.`);
         return;
     }
 
-    formError.value = "";
     const sliced = imageFiles.slice(0, remaining);
     const validFiles = sliced.filter((f) => f.size <= MAX_PHOTO_SIZE_BYTES);
     const oversizedFiles = sliced.filter((f) => f.size > MAX_PHOTO_SIZE_BYTES);
@@ -331,7 +330,6 @@ async function confirmCompressQueue() {
     }
 
     isCompressingQueue.value = true;
-    formError.value = "";
     const total = data.oversizedFiles.length;
     const startedAt = Date.now();
     try {
@@ -356,7 +354,7 @@ async function confirmCompressQueue() {
         pushValidFilesToRow(targetRow, [...data.validFiles, ...compressed]);
         queueCompressionPrompt.value = null;
     } catch (err) {
-        formError.value = err?.message || "Gagal mengompresi foto.";
+        toast.error(err?.message || "Gagal mengompresi foto.");
     } finally {
         isCompressingQueue.value = false;
         queueProgress.value = null;
@@ -416,13 +414,11 @@ async function onRowDrop(row, e) {
 
 // ─── SUBMIT PUBLIK ──────────────────────────────────────────────────────────
 async function submitPublicForm() {
-    formError.value = "";
-    successMessage.value = "";
     const d = formData.value;
     const rows = d.items || [];
 
     if (!rows.length) {
-        formError.value = "Minimal harus ada 1 bahan atau barang.";
+        toast.error("Minimal harus ada 1 bahan atau barang.");
         return;
     }
 
@@ -432,7 +428,7 @@ async function submitPublicForm() {
           d.supplier_nama.trim() ||
           "";
     if (!resolvedSupplierName) {
-        formError.value = "Supplier wajib dipilih atau diisi.";
+        toast.error("Supplier wajib dipilih atau diisi.");
         return;
     }
 
@@ -442,7 +438,7 @@ async function submitPublicForm() {
           d.penerima_nama.trim() ||
           "";
     if (!resolvedPenerimaName) {
-        formError.value = "Nama petugas penerima wajib dipilih atau diisi.";
+        toast.error("Nama petugas penerima wajib dipilih atau diisi.");
         return;
     }
 
@@ -450,23 +446,23 @@ async function submitPublicForm() {
         const row = rows[i];
         const prefix = rows.length > 1 ? `Barang #${i + 1}: ` : "";
         if (!row.nama_barang.trim()) {
-            formError.value = `${prefix}Nama bahan atau barang wajib diisi.`;
+            toast.error(`${prefix}Nama bahan atau barang wajib diisi.`);
             return;
         }
         if (!row.jumlah || Number(row.jumlah) <= 0) {
-            formError.value = `${prefix}Jumlah barang harus lebih dari 0.`;
+            toast.error(`${prefix}Jumlah barang harus lebih dari 0.`);
             return;
         }
         if (!row.satuan || !row.satuan.trim()) {
-            formError.value = `${prefix}Satuan wajib dipilih atau diisi.`;
+            toast.error(`${prefix}Satuan wajib dipilih atau diisi.`);
             return;
         }
         if (!row.kondisi) {
-            formError.value = `${prefix}Kondisi barang wajib dipilih.`;
+            toast.error(`${prefix}Kondisi barang wajib dipilih.`);
             return;
         }
         if (!row.queuedPhotos || row.queuedPhotos.length < MIN_PENERIMAAN_PHOTOS) {
-            formError.value = `${prefix}Wajib melampirkan minimal 1 foto bukti penerimaan.`;
+            toast.error(`${prefix}Wajib melampirkan minimal 1 foto bukti penerimaan.`);
             return;
         }
     }
@@ -513,7 +509,7 @@ async function submitPublicForm() {
         );
         if (!json?.success) throw new Error(json?.message || "Gagal mengirim penerimaan.");
 
-        successMessage.value = json.message || "Data penerimaan berhasil dikirim & tersimpan.";
+        toast.success(json.message || "Data penerimaan berhasil dikirim & tersimpan.");
         resetFormState();
         router.reload({ only: ["recentToday"], preserveScroll: true });
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -521,9 +517,9 @@ async function submitPublicForm() {
         const errs = err?.response?.data?.errors;
         if (errs) {
             const firstErr = Object.values(errs).flat()[0];
-            formError.value = firstErr || err.response?.data?.message || "Validasi gagal.";
+            toast.error(firstErr || err.response?.data?.message || "Validasi gagal.");
         } else {
-            formError.value = err?.response?.data?.message || err?.message || "Terjadi kesalahan saat mengirim.";
+            toast.error(err?.response?.data?.message || err?.message || "Terjadi kesalahan saat mengirim.");
         }
     } finally {
         isSubmitting.value = false;
@@ -636,34 +632,6 @@ onBeforeUnmount(() => {
 
         <!-- Konten Formulir -->
         <main class="max-w-3xl mx-auto px-3 sm:px-4 -mt-3 space-y-4">
-            <!-- Notifikasi Berhasil -->
-            <div
-                v-if="successMessage"
-                class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold flex items-center justify-between gap-2 shadow-sm"
-            >
-                <div class="flex items-center gap-2">
-                    <CheckCircle2 class="h-5 w-5 text-emerald-600 shrink-0" />
-                    <span>{{ successMessage }}</span>
-                </div>
-                <button type="button" @click="successMessage = ''" aria-label="Tutup pesan berhasil" class="text-emerald-700 cursor-pointer">
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
-
-            <!-- Alert Error -->
-            <div
-                v-if="formError"
-                class="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold flex items-start justify-between gap-2 shadow-sm"
-            >
-                <div class="flex items-start gap-2">
-                    <AlertTriangle class="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-                    <span>{{ formError }}</span>
-                </div>
-                <button type="button" @click="formError = ''" aria-label="Tutup pesan galat" class="text-rose-700 cursor-pointer shrink-0">
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
-
             <form @submit.prevent="submitPublicForm" class="space-y-4">
                 <!-- 1. INFORMASI PENERIMAAN -->
                 <div class="rounded-2xl bg-white border border-slate-200 shadow-xs p-3.5 sm:p-4 space-y-3">

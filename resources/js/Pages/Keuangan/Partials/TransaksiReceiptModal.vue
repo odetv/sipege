@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { useToast } from "@/Services/toast";
 import {
     X,
     Download,
@@ -147,11 +148,11 @@ const currentItem = computed(() => {
     return receiptList.value[currentIndex.value] || receiptList.value[0];
 });
 
+const toast = useToast();
 const kopConfig = ref(getActiveKopConfig());
 const lokasiKuitansi = ref("Lokasi Unit SPPG");
 const namaPengawasKeuangan = ref(props.defaultPengawasKeuangan || "Staf Pengawas Keuangan");
 const isGeneratingPdf = ref(false);
-const pdfErrorMessage = ref("");
 
 const handleKeydown = (e) => {
     if (e.key === "Escape" && isModalVisible.value) {
@@ -201,10 +202,9 @@ function getUraianPembayaran(row) {
 }
 
 async function downloadPdfKwitansi(singleOnly = false) {
-    pdfErrorMessage.value = "";
     const items = singleOnly && currentItem.value ? [currentItem.value] : receiptList.value;
     if (items.length === 0) {
-        pdfErrorMessage.value = "Tidak ada data transaksi untuk diunduh kuitansinya.";
+        toast.warning("Tidak ada data transaksi untuk diunduh kuitansinya.");
         return;
     }
 
@@ -244,32 +244,27 @@ async function downloadPdfKwitansi(singleOnly = false) {
             doc.setFontSize(11.5);
             doc.setTextColor(0, 0, 0);
             doc.text(
-                (kopConfig.value?.nama_instansi_1 || "SPPG BULELENG SUKASADA TEGALLINGGAH").toUpperCase(),
+                (kopConfig.value?.nama_instansi_1 || props.unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)").toUpperCase(),
                 105,
                 18.5,
                 { align: "center" }
             );
 
-            doc.setFontSize(10.5);
-            doc.text(
-                (kopConfig.value?.nama_instansi_2 || "YAYASAN PESANTREN MIFTAHUL ULUM").toUpperCase(),
-                105,
-                23.5,
-                { align: "center" }
-            );
+            const instansi2Pdf = (kopConfig.value?.nama_instansi_2 || props.unitSppg?.nama_yayasan || "").toUpperCase();
+            if (instansi2Pdf) {
+                doc.setFontSize(10.5);
+                doc.text(instansi2Pdf, 105, 23.5, { align: "center" });
+            }
 
             doc.setFont("times", "normal");
             doc.setFontSize(8.5);
             doc.setTextColor(30, 41, 59);
-            doc.text(
-                kopConfig.value?.alamat_lengkap ||
-                    "Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali",
-                105,
-                28,
-                { align: "center" }
-            );
+            const alamatPdf = kopConfig.value?.alamat_lengkap || props.unitSppg?.alamat_lengkap || "";
+            if (alamatPdf) {
+                doc.text(alamatPdf, 105, 28, { align: "center" });
+            }
 
-            const emailStr = kopConfig.value?.email ? `E-mail: ${kopConfig.value.email}` : "";
+            const emailStr = (kopConfig.value?.email || props.unitSppg?.email) ? `E-mail: ${kopConfig.value?.email || props.unitSppg?.email}` : "";
             if (emailStr) {
                 doc.text(emailStr, 105, 32, { align: "center" });
             }
@@ -311,7 +306,7 @@ async function downloadPdfKwitansi(singleOnly = false) {
             doc.text("ID SPPG : ", 62, curY);
             const idW = doc.getTextWidth("ID SPPG : ");
             doc.setFont("times", "bold");
-            doc.text(props.unitSppg?.id_sppg || "QQCV0LUG", 62 + idW, curY);
+            doc.text(props.unitSppg?.id_sppg || "-", 62 + idW, curY);
 
             // Baris 2: Uang Sejumlah
             curY += 10.5;
@@ -398,7 +393,7 @@ async function downloadPdfKwitansi(singleOnly = false) {
 
         doc.save(fileName);
     } catch (e) {
-        pdfErrorMessage.value = "Gagal mengunduh PDF kuitansi: " + (e?.message || "kesalahan tidak diketahui");
+        toast.error("Gagal mengunduh PDF kuitansi: " + (e?.message || "kesalahan tidak diketahui"));
     } finally {
         isGeneratingPdf.value = false;
     }
@@ -423,21 +418,21 @@ function printReceipt() {
                 @click="$emit('close')"
             ></div>
 
-            <div class="relative min-h-screen flex items-center justify-center p-3 sm:p-5">
+            <div class="relative min-h-[100dvh] flex items-center justify-center p-2 sm:p-5">
                 <div
-                    class="relative w-full max-w-4xl bg-white rounded-3xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
+                    class="relative w-full max-w-4xl bg-white rounded-2xl sm:rounded-3xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh]"
                     @click.stop
                 >
-                    <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 shrink-0">
-                        <div class="flex items-center gap-3">
-                            <div class="p-2.5 rounded-2xl bg-emerald-100 text-emerald-800 shadow-2xs">
-                                <Receipt class="h-6 w-6" aria-hidden="true" />
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-6 py-3 sm:py-4 border-b border-slate-200 bg-slate-50 shrink-0">
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div class="p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-emerald-100 text-emerald-800 shadow-2xs shrink-0">
+                                <Receipt class="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
                             </div>
-                            <div>
-                                <h1 id="transaksi-receipt-modal-title" class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+                            <div class="min-w-0">
+                                <h1 id="transaksi-receipt-modal-title" class="text-sm sm:text-lg font-bold text-slate-900 tracking-tight truncate">
                                     Kuitansi Pembayaran Transaksi Keuangan
                                 </h1>
-                                <p class="text-xs text-slate-600 font-medium">
+                                <p class="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
                                     Format resmi kuitansi tanda terima pengeluaran/pembiayaan SPPG
                                     <span v-if="receiptList.length > 1" class="font-bold text-emerald-700">
                                         ({{ receiptList.length }} Kuitansi)
@@ -446,7 +441,7 @@ function printReceipt() {
                             </div>
                         </div>
 
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                             <div v-if="receiptList.length > 1" class="flex items-center gap-1.5 mr-2 bg-white px-2 py-1 rounded-xl border border-slate-200 text-xs font-bold text-slate-700">
                                 <button
                                     type="button"
@@ -483,14 +478,6 @@ function printReceipt() {
                     </div>
 
                     <div class="p-4 sm:p-6 overflow-y-auto bg-slate-100 flex-1 space-y-4">
-                        <div
-                            v-if="pdfErrorMessage"
-                            role="alert"
-                            class="max-w-[760px] mx-auto px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
-                        >
-                            {{ pdfErrorMessage }}
-                        </div>
-
                         <div v-if="currentItem" class="max-w-[760px] mx-auto bg-white p-6 sm:p-10 rounded-2xl shadow-sm border border-slate-200 text-slate-900 font-serif relative">
                             <div class="relative text-center border-b-2 border-black pb-2 mb-6">
                                 <div class="absolute left-0 top-0">
@@ -500,14 +487,14 @@ function printReceipt() {
                                     <img :src="getResolvedLogoUrl('kop_kanan')" alt="Logo Kanan" width="56" height="56" class="h-14 w-14 object-contain" @error="$event.target.src = kopKananPlaceholder" />
                                 </div>
                                 <h2 class="font-bold text-sm sm:text-base uppercase tracking-wider text-black">
-                                    {{ kopConfig?.nama_instansi_1 || "SPPG BULELENG SUKASADA TEGALLINGGAH" }}
+                                    {{ kopConfig?.nama_instansi_1 || unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)" }}
                                 </h2>
-                                <h3 class="font-bold text-xs sm:text-sm uppercase tracking-wide text-black mt-0.5">
-                                    {{ kopConfig?.nama_instansi_2 || "YAYASAN PESANTREN MIFTAHUL ULUM" }}
+                                <h3 v-if="kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan" class="font-bold text-xs sm:text-sm uppercase tracking-wide text-black mt-0.5">
+                                    {{ kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan }}
                                 </h3>
-                                <p class="text-xs text-slate-700 mt-1 max-w-lg mx-auto font-sans">
-                                    {{ kopConfig?.alamat_lengkap || "Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali" }}
-                                    <span v-if="kopConfig?.email"> | E-mail: {{ kopConfig.email }}</span>
+                                <p v-if="kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || kopConfig?.email || unitSppg?.email" class="text-xs text-slate-700 mt-1 max-w-lg mx-auto font-sans">
+                                    {{ kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || "" }}
+                                    <span v-if="kopConfig?.email || unitSppg?.email"> | E-mail: {{ kopConfig?.email || unitSppg?.email }}</span>
                                 </p>
                             </div>
 
@@ -528,7 +515,7 @@ function printReceipt() {
                                     <div class="col-span-8 font-medium">
                                         Staf Pengawas Keuangan {{ fullSppgName }}
                                         <div class="text-[11px] font-sans font-bold text-slate-600 mt-0.5">
-                                            ID SPPG: <span class="text-slate-900">{{ unitSppg?.id_sppg || "QQCV0LUG" }}</span>
+                                            ID SPPG: <span class="text-slate-900">{{ unitSppg?.id_sppg || "-" }}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -581,18 +568,18 @@ function printReceipt() {
                     </div>
 
                     <!-- Footer Modal Actions -->
-                    <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 sm:px-6 py-4 border-t border-slate-200 bg-white shrink-0">
-                        <div class="flex items-center gap-2 w-full sm:w-auto">
-                            <span class="text-xs text-slate-600 font-semibold tabular-nums">
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-200 bg-white shrink-0">
+                        <div class="flex items-center justify-center sm:justify-start gap-2 w-full sm:w-auto">
+                            <span class="text-[11px] sm:text-xs text-slate-600 font-semibold tabular-nums">
                                 Total: {{ receiptList.length }} Kuitansi | {{ formatRupiah(receiptList.reduce((sum, r) => sum + (Number(r.nominal) || 0), 0)) }}
                             </span>
                         </div>
 
-                        <div class="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+                        <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto sm:justify-end">
                             <button
                                 type="button"
                                 @click="$emit('close')"
-                                class="h-10 px-4 text-xs font-semibold rounded-xl text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                class="w-full sm:w-auto h-9 sm:h-10 px-4 text-xs font-semibold rounded-xl border border-slate-200 sm:border-transparent text-slate-700 hover:bg-slate-100 cursor-pointer text-center"
                             >
                                 Tutup
                             </button>
@@ -601,21 +588,21 @@ function printReceipt() {
                                 type="button"
                                 @click="downloadPdfKwitansi(true)"
                                 :disabled="isGeneratingPdf"
-                                class="h-10 px-4 text-xs font-semibold rounded-xl border border-emerald-300 text-emerald-800 hover:bg-emerald-50 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto h-9 sm:h-10 px-4 text-xs font-semibold rounded-xl border border-emerald-300 text-emerald-800 hover:bg-emerald-50 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                                 title="Download hanya lembar yang sedang dilihat saat ini"
                             >
-                                <Download class="h-4 w-4" aria-hidden="true" />
+                                <Download class="h-4 w-4 shrink-0" aria-hidden="true" />
                                 <span>Unduh Lembar Ini (.pdf)</span>
                             </button>
                             <button
                                 type="button"
                                 @click="downloadPdfKwitansi(false)"
                                 :disabled="isGeneratingPdf"
-                                class="h-10 px-5 text-xs font-semibold rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto h-9 sm:h-10 px-5 text-xs font-semibold rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                             >
-                                <RefreshCw v-if="isGeneratingPdf" class="h-4 w-4 animate-spin" aria-hidden="true" />
-                                <Download v-else class="h-4 w-4" aria-hidden="true" />
-                                <span>{{ isGeneratingPdf ? 'Menyiapkan PDF...' : (receiptList.length > 1 ? `Unduh Semua Kuitansi (${receiptList.length} Hal PDF)` : 'Unduh Kuitansi (PDF)') }}</span>
+                                <RefreshCw v-if="isGeneratingPdf" class="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+                                <Download v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span class="truncate">{{ isGeneratingPdf ? 'Menyiapkan PDF...' : (receiptList.length > 1 ? `Unduh Semua (${receiptList.length} Hal PDF)` : 'Unduh Kuitansi (PDF)') }}</span>
                             </button>
                         </div>
                     </div>

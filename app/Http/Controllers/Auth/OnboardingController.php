@@ -21,6 +21,10 @@ class OnboardingController extends Controller
     {
         $user = $request->user();
 
+        if ($user->isGuest()) {
+            return redirect()->route('paket-langganan.index')->with('warning', 'Akun Guest tidak memiliki akses ke tahap onboarding. Silakan aktifkan paket langganan terlebih dahulu.');
+        }
+
         // 1. Cek apakah status pembayaran paket langganan sudah valid (Role Member)
         if (!$user->isPaymentVerified()) {
             return redirect()->route('paket-langganan.index')->with('warning', 'Silakan selesaikan pemilihan paket langganan terlebih dahulu.');
@@ -49,6 +53,10 @@ class OnboardingController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
+
+        if ($user->isGuest()) {
+            return redirect()->route('paket-langganan.index')->with('warning', 'Akun Guest tidak memiliki akses untuk menyimpan data onboarding.');
+        }
 
         if (!$user->isPaymentVerified()) {
             return redirect()->route('paket-langganan.index')->with('warning', 'Status pembayaran paket langganan belum terverifikasi.');
@@ -88,6 +96,8 @@ class OnboardingController extends Controller
             'id_sppg' => ['required', 'string', 'size:8', 'alpha_num', 'unique:unit_sppg,id_sppg'],
             'kode_sppg' => ['required', 'string', 'max:100'],
             'unit_nama' => ['required', 'string', 'max:255'],
+            'unit_email' => ['required', 'email', 'max:255'],
+            'nama_yayasan' => ['required', 'string', 'max:255'],
             'status' => ['required', 'in:Belum Operasional,Operasional,Suspend Ringan,Suspend Sedang,Suspend Berat,Suspend Permanen'],
             'tanggal_operasional' => ['nullable', 'date'],
             'unit_provinsi' => ['required', 'string', 'max:100'],
@@ -104,6 +114,9 @@ class OnboardingController extends Controller
             'telepon.regex' => 'Format nomor telepon tidak valid. Pastikan diawali dengan format Indonesia (62...).',
             'id_sppg.size' => 'ID SPPG harus tepat 8 digit karakter alfanumerik.',
             'id_sppg.unique' => 'ID SPPG ini sudah digunakan.',
+            'unit_email.required' => 'Email resmi unit SPPG wajib diisi.',
+            'unit_email.email' => 'Format email resmi unit SPPG tidak valid.',
+            'nama_yayasan.required' => 'Nama yayasan / mitra pengelola wajib diisi.',
             'tempat_lahir.regex' => 'Tempat lahir hanya boleh berupa huruf.',
         ]);
 
@@ -145,6 +158,8 @@ class OnboardingController extends Controller
                     'id_sppg' => strtoupper($request->id_sppg),
                     'kode_sppg' => $request->kode_sppg,
                     'nama' => $request->unit_nama,
+                    'email' => trim((string) $request->unit_email),
+                    'nama_yayasan' => trim((string) $request->nama_yayasan),
                     'status' => $request->status,
                     'tanggal_operasional' => $request->tanggal_operasional,
                     'provinsi' => $request->unit_provinsi,

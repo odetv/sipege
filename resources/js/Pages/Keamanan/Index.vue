@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { Deferred, Head, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useToast } from '@/Services/toast';
 import OperationalSkeleton from '@/Components/Skeletons/OperationalSkeleton.vue';
 import { useMediaSkeletonTracker } from '@/Services/mediaSkeletonState';
 import {
@@ -229,8 +230,8 @@ const form = ref({
     details: [],
 });
 
+const toast = useToast();
 const isSaving = ref(false);
-const saveSuccessMsg = ref('');
 
 // Inisialisasi daftar 24 Jam Patroli Siklus 06.00 s/d 06.00 WITA
 function init24JamDetails() {
@@ -442,8 +443,6 @@ const manualForm = ref({
     foto: null,
     existingFotoUrl: '',
 });
-const manualFormError = ref('');
-
 const activeFotoLightbox = ref({
     show: false,
     url: '',
@@ -457,7 +456,6 @@ function openFotoLightbox(url, title = 'Dokumentasi Foto Langsung Keamanan') {
 
 function openManualEdit(it, idx) {
     const defaultPet = props.petugasKeamanan[0] || null;
-    manualFormError.value = '';
     manualForm.value = {
         index: idx,
         jam: it.jam,
@@ -476,7 +474,6 @@ function openManualEdit(it, idx) {
     showManualEditModal.value = true;
 }
 
-const exportPdfAlert = ref('');
 const keamananConfirmAction = ref({
     show: false,
     title: '',
@@ -495,9 +492,8 @@ function executeKeamananConfirm() {
 }
 
 function fetchGpsForManual() {
-    manualFormError.value = '';
     if (!navigator.geolocation) {
-        manualFormError.value = 'Browser Anda tidak mendukung deteksi GPS.';
+        toast.error('Browser Anda tidak mendukung deteksi GPS.');
         return;
     }
     isLocatingModal.value = true;
@@ -509,20 +505,19 @@ function fetchGpsForManual() {
         },
         (err) => {
             isLocatingModal.value = false;
-            manualFormError.value = `Gagal mengambil GPS: ${err.message || 'Izin akses lokasi ditolak.'}`;
+            toast.error(`Gagal mengambil GPS: ${err.message || 'Izin akses lokasi ditolak.'}`);
         },
         { enableHighAccuracy: true, timeout: 8000 }
     );
 }
 
 function submitManualEdit() {
-    manualFormError.value = '';
     if (!manualForm.value.petugas_id) {
-        manualFormError.value = 'Pilih nama petugas yang bertugas jaga.';
+        toast.error('Pilih nama petugas yang bertugas jaga.');
         return;
     }
     if (!manualForm.value.foto && !manualForm.value.existingFotoUrl) {
-        manualFormError.value = 'Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB).';
+        toast.error('Dokumentasi foto langsung dari kamera wajib diambil (maks. 100 KB).');
         return;
     }
     isSavingManual.value = true;
@@ -550,7 +545,7 @@ function submitManualEdit() {
             },
             onError: (err) => {
                 isSavingManual.value = false;
-                manualFormError.value = Object.values(err)[0] || 'Gagal menyimpan laporan patroli.';
+                toast.error(Object.values(err)[0] || 'Gagal menyimpan laporan patroli.');
             },
         }
     );
@@ -738,16 +733,15 @@ async function downloadPdfByMode(mode) {
             shift: filterShift.value || '24 Jam',
         });
 
-        exportPdfAlert.value = '';
         if (mode === 'periode') {
             if (!selectedDownloadPeriodeId.value) {
-                exportPdfAlert.value = 'Silakan pilih periode terlebih dahulu.';
+                toast.warning('Silakan pilih periode terlebih dahulu.');
                 return;
             }
             params.set('periode_id', String(selectedDownloadPeriodeId.value));
         } else if (mode === 'rentang') {
             if (!downloadStartDate.value || !downloadEndDate.value) {
-                exportPdfAlert.value = 'Silakan pilih tanggal mulai dan tanggal selesai.';
+                toast.warning('Silakan pilih tanggal mulai dan tanggal selesai.');
                 return;
             }
             params.set('start_date', downloadStartDate.value);
@@ -781,7 +775,7 @@ async function downloadPdfByMode(mode) {
             },
         });
     } catch (err) {
-        exportPdfAlert.value = 'Terjadi kesalahan saat mengunduh PDF: ' + (err?.message || 'kesalahan sistem');
+        toast.error('Terjadi kesalahan saat mengunduh PDF: ' + (err?.message || 'kesalahan sistem'));
     } finally {
         isDownloadingPdf.value = false;
         pdfProgressLabel.value = '';
@@ -871,7 +865,6 @@ function onPetugasHeaderChange() {
 // Simpan Formulir Mutasi ke Database
 function submitForm() {
     isSaving.value = true;
-    saveSuccessMsg.value = '';
 
     const flatDetails = [];
     form.value.details.forEach((item) => {
@@ -905,10 +898,7 @@ function submitForm() {
             preserveScroll: true,
             onSuccess: () => {
                 isSaving.value = false;
-                saveSuccessMsg.value = 'Laporan Mutasi Keamanan 24 Jam berhasil disimpan ke database!';
-                setTimeout(() => {
-                    saveSuccessMsg.value = '';
-                }, 4000);
+                toast.success('Laporan Mutasi Keamanan 24 Jam berhasil disimpan ke database!');
             },
             onError: () => {
                 isSaving.value = false;
@@ -1361,12 +1351,6 @@ onBeforeUnmount(() => {
                             </button>
                         </div>
                     </div>
-                </div>
-
-                <!-- NOTIFIKASI SUKSES -->
-                <div v-if="saveSuccessMsg" class="mt-4 p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-xs text-emerald-900 font-bold flex items-center gap-2 animate-in fade-in">
-                    <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
-                    <span>{{ saveSuccessMsg }}</span>
                 </div>
 
                 <!-- 2 KOTAK LINK PUBLIK RESMI SPPG (FORMULIR INPUT & LIVE MONITORING) - Clean White Cards -->
@@ -3524,10 +3508,6 @@ onBeforeUnmount(() => {
 
                     <!-- Body -->
                     <div class="p-5 overflow-y-auto space-y-3.5 text-xs">
-                        <div v-if="manualFormError" class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-bold text-[11px] flex items-center gap-1.5">
-                            <AlertTriangle class="h-4 w-4 shrink-0" />
-                            <span>{{ manualFormError }}</span>
-                        </div>
                         <!-- Petugas Jaga -->
                         <div>
                             <label class="block font-bold text-slate-700 mb-1">
@@ -3680,12 +3660,12 @@ onBeforeUnmount(() => {
                 aria-modal="true"
                 aria-labelledby="keamanan-download-modal-title"
                 @keydown.esc="!isDownloadingPdf && (showDownloadModal = false)"
-                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/60"
+                class="fixed inset-0 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto bg-slate-950/60"
                 style="z-index: 100005;"
                 @click.self="!isDownloadingPdf && (showDownloadModal = false)"
             >
-                <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
-                    <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <div class="w-full max-w-md max-h-[92dvh] flex flex-col bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden my-auto">
+                    <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
                         <div class="flex items-center gap-2.5">
                             <Download class="h-4 w-4 text-rose-300 shrink-0" aria-hidden="true" />
                             <div>
@@ -3703,14 +3683,7 @@ onBeforeUnmount(() => {
                         </button>
                     </div>
 
-                    <div class="p-5 space-y-4">
-                        <div
-                            v-if="exportPdfAlert"
-                            role="alert"
-                            class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
-                        >
-                            {{ exportPdfAlert }}
-                        </div>
+                    <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
                         <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
                             <button
                                 type="button"
@@ -3744,8 +3717,12 @@ onBeforeUnmount(() => {
                             </label>
                             <select
                                 v-model="selectedDownloadPeriodeId"
-                                class="w-full rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 px-3 py-2.5 focus:border-rose-500 focus:ring-rose-500"
+                                :disabled="!props.periodeList.length"
+                                class="w-full rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 px-3 py-2.5 focus:border-rose-500 focus:ring-rose-500 disabled:bg-slate-100 disabled:text-slate-500"
                             >
+                                <option v-if="!props.periodeList.length" value="" disabled>
+                                    Belum ada periode
+                                </option>
                                 <option
                                     v-for="p in props.periodeList"
                                     :key="p.id"
@@ -3781,12 +3758,12 @@ onBeforeUnmount(() => {
                             </p>
                         </div>
 
-                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
                             <button
                                 type="button"
                                 @click="showDownloadModal = false"
                                 :disabled="isDownloadingPdf"
-                                class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer disabled:opacity-50 text-center"
                             >
                                 Batal
                             </button>
@@ -3794,7 +3771,7 @@ onBeforeUnmount(() => {
                                 type="button"
                                 @click="downloadPdfByMode(downloadModalMode)"
                                 :disabled="isDownloadingPdf || (downloadModalMode === 'periode' && !selectedDownloadPeriodeId)"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 cursor-pointer shadow-2xs disabled:opacity-50"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 cursor-pointer shadow-2xs disabled:opacity-50"
                             >
                                 <Download class="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>{{ isDownloadingPdf ? (pdfProgressLabel || 'Menyiapkan...') : 'Unduh PDF' }}</span>

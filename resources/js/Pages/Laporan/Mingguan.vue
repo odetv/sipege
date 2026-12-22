@@ -2,6 +2,7 @@
 import { ref, computed, watch, onUnmounted } from "vue";
 import { Deferred, Head, Link, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
 import Button from "@/Components/ui/Button.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
@@ -107,12 +108,12 @@ const initialMatchedPeriode = findMatchingPeriode(
 const filterStartDate = ref(props.startDate || "");
 const filterEndDate = ref(props.endDate || "");
 const filterMode = ref(initialMatchedPeriode ? "periode" : "rentang");
+const toast = useToast();
 const filterPeriodeId = ref(
     initialMatchedPeriode ? String(initialMatchedPeriode.id) : "",
 );
 const filterIsAllTime = ref(false);
 const isLoadingRange = ref(false);
-const rangeError = ref("");
 
 watch(
     () => [props.startDate, props.endDate],
@@ -136,7 +137,6 @@ function navigateToRange(s, e) {
     if (!s || !e) return;
     if (s === props.startDate && e === props.endDate) return;
     isLoadingRange.value = true;
-    rangeError.value = "";
     router.get(
         route("laporan.laporan-mingguan"),
         { start_date: s, end_date: e },
@@ -153,8 +153,7 @@ function navigateToRange(s, e) {
             preserveState: true,
             preserveScroll: true,
             onError: () => {
-                rangeError.value =
-                    "Gagal memuat data rentang tanggal/periode. Silakan coba lagi.";
+                toast.error("Gagal memuat data rentang tanggal/periode. Silakan coba lagi.");
             },
             onFinish: () => {
                 isLoadingRange.value = false;
@@ -193,13 +192,13 @@ const namaSppgDb = computed(() => {
     return (
         props.unitSppg?.nama ||
         props.kopConfig?.nama_unit ||
-        "SPPG Buleleng Sukasada Tegallinggah"
+        "Unit SPPG"
     );
 });
 
 const kabupatenSppg = computed(() => {
     return (
-        props.unitSppg?.kabupaten || props.kopConfig?.kabupaten || "Buleleng"
+        props.unitSppg?.kabupaten || props.kopConfig?.kabupaten || "-"
     );
 });
 
@@ -536,8 +535,6 @@ function resetNaskahDefault() {
 // =========================================================================
 // STATUS KELENGKAPAN & KOMPRESI MASSAL DOKUMENTASI FOTO WORK ORDER
 // =========================================================================
-const uploadError = ref("");
-const uploadSuccess = ref("");
 const isCompressingAllStored = ref(false);
 const storedCompressionModal = ref(false);
 const batchCompressProgress = ref(null);
@@ -574,8 +571,6 @@ async function handleCompressAllStoredPhotos() {
     )
         return;
     isCompressingAllStored.value = true;
-    uploadError.value = "";
-    uploadSuccess.value = "";
 
     const targets = [...oversizedStoredPhotos.value];
     const total = targets.length;
@@ -611,12 +606,13 @@ async function handleCompressAllStoredPhotos() {
             };
         }
         storedCompressionModal.value = false;
-        uploadSuccess.value = `${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} menjadi ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`;
+        toast.success(`${successCount} foto tersimpan berhasil dikompresi (${formatFileSize(totalBefore)} menjadi ${formatFileSize(totalAfter)}) untuk menghemat ruang penyimpanan.`);
     } catch (err) {
-        uploadError.value =
+        toast.error(
             err?.response?.data?.message ||
             err?.message ||
-            "Sebagian foto gagal dikompresi.";
+            "Sebagian foto gagal dikompresi."
+        );
     } finally {
         isCompressingAllStored.value = false;
         batchCompressProgress.value = null;
@@ -629,7 +625,6 @@ async function handleCompressAllStoredPhotos() {
 const isGeneratingPdf = ref(false);
 const pdfPreviewUrl = ref("");
 const pdfFilename = ref("");
-const pdfError = ref("");
 
 function revokePreviewUrl() {
     if (pdfPreviewUrl.value) {
@@ -709,7 +704,6 @@ async function handlePreviewPdf() {
     if (!confirmed) return;
 
     isGeneratingPdf.value = true;
-    pdfError.value = "";
     try {
         revokePreviewUrl();
         const result = await buildPdfResult({ requireCompletePhotos: false });
@@ -718,7 +712,7 @@ async function handlePreviewPdf() {
         pdfFilename.value = result.filename;
         activeTab.value = "preview";
     } catch (err) {
-        pdfError.value = err?.message || "Gagal membuat pratinjau PDF.";
+        toast.error(err?.message || "Gagal membuat pratinjau PDF.");
     } finally {
         isGeneratingPdf.value = false;
     }
@@ -729,7 +723,6 @@ async function handleDownloadPdf() {
     if (!confirmed) return;
 
     isGeneratingPdf.value = true;
-    pdfError.value = "";
     try {
         const result = await buildPdfResult({ requireCompletePhotos: true });
         if (!result) return;
@@ -738,8 +731,7 @@ async function handleDownloadPdf() {
         pdfFilename.value = result.filename;
         result.save();
     } catch (err) {
-        pdfError.value =
-            err?.message || "Gagal mengunduh PDF Laporan Mingguan.";
+        toast.error(err?.message || "Gagal mengunduh PDF Laporan Mingguan.");
     } finally {
         isGeneratingPdf.value = false;
     }
@@ -1054,37 +1046,11 @@ async function handleDownloadPdf() {
 
             <!-- ALERTS -->
             <div
-                v-if="uploadSuccess && !uploadError"
-                class="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs font-semibold text-emerald-800 flex items-center justify-between gap-2"
-            >
-                <div class="flex items-center gap-2 min-w-0">
-                    <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
-                    <span>{{ uploadSuccess }}</span>
-                </div>
-                <button
-                    type="button"
-                    @click="uploadSuccess = ''"
-                    aria-label="Tutup pesan berhasil unggah"
-                    class="text-emerald-700 hover:text-emerald-900 cursor-pointer shrink-0"
-                >
-                    <X class="h-3.5 w-3.5" />
-                </button>
-            </div>
-
-            <div
                 v-if="isLoadingRange"
                 class="rounded-xl bg-blue-50 border border-blue-200 px-3.5 py-2.5 text-xs font-bold text-blue-800 flex items-center gap-2"
             >
                 <Loader2 class="h-4 w-4 animate-spin text-blue-600 shrink-0" />
                 <span>Memuat data periode &amp; Work Order...</span>
-            </div>
-
-            <div
-                v-if="pdfError || uploadError || rangeError"
-                class="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs font-semibold text-rose-700 flex items-center gap-2"
-            >
-                <AlertTriangle class="h-4 w-4 shrink-0" />
-                <span>{{ rangeError || pdfError || uploadError }}</span>
             </div>
 
             <div

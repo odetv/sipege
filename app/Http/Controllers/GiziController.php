@@ -1003,9 +1003,11 @@ class GiziController extends Controller
             }
 
             $pejabatSppg = [
-                'kepala_sppg' => !empty($pejabatHistory['kepala_sppg']) ? $pejabatHistory['kepala_sppg'] : ($unitSppg?->nama_kepala ?? ''),
+                'kepala_sppg' => !empty($pejabatHistory['kepala_sppg'])
+                    ? $pejabatHistory['kepala_sppg']
+                    : ($unitSppg?->nama_kepala ?: ($user?->nama_lengkap ?: ($user?->nama ?: ''))),
                 'pengawas_gizi' => $pejabatHistory['pengawas_gizi'] ?? '',
-                'kota' => $unitSppg?->kabupaten ?? 'Buleleng',
+                'kota' => $unitSppg?->kabupaten ?: ($unitSppg?->kecamatan ?: ''),
             ];
 
             return $memoGizi = [

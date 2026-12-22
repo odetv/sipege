@@ -1999,7 +1999,7 @@ class KelompokPenerimaManfaatController extends Controller
                             'nama_pic' => $pos->nama_pic ?: 'Kader Posyandu',
                             'telepon_pic' => $pos->telepon_pic ?: '',
                             'email_pic' => $pos->email_pic ?: '',
-                            'desa_kelurahan' => $pos->desa_kelurahan ?: 'Tegallinggah',
+                            'desa_kelurahan' => $pos->desa_kelurahan ?: ($unitSppg?->desa_kelurahan ?: '-'),
                             'total_penerima' => $pPm,
                             'persentase_pm' => round($persentase, 1),
                             'hari_distribusi' => $pDays,

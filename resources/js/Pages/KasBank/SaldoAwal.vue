@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import {
     Wallet,
     CheckCircle2,
@@ -56,11 +57,10 @@ function formatTanggalIndo(dateStr) {
     });
 }
 
+const toast = useToast();
 // ─── STATE SALDO AWAL (TETAPKAN BARU) ───
 const showSaldoAwalConfirmModal = ref(false);
 const isSubmittingSaldoAwal = ref(false);
-const saldoAwalFormError = ref("");
-const editSaldoAwalError = ref("");
 
 const saldoAwalForm = ref({
     tanggal: getTodayStr(),
@@ -83,10 +83,9 @@ function onSaldoAwalNominalInput(e) {
 
 function openSaldoAwalConfirm() {
     if (!saldoAwalForm.value.nominal || Number(saldoAwalForm.value.nominal) < 0) {
-        saldoAwalFormError.value = "Silakan masukkan nominal saldo awal yang valid.";
+        toast.error("Silakan masukkan nominal saldo awal yang valid.");
         return;
     }
-    saldoAwalFormError.value = "";
     showSaldoAwalConfirmModal.value = true;
 }
 
@@ -131,7 +130,6 @@ function openEditSaldoAwal() {
         nominalDisplay: nom ? "Rp " + nom.toLocaleString("id-ID") : "",
         keterangan: props.saldoAwal.keterangan || "Saldo Awal Kas / Bank Unit SPPG",
     };
-    editSaldoAwalError.value = "";
     showEditSaldoAwalModal.value = true;
 }
 
@@ -149,10 +147,9 @@ function onEditSaldoAwalNominalInput(e) {
 
 function submitUpdateSaldoAwal() {
     if (!editSaldoAwalForm.value.nominal || Number(editSaldoAwalForm.value.nominal) < 0) {
-        editSaldoAwalError.value = "Nominal saldo awal wajib diisi.";
+        toast.error("Nominal saldo awal wajib diisi.");
         return;
     }
-    editSaldoAwalError.value = "";
 
     isSubmittingEditSaldoAwal.value = true;
     router.put(
@@ -349,13 +346,6 @@ function executeTarikSaldoAwal() {
                             />
                         </div>
 
-                        <div
-                            v-if="saldoAwalFormError"
-                            class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"
-                        >
-                            {{ saldoAwalFormError }}
-                        </div>
-
                         <div class="flex items-center justify-end pt-2">
                             <button
                                 type="submit"
@@ -467,12 +457,6 @@ function executeTarikSaldoAwal() {
                 </div>
 
                 <form @submit.prevent="submitUpdateSaldoAwal" class="space-y-4">
-                    <div
-                        v-if="editSaldoAwalError"
-                        class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"
-                    >
-                        {{ editSaldoAwalError }}
-                    </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">
                             Tanggal Saldo Awal <span class="text-rose-500">*</span>

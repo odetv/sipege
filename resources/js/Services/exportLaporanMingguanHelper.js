@@ -248,7 +248,7 @@ export function buildSasaranSummary(kelompokList = [], unitSppg = null) {
     };
 
     const kecamatanText =
-        kecList.length > 0 ? kecList.join(", ") : unitSppg?.kecamatan || "Sukasada";
+        kecList.length > 0 ? kecList.join(", ") : unitSppg?.kecamatan || "-";
 
     return {
         allList: mapped,
@@ -891,7 +891,7 @@ export async function generateLaporanMingguanPdf({
     const namaSppgDb =
         unitSppg?.nama ||
         kopConfig?.nama_unit ||
-        "SPPG BULELENG SUKASADA TEGALLINGGAH";
+        "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)";
     const namaSppgUpper = String(namaSppgDb).toUpperCase();
 
     const periodeText = formatRentangPeriode(startDate, endDate);

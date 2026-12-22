@@ -699,7 +699,7 @@ class MasterHistoryService
 
         $findByRole = function (array $keywords) use ($list) {
             return $list->first(function ($p) use ($keywords) {
-                $jab = strtolower((string) ($p->jabatan ?? ''));
+                $jab = str_replace('_', ' ', strtolower((string) ($p->jabatan ?? '')));
                 foreach ($keywords as $kw) {
                     if (str_contains($jab, strtolower($kw))) {
                         return true;
@@ -714,8 +714,15 @@ class MasterHistoryService
         $gizi = $findByRole(['pengawas gizi', 'ahli gizi', 'plog', 'gizi']);
         $korlap = $findByRole(['koordinator lapangan', 'asisten lapangan', 'koordinator']);
 
+        $kepalaNama = $kepala?->nama ?? '';
+        if ($kepalaNama === '') {
+            $unit = \App\Models\UnitSppg::with('user:id,nama,gelar_depan,gelar_belakang')->find($unitId);
+            $kepalaNama = $unit?->nama_kepala
+                ?: ($unit?->user?->nama_lengkap ?: ($unit?->user?->nama ?: ''));
+        }
+
         return [
-            'kepala_sppg' => $kepala?->nama ?? '',
+            'kepala_sppg' => $kepalaNama,
             'pengawas_keuangan' => $keuangan?->nama ?? '',
             'pengawas_gizi' => $gizi?->nama ?? '',
             'koordinator_lapangan' => $korlap?->nama ?? '',

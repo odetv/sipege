@@ -33,6 +33,21 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
+        $user = $request->user();
+        if ($user && !$user->isSuperAdmin()) {
+            if (!$user->isActiveAccount()) {
+                return redirect()->route('account.deactivated');
+            }
+
+            if ($user->isGuest()) {
+                return redirect()->route('paket-langganan.index');
+            }
+
+            if ($user->isPaymentVerified() && !$user->isSubscriptionActive()) {
+                return redirect()->route('subscription.expired');
+            }
+        }
+
         return redirect()->intended(route('dashboard', absolute: false));
     }
 

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { router, useForm } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -690,15 +691,13 @@ const unassignedSupplierCount = computed(() => {
     return formSupplierItems.items.filter((it) => !it.supplier_id || !it.jenis_transaksi).length;
 });
 
-const supplierAlert = ref("");
-const verifikasiAlert = ref("");
+const toast = useToast();
 
 function submitSupplierAssignment(andProceedToTransaksi = false) {
-    supplierAlert.value = "";
     if (!editingSupplierPo.value) return;
 
     if (andProceedToTransaksi && !isAllSupplierRowsFilled.value) {
-        supplierAlert.value = "Seluruh baris bahan wajib ditentukan Supplier Rekanan dan Jenis Transaksinya sebelum diterbitkan ke Transaksi.";
+        toast.error("Seluruh baris bahan wajib ditentukan Supplier Rekanan dan Jenis Transaksinya sebelum diterbitkan ke Transaksi.");
         return;
     }
 
@@ -777,10 +776,9 @@ function approveVerificationAndProceedToSupplier() {
 
 // Aksi 3: Tolak PO
 function rejectPo() {
-    verifikasiAlert.value = "";
     if (!selectedPo.value) return;
     if (!selectedPo.value.catatan && !inputCatatanBaru.value.trim()) {
-        verifikasiAlert.value = "Harap masukkan catatan/alasan penolakan agar Tim Gizi dapat melakukan perbaikan.";
+        toast.error("Harap masukkan catatan/alasan penolakan agar Tim Gizi dapat melakukan perbaikan.");
         return;
     }
     isProcessing.value = true;
@@ -1338,13 +1336,6 @@ function rejectPo() {
                 </div>
 
                 <div class="p-5 sm:p-6 space-y-6 overflow-y-auto flex-1 min-w-0 max-w-full">
-                    <div
-                        v-if="verifikasiAlert"
-                        role="alert"
-                        class="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
-                    >
-                        {{ verifikasiAlert }}
-                    </div>
                     <!-- Banner Info Mode -->
                     <div
                         v-if="!isReadOnlyMode"
@@ -2442,14 +2433,6 @@ function rejectPo() {
                 </div>
 
                 <div class="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
-                    <div
-                        v-if="supplierAlert"
-                        role="alert"
-                        class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
-                    >
-                        {{ supplierAlert }}
-                    </div>
-
                     <div
                         v-if="!isAllSupplierRowsFilled"
                         class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900"

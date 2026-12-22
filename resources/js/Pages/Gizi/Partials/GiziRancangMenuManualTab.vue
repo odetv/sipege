@@ -63,6 +63,7 @@ import {
 } from "@/Services/penerimaManfaatConfig";
 import WorkOrderManualEditModal from "@/Pages/WorkOrder/Partials/WorkOrderManualEditModal.vue";
 import GiziPasteModal from "@/Components/GiziPasteModal.vue";
+import { useToast } from "@/Services/toast";
 import {
     handleNutritionPasteEvent,
     quickPasteNutritionFromClipboard,
@@ -369,31 +370,13 @@ const activeTabGiziFormula = ref("normal"); // 'normal' | 'alergi'
 const selectedAlergiFormulaTab = ref("");
 
 const isSubmitting = ref(false);
-const showSubmitSuccessAlert = ref(false);
-const submitAlertMessage = ref("");
-const showSubmitErrorAlert = ref(false);
-const submitErrorMessage = ref("");
-let submitErrorTimer = null;
-let submitSuccessTimer = null;
 
 function triggerSubmitSuccess(msg) {
-    submitAlertMessage.value = msg;
-    showSubmitSuccessAlert.value = true;
-    showSubmitErrorAlert.value = false;
-    if (submitSuccessTimer) clearTimeout(submitSuccessTimer);
-    submitSuccessTimer = setTimeout(() => {
-        showSubmitSuccessAlert.value = false;
-    }, 4500);
+    toast.success(msg);
 }
 
 function triggerSubmitError(msg, shouldScroll = false) {
-    submitErrorMessage.value = msg;
-    showSubmitErrorAlert.value = true;
-    showSubmitSuccessAlert.value = false;
-    if (submitErrorTimer) clearTimeout(submitErrorTimer);
-    submitErrorTimer = setTimeout(() => {
-        showSubmitErrorAlert.value = false;
-    }, 6000);
+    toast.error(msg);
     if (shouldScroll) {
         scrollToFirstError();
     }
@@ -782,18 +765,13 @@ function removeSubMenu(index) {
     subMenuAlergi.value = newAlergi;
 }
 
+const toast = useToast();
 // State & Method Tempel (Paste) List Sub Menu
 const showModalPasteSubMenu = ref(false);
 const pasteModalInputText = ref("");
-const pasteToastMessage = ref("");
-let pasteToastTimer = null;
 
 function triggerPasteToast(msg) {
-    pasteToastMessage.value = msg;
-    if (pasteToastTimer) clearTimeout(pasteToastTimer);
-    pasteToastTimer = setTimeout(() => {
-        pasteToastMessage.value = "";
-    }, 3500);
+    toast.success(msg);
 }
 
 function parsePastedSubMenuText(text) {
@@ -3733,43 +3711,6 @@ onUnmounted(() => {
 
 <template>
     <div class="space-y-6">
-        <!-- Global Alert Notifikasi Sukses / Error -->
-        <div
-            v-if="showSubmitSuccessAlert"
-            class="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold flex items-center justify-between gap-2 shadow-2xs animate-in fade-in"
-        >
-            <div class="flex items-center gap-2">
-                <CheckCircle2 class="h-5 w-5 text-emerald-600 shrink-0" />
-                <span>{{ submitAlertMessage }}</span>
-            </div>
-            <button
-                type="button"
-                aria-label="Tutup notifikasi berhasil"
-                @click="showSubmitSuccessAlert = false"
-                class="p-1.5 rounded-lg text-emerald-700 hover:text-emerald-900 cursor-pointer"
-            >
-                <X class="h-4 w-4" aria-hidden="true" />
-            </button>
-        </div>
-
-        <div
-            v-if="showSubmitErrorAlert"
-            class="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-bold flex items-center justify-between gap-2 shadow-2xs"
-        >
-            <div class="flex items-center gap-2">
-                <AlertCircle class="h-5 w-5 text-rose-600 shrink-0" aria-hidden="true" />
-                <span>{{ submitErrorMessage }}</span>
-            </div>
-            <button
-                type="button"
-                aria-label="Tutup notifikasi error"
-                @click="showSubmitErrorAlert = false"
-                class="p-1.5 rounded-lg text-rose-700 hover:text-rose-900 cursor-pointer"
-            >
-                <X class="h-4 w-4" aria-hidden="true" />
-            </button>
-        </div>
-
         <div v-if="!hasActiveManualWo" class="space-y-6">
             <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-2xs space-y-5">
                 <div class="flex items-center justify-between flex-wrap gap-3">

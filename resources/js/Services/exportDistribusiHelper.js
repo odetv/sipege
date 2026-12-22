@@ -192,22 +192,23 @@ function applyKopSurat(sheet, maxCols, logoBgnId, logoYayasanId, unitSppg = null
     sheet.getRow(4).height = 15;
 
     sheet.mergeCells(`A1:${lastColLetter}1`);
-    sheet.getCell('A1').value = kopConfig?.nama_instansi_1 || 'SPPG BULELENG SUKASADA TEGALLINGGAH';
+    sheet.getCell('A1').value = (kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase();
     sheet.getCell('A1').font = { name: 'Arial', size: 13, bold: true };
     sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A2:${lastColLetter}2`);
-    sheet.getCell('A2').value = kopConfig?.nama_instansi_2 || 'YAYASAN PESANTREN MIFTAHUL ULUM';
+    sheet.getCell('A2').value = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
     sheet.getCell('A2').font = { name: 'Arial', size: 12, bold: true };
     sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A3:${lastColLetter}3`);
-    sheet.getCell('A3').value = kopConfig?.alamat_lengkap || 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali';
+    sheet.getCell('A3').value = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
     sheet.getCell('A3').font = { name: 'Arial', size: 9 };
     sheet.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A4:${lastColLetter}4`);
-    sheet.getCell('A4').value = `E-mail: ${kopConfig?.email || 'sppgsukasadategallinggah@gmail.com'}`;
+    const resolvedEmail = kopConfig?.email || unitSppg?.email || '';
+    sheet.getCell('A4').value = resolvedEmail ? `E-mail: ${resolvedEmail}` : '';
     sheet.getCell('A4').font = { name: 'Arial', size: 9, italic: true };
     sheet.getCell('A4').alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -264,7 +265,7 @@ export async function downloadRekapDistribusiExcel({
     if (!confirmed) return false;
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'SIPEGE SPPG Buleleng';
+    workbook.creator = unitSppg?.nama ? `SIPEGE - ${unitSppg.nama}` : 'SIPEGE SPPG';
     workbook.created = new Date();
 
     let logoBgnId = null;
@@ -859,7 +860,7 @@ export async function downloadBukuTandaTerimaDistribusiHarianExcel({
     if (!confirmed) return false;
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'SIPEGE SPPG Buleleng';
+    workbook.creator = unitSppg?.nama ? `SIPEGE - ${unitSppg.nama}` : 'SIPEGE SPPG';
     workbook.created = new Date();
 
     let logoBgnId = null;
@@ -981,7 +982,7 @@ export async function downloadBukuTandaTerimaDistribusiHarianExcel({
 
         const komponenText = `PM Sekolah: ${getKomponenSekolahLabel(komponenSekolah)}`;
         const rSub = sheet.addRow([
-            `Unit: ${unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah'} | Hari & Tanggal: ${dayName ? dayName + ', ' : ''}${formatTanggalIndo(dt.dateStr)} | ${periodeNama} | ${komponenText}${woText}`
+            `Unit: ${unitSppg?.nama || 'SPPG'} | Hari & Tanggal: ${dayName ? dayName + ', ' : ''}${formatTanggalIndo(dt.dateStr)} | ${periodeNama} | ${komponenText}${woText}`
         ]);
         sheet.mergeCells(`A${rSub.number}:K${rSub.number}`);
         rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
@@ -1294,20 +1295,27 @@ export async function downloadBuktiDistribusiPdf({
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(10.5);
         doc.setTextColor(15, 23, 42);
-        doc.text(kopConfig?.nama_instansi_1 || 'SPPG BULELENG SUKASADA TEGALLINGGAH', 105, 21, { align: 'center' });
+        doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 105, 21, { align: 'center' });
 
         doc.setFontSize(9);
         doc.setTextColor(30, 41, 59);
-        doc.text(kopConfig?.nama_instansi_2 || 'YAYASAN PESANTREN MIFTAHUL ULUM', 105, 25.5, { align: 'center' });
+        if (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan) {
+            doc.text((kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase(), 105, 25.5, { align: 'center' });
+        }
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7);
         doc.setTextColor(71, 85, 105);
-        doc.text(kopConfig?.alamat_lengkap || 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali', 105, 29.5, { align: 'center' });
+        if (kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap) {
+            doc.text(kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '', 105, 29.5, { align: 'center' });
+        }
 
         doc.setFont('helvetica', 'italic');
         doc.setTextColor(100, 116, 139);
-        doc.text(`E-mail: ${kopConfig?.email || 'sppgsukasadategallinggah@gmail.com'}`, 105, 33.5, { align: 'center' });
+        const pdfEmail = kopConfig?.email || unitSppg?.email || '';
+        if (pdfEmail) {
+            doc.text(`E-mail: ${pdfEmail}`, 105, 33.5, { align: 'center' });
+        }
 
         // Garis Pembatas Kop
         doc.setDrawColor(15, 23, 42);
@@ -1380,14 +1388,14 @@ export async function downloadBuktiDistribusiPdf({
         doc.text('Desa / Wilayah', 110, 66.2);
         doc.text(':', 136, 66.2);
         doc.setTextColor(30, 41, 59);
-        doc.text(p.desa_kelurahan || 'Kec. Sukasada', 139, 66.2);
+        doc.text(p.desa_kelurahan || unitSppg?.kecamatan || unitSppg?.kabupaten || '-', 139, 66.2);
 
         // Row 4 (baseline 71.2)
         doc.setTextColor(100, 116, 139);
         doc.text('Unit Kerja', 20, 71.2);
         doc.text(':', 51, 71.2);
         doc.setTextColor(51, 65, 85);
-        doc.text(unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah', 54, 71.2);
+        doc.text(unitSppg?.nama || kopConfig?.nama_unit || 'SPPG', 54, 71.2);
 
         doc.setTextColor(100, 116, 139);
         doc.text('Status Distribusi', 110, 71.2);
@@ -1578,7 +1586,7 @@ export async function downloadBuktiDistribusiPdf({
         const now = new Date();
         const tglCetak = formatTanggalIndo(now);
         const tglWaktuCetak = formatTanggalWaktuIndo(now);
-        const kotaStr = kopConfig?.kabupaten || 'Buleleng';
+        const kotaStr = kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || '-';
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);

@@ -6,6 +6,7 @@ import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import {
     Users,
     UserCheck,
+    UserX,
     Shield,
     ShieldCheck,
     Search,
@@ -23,6 +24,12 @@ import {
     Phone,
     Mail,
     Check,
+    Calendar,
+    ExternalLink,
+    Zap,
+    User,
+    MoreVertical,
+    XCircle,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -59,6 +66,7 @@ const paket = ref(props.filters.paket || "");
 const statusPembayaran = ref(props.filters.status_pembayaran || "");
 const statusOnboarding = ref(props.filters.status_onboarding || "");
 const emailVerified = ref(props.filters.email_verified || "");
+const statusAktif = ref(props.filters.status_aktif || "");
 
 // State Modals
 const selectedUser = ref(null);
@@ -75,16 +83,36 @@ const isDeleting = ref(false);
 const showVerifyModal = ref(false);
 const userToVerify = ref(null);
 
+// Approve / Reject Subscription Modal State
+const showApproveSubModal = ref(false);
+const userToApproveSub = ref(null);
+const isApprovingSub = ref(false);
+const isRejectingSub = ref(false);
+const showRejectForm = ref(false);
+const rejectReasonInput = ref("");
+
+// Row Action Dropdown State (Teleported)
+const openActionUserId = ref(null);
+const activeActionUser = ref(null);
+const actionDropdownPos = ref({ top: 0, right: 0 });
+
+// Toggle Status (Nonaktifkan / Aktifkan Akun) Modal State
+const showStatusModal = ref(false);
+const userToToggleStatus = ref(null);
+const statusForm = useForm({
+    is_active: false,
+    alasan_nonaktif: "",
+});
+
 // Form Edit Role & Status
 const editForm = useForm({
     role: "member",
     paket_langganan: "basic",
     status_pembayaran: "lunas",
     status_onboarding: "selesai",
+    tgl_pembayaran: "",
+    tgl_berakhir_langganan: "",
 });
-
-// Flash feedback
-const flash = computed(() => page.props.flash || {});
 
 // Debounce timer for search
 let searchTimer = null;
@@ -99,6 +127,7 @@ function applyFilters() {
             status_pembayaran: statusPembayaran.value || undefined,
             status_onboarding: statusOnboarding.value || undefined,
             email_verified: emailVerified.value || undefined,
+            status_aktif: statusAktif.value || undefined,
         },
         {
             preserveState: true,
@@ -122,6 +151,7 @@ function resetFilters() {
     statusPembayaran.value = "";
     statusOnboarding.value = "";
     emailVerified.value = "";
+    statusAktif.value = "";
     router.get(route("admin.pengguna.index"), {}, { preserveState: false });
 }
 
@@ -132,6 +162,39 @@ function formatRole(r) {
     if (s === "administrator" || s === "superadmin") return "Administrator";
     if (s === "member") return "Member";
     return "Guest";
+}
+
+function formatHumanStatus(val, map = {}) {
+    if (!val) return "-";
+    const key = String(val).toLowerCase().trim();
+    if (map[key]) return map[key];
+    return key
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function formatStatusPembayaran(val) {
+    return formatHumanStatus(val, {
+        lunas: "Lunas",
+        menunggu_pembayaran: "Menunggu Pembayaran",
+        belum_bayar: "Belum Bayar",
+    });
+}
+
+function formatStatusOnboarding(val) {
+    return formatHumanStatus(val, {
+        selesai: "Selesai",
+        menunggu_data: "Menunggu Data",
+        belum_mulai: "Belum Mulai",
+    });
+}
+
+function formatSiklusLangganan(val) {
+    return formatHumanStatus(val, {
+        "3_hari": "3 Hari",
+        bulanan: "Bulanan",
+        tahunan: "Tahunan",
+    });
 }
 
 // Detail Modal Actions
@@ -156,6 +219,8 @@ function openEditRole(u) {
     editForm.paket_langganan = u.paket_langganan || "basic";
     editForm.status_pembayaran = u.status_pembayaran || "menunggu_pembayaran";
     editForm.status_onboarding = u.status_onboarding || "belum_mulai";
+    editForm.tgl_pembayaran = u.tgl_pembayaran_date || "";
+    editForm.tgl_berakhir_langganan = u.tgl_berakhir_langganan_date || "";
     showEditRoleModal.value = true;
 }
 
@@ -163,7 +228,247 @@ function closeEditRole() {
     showEditRoleModal.value = false;
     selectedUser.value = null;
     editForm.reset();
+    editForm.clearErrors();
 }
+
+function resetEditChanges() {
+    if (!selectedUser.value) return;
+    const u = selectedUser.value;
+    editForm.role = u.role || "guest";
+    editForm.paket_langganan = u.paket_langganan || "basic";
+    editForm.status_pembayaran = u.status_pembayaran || "menunggu_pembayaran";
+    editForm.status_onboarding = u.status_onboarding || "belum_mulai";
+    editForm.tgl_pembayaran = u.tgl_pembayaran_date || "";
+    editForm.tgl_berakhir_langganan = u.tgl_berakhir_langganan_date || "";
+    editForm.clearErrors();
+}
+
+const isTrialLocked = computed(() => {
+    const u = selectedUser.value;
+    if (!u) return false;
+    return Boolean(
+        u.has_used_trial &&
+            !(
+                u.paket_langganan === "free" &&
+                u.status_pembayaran === "lunas" &&
+                u.is_subscription_active
+            ),
+    );
+});
+
+const editRoleOptions = [
+    {
+        value: "guest",
+        label: "Guest",
+        hint: "Hanya melihat halaman tunggu & pemilihan paket langganan.",
+    },
+    {
+        value: "member",
+        label: "Member",
+        hint: "Akses operasional penuh untuk unit SPPG yang terhubung.",
+    },
+    {
+        value: "administrator",
+        label: "Administrator",
+        hint: "Akses penuh manajemen unit SPPG dan kontrol pengguna.",
+    },
+];
+
+const editStatusPembayaranOptions = [
+    { value: "belum_bayar", label: "Belum Bayar", tone: "rose" },
+    { value: "menunggu_pembayaran", label: "Menunggu", tone: "amber" },
+    { value: "lunas", label: "Lunas", tone: "emerald" },
+];
+
+const editStatusOnboardingOptions = [
+    { value: "belum_mulai", label: "Belum Mulai", tone: "slate" },
+    { value: "menunggu_data", label: "Menunggu Data", tone: "amber" },
+    { value: "selesai", label: "Selesai", tone: "emerald" },
+];
+
+const editPaketOptions = computed(() => {
+    const paketSource = props.daftar_paket || {};
+    const fallback = {
+        free: { nama: "Paket Free", badge: "Trial 3 Hari" },
+        basic: { nama: "Paket Basic", badge: "100rb / bln" },
+        standart: { nama: "Paket Standart", badge: "200rb / bln" },
+        pro: { nama: "Paket Pro", badge: "350rb / bln" },
+    };
+    return ["free", "basic", "standart", "pro"].map((key) => {
+        const info = paketSource[key] || fallback[key];
+        const shortName = (info.nama || key).replace(/^Paket\s+/i, "");
+        return {
+            value: key,
+            label: shortName,
+            badge: info.badge || fallback[key].badge,
+            disabled: key === "free" && isTrialLocked.value,
+        };
+    });
+});
+
+function formatLocalIsoDate(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function parseLocalIsoDate(str) {
+    if (!str || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
+    const [y, m, d] = str.split("-").map(Number);
+    return new Date(y, m - 1, d);
+}
+
+function formatTanggalIndoRingkas(str) {
+    const dt = parseLocalIsoDate(str);
+    if (!dt) return "-";
+    return new Intl.DateTimeFormat("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    }).format(dt);
+}
+
+function applyDurationPreset({ days = 0, months = 0, years = 0 }) {
+    const existingStart = parseLocalIsoDate(editForm.tgl_pembayaran);
+    const base = existingStart || new Date();
+    const start = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+    editForm.tgl_pembayaran = formatLocalIsoDate(start);
+
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    if (years) end.setFullYear(end.getFullYear() + years);
+    if (months) end.setMonth(end.getMonth() + months);
+    if (days) end.setDate(end.getDate() + days);
+    editForm.tgl_berakhir_langganan = formatLocalIsoDate(end);
+}
+
+function clearEditDates() {
+    editForm.tgl_pembayaran = "";
+    editForm.tgl_berakhir_langganan = "";
+}
+
+function onSelectStatusPembayaran(val) {
+    editForm.status_pembayaran = val;
+    if (val === "lunas" && !editForm.tgl_berakhir_langganan) {
+        if (editForm.paket_langganan === "free") {
+            applyDurationPreset({ days: 3 });
+        } else {
+            applyDurationPreset({ months: 1 });
+        }
+    }
+}
+
+function onSelectPaketLangganan(val) {
+    if (val === "free" && isTrialLocked.value) return;
+    editForm.paket_langganan = val;
+    if (val === "free" && editForm.status_pembayaran === "lunas" && !editForm.tgl_berakhir_langganan) {
+        applyDurationPreset({ days: 3 });
+    }
+}
+
+function applyQuickActivateMember() {
+    if (editForm.role === "guest") {
+        editForm.role = "member";
+    }
+    editForm.status_pembayaran = "lunas";
+    if (!editForm.tgl_berakhir_langganan) {
+        if (editForm.paket_langganan === "free") {
+            applyDurationPreset({ days: 3 });
+        } else {
+            applyDurationPreset({ months: 1 });
+        }
+    }
+}
+
+const activeRoleHint = computed(() => {
+    const found = editRoleOptions.find((r) => r.value === editForm.role);
+    return found ? found.hint : "";
+});
+
+const editDurationPreview = computed(() => {
+    const startDt = parseLocalIsoDate(editForm.tgl_pembayaran);
+    const endDt = parseLocalIsoDate(editForm.tgl_berakhir_langganan);
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    if (!startDt && !endDt) {
+        return {
+            hasDates: false,
+            isInvalidRange: false,
+            tone: "slate",
+            statusText: "Belum ada jadwal aktif",
+            detailText:
+                editForm.status_pembayaran === "lunas"
+                    ? "Tanggal kosong akan dihitung otomatis saat disimpan."
+                    : "Pilih preset durasi atau isi tanggal secara manual.",
+        };
+    }
+
+    if (startDt && endDt && endDt < startDt) {
+        return {
+            hasDates: true,
+            isInvalidRange: true,
+            tone: "rose",
+            statusText: "Rentang tanggal tidak valid",
+            detailText: "Tanggal berakhir lebih awal daripada tanggal mulai aktif.",
+        };
+    }
+
+    const totalDays =
+        startDt && endDt ? Math.round((endDt - startDt) / 86400000) : null;
+
+    if (!endDt) {
+        return {
+            hasDates: true,
+            isInvalidRange: false,
+            tone: "slate",
+            statusText: `Mulai ${formatTanggalIndoRingkas(editForm.tgl_pembayaran)}`,
+            detailText: "Tanggal berakhir belum ditentukan.",
+        };
+    }
+
+    const remainingDays = Math.round((endDt - todayStart) / 86400000);
+    let tone = "emerald";
+    let statusText = `Aktif • Sisa ${remainingDays} hari`;
+
+    if (remainingDays < 0) {
+        tone = "rose";
+        statusText = `Berakhir ${Math.abs(remainingDays)} hari lalu`;
+    } else if (remainingDays === 0) {
+        tone = "amber";
+        statusText = "Berakhir hari ini";
+    } else if (remainingDays <= 7) {
+        tone = "amber";
+        statusText = `Hampir habis • Sisa ${remainingDays} hari`;
+    }
+
+    const rangeParts = [];
+    if (startDt) rangeParts.push(formatTanggalIndoRingkas(editForm.tgl_pembayaran));
+    rangeParts.push(formatTanggalIndoRingkas(editForm.tgl_berakhir_langganan));
+    const rangeLabel = startDt ? rangeParts.join(" - ") : `s/d ${rangeParts[0]}`;
+    const totalLabel = totalDays !== null ? ` (${totalDays} hari)` : "";
+
+    return {
+        hasDates: true,
+        isInvalidRange: false,
+        tone,
+        statusText,
+        detailText: `${rangeLabel}${totalLabel}`,
+    };
+});
+
+const editChangedFields = computed(() => {
+    const u = selectedUser.value;
+    if (!u) return [];
+    const changes = [];
+    if (editForm.role !== (u.role || "guest")) changes.push("Role");
+    if (editForm.paket_langganan !== (u.paket_langganan || "basic")) changes.push("Paket");
+    if (editForm.status_pembayaran !== (u.status_pembayaran || "menunggu_pembayaran")) changes.push("Pembayaran");
+    if (editForm.status_onboarding !== (u.status_onboarding || "belum_mulai")) changes.push("Onboarding");
+    if ((editForm.tgl_pembayaran || "") !== (u.tgl_pembayaran_date || "")) changes.push("Tgl Mulai");
+    if ((editForm.tgl_berakhir_langganan || "") !== (u.tgl_berakhir_langganan_date || "")) changes.push("Tgl Berakhir");
+    return changes;
+});
 
 function submitEditRole() {
     if (!selectedUser.value || isCurrentUser(selectedUser.value)) return;
@@ -221,6 +526,115 @@ function submitDeleteUser() {
         onFinish: () => {
             isDeleting.value = false;
             closeDeleteModal();
+        },
+    });
+}
+
+function openApproveSubModal(u) {
+    if (!u || isCurrentUser(u)) return;
+    userToApproveSub.value = u;
+    const isDuplicateTrial = u.paket_langganan === "free" && Boolean(u.has_used_trial);
+    showRejectForm.value = isDuplicateTrial;
+    rejectReasonInput.value = isDuplicateTrial
+        ? "Akun ini sudah pernah mengaktifkan Free Trial 3 Hari sebelumnya."
+        : "";
+    showApproveSubModal.value = true;
+}
+
+function closeApproveSubModal() {
+    if (isApprovingSub.value || isRejectingSub.value) return;
+    showApproveSubModal.value = false;
+    userToApproveSub.value = null;
+    showRejectForm.value = false;
+    rejectReasonInput.value = "";
+}
+
+function submitApproveSub() {
+    if (!userToApproveSub.value || isRejectingSub.value) return;
+    isApprovingSub.value = true;
+    router.post(
+        route("admin.pengguna.approve-subscription", userToApproveSub.value.id),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                isApprovingSub.value = false;
+                closeApproveSubModal();
+            },
+        }
+    );
+}
+
+function submitRejectSub() {
+    if (!userToApproveSub.value || isApprovingSub.value) return;
+    isRejectingSub.value = true;
+    router.post(
+        route("admin.pengguna.reject-subscription", userToApproveSub.value.id),
+        {
+            alasan_penolakan: rejectReasonInput.value,
+        },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                isRejectingSub.value = false;
+                closeApproveSubModal();
+            },
+        }
+    );
+}
+
+function toggleRowActionMenu(u, event) {
+    if (openActionUserId.value === u.id) {
+        closeRowActionMenu();
+        return;
+    }
+    openActionUserId.value = u.id;
+    activeActionUser.value = u;
+    if (event?.currentTarget) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const estimatedHeight = 230;
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const topPos =
+            spaceBelow < estimatedHeight
+                ? Math.max(12, rect.top - estimatedHeight)
+                : rect.bottom + 6;
+        actionDropdownPos.value = {
+            top: topPos,
+            right: Math.max(16, window.innerWidth - rect.right),
+        };
+    }
+}
+
+function closeRowActionMenu() {
+    openActionUserId.value = null;
+    activeActionUser.value = null;
+}
+
+// Toggle Status Aktif / Nonaktif Modal Actions
+function openToggleStatusModal(u) {
+    if (!u || isCurrentUser(u) || u.role === "superadmin") return;
+    userToToggleStatus.value = u;
+    statusForm.is_active = !u.is_active;
+    statusForm.alasan_nonaktif = u.is_active ? "" : (u.alasan_nonaktif || "");
+    statusForm.clearErrors();
+    showStatusModal.value = true;
+}
+
+function closeToggleStatusModal() {
+    if (statusForm.processing) return;
+    showStatusModal.value = false;
+    userToToggleStatus.value = null;
+    statusForm.reset();
+}
+
+function submitToggleStatus() {
+    if (!userToToggleStatus.value) return;
+    statusForm.patch(route("admin.pengguna.toggle-status", userToToggleStatus.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            showStatusModal.value = false;
+            userToToggleStatus.value = null;
+            statusForm.reset();
         },
     });
 }
@@ -285,43 +699,6 @@ function formatRp(val) {
                 </div>
             </div>
 
-            <!-- ─── Flash Alert Notification ──────────────────────────────── -->
-            <div
-                v-if="flash.success"
-                class="flex items-center justify-between p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs shadow-2xs animate-in fade-in duration-200"
-            >
-                <div class="flex items-center gap-2.5">
-                    <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
-                    <span class="font-medium">{{ flash.success }}</span>
-                </div>
-                <button
-                    type="button"
-                    @click="flash.success = null"
-                    aria-label="Tutup notifikasi sukses"
-                    class="text-emerald-600 hover:text-emerald-800 cursor-pointer"
-                >
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
-
-            <div
-                v-if="flash.error"
-                class="flex items-center justify-between p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs shadow-2xs animate-in fade-in duration-200"
-            >
-                <div class="flex items-center gap-2.5">
-                    <AlertCircle class="h-4 w-4 text-rose-600 shrink-0" />
-                    <span class="font-medium">{{ flash.error }}</span>
-                </div>
-                <button
-                    type="button"
-                    @click="flash.error = null"
-                    aria-label="Tutup notifikasi error"
-                    class="text-rose-600 hover:text-rose-800 cursor-pointer"
-                >
-                    <X class="h-4 w-4" />
-                </button>
-            </div>
-
             <!-- ─── 5 STATISTIC CARDS (Seragam Dengan Format Petugas & SPPG) ─── -->
             <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3.5">
                 <!-- Card 1: Total Pengguna -->
@@ -337,7 +714,10 @@ function formatRp(val) {
                             {{ stats.total_users || 0 }} <span class="text-xs font-normal text-slate-600">akun</span>
                         </p>
                         <p class="text-[9.5px] sm:text-[10px] text-emerald-700 font-semibold mt-0.5 truncate">
-                            {{ stats.total_verified_emails || 0 }} terverifikasi
+                            {{ stats.total_active_users ?? stats.total_users ?? 0 }} aktif
+                            <span v-if="(stats.total_inactive_users || 0) > 0" class="text-rose-600">
+                                • {{ stats.total_inactive_users }} nonaktif
+                            </span>
                         </p>
                     </div>
                 </div>
@@ -415,6 +795,44 @@ function formatRp(val) {
                 </div>
             </div>
 
+            <!-- ─── BANNER PENGAJUAN LANGGANAN MENUNGGU VERIFIKASI ────────── -->
+            <div
+                v-if="(stats.total_pengajuan_langganan || 0) > 0"
+                class="p-3.5 sm:p-4 rounded-xl bg-amber-50 border border-amber-300 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+                <div class="flex items-start sm:items-center gap-3">
+                    <div class="p-2 rounded-lg bg-amber-100 text-amber-800 shrink-0">
+                        <CreditCard class="w-4 h-4" />
+                    </div>
+                    <div class="text-xs">
+                        <p class="font-bold text-amber-950">
+                            {{ stats.total_pengajuan_langganan }} Pengajuan Langganan Menunggu Persetujuan
+                        </p>
+                        <p class="text-[11px] text-amber-800 mt-0.5">
+                            Ada akun yang telah mengajukan Free Trial 3 Hari atau mengunggah bukti transfer. Periksa detail lalu setujui pada tabel di bawah.
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        v-if="statusPembayaran !== 'menunggu_pembayaran'"
+                        @click="statusPembayaran = 'menunggu_pembayaran'; applyFilters();"
+                        class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                        Tampilkan Pengajuan ({{ stats.total_pengajuan_langganan }})
+                    </button>
+                    <button
+                        type="button"
+                        v-else
+                        @click="statusPembayaran = ''; applyFilters();"
+                        class="px-3.5 py-2 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                        Tampilkan Semua
+                    </button>
+                </div>
+            </div>
+
             <!-- ─── FILTER & SEARCH TOOLBAR ────────────────────────────────── -->
             <div class="p-3 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
                 <!-- Search Input -->
@@ -488,6 +906,17 @@ function formatRp(val) {
                         <option value="unverified">Belum Verifikasi</option>
                     </select>
 
+                    <!-- Status Aktif Akun Filter -->
+                    <select
+                        v-model="statusAktif"
+                        @change="applyFilters"
+                        class="px-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg focus:border-indigo-500 outline-hidden cursor-pointer"
+                    >
+                        <option value="">Status Akun</option>
+                        <option value="active">Aktif</option>
+                        <option value="inactive">Dinonaktifkan</option>
+                    </select>
+
                     <!-- Reset Button -->
                     <button
                         type="button"
@@ -513,7 +942,7 @@ function formatRp(val) {
                                 <th class="py-3 px-4">Unit SPPG Operasional</th>
                                 <th class="py-3 px-4">Status Onboarding</th>
                                 <th class="py-3 px-4">Terdaftar</th>
-                                <th class="py-3 px-4 text-center">Aksi</th>
+                                <th class="py-3 px-4 text-right">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-xs text-slate-700">
@@ -522,16 +951,22 @@ function formatRp(val) {
                                 :key="u.id"
                                 :class="[
                                     'transition-colors',
-                                    isCurrentUser(u) ? 'bg-indigo-50/30 hover:bg-indigo-50/50' : 'hover:bg-slate-50/80',
+                                    !u.is_active
+                                        ? 'bg-rose-50/40 hover:bg-rose-50/70'
+                                        : isCurrentUser(u)
+                                        ? 'bg-indigo-50/30 hover:bg-indigo-50/50'
+                                        : 'hover:bg-slate-50/80',
                                 ]"
                             >
                                 <!-- Pengguna Info (Nama, Email, NIK, Telepon) -->
                                 <td class="py-3 px-4">
                                     <div class="flex items-center gap-3">
                                         <div
-                                            class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-2xs"
+                                            class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-2xs"
                                             :class="
-                                                u.role === 'administrator'
+                                                !u.is_active
+                                                    ? 'bg-rose-600'
+                                                    : u.role === 'administrator' || u.role === 'superadmin'
                                                     ? 'bg-indigo-600'
                                                     : u.role === 'member'
                                                     ? 'bg-emerald-600'
@@ -541,13 +976,22 @@ function formatRp(val) {
                                             {{ getInitials(u.nama) }}
                                         </div>
                                         <div class="min-w-0">
-                                            <p class="font-bold text-slate-900 truncate flex items-center gap-1.5">
-                                                <span>{{ u.nama_lengkap || u.nama }}</span>
+                                            <p class="font-bold text-slate-900 truncate flex items-center gap-1.5 flex-wrap">
+                                                <span :class="{ 'text-rose-950 line-through decoration-rose-400': !u.is_active }">
+                                                    {{ u.nama_lengkap || u.nama }}
+                                                </span>
                                                 <span
                                                     v-if="isCurrentUser(u)"
                                                     class="text-[9.5px] bg-indigo-100 text-indigo-700 font-semibold px-1.5 py-0.2 rounded"
                                                 >
                                                     Anda
+                                                </span>
+                                                <span
+                                                    v-if="!u.is_active"
+                                                    :title="u.alasan_nonaktif || 'Akun dinonaktifkan'"
+                                                    class="text-[9.5px] bg-rose-100 text-rose-800 border border-rose-200 font-bold px-1.5 py-0.5 rounded uppercase"
+                                                >
+                                                    Nonaktif
                                                 </span>
                                             </p>
                                             <p class="text-[11px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
@@ -625,13 +1069,13 @@ function formatRp(val) {
                                                         : 'bg-slate-100 text-slate-600'
                                                 "
                                             >
-                                                {{ u.siklus_langganan }}
+                                                {{ formatSiklusLangganan(u.siklus_langganan) }}
                                             </span>
                                         </div>
                                         <div class="text-[11px] font-semibold text-slate-600">
                                             {{ formatRp(u.nominal_langganan) }}
                                         </div>
-                                        <div>
+                                        <div class="flex items-center gap-1.5 flex-wrap">
                                             <span
                                                 v-if="u.status_pembayaran === 'lunas'"
                                                 class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200"
@@ -640,9 +1084,10 @@ function formatRp(val) {
                                             </span>
                                             <span
                                                 v-else-if="u.status_pembayaran === 'menunggu_pembayaran'"
-                                                class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200"
+                                                class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-300"
                                             >
-                                                <Clock class="w-2.5 h-2.5" /> Menunggu
+                                                <Clock class="w-2.5 h-2.5" />
+                                                {{ u.paket_langganan === 'free' ? 'Pengajuan Trial' : 'Menunggu Verifikasi' }}
                                             </span>
                                             <span
                                                 v-else
@@ -650,6 +1095,53 @@ function formatRp(val) {
                                             >
                                                 Belum Bayar
                                             </span>
+                                            <span
+                                                v-if="u.has_used_trial"
+                                                class="inline-flex items-center text-[9.5px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded"
+                                                :title="u.trial_activated_at ? `Trial digunakan pada: ${u.trial_activated_at}` : 'Akun sudah pernah memakai Free Trial'"
+                                            >
+                                                Trial Terpakai
+                                            </span>
+                                        </div>
+                                        <div
+                                            v-if="u.status_pembayaran === 'menunggu_pembayaran' && (u.pengajuan_langganan_at || u.bukti_pembayaran_url)"
+                                            class="flex items-center gap-2 flex-wrap text-[10px] pt-0.5"
+                                        >
+                                            <span v-if="u.pengajuan_langganan_at" class="text-amber-800 font-medium">
+                                                Diajukan: {{ u.pengajuan_langganan_at }}
+                                            </span>
+                                            <a
+                                                v-if="u.bukti_pembayaran_url"
+                                                :href="u.bukti_pembayaran_url"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="font-bold text-indigo-700 hover:underline"
+                                            >
+                                                Lihat Bukti
+                                            </a>
+                                        </div>
+                                        <div
+                                            v-if="u.tgl_pembayaran || u.tgl_berakhir_langganan"
+                                            class="text-[10px] text-slate-600 space-y-0.5 pt-0.5"
+                                        >
+                                            <div v-if="u.tgl_pembayaran">
+                                                Mulai: <span class="font-semibold text-slate-800">{{ u.tgl_pembayaran }}</span>
+                                            </div>
+                                            <div v-if="u.tgl_berakhir_langganan" class="flex items-center gap-1">
+                                                <span>Berakhir:</span>
+                                                <span
+                                                    class="font-semibold"
+                                                    :class="
+                                                        u.sisa_hari_langganan !== null && u.sisa_hari_langganan < 0
+                                                            ? 'text-rose-700'
+                                                            : u.sisa_hari_langganan !== null && u.sisa_hari_langganan <= 7
+                                                            ? 'text-amber-700'
+                                                            : 'text-slate-800'
+                                                    "
+                                                >
+                                                    {{ u.tgl_berakhir_langganan }}
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
                                 </td>
@@ -702,62 +1194,60 @@ function formatRp(val) {
                                 </td>
 
                                 <!-- Aksi Buttons -->
-                                <td class="py-3 px-4 text-center whitespace-nowrap">
-                                    <div class="inline-flex items-center gap-1">
-                                        <!-- Tombol Detail (Bisa Dilihat Siapa Saja) -->
+                                <td class="py-3 px-4 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        <!-- Tombol Tinjau Pengajuan (Muncul hanya jika Menunggu Persetujuan) -->
+                                        <button
+                                            v-if="!isCurrentUser(u) && u.status_pembayaran === 'menunggu_pembayaran'"
+                                            type="button"
+                                            @click="openApproveSubModal(u)"
+                                            aria-label="Tinjau pengajuan langganan"
+                                            class="h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                                            title="Tinjau, Setujui, atau Tolak Pengajuan Langganan"
+                                        >
+                                            <CheckCircle2 class="w-3.5 h-3.5 shrink-0" />
+                                            <span>Tinjau</span>
+                                        </button>
+
+                                        <!-- Tombol Detail (Selalu Tersedia) -->
                                         <button
                                             type="button"
                                             @click="openDetail(u)"
                                             aria-label="Lihat detail profil dan SPPG"
-                                            class="p-1.5 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                                            class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-blue-700 hover:bg-blue-50 hover:border-blue-300 transition-colors cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-blue-600"
                                             title="Lihat Detail Profil & SPPG"
                                         >
                                             <Eye class="w-4 h-4" />
                                         </button>
 
-                                        <!-- Proteksi: Jika Akun Diri Sendiri -> Tidak Bisa Mengedit/Menghapus Diri Sendiri -->
+                                        <!-- Proteksi: Jika Akun Diri Sendiri -->
                                         <template v-if="isCurrentUser(u)">
-                                            <span class="inline-flex items-center px-2 py-1 text-[10px] font-semibold text-slate-600 bg-slate-100 rounded-md select-none" title="Anda tidak dapat mengubah akun Anda sendiri di panel ini">
-                                                Akun Anda
+                                            <span
+                                                class="h-8 px-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg select-none"
+                                                title="Anda tidak dapat mengubah akun Anda sendiri di panel ini"
+                                            >
+                                                <ShieldCheck class="w-3.5 h-3.5 shrink-0" />
+                                                <span>Akun Anda</span>
                                             </span>
                                         </template>
 
-                                        <!-- Jika Akun Pengguna Lain -->
-                                        <template v-else>
-                                            <!-- Tombol Edit Role/Status -->
-                                            <button
-                                                type="button"
-                                                @click="openEditRole(u)"
-                                                aria-label="Ubah role dan status akun"
-                                                class="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                                                title="Ubah Role & Status"
-                                            >
-                                                <Edit class="w-4 h-4" />
-                                            </button>
-
-                                            <!-- Tombol Verifikasi Email Manual -->
-                                            <button
-                                                v-if="!u.is_email_verified"
-                                                type="button"
-                                                @click="openVerifyModal(u)"
-                                                aria-label="Verifikasi email manual"
-                                                class="p-1.5 text-amber-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
-                                                title="Verifikasi Email Manual"
-                                            >
-                                                <MailCheck class="w-4 h-4" />
-                                            </button>
-
-                                            <!-- Tombol Hapus -->
-                                            <button
-                                                type="button"
-                                                @click="openDeleteModal(u)"
-                                                aria-label="Hapus akun pengguna"
-                                                class="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                                                title="Hapus Akun Pengguna"
-                                            >
-                                                <Trash2 class="w-4 h-4" />
-                                            </button>
-                                        </template>
+                                        <!-- Menu Dropdown Aksi Lainnya (Untuk Pengguna Lain) -->
+                                        <button
+                                            v-else
+                                            type="button"
+                                            @click.stop="toggleRowActionMenu(u, $event)"
+                                            :aria-expanded="openActionUserId === u.id"
+                                            aria-label="Menu aksi pengguna"
+                                            :class="[
+                                                'h-8 w-8 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer shadow-2xs focus-visible:outline-2 focus-visible:outline-blue-600',
+                                                openActionUserId === u.id
+                                                    ? 'border-blue-600 bg-blue-50 text-blue-700'
+                                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300',
+                                            ]"
+                                            title="Pilihan Aksi Pengguna"
+                                        >
+                                            <MoreVertical class="w-4 h-4" />
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
@@ -928,6 +1418,20 @@ function formatRp(val) {
                     <div class="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs text-slate-700 flex-1">
                         <!-- TAB 1: PROFIL PENGGUNA -->
                         <div v-if="activeDetailTab === 'profil'" class="space-y-3.5">
+                            <div
+                                v-if="!selectedUser.is_active"
+                                class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1"
+                            >
+                                <div class="flex items-center justify-between gap-2 font-bold text-rose-800">
+                                    <span>Status Akun: Dinonaktifkan</span>
+                                    <span v-if="selectedUser.dinonaktifkan_pada" class="text-[11px] font-normal text-rose-700">
+                                        {{ selectedUser.dinonaktifkan_pada }}
+                                    </span>
+                                </div>
+                                <p class="text-[11.5px]">
+                                    Alasan: {{ selectedUser.alasan_nonaktif || "Akun dinonaktifkan sementara oleh Administrator." }}
+                                </p>
+                            </div>
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
                                     <span class="text-[10px] font-bold uppercase text-slate-600">Nama Lengkap & Gelar</span>
@@ -1070,33 +1574,101 @@ function formatRp(val) {
                                 </div>
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                                    <span class="text-[10px] font-bold uppercase text-slate-400">Paket & Siklus Langganan</span>
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Paket &amp; Siklus Langganan</span>
                                     <p class="font-bold text-slate-900 text-sm capitalize">
-                                        {{ selectedUser.paket_langganan }} ({{ selectedUser.siklus_langganan }})
+                                        {{ selectedUser.paket_langganan }} ({{ formatSiklusLangganan(selectedUser.siklus_langganan) }})
                                     </p>
                                     <p class="text-[11px] font-semibold text-indigo-600">
                                         Tarif: {{ formatRp(selectedUser.nominal_langganan) }}
                                     </p>
+                                    <p v-if="selectedUser.has_used_trial" class="text-[10.5px] font-semibold text-amber-800 pt-0.5">
+                                        Free Trial: Sudah Pernah Digunakan{{ selectedUser.trial_activated_at ? ` (${selectedUser.trial_activated_at})` : '' }}
+                                    </p>
                                 </div>
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                                    <span class="text-[10px] font-bold uppercase text-slate-400">Status Pembayaran</span>
-                                    <p class="font-bold text-slate-900 capitalize">
-                                        {{ selectedUser.status_pembayaran }}
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Status Pembayaran</span>
+                                    <p class="font-bold text-slate-900">
+                                        {{ formatStatusPembayaran(selectedUser.status_pembayaran) }}
                                     </p>
-                                    <p class="text-[11px] text-slate-500">
+                                    <p class="text-[11px] text-slate-600">
                                         Tgl Bayar: {{ selectedUser.tgl_pembayaran || '-' }}
                                     </p>
                                 </div>
 
+                                <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1.5 md:col-span-2">
+                                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                                        <span class="text-[10px] font-bold uppercase text-slate-600">Periode Mulai Aktif &amp; Masa Langganan</span>
+                                        <span
+                                            v-if="selectedUser.role === 'superadmin' || selectedUser.role === 'administrator'"
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                        >
+                                            {{ selectedUser.tgl_berakhir_langganan ? 'Aktif Terjadwal' : 'Akses Administrator' }}
+                                        </span>
+                                        <span
+                                            v-else-if="selectedUser.tgl_berakhir_langganan && selectedUser.sisa_hari_langganan !== null && selectedUser.sisa_hari_langganan < 0"
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200"
+                                        >
+                                            Masa Aktif Berakhir
+                                        </span>
+                                        <span
+                                            v-else-if="selectedUser.is_subscription_active && selectedUser.tgl_berakhir_langganan"
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                        >
+                                            Aktif (Sisa {{ selectedUser.sisa_hari_langganan }} Hari)
+                                        </span>
+                                        <span
+                                            v-else
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600"
+                                        >
+                                            Belum Aktif
+                                        </span>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                                        <div class="p-2 bg-white rounded-lg border border-slate-200/80">
+                                            <span class="block text-[10px] text-slate-500">Tanggal Mulai Aktif</span>
+                                            <span class="font-bold text-slate-900">{{ selectedUser.tgl_pembayaran || '-' }}</span>
+                                        </div>
+                                        <div class="p-2 bg-white rounded-lg border border-slate-200/80">
+                                            <span class="block text-[10px] text-slate-500">Tanggal Berakhir Langganan</span>
+                                            <span class="font-bold text-slate-900">{{ selectedUser.tgl_berakhir_langganan || '-' }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1 md:col-span-2">
-                                    <span class="text-[10px] font-bold uppercase text-slate-400">Status Alur Onboarding</span>
-                                    <p class="font-bold text-slate-900 capitalize">
-                                        {{ selectedUser.status_onboarding }}
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Status Alur Onboarding</span>
+                                    <p class="font-bold text-slate-900">
+                                        {{ formatStatusOnboarding(selectedUser.status_onboarding) }}
                                     </p>
-                                    <p class="text-[11px] text-slate-500">
-                                        Kelengkapan Profil & Unit: {{ selectedUser.is_onboarding_completed ? 'Lengkap & Siap Operasional' : 'Masih dalam proses' }}
+                                    <p class="text-[11px] text-slate-600">
+                                        Kelengkapan Profil &amp; Unit: {{ selectedUser.is_onboarding_completed ? 'Lengkap & Siap Operasional' : 'Masih dalam proses' }}
                                     </p>
+                                </div>
+
+                                <div
+                                    v-if="selectedUser.bukti_pembayaran_url || selectedUser.catatan_pembayaran"
+                                    class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-2 md:col-span-2"
+                                >
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Bukti &amp; Catatan Transfer</span>
+                                    <p v-if="selectedUser.catatan_pembayaran" class="text-[11.5px] text-slate-700">
+                                        {{ selectedUser.catatan_pembayaran }}
+                                    </p>
+                                    <div v-if="selectedUser.bukti_pembayaran_url" class="flex items-center gap-3 pt-1">
+                                        <a
+                                            :href="selectedUser.bukti_pembayaran_url"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="inline-flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 transition-colors"
+                                        >
+                                            <img
+                                                :src="selectedUser.bukti_pembayaran_url"
+                                                alt="Bukti Transfer"
+                                                class="h-14 w-14 object-cover rounded-md"
+                                            />
+                                            <span class="text-xs font-bold text-indigo-700 pr-2">Lihat Bukti Transfer</span>
+                                        </a>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1125,35 +1697,66 @@ function formatRp(val) {
                 v-if="showEditRoleModal && selectedUser"
                 role="dialog"
                 aria-modal="true"
+                aria-labelledby="edit-role-modal-title"
                 tabindex="-1"
                 @keydown.esc="closeEditRole"
-                class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
+                class="fixed inset-0 z-[99999] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
             >
                 <button
                     type="button"
                     aria-label="Tutup modal ubah role"
                     tabindex="-1"
-                    class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-default"
+                    class="fixed inset-0 bg-slate-950/60 transition-opacity cursor-default"
                     @click="closeEditRole"
                 ></button>
 
                 <div
-                    class="relative z-10 bg-white rounded-2xl shadow-lg max-w-lg w-full overflow-hidden border border-slate-200 my-8 animate-in zoom-in-95 duration-200"
+                    class="relative z-10 bg-white rounded-2xl shadow-lg max-w-xl w-full max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200 my-auto"
                 >
-                    <form @submit.prevent="submitEditRole">
+                    <form @submit.prevent="submitEditRole" class="flex flex-col flex-1 min-h-0">
                         <!-- Modal Header -->
-                        <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
-                            <div class="flex items-center gap-2.5">
-                                <div class="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
-                                    <Edit class="w-5 h-5" />
+                        <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50/90 flex items-start justify-between gap-3 shrink-0">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-10 h-10 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                                    {{ getInitials(selectedUser.nama) }}
                                 </div>
-                                <div>
-                                    <h3 class="text-sm font-bold text-slate-900 leading-tight">
-                                        Ubah Role & Status Akun
-                                    </h3>
-                                    <p class="text-xs text-slate-600 truncate max-w-[260px] mt-0.5">
-                                        {{ selectedUser.nama }} ({{ selectedUser.email }})
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <h3 id="edit-role-modal-title" class="text-sm sm:text-base font-bold text-slate-900 leading-tight">
+                                            Ubah Role &amp; Status Akun
+                                        </h3>
+                                        <span
+                                            :class="[
+                                                'px-2 py-0.5 rounded-md text-[10px] font-bold border',
+                                                selectedUser.is_active
+                                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                    : 'bg-rose-50 text-rose-800 border-rose-200',
+                                            ]"
+                                        >
+                                            {{ selectedUser.is_active ? "Akun Aktif" : "Dinonaktifkan" }}
+                                        </span>
+                                    </div>
+                                    <p class="text-xs text-slate-600 truncate mt-0.5">
+                                        <span class="font-semibold text-slate-800">{{ selectedUser.nama }}</span>
+                                        <span class="mx-1 text-slate-400">&bull;</span>
+                                        <span>{{ selectedUser.email }}</span>
                                     </p>
+                                    <div v-if="selectedUser.unit_sppg || selectedUser.bukti_pembayaran_url" class="flex items-center gap-2 flex-wrap mt-1 text-[11px]">
+                                        <span v-if="selectedUser.unit_sppg" class="inline-flex items-center gap-1 text-slate-600 font-medium">
+                                            <Building2 class="w-3 h-3 text-slate-500 shrink-0" />
+                                            <span class="truncate max-w-[200px]">{{ selectedUser.unit_sppg.nama }}</span>
+                                        </span>
+                                        <a
+                                            v-if="selectedUser.bukti_pembayaran_url"
+                                            :href="selectedUser.bukti_pembayaran_url"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline focus-visible:outline-2 focus-visible:outline-blue-600 rounded"
+                                        >
+                                            <ExternalLink class="w-3 h-3 shrink-0" />
+                                            <span>Lihat Bukti Transfer</span>
+                                        </a>
+                                    </div>
                                 </div>
                             </div>
 
@@ -1161,85 +1764,315 @@ function formatRp(val) {
                                 type="button"
                                 @click="closeEditRole"
                                 aria-label="Tutup modal ubah role"
-                                class="p-1.5 text-slate-500 hover:text-slate-700 rounded-lg cursor-pointer"
+                                class="h-9 w-9 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded-lg cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600"
                             >
-                                <X class="w-5 h-5" />
+                                <X class="w-4 h-4" />
                             </button>
                         </div>
 
                         <!-- Modal Body -->
-                        <div class="p-5 space-y-4 text-xs">
-                            <!-- Role Selection: Cukup Guest, Member, atau Administrator -->
-                            <div class="space-y-1.5">
-                                <label class="block font-bold text-slate-700">Role Pengguna</label>
-                                <select
-                                    v-model="editForm.role"
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:border-indigo-500 outline-hidden font-semibold"
-                                >
-                                    <option value="administrator">Administrator</option>
-                                    <option value="member">Member</option>
-                                    <option value="guest">Guest</option>
-                                </select>
+                        <div class="p-4 sm:p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
+                            <!-- 1. Role Pengguna (Segmented Control + Quick Action) -->
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <label class="font-bold text-slate-900 flex items-center gap-1.5">
+                                        <Shield class="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                        <span>Hak Akses (Role Pengguna)</span>
+                                    </label>
+                                    <button
+                                        type="button"
+                                        @click="applyQuickActivateMember"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                                    >
+                                        <Zap class="w-3 h-3 shrink-0" />
+                                        <span>Aktifkan &amp; Set Lunas</span>
+                                    </button>
+                                </div>
+
+                                <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200" role="radiogroup" aria-label="Role Pengguna">
+                                    <button
+                                        v-for="opt in editRoleOptions"
+                                        :key="opt.value"
+                                        type="button"
+                                        role="radio"
+                                        :aria-checked="editForm.role === opt.value"
+                                        @click="editForm.role = opt.value"
+                                        :class="[
+                                            'flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
+                                            editForm.role === opt.value
+                                                ? 'bg-blue-600 text-white shadow-2xs'
+                                                : 'text-slate-700 hover:bg-white/80 hover:text-slate-900',
+                                        ]"
+                                    >
+                                        <User v-if="opt.value === 'guest'" class="w-3.5 h-3.5 shrink-0" />
+                                        <UserCheck v-else-if="opt.value === 'member'" class="w-3.5 h-3.5 shrink-0" />
+                                        <ShieldCheck v-else class="w-3.5 h-3.5 shrink-0" />
+                                        <span class="truncate">{{ opt.label }}</span>
+                                    </button>
+                                </div>
+                                <p class="text-[11px] text-slate-600 leading-snug">
+                                    {{ activeRoleHint }}
+                                </p>
                             </div>
 
-                            <!-- Paket Langganan -->
-                            <div class="space-y-1.5">
-                                <label class="block font-bold text-slate-700">Paket Langganan</label>
-                                <select
-                                    v-model="editForm.paket_langganan"
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:border-indigo-500 outline-hidden font-semibold capitalize"
-                                >
-                                    <option value="free">Free (Trial)</option>
-                                    <option value="basic">Basic</option>
-                                    <option value="standart">Standart</option>
-                                    <option value="pro">Pro</option>
-                                </select>
+                            <div class="border-t border-slate-100"></div>
+
+                            <!-- 2. Paket Langganan (Interactive Cards) -->
+                            <div class="space-y-2">
+                                <label class="font-bold text-slate-900 flex items-center gap-1.5">
+                                    <CreditCard class="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                    <span>Paket Langganan</span>
+                                </label>
+
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label="Paket Langganan">
+                                    <button
+                                        v-for="pkg in editPaketOptions"
+                                        :key="pkg.value"
+                                        type="button"
+                                        role="radio"
+                                        :aria-checked="editForm.paket_langganan === pkg.value"
+                                        :disabled="pkg.disabled"
+                                        @click="onSelectPaketLangganan(pkg.value)"
+                                        :class="[
+                                            'p-2.5 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-blue-600',
+                                            pkg.disabled
+                                                ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
+                                                : editForm.paket_langganan === pkg.value
+                                                  ? 'bg-blue-50 border-blue-600 text-slate-900 cursor-pointer ring-1 ring-blue-600'
+                                                  : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-800 cursor-pointer',
+                                        ]"
+                                    >
+                                        <div class="flex items-center justify-between gap-1">
+                                            <span class="font-bold text-xs">{{ pkg.label }}</span>
+                                            <Check
+                                                v-if="editForm.paket_langganan === pkg.value"
+                                                class="w-3.5 h-3.5 text-blue-600 shrink-0"
+                                            />
+                                        </div>
+                                        <div
+                                            class="text-[11px] font-medium mt-0.5 tabular-nums"
+                                            :class="pkg.disabled ? 'text-slate-500' : editForm.paket_langganan === pkg.value ? 'text-blue-700 font-semibold' : 'text-slate-600'"
+                                        >
+                                            {{ pkg.disabled ? "Sudah terpakai" : pkg.badge }}
+                                        </div>
+                                    </button>
+                                </div>
+                                <p v-if="isTrialLocked" class="text-[11px] text-amber-800 font-medium flex items-center gap-1.5">
+                                    <AlertCircle class="w-3.5 h-3.5 shrink-0 text-amber-700" />
+                                    <span>Free Trial 3 Hari sudah pernah digunakan pada akun ini dan hanya berlaku 1 kali.</span>
+                                </p>
                             </div>
 
-                            <!-- Status Pembayaran -->
-                            <div class="space-y-1.5">
-                                <label class="block font-bold text-slate-700">Status Pembayaran</label>
-                                <select
-                                    v-model="editForm.status_pembayaran"
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:border-indigo-500 outline-hidden font-semibold"
-                                >
-                                    <option value="lunas">Lunas</option>
-                                    <option value="menunggu_pembayaran">Menunggu Pembayaran</option>
-                                    <option value="belum_bayar">Belum Bayar</option>
-                                </select>
+                            <div class="border-t border-slate-100"></div>
+
+                            <!-- 3. Status Pembayaran & Onboarding -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <!-- Status Pembayaran -->
+                                <div class="space-y-2">
+                                    <label class="block font-bold text-slate-900">Status Pembayaran</label>
+                                    <div class="grid grid-cols-3 sm:grid-cols-1 gap-1.5" role="radiogroup" aria-label="Status Pembayaran">
+                                        <button
+                                            v-for="st in editStatusPembayaranOptions"
+                                            :key="st.value"
+                                            type="button"
+                                            role="radio"
+                                            :aria-checked="editForm.status_pembayaran === st.value"
+                                            @click="onSelectStatusPembayaran(st.value)"
+                                            :class="[
+                                                'px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
+                                                editForm.status_pembayaran === st.value
+                                                    ? st.tone === 'emerald'
+                                                        ? 'bg-emerald-50 border-emerald-600 text-emerald-900'
+                                                        : st.tone === 'amber'
+                                                          ? 'bg-amber-50 border-amber-600 text-amber-900'
+                                                          : 'bg-rose-50 border-rose-600 text-rose-900'
+                                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50',
+                                            ]"
+                                        >
+                                            <span class="truncate">{{ st.label }}</span>
+                                            <Check
+                                                v-if="editForm.status_pembayaran === st.value"
+                                                class="w-3.5 h-3.5 shrink-0"
+                                            />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Status Onboarding -->
+                                <div class="space-y-2">
+                                    <label class="block font-bold text-slate-900">Status Onboarding Data</label>
+                                    <div class="grid grid-cols-3 sm:grid-cols-1 gap-1.5" role="radiogroup" aria-label="Status Onboarding Data">
+                                        <button
+                                            v-for="ob in editStatusOnboardingOptions"
+                                            :key="ob.value"
+                                            type="button"
+                                            role="radio"
+                                            :aria-checked="editForm.status_onboarding === ob.value"
+                                            @click="editForm.status_onboarding = ob.value"
+                                            :class="[
+                                                'px-2.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
+                                                editForm.status_onboarding === ob.value
+                                                    ? ob.tone === 'emerald'
+                                                        ? 'bg-emerald-50 border-emerald-600 text-emerald-900'
+                                                        : ob.tone === 'amber'
+                                                          ? 'bg-amber-50 border-amber-600 text-amber-900'
+                                                          : 'bg-slate-100 border-slate-600 text-slate-900'
+                                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50',
+                                            ]"
+                                        >
+                                            <span class="truncate">{{ ob.label }}</span>
+                                            <Check
+                                                v-if="editForm.status_onboarding === ob.value"
+                                                class="w-3.5 h-3.5 shrink-0"
+                                            />
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
 
-                            <!-- Status Onboarding -->
-                            <div class="space-y-1.5">
-                                <label class="block font-bold text-slate-700">Status Onboarding Data</label>
-                                <select
-                                    v-model="editForm.status_onboarding"
-                                    class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:border-indigo-500 outline-hidden font-semibold"
+                            <div class="border-t border-slate-100"></div>
+
+                            <!-- 4. Masa Aktif Langganan + Preset Cepat + Indikator Live -->
+                            <div class="space-y-2.5">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <label class="font-bold text-slate-900 flex items-center gap-1.5">
+                                        <Calendar class="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                        <span>Masa Aktif Langganan</span>
+                                    </label>
+                                    <button
+                                        v-if="editForm.tgl_pembayaran || editForm.tgl_berakhir_langganan"
+                                        type="button"
+                                        @click="clearEditDates"
+                                        class="text-[11px] font-semibold text-slate-600 hover:text-rose-700 hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 rounded"
+                                    >
+                                        Kosongkan tanggal
+                                    </button>
+                                </div>
+
+                                <!-- Quick Duration Chips -->
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-[11px] font-medium text-slate-600 mr-0.5">Durasi cepat:</span>
+                                    <button
+                                        type="button"
+                                        @click="applyDurationPreset({ days: 3 })"
+                                        class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 border border-slate-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                                    >
+                                        +3 Hari
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="applyDurationPreset({ months: 1 })"
+                                        class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 border border-slate-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                                    >
+                                        +1 Bulan
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="applyDurationPreset({ months: 3 })"
+                                        class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 border border-slate-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                                    >
+                                        +3 Bulan
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="applyDurationPreset({ months: 6 })"
+                                        class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 border border-slate-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                                    >
+                                        +6 Bulan
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="applyDurationPreset({ years: 1 })"
+                                        class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 border border-slate-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                                    >
+                                        +1 Tahun
+                                    </button>
+                                </div>
+
+                                <!-- Tanggal Input -->
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div class="space-y-1">
+                                        <label for="edit-tgl-mulai" class="block text-[11px] font-semibold text-slate-700">Tanggal Mulai Aktif</label>
+                                        <input
+                                            id="edit-tgl-mulai"
+                                            v-model="editForm.tgl_pembayaran"
+                                            type="date"
+                                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600 font-semibold text-slate-900 tabular-nums"
+                                        />
+                                    </div>
+                                    <div class="space-y-1">
+                                        <label for="edit-tgl-berakhir" class="block text-[11px] font-semibold text-slate-700">Tanggal Berakhir Langganan</label>
+                                        <input
+                                            id="edit-tgl-berakhir"
+                                            v-model="editForm.tgl_berakhir_langganan"
+                                            type="date"
+                                            class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600 font-semibold text-slate-900 tabular-nums"
+                                        />
+                                    </div>
+                                </div>
+
+                                <!-- Indikator Status Masa Aktif Live -->
+                                <div
+                                    :class="[
+                                        'px-3 py-2 rounded-lg border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px]',
+                                        editDurationPreview.tone === 'emerald'
+                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                            : editDurationPreview.tone === 'amber'
+                                              ? 'bg-amber-50 border-amber-200 text-amber-900'
+                                              : editDurationPreview.tone === 'rose'
+                                                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                                                : 'bg-slate-50 border-slate-200 text-slate-700',
+                                    ]"
                                 >
-                                    <option value="selesai">Selesai</option>
-                                    <option value="menunggu_data">Menunggu Data</option>
-                                    <option value="belum_mulai">Belum Mulai</option>
-                                </select>
+                                    <div class="flex items-center gap-1.5 font-bold">
+                                        <Clock class="w-3.5 h-3.5 shrink-0" />
+                                        <span>{{ editDurationPreview.statusText }}</span>
+                                    </div>
+                                    <span class="font-medium tabular-nums">
+                                        {{ editDurationPreview.detailText }}
+                                    </span>
+                                </div>
+
+                                <p v-if="editForm.errors.tgl_berakhir_langganan" class="text-[11px] text-rose-700 font-semibold">
+                                    {{ editForm.errors.tgl_berakhir_langganan }}
+                                </p>
                             </div>
                         </div>
 
-                        <!-- Modal Footer (Seragam Dengan Tombol Petugas) -->
-                        <div class="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                            <button
-                                type="button"
-                                @click="closeEditRole"
-                                class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                            >
-                                Batal
-                            </button>
-                            <button
-                                type="submit"
-                                :disabled="editForm.processing"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                                <Check class="w-4 h-4" />
-                                <span>{{ editForm.processing ? 'Menyimpan...' : 'Simpan Perubahan' }}</span>
-                            </button>
+                        <!-- Modal Footer -->
+                        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0">
+                            <div class="flex items-center justify-between sm:justify-start gap-2 text-[11px] text-slate-600">
+                                <span v-if="editChangedFields.length > 0" class="font-semibold text-slate-800">
+                                    Diubah: {{ editChangedFields.join(", ") }}
+                                </span>
+                                <span v-else>Belum ada perubahan</span>
+                                <button
+                                    v-if="editChangedFields.length > 0"
+                                    type="button"
+                                    @click="resetEditChanges"
+                                    class="font-bold text-blue-600 hover:underline cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 rounded"
+                                >
+                                    Reset
+                                </button>
+                            </div>
+
+                            <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
+                                <button
+                                    type="button"
+                                    @click="closeEditRole"
+                                    class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer text-center focus-visible:outline-2 focus-visible:outline-blue-600"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    :disabled="editForm.processing || editDurationPreview.isInvalidRange"
+                                    class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-blue-600"
+                                >
+                                    <Check class="w-4 h-4 shrink-0" />
+                                    <span>{{ editForm.processing ? "Menyimpan..." : "Simpan Perubahan" }}</span>
+                                </button>
+                            </div>
                         </div>
                     </form>
                 </div>
@@ -1363,6 +2196,406 @@ function formatRp(val) {
                             <Check class="w-3.5 h-3.5" />
                             <span>Verifikasi Sekarang</span>
                         </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- ═══════════════════════════════════════════════════════════════════ -->
+        <!-- ─── MODAL NONAKTIFKAN / AKTIFKAN AKUN PENGGUNA ────────────────── -->
+        <!-- ═══════════════════════════════════════════════════════════════════ -->
+        <Teleport to="body">
+            <div
+                v-if="showStatusModal && userToToggleStatus"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="toggle-status-title"
+                tabindex="-1"
+                @keydown.esc="closeToggleStatusModal"
+                class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
+            >
+                <button
+                    type="button"
+                    aria-label="Tutup modal ubah status akun"
+                    tabindex="-1"
+                    class="fixed inset-0 bg-slate-950/75 transition-opacity cursor-default"
+                    @click="closeToggleStatusModal"
+                ></button>
+
+                <form
+                    @submit.prevent="submitToggleStatus"
+                    class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-6 space-y-4 animate-in zoom-in-95 duration-200 my-8"
+                >
+                    <div class="flex items-center gap-3">
+                        <div
+                            class="p-2.5 rounded-xl shrink-0"
+                            :class="
+                                userToToggleStatus.is_active
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-emerald-100 text-emerald-700'
+                            "
+                        >
+                            <UserX v-if="userToToggleStatus.is_active" class="h-5 w-5" />
+                            <UserCheck v-else class="h-5 w-5" />
+                        </div>
+                        <div>
+                            <h3 id="toggle-status-title" class="text-sm font-bold text-slate-900 leading-tight">
+                                {{ userToToggleStatus.is_active ? 'Nonaktifkan Akun Pengguna' : 'Aktifkan Kembali Akun Pengguna' }}
+                            </h3>
+                            <p class="text-xs text-slate-600 mt-0.5">
+                                {{ userToToggleStatus.nama }} ({{ userToToggleStatus.email }})
+                            </p>
+                        </div>
+                    </div>
+
+                    <p v-if="userToToggleStatus.is_active" class="text-xs text-slate-600 leading-relaxed">
+                        Pengguna ini tidak akan dapat membuka halaman operasional maupun melakukan aktivitas di akunnya, dan akan langsung melihat peringatan penonaktifan setiap kali mengakses sistem.
+                    </p>
+                    <p v-else class="text-xs text-slate-600 leading-relaxed">
+                        Akun ini akan diaktifkan kembali sehingga pengguna dapat mengakses seluruh fitur SIPEGE seperti semula.
+                    </p>
+
+                    <div v-if="userToToggleStatus.is_active" class="space-y-1.5">
+                        <label for="alasan-nonaktif" class="block text-xs font-bold text-slate-700">
+                            Alasan Penonaktifan (Opsional)
+                        </label>
+                        <textarea
+                            id="alasan-nonaktif"
+                            v-model="statusForm.alasan_nonaktif"
+                            rows="3"
+                            maxlength="500"
+                            placeholder="Contoh: Masa langganan belum diperpanjang atau pelanggaran ketentuan penggunaan..."
+                            class="w-full rounded-xl border border-slate-300 bg-slate-50 focus:bg-white px-3 py-2 text-xs text-slate-900 focus:border-amber-500 focus:ring-amber-500/20"
+                        ></textarea>
+                        <p v-if="statusForm.errors.alasan_nonaktif" class="text-xs text-rose-600 font-medium">
+                            {{ statusForm.errors.alasan_nonaktif }}
+                        </p>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                        <button
+                            type="button"
+                            @click="closeToggleStatusModal"
+                            :disabled="statusForm.processing"
+                            class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            :disabled="statusForm.processing"
+                            :class="[
+                                'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50',
+                                userToToggleStatus.is_active
+                                    ? 'bg-amber-600 hover:bg-amber-700'
+                                    : 'bg-emerald-600 hover:bg-emerald-700',
+                            ]"
+                        >
+                            <UserX v-if="userToToggleStatus.is_active" class="w-3.5 h-3.5" />
+                            <UserCheck v-else class="w-3.5 h-3.5" />
+                            <span>
+                                {{
+                                    statusForm.processing
+                                        ? 'Memproses...'
+                                        : userToToggleStatus.is_active
+                                        ? 'Ya, Nonaktifkan'
+                                        : 'Ya, Aktifkan Kembali'
+                                }}
+                            </span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </Teleport>
+        <!-- ═══════════════════════════════════════════════════════════════════ -->
+        <!-- ─── FLOATING DROPDOWN AKSI PENGGUNA (TELEPORT KE BODY) ───────── -->
+        <!-- ═══════════════════════════════════════════════════════════════════ -->
+        <Teleport to="body">
+            <template v-if="openActionUserId && activeActionUser">
+                <button
+                    type="button"
+                    aria-label="Tutup menu aksi pengguna"
+                    tabindex="-1"
+                    class="fixed inset-0 z-[99990] cursor-default"
+                    @click="closeRowActionMenu"
+                ></button>
+
+                <div
+                    role="menu"
+                    class="fixed z-[99991] w-56 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden text-left"
+                    :style="{
+                        top: `${actionDropdownPos.top}px`,
+                        right: `${actionDropdownPos.right}px`,
+                    }"
+                >
+                    <div class="px-3 py-2 bg-slate-50 border-b border-slate-100">
+                        <p class="text-[11px] font-bold text-slate-900 truncate">
+                            {{ activeActionUser.nama }}
+                        </p>
+                        <p class="text-[10px] text-slate-600 truncate">
+                            {{ activeActionUser.email }}
+                        </p>
+                    </div>
+
+                    <div class="py-1 text-xs">
+                        <button
+                            v-if="activeActionUser.status_pembayaran === 'menunggu_pembayaran'"
+                            type="button"
+                            role="menuitem"
+                            @click="openApproveSubModal(activeActionUser); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-emerald-800 hover:bg-emerald-50 transition-colors cursor-pointer text-left"
+                        >
+                            <CheckCircle2 class="w-4 h-4 shrink-0 text-emerald-700" />
+                            <span>Tinjau Pengajuan Paket</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            role="menuitem"
+                            @click="openDetail(activeActionUser); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer text-left"
+                        >
+                            <Eye class="w-4 h-4 shrink-0 text-slate-600" />
+                            <span>Lihat Detail Profil &amp; SPPG</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            role="menuitem"
+                            @click="openEditRole(activeActionUser); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-blue-700 hover:bg-blue-50 transition-colors cursor-pointer text-left"
+                        >
+                            <Edit class="w-4 h-4 shrink-0 text-blue-600" />
+                            <span>Ubah Role &amp; Status</span>
+                        </button>
+
+                        <button
+                            v-if="!activeActionUser.is_email_verified"
+                            type="button"
+                            role="menuitem"
+                            @click="openVerifyModal(activeActionUser); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-amber-800 hover:bg-amber-50 transition-colors cursor-pointer text-left"
+                        >
+                            <MailCheck class="w-4 h-4 shrink-0 text-amber-700" />
+                            <span>Verifikasi Email Manual</span>
+                        </button>
+
+                        <button
+                            v-if="activeActionUser.role !== 'superadmin'"
+                            type="button"
+                            role="menuitem"
+                            @click="openToggleStatusModal(activeActionUser); closeRowActionMenu()"
+                            :class="[
+                                'w-full flex items-center gap-2.5 px-3 py-2 font-semibold transition-colors cursor-pointer text-left',
+                                activeActionUser.is_active
+                                    ? 'text-amber-800 hover:bg-amber-50'
+                                    : 'text-emerald-800 hover:bg-emerald-50',
+                            ]"
+                        >
+                            <UserX v-if="activeActionUser.is_active" class="w-4 h-4 shrink-0 text-amber-700" />
+                            <UserCheck v-else class="w-4 h-4 shrink-0 text-emerald-700" />
+                            <span>{{ activeActionUser.is_active ? 'Nonaktifkan Akun' : 'Aktifkan Kembali Akun' }}</span>
+                        </button>
+
+                        <div class="my-1 border-t border-slate-100"></div>
+
+                        <button
+                            type="button"
+                            role="menuitem"
+                            @click="openDeleteModal(activeActionUser); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer text-left"
+                        >
+                            <Trash2 class="w-4 h-4 shrink-0 text-rose-700" />
+                            <span>Hapus Akun Pengguna</span>
+                        </button>
+                    </div>
+                </div>
+            </template>
+        </Teleport>
+
+        <!-- ═══════════════════════════════════════════════════════════════════ -->
+        <!-- ─── MODAL TINJAU PENGAJUAN LANGGANAN (SETUJUI / TOLAK) ─────────── -->
+        <!-- ═══════════════════════════════════════════════════════════════════ -->
+        <Teleport to="body">
+            <div
+                v-if="showApproveSubModal && userToApproveSub"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="approve-sub-title"
+                tabindex="-1"
+                @keydown.esc="closeApproveSubModal"
+                class="fixed inset-0 z-[99999] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
+            >
+                <button
+                    type="button"
+                    aria-label="Tutup modal tinjau pengajuan langganan"
+                    tabindex="-1"
+                    class="fixed inset-0 bg-slate-950/60 transition-opacity cursor-default"
+                    @click="closeApproveSubModal"
+                ></button>
+
+                <div class="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 max-h-[92dvh] flex flex-col overflow-hidden my-auto">
+                    <!-- Header -->
+                    <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50/90 flex items-start justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="p-2 rounded-xl bg-emerald-100 text-emerald-800 shrink-0">
+                                <CheckCircle2 class="h-5 w-5" />
+                            </div>
+                            <div class="min-w-0">
+                                <h3 id="approve-sub-title" class="text-sm font-bold text-slate-900 leading-tight">
+                                    Tinjau Pengajuan Langganan
+                                </h3>
+                                <p class="text-xs text-slate-600 truncate mt-0.5">
+                                    {{ userToApproveSub.nama }} ({{ userToApproveSub.email }})
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="closeApproveSubModal"
+                            :disabled="isApprovingSub || isRejectingSub"
+                            aria-label="Tutup modal tinjau pengajuan"
+                            class="h-8 w-8 flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer shrink-0 disabled:opacity-50"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+
+                    <!-- Body -->
+                    <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto text-xs">
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                            <div class="flex justify-between gap-2">
+                                <span class="text-slate-600">Paket Diajukan:</span>
+                                <span class="font-bold text-slate-900 capitalize">
+                                    {{ userToApproveSub.paket_langganan }} ({{ formatSiklusLangganan(userToApproveSub.siklus_langganan) }})
+                                </span>
+                            </div>
+                            <div class="flex justify-between gap-2">
+                                <span class="text-slate-600">Nominal:</span>
+                                <span class="font-bold text-blue-700 tabular-nums">{{ formatRp(userToApproveSub.nominal_langganan) }}</span>
+                            </div>
+                            <div v-if="userToApproveSub.pengajuan_langganan_at" class="flex justify-between gap-2">
+                                <span class="text-slate-600">Waktu Pengajuan:</span>
+                                <span class="font-semibold text-slate-800">{{ userToApproveSub.pengajuan_langganan_at }}</span>
+                            </div>
+                            <div v-if="userToApproveSub.catatan_pembayaran" class="pt-1.5 border-t border-slate-200 text-slate-700">
+                                <span class="block text-[10.5px] font-bold text-slate-600">Keterangan / Catatan:</span>
+                                <p class="mt-0.5">{{ userToApproveSub.catatan_pembayaran }}</p>
+                            </div>
+                        </div>
+
+                        <div v-if="userToApproveSub.bukti_pembayaran_url" class="space-y-1.5">
+                            <span class="block text-xs font-bold text-slate-800">Foto Bukti Transfer:</span>
+                            <a
+                                :href="userToApproveSub.bukti_pembayaran_url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="block rounded-xl overflow-hidden border border-slate-200 hover:border-blue-400 transition-colors bg-slate-50"
+                            >
+                                <img
+                                    :src="userToApproveSub.bukti_pembayaran_url"
+                                    alt="Bukti Transfer Pengguna"
+                                    width="400"
+                                    height="224"
+                                    class="w-full max-h-56 object-contain mx-auto"
+                                />
+                            </a>
+                        </div>
+
+                        <div
+                            v-if="userToApproveSub.paket_langganan === 'free' && userToApproveSub.has_used_trial"
+                            class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 font-semibold flex items-start gap-2"
+                        >
+                            <AlertCircle class="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                            <span>
+                                Akun ini sudah pernah mengaktifkan Free Trial 3 Hari sebelumnya dan tidak dapat disetujui ulang untuk paket Free. Anda dapat menolak pengajuan ini agar pengguna memilih paket berbayar.
+                            </span>
+                        </div>
+
+                        <!-- Form Alasan Penolakan -->
+                        <div v-if="showRejectForm" class="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label for="reject-sub-reason" class="font-bold text-rose-900">
+                                    Alasan Penolakan (Ditampilkan ke Pengguna)
+                                </label>
+                                <button
+                                    v-if="!(userToApproveSub.paket_langganan === 'free' && userToApproveSub.has_used_trial)"
+                                    type="button"
+                                    @click="showRejectForm = false"
+                                    class="text-[11px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                                >
+                                    Tutup
+                                </button>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button
+                                    v-for="preset in [
+                                        'Akun sudah pernah memakai Free Trial 3 Hari.',
+                                        'Bukti transfer tidak valid atau buram.',
+                                        'Nominal transfer belum sesuai invoice.',
+                                    ]"
+                                    :key="preset"
+                                    type="button"
+                                    @click="rejectReasonInput = preset"
+                                    class="px-2 py-1 rounded-md bg-white border border-rose-200 hover:border-rose-400 text-[10.5px] font-semibold text-rose-900 cursor-pointer"
+                                >
+                                    {{ preset }}
+                                </button>
+                            </div>
+                            <textarea
+                                id="reject-sub-reason"
+                                v-model="rejectReasonInput"
+                                rows="2"
+                                maxlength="500"
+                                placeholder="Tulis catatan penolakan untuk pengguna (opsional)..."
+                                class="w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-rose-600 focus-visible:outline-2 focus-visible:outline-rose-600"
+                            ></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Footer -->
+                    <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
+                        <button
+                            type="button"
+                            @click="closeApproveSubModal"
+                            :disabled="isApprovingSub || isRejectingSub"
+                            class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer text-center"
+                        >
+                            Batal
+                        </button>
+
+                        <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
+                            <button
+                                v-if="!showRejectForm"
+                                type="button"
+                                @click="showRejectForm = true"
+                                :disabled="isApprovingSub || isRejectingSub"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                <XCircle class="w-3.5 h-3.5 shrink-0" />
+                                <span>Tolak Pengajuan</span>
+                            </button>
+                            <button
+                                v-else
+                                type="button"
+                                @click="submitRejectSub"
+                                :disabled="isRejectingSub || isApprovingSub"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                                <XCircle class="w-3.5 h-3.5 shrink-0" />
+                                <span>{{ isRejectingSub ? 'Menolak...' : 'Konfirmasi Tolak' }}</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="submitApproveSub"
+                                :disabled="isApprovingSub || isRejectingSub || (userToApproveSub.paket_langganan === 'free' && userToApproveSub.has_used_trial)"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                <Check class="w-3.5 h-3.5 shrink-0" />
+                                <span>{{ isApprovingSub ? 'Menyetujui...' : 'Setujui & Aktifkan' }}</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

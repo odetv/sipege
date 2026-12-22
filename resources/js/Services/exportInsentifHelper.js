@@ -42,7 +42,7 @@ export async function downloadRekapInsentifExcel({
     if (!confirmed) return false;
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'SIPEGE SPPG Buleleng';
+    workbook.creator = unitSppg?.nama ? `SIPEGE - ${unitSppg.nama}` : 'SIPEGE SPPG';
     workbook.created = new Date();
 
     let logoBgnId = null;
@@ -80,22 +80,23 @@ export async function downloadRekapInsentifExcel({
     sheet.getRow(4).height = 15;
 
     sheet.mergeCells(`A1:${lastColLetter}1`);
-    sheet.getCell('A1').value = kopConfig?.nama_instansi_1 || 'SPPG BULELENG SUKASADA TEGALLINGGAH';
+    sheet.getCell('A1').value = (kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase();
     sheet.getCell('A1').font = { name: 'Arial', size: 13, bold: true };
     sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A2:${lastColLetter}2`);
-    sheet.getCell('A2').value = kopConfig?.nama_instansi_2 || 'YAYASAN PESANTREN MIFTAHUL ULUM';
+    sheet.getCell('A2').value = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
     sheet.getCell('A2').font = { name: 'Arial', size: 12, bold: true };
     sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A3:${lastColLetter}3`);
-    sheet.getCell('A3').value = kopConfig?.alamat_lengkap || 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali';
+    sheet.getCell('A3').value = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
     sheet.getCell('A3').font = { name: 'Arial', size: 9 };
     sheet.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A4:${lastColLetter}4`);
-    sheet.getCell('A4').value = `E-mail: ${kopConfig?.email || 'sppgsukasadategallinggah@gmail.com'}`;
+    const resolvedEmail = kopConfig?.email || unitSppg?.email || '';
+    sheet.getCell('A4').value = resolvedEmail ? `E-mail: ${resolvedEmail}` : '';
     sheet.getCell('A4').font = { name: 'Arial', size: 9, italic: true };
     sheet.getCell('A4').alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -289,7 +290,7 @@ export async function downloadRekapInsentifExcel({
     currentRow += 2;
     const signDateStr = formatTanggalIndo(new Date());
     sheet.mergeCells(`H${currentRow}:J${currentRow}`);
-    sheet.getCell(`H${currentRow}`).value = `Buleleng, ${signDateStr}`;
+    sheet.getCell(`H${currentRow}`).value = `${unitSppg?.kabupaten || unitSppg?.kecamatan || '-'}, ${signDateStr}`;
     sheet.getCell(`H${currentRow}`).font = { name: 'Arial', size: 9 };
     sheet.getCell(`H${currentRow}`).alignment = { horizontal: 'center', vertical: 'middle' };
 

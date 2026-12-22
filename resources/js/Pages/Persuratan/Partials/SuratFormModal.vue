@@ -2,6 +2,7 @@
 import { ref, computed, watch } from "vue";
 import axios from "axios";
 import { router } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import RichSuratEditor from "@/Components/RichSuratEditor.vue";
 import {
     X,
@@ -45,6 +46,7 @@ const props = defineProps({
 
 const emit = defineEmits(["close", "saved"]);
 
+const toast = useToast();
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 const richEditorRef = ref(null);
@@ -442,12 +444,10 @@ async function handleSubmit() {
         if (err?.response?.status === 422 && err?.response?.data?.errors) {
             errors.value = err.response.data.errors;
         } else {
-            errors.value = {
-                general: [
-                    err?.response?.data?.message ||
-                        "Terjadi kesalahan saat menyimpan data surat.",
-                ],
-            };
+            toast.error(
+                err?.response?.data?.message ||
+                    "Terjadi kesalahan saat menyimpan data surat.",
+            );
         }
     } finally {
         submitting.value = false;
@@ -506,14 +506,6 @@ async function handleSubmit() {
 
             <!-- Body Scrollable -->
             <form @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
-                <div
-                    v-if="errors.general?.length"
-                    class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2"
-                >
-                    <AlertCircle class="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{{ errors.general[0] }}</span>
-                </div>
-
                 <!-- Pilihan Jenis Surat & Mode Pembuatan -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
@@ -648,7 +640,7 @@ async function handleSubmit() {
                                 v-model="form.nomor_surat"
                                 type="text"
                                 :required="isKeluar"
-                                placeholder="Contoh: 001/SPPG-QQCV0LUG/UND/XII/2026"
+                                placeholder="Contoh: 001/SPPG-UNIT/UND/XII/2026"
                                 class="w-full rounded-xl border-slate-300 text-sm font-mono focus:border-primary focus:ring-primary"
                             />
                             <p v-if="errors.nomor_surat" class="mt-1 text-xs text-rose-600 font-medium">
@@ -684,7 +676,7 @@ async function handleSubmit() {
                                 v-model="form.asal_atau_tujuan"
                                 type="text"
                                 required
-                                :placeholder="isKeluar ? 'Contoh: Kepala SDN 1 Tegallinggah / Dinas Pendidikan' : 'Contoh: Badan Gizi Nasional / Puskesmas Sukasada'"
+                                :placeholder="isKeluar ? 'Contoh: Kepala Sekolah Mitra / Dinas Pendidikan' : 'Contoh: Badan Gizi Nasional / Puskesmas'"
                                 class="w-full rounded-xl border-slate-300 text-sm focus:border-primary focus:ring-primary"
                             />
                             <p v-if="errors.asal_atau_tujuan" class="mt-1 text-xs text-rose-600">

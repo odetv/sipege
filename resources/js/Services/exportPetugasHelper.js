@@ -65,22 +65,23 @@ export function applyKopSurat(sheet, maxCols, logoBgnId, logoYayasanId, unitSppg
     sheet.getRow(4).height = 15;
 
     sheet.mergeCells(`A1:${lastColLetter}1`);
-    sheet.getCell('A1').value = kopConfig?.nama_instansi_1 || 'SPPG BULELENG SUKASADA TEGALLINGGAH';
+    sheet.getCell('A1').value = (kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase();
     sheet.getCell('A1').font = { name: 'Arial', size: 13, bold: true };
     sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A2:${lastColLetter}2`);
-    sheet.getCell('A2').value = kopConfig?.nama_instansi_2 || 'YAYASAN PESANTREN MIFTAHUL ULUM';
+    sheet.getCell('A2').value = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
     sheet.getCell('A2').font = { name: 'Arial', size: 12, bold: true };
     sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A3:${lastColLetter}3`);
-    sheet.getCell('A3').value = kopConfig?.alamat_lengkap || 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali';
+    sheet.getCell('A3').value = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
     sheet.getCell('A3').font = { name: 'Arial', size: 9 };
     sheet.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A4:${lastColLetter}4`);
-    sheet.getCell('A4').value = `E-mail: ${kopConfig?.email || 'sppgsukasadategallinggah@gmail.com'}`;
+    const resolvedEmail = kopConfig?.email || unitSppg?.email || '';
+    sheet.getCell('A4').value = resolvedEmail ? `E-mail: ${resolvedEmail}` : '';
     sheet.getCell('A4').font = { name: 'Arial', size: 9, italic: true };
     sheet.getCell('A4').alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -244,7 +245,7 @@ export function applyLembarPengesahan(sheet, {
     const letterRightEnd = colToLetter(rightEndCol);
 
     const signers = getPenandatanganSppg(petugas, user);
-    const kota = unitSppg?.kabupaten || 'Buleleng';
+    const kota = unitSppg?.kabupaten || unitSppg?.kecamatan || '-';
 
     // Baris 1: Tanggal Cetak Dokumen (Sisi Kanan)
     const ttdDateRowVals = Array(maxCols).fill('');
@@ -421,7 +422,7 @@ export function buildSingleDayTandaTerimaSheet(workbook, {
     }
 
     const rSub = sheet.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah'} | Hari & Tanggal: ${computedDayName ? computedDayName + ', ' : ''}${formatTanggalIndo(dateStr)} | ${periodeNama}`
+        `Unit: ${unitSppg?.nama || 'SPPG'} | Hari & Tanggal: ${computedDayName ? computedDayName + ', ' : ''}${formatTanggalIndo(dateStr)} | ${periodeNama}`
     ]);
     sheet.mergeCells(`A${rSub.number}:I${rSub.number}`);
     rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
@@ -767,7 +768,7 @@ export async function downloadBukuTandaTerimaHarianExcel({
     if (!confirmed) return false;
     const finalPresensiMap = (presensiMap && Object.keys(presensiMap).length > 0) ? presensiMap : (kehadiranMap || {});
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'SIPEGE SPPG Buleleng';
+    workbook.creator = unitSppg?.nama ? `SIPEGE - ${unitSppg.nama}` : 'SIPEGE SPPG';
     workbook.created = new Date();
 
     let logoBgnId = null;
@@ -916,7 +917,7 @@ export function buildSingleDayTandaTerimaBonusSheet(workbook, {
     }
 
     const rSub = sheet.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah'} | Hari & Tanggal: ${computedDayName ? computedDayName + ', ' : ''}${formatTanggalIndo(dateStr)} | ${periodeNama}`
+        `Unit: ${unitSppg?.nama || 'SPPG'} | Hari & Tanggal: ${computedDayName ? computedDayName + ', ' : ''}${formatTanggalIndo(dateStr)} | ${periodeNama}`
     ]);
     sheet.mergeCells(`A${rSub.number}:I${rSub.number}`);
     rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
@@ -1221,7 +1222,7 @@ export async function downloadBukuTandaTerimaBonusHarianExcel({
     if (!confirmed) return false;
     const finalPresensiMap = (presensiMap && Object.keys(presensiMap).length > 0) ? presensiMap : (kehadiranMap || {});
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'SIPEGE SPPG Buleleng';
+    workbook.creator = unitSppg?.nama ? `SIPEGE - ${unitSppg.nama}` : 'SIPEGE SPPG';
     workbook.created = new Date();
 
     let logoBgnId = null;
@@ -1435,7 +1436,7 @@ function buildRekapSheet(workbook, {
             : `Standar Siklus: ${modeLabel} Kerja`);
 
     const rSubJudul = sheet.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah'} | ${periodeNama} | ${rangeText}`
+        `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | ${rangeText}`
     ]);
     sheet.mergeCells(`A${rSubJudul.number}:${letterTotBGN}${rSubJudul.number}`);
     rSubJudul.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
@@ -1767,7 +1768,7 @@ function buildRingkasanDivisiSheet(workbook, {
             : `Standar: ${modeLabel} Kerja`);
 
     const rSub2 = sheet2.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah'} | ${periodeNama} | ${rangeText}`
+        `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | ${rangeText}`
     ]);
     sheet2.mergeCells(`A${rSub2.number}:I${rSub2.number}`);
     rSub2.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
@@ -2023,7 +2024,7 @@ function buildDetailHarianSheet(workbook, {
             : `Standar: ${modeLabel} Kerja`);
 
     const rSub3 = sheet3.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah'} | ${periodeNama} | ${rangeText}`
+        `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | ${rangeText}`
     ]);
     sheet3.mergeCells(`A${rSub3.number}:L${rSub3.number}`);
     rSub3.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
@@ -2256,7 +2257,7 @@ export async function downloadRekapAbsenGajiExcel({
     if (!confirmed) return false;
     const finalPresensiMap = (presensiMap && Object.keys(presensiMap).length > 0) ? presensiMap : (kehadiranMap || {});
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'SIPEGE SPPG Buleleng';
+    workbook.creator = unitSppg?.nama ? `SIPEGE - ${unitSppg.nama}` : 'SIPEGE SPPG';
     workbook.created = new Date();
 
     let logoBgnId = null;
@@ -2430,7 +2431,7 @@ export function buildRingkasanDivisiBonusSheet(workbook, {
 
     const periodeNama = periode?.label || (periode?.nomor_periode ? `Periode ${periode.nomor_periode}` : 'Periode Operasional Berjalan');
     const rSubS2 = sheet2.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah'} | ${periodeNama} | Standar: ${modeLabel}`
+        `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | Standar: ${modeLabel}`
     ]);
     sheet2.mergeCells(`A${rSubS2.number}:H${rSubS2.number}`);
     rSubS2.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
@@ -2663,7 +2664,7 @@ export function buildDetailHarianBonusSheet(workbook, {
         : `Standar: ${modeLabel}`;
 
     const rSubS3 = sheet3.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah'} | ${periodeNama} | ${rangeText}`
+        `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | ${rangeText}`
     ]);
     sheet3.mergeCells(`A${rSubS3.number}:L${rSubS3.number}`);
     rSubS3.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
@@ -2928,7 +2929,7 @@ export async function downloadRekapBonusExcel({
         : `Standar: ${modeLabel}`;
 
     const rSub = sheet.addRow([
-        `Unit: ${unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah'} | ${periodeNama} | ${rangeText}`
+        `Unit: ${unitSppg?.nama || 'SPPG'} | ${periodeNama} | ${rangeText}`
     ]);
     sheet.mergeCells(`A${rSub.number}:J${rSub.number}`);
     rSub.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF475569' } };
@@ -3304,20 +3305,27 @@ export async function downloadSlipGajiPdf({
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(10.5);
         doc.setTextColor(15, 23, 42);
-        doc.text(kopConfig?.nama_instansi_1 || 'SPPG BULELENG SUKASADA TEGALLINGGAH', 105, 21, { align: 'center' });
+        doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 105, 21, { align: 'center' });
 
         doc.setFontSize(9);
         doc.setTextColor(30, 41, 59);
-        doc.text(kopConfig?.nama_instansi_2 || 'YAYASAN PESANTREN MIFTAHUL ULUM', 105, 25.5, { align: 'center' });
+        if (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan) {
+            doc.text((kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase(), 105, 25.5, { align: 'center' });
+        }
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7);
         doc.setTextColor(71, 85, 105);
-        doc.text(kopConfig?.alamat_lengkap || 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali', 105, 29.5, { align: 'center' });
+        if (kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap) {
+            doc.text(kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '', 105, 29.5, { align: 'center' });
+        }
 
         doc.setFont('helvetica', 'italic');
         doc.setTextColor(100, 116, 139);
-        doc.text(`E-mail: ${kopConfig?.email || 'sppgsukasadategallinggah@gmail.com'}`, 105, 33.5, { align: 'center' });
+        const pdfEmail = kopConfig?.email || unitSppg?.email || '';
+        if (pdfEmail) {
+            doc.text(`E-mail: ${pdfEmail}`, 105, 33.5, { align: 'center' });
+        }
 
         // Garis Pembatas Kop
         doc.setDrawColor(15, 23, 42);
@@ -3373,7 +3381,7 @@ export async function downloadSlipGajiPdf({
         doc.text('Unit Kerja', 20, 75.5);
         doc.text(':', 48, 75.5);
         doc.setTextColor(51, 65, 85);
-        doc.text(unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah', 51, 75.5);
+        doc.text(unitSppg?.nama || 'SPPG', 51, 75.5);
 
         // Right Col
         doc.setTextColor(100, 116, 139);
@@ -3534,7 +3542,7 @@ export async function downloadSlipGajiPdf({
         const now = new Date();
         const tglCetak = formatTanggalIndo(now);
         const tglWaktuCetak = formatTanggalWaktuIndo(now);
-        const kotaStr = kopConfig?.kabupaten || 'Buleleng';
+        const kotaStr = kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || '-';
 
         // Baris Atas Jabatan / Header TTD (Tanggal diatas Mengetahui)
         doc.setFont('helvetica', 'normal');
@@ -3676,20 +3684,27 @@ export async function downloadSlipBonusPdf({
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(10.5);
         doc.setTextColor(15, 23, 42);
-        doc.text(kopConfig?.nama_instansi_1 || 'SPPG BULELENG SUKASADA TEGALLINGGAH', 105, 21, { align: 'center' });
+        doc.text((kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase(), 105, 21, { align: 'center' });
 
         doc.setFontSize(9);
         doc.setTextColor(30, 41, 59);
-        doc.text(kopConfig?.nama_instansi_2 || 'YAYASAN PESANTREN MIFTAHUL ULUM', 105, 25.5, { align: 'center' });
+        if (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan) {
+            doc.text((kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase(), 105, 25.5, { align: 'center' });
+        }
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7);
         doc.setTextColor(71, 85, 105);
-        doc.text(kopConfig?.alamat_lengkap || 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali', 105, 29.5, { align: 'center' });
+        if (kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap) {
+            doc.text(kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '', 105, 29.5, { align: 'center' });
+        }
 
         doc.setFont('helvetica', 'italic');
         doc.setTextColor(100, 116, 139);
-        doc.text(`E-mail: ${kopConfig?.email || 'sppgsukasadategallinggah@gmail.com'}`, 105, 33.5, { align: 'center' });
+        const pdfEmail = kopConfig?.email || unitSppg?.email || '';
+        if (pdfEmail) {
+            doc.text(`E-mail: ${pdfEmail}`, 105, 33.5, { align: 'center' });
+        }
 
         // Garis Pembatas Kop
         doc.setDrawColor(15, 23, 42);
@@ -3745,7 +3760,7 @@ export async function downloadSlipBonusPdf({
         doc.text('Unit Kerja', 20, 75.5);
         doc.text(':', 50, 75.5);
         doc.setTextColor(51, 65, 85);
-        doc.text(unitSppg?.nama || 'SPPG Buleleng Sukasada Tegallinggah', 53, 75.5);
+        doc.text(unitSppg?.nama || 'SPPG', 53, 75.5);
 
         // Right Col
         doc.setTextColor(100, 116, 139);
@@ -3835,7 +3850,7 @@ export async function downloadSlipBonusPdf({
         doc.setFontSize(6.8);
         doc.setTextColor(100, 116, 139);
         doc.text('* Bonus dihitung otomatis berdasarkan kehadiran log presensi kerja mandays dan ditransfer via rekening bank terdaftar.', 20, 129);
-        doc.text('* Pembayaran bonus disalurkan sesuai jadwal ketentuan SPPG Buleleng.', 20, 133.5);
+        doc.text(`* Pembayaran bonus disalurkan sesuai jadwal ketentuan ${unitSppg?.nama || 'SPPG'}.`, 20, 133.5);
 
         // 7. Callout Box Total Bonus Diterima (Rata & Proporsional)
         doc.setFillColor(254, 243, 199);
@@ -3895,7 +3910,7 @@ export async function downloadSlipBonusPdf({
         const now = new Date();
         const tglCetak = formatTanggalIndo(now);
         const tglWaktuCetak = formatTanggalWaktuIndo(now);
-        const kotaStr = kopConfig?.kabupaten || 'Buleleng';
+        const kotaStr = kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || '-';
 
         // Baris Atas Jabatan / Header TTD (Tanggal diatas Mengetahui)
         doc.setFont('helvetica', 'normal');

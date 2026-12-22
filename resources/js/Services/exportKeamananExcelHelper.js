@@ -245,7 +245,7 @@ export async function exportKeamananExcel({
     sheet1.getCell(`A${rowIdx}`).alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet1.mergeCells(`G${rowIdx}:I${rowIdx}`);
-    sheet1.getCell(`G${rowIdx}`).value = `Tegallinggah, ${tglFormatted}`;
+    sheet1.getCell(`G${rowIdx}`).value = `${unitSppg?.desa_kelurahan || unitSppg?.kecamatan || unitSppg?.kabupaten || '-'}, ${tglFormatted}`;
     sheet1.getCell(`G${rowIdx}`).font = { name: 'Arial', size: 9.5 };
     sheet1.getCell(`G${rowIdx}`).alignment = { horizontal: 'center', vertical: 'middle' };
 

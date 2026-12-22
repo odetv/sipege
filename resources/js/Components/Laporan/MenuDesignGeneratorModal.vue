@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
+import { useToast } from "@/Services/toast";
 import {
     X,
     Camera,
@@ -108,12 +109,12 @@ const emit = defineEmits(["close", "saved"]);
 const previewCanvasRef = ref(null);
 const galleryInputRefs = ref({});
 
+const toast = useToast();
 const mobileTab = ref("editor"); // 'editor' | 'preview' (khusus HP < lg)
 const selectedTemplateId = ref("template_1");
 const isDownloading = ref(false);
 const isSaving = ref(false);
-const statusError = ref("");
-const statusSuccess = ref("");
+const missingPhotoAttempt = ref(false);
 
 function emptyPhotoSlot(side) {
     return {
@@ -387,8 +388,7 @@ watch(
     () => [props.show, props.workOrder?.id, props.selectedDate],
     ([open]) => {
         if (open) {
-            statusError.value = "";
-            statusSuccess.value = "";
+            missingPhotoAttempt.value = false;
             mobileTab.value = "editor";
             hydrateFromSavedOrWo();
             nextTick(renderPreviewCanvas);
@@ -502,15 +502,13 @@ watch(
 
 // ─── Alur Foto (Galeri / Kamera Langsung -> Cropper 4:3 Landscape) ────────────
 function openGalleryPicker(target) {
-    statusError.value = "";
-    statusSuccess.value = "";
+    missingPhotoAttempt.value = false;
     const input = galleryInputRefs.value?.[target];
     input?.click?.();
 }
 
 function openCameraModal(target) {
-    statusError.value = "";
-    statusSuccess.value = "";
+    missingPhotoAttempt.value = false;
     cameraTarget.value = target;
     isCameraOpen.value = true;
 }
@@ -524,7 +522,7 @@ function onCameraFallbackFile() {
 function startCropFromFile(file, target) {
     if (!file) return;
     if (!String(file.type || "").startsWith("image/") && !/\.(jpg|jpeg|png|webp|bmp)$/i.test(file.name || "")) {
-        statusError.value = "Berkas foto menu harus berupa gambar (JPG, PNG, WEBP).";
+        toast.error("Berkas foto menu harus berupa gambar (JPG, PNG, WEBP).");
         return;
     }
 
@@ -657,16 +655,15 @@ async function prepareUnder100KbImageFile(file, fallbackName) {
 
 async function handleSaveToDokumentasi() {
     if (isSaving.value || isDownloading.value) return;
-    statusError.value = "";
-    statusSuccess.value = "";
+    missingPhotoAttempt.value = false;
 
     if (!props.workOrder?.id) {
-        statusError.value = "Work Order tidak ditemukan untuk tanggal ini.";
+        toast.error("Work Order tidak ditemukan untuk tanggal ini.");
         return;
     }
     if (!photoSlots.value.pb.previewUrl || !photoSlots.value.pk.previewUrl) {
-        statusError.value =
-            "Masukkan foto menu Porsi Besar (PB) dan Porsi Kecil (PK) terlebih dahulu sebelum menyimpan.";
+        missingPhotoAttempt.value = true;
+        toast.error("Masukkan foto menu Porsi Besar (PB) dan Porsi Kecil (PK) terlebih dahulu sebelum menyimpan.");
         return;
     }
 
@@ -793,31 +790,31 @@ async function handleSaveToDokumentasi() {
             };
         }
 
-        statusSuccess.value =
-            data.message || "Desain menu berhasil disimpan dan disinkronkan ke Dokumentasi Foto.";
+        const savedMsg = data.message || "Desain menu berhasil disimpan dan disinkronkan ke Dokumentasi Foto.";
+        toast.success(savedMsg);
 
         emit("saved", {
             desain_menu_config: data.desain_menu_config,
             dokumentasi_files: data.dokumentasi_files,
-            message: statusSuccess.value,
+            message: savedMsg,
         });
     } catch (err) {
-        statusError.value =
+        toast.error(
             err?.response?.data?.message ||
             err?.message ||
-            "Gagal menyimpan desain menu ke Dokumentasi Foto.";
+            "Gagal menyimpan desain menu ke Dokumentasi Foto."
+        );
     } finally {
         isSaving.value = false;
     }
 }
 
 async function handleDownloadJpg() {
-    statusError.value = "";
-    statusSuccess.value = "";
+    missingPhotoAttempt.value = false;
 
     if (!photoSlots.value.pb.previewUrl || !photoSlots.value.pk.previewUrl) {
-        statusError.value =
-            "Masukkan foto menu Porsi Besar (PB) dan Porsi Kecil (PK) terlebih dahulu agar desain menu lengkap.";
+        missingPhotoAttempt.value = true;
+        toast.error("Masukkan foto menu Porsi Besar (PB) dan Porsi Kecil (PK) terlebih dahulu agar desain menu lengkap.");
         return;
     }
 
@@ -843,9 +840,9 @@ async function handleDownloadJpg() {
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-        statusSuccess.value = `Desain menu berhasil diunduh sebagai ${filename} (1080 × 1350 px • JPG).`;
+        toast.success(`Desain menu berhasil diunduh sebagai ${filename} (1080 × 1350 px • JPG).`);
     } catch (err) {
-        statusError.value = err?.message || "Gagal mengekspor desain gambar menu JPG.";
+        toast.error(err?.message || "Gagal mengekspor desain gambar menu JPG.");
     } finally {
         isDownloading.value = false;
     }
@@ -941,18 +938,6 @@ onBeforeUnmount(() => {
                         <LayoutGrid class="w-3.5 h-3.5" />
                         <span>2. Pratinjau Hasil</span>
                     </button>
-                </div>
-
-                <!-- Alert Feedback Mobile (< lg) agar selalu terbaca di tab mana pun -->
-                <div v-if="statusError || statusSuccess" class="lg:hidden px-3 pt-2.5 bg-slate-50/70 shrink-0 space-y-2">
-                    <div v-if="statusError" class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2 text-[11px]">
-                        <AlertTriangle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                        <span class="font-semibold">{{ statusError }}</span>
-                    </div>
-                    <div v-if="statusSuccess" class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-2 text-[11px]">
-                        <CheckCircle2 class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        <span class="font-semibold">{{ statusSuccess }}</span>
-                    </div>
                 </div>
 
                 <!-- Body 2 Kolom: Kiri Scroll Independen, Kanan Fixed Diam (Desktop lg+) -->
@@ -1057,7 +1042,7 @@ onBeforeUnmount(() => {
                             :key="card.key"
                             :class="[
                                 'p-4 rounded-2xl bg-white border shadow-2xs space-y-3',
-                                !photoSlots[card.key].previewUrl && statusError
+                                !photoSlots[card.key].previewUrl && missingPhotoAttempt
                                     ? 'border-rose-300 ring-1 ring-rose-200'
                                     : card.cardBorder,
                             ]"
@@ -1182,15 +1167,6 @@ onBeforeUnmount(() => {
                             mobileTab === 'preview' ? 'flex' : 'hidden lg:flex',
                         ]"
                     >
-                        <div v-if="statusError" class="hidden lg:flex p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 items-start gap-2 text-xs shrink-0">
-                            <AlertTriangle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                            <span class="font-semibold">{{ statusError }}</span>
-                        </div>
-                        <div v-if="statusSuccess" class="hidden lg:flex p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 items-start gap-2 text-xs shrink-0">
-                            <CheckCircle2 class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                            <span class="font-semibold">{{ statusSuccess }}</span>
-                        </div>
-
                         <div class="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col items-center gap-2.5 flex-1 min-h-0">
                             <div class="w-full flex items-center justify-between text-[11px] sm:text-xs text-slate-600 shrink-0">
                                 <span class="font-bold">Pratinjau Hasil Desain (Portrait 4:5)</span>
@@ -1214,34 +1190,36 @@ onBeforeUnmount(() => {
                     <p class="hidden xl:block text-[11px] text-slate-600">
                         2 Logo atas otomatis dari Aset Digital SPPG; menyimpan akan menyinkronkan gambar ke <strong>Dokumentasi Foto</strong> WO.
                     </p>
-                    <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
-                        <button
-                            type="button"
-                            @click="emit('close')"
-                            :disabled="isDownloading || isSaving"
-                            class="px-3 sm:px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50 text-center"
-                        >
-                            Tutup
-                        </button>
-                        <button
-                            type="button"
-                            @click="handleDownloadJpg"
-                            :disabled="isDownloading || isSaving"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/15 text-primary text-xs font-extrabold transition cursor-pointer disabled:opacity-60"
-                        >
-                            <Loader2 v-if="isDownloading" class="w-4 h-4 animate-spin shrink-0" />
-                            <Download v-else class="w-4 h-4 shrink-0" />
-                            <span class="truncate">{{ isDownloading ? "Memproses..." : "Unduh JPG" }}</span>
-                        </button>
+                    <div class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto sm:ml-auto">
+                        <div class="grid grid-cols-2 sm:contents gap-2">
+                            <button
+                                type="button"
+                                @click="emit('close')"
+                                :disabled="isDownloading || isSaving"
+                                class="px-3 sm:px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50 text-center"
+                            >
+                                Tutup
+                            </button>
+                            <button
+                                type="button"
+                                @click="handleDownloadJpg"
+                                :disabled="isDownloading || isSaving"
+                                class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/15 text-primary text-xs font-extrabold transition cursor-pointer disabled:opacity-60"
+                            >
+                                <Loader2 v-if="isDownloading" class="w-4 h-4 animate-spin shrink-0" />
+                                <Download v-else class="w-4 h-4 shrink-0" />
+                                <span class="truncate">{{ isDownloading ? "Memproses..." : "Unduh JPG" }}</span>
+                            </button>
+                        </div>
                         <button
                             type="button"
                             @click="handleSaveToDokumentasi"
                             :disabled="isSaving || isDownloading"
-                            class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-60"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-extrabold shadow-xs transition cursor-pointer disabled:opacity-60"
                         >
                             <Loader2 v-if="isSaving" class="w-4 h-4 animate-spin shrink-0" />
                             <Save v-else class="w-4 h-4 shrink-0" />
-                            <span>
+                            <span class="truncate">
                                 {{
                                     isSaving
                                         ? "Menyimpan..."

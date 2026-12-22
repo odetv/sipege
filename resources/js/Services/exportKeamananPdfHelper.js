@@ -1805,7 +1805,7 @@ export async function exportKeamananPdf({
     };
 
     const kotaLokasi = cleanTextForPdf(
-        activeKop?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || "Buleleng",
+        activeKop?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || "-",
     );
     const tglSign = isMultiDay ? (lastDay?.tanggal || tglUtama) : tglUtama;
 

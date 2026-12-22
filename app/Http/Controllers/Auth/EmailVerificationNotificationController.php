@@ -17,7 +17,16 @@ class EmailVerificationNotificationController extends Controller
             return redirect()->intended(route('dashboard', absolute: false));
         }
 
-        $request->user()->sendEmailVerificationNotification();
+        try {
+            $request->user()->sendEmailVerificationNotification();
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Gagal mengirim ulang email verifikasi', [
+                'user_id' => $request->user()->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('warning', 'Email verifikasi belum dapat dikirim karena layanan email belum terhubung. Hubungi Superadmin untuk memeriksa Pengaturan Layanan.');
+        }
 
         return back()->with('status', 'verification-link-sent');
     }

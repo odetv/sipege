@@ -2,32 +2,114 @@
 
 namespace App\Services;
 
+use App\Models\PengaturanLayanan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class FatSecretService
 {
-    protected string $clientId;
-    protected string $clientSecret;
+    protected string $clientId = '';
+    protected string $clientSecret = '';
     protected string $tokenUrl = 'https://oauth.fatsecret.com/connect/token';
     protected string $apiUrl = 'https://platform.fatsecret.com/rest/server.api';
 
     public function __construct()
     {
-        $this->clientId = config('services.fatsecret.client_id', env('FATSECRET_CLIENT_ID', '23aaa6c30de54f859ba35e602cb11561'));
-        $this->clientSecret = config('services.fatsecret.client_secret', env('FATSECRET_CLIENT_SECRET', 'd70a526703bc4e4f8bcb46e771a932b6'));
+        $creds = $this->resolveCredentials();
+        $this->clientId = $creds['client_id'];
+        $this->clientSecret = $creds['client_secret'];
+    }
+
+    /**
+     * Ambil kredensial aktif FatSecret dari Pengaturan Layanan (tanpa hardcoded secret).
+     *
+     * @return array{client_id: string, client_secret: string, is_active: bool}
+     */
+    public function resolveCredentials(): array
+    {
+        $clientId = '';
+        $clientSecret = '';
+        $isActive = false;
+
+        try {
+            $setting = PengaturanLayanan::getKategori('fatsecret');
+            if ($setting) {
+                $isActive = (bool) $setting->is_active;
+                if ($isActive) {
+                    $cfg = (array) ($setting->konfigurasi ?? []);
+                    $clientId = trim((string) ($cfg['client_id'] ?? ''));
+                    $clientSecret = trim((string) ($cfg['client_secret'] ?? ''));
+                }
+            } else {
+                $clientId = trim((string) config('services.fatsecret.client_id', ''));
+                $clientSecret = trim((string) config('services.fatsecret.client_secret', ''));
+                $isActive = $clientId !== '' && $clientSecret !== '';
+            }
+        } catch (\Throwable) {
+            $clientId = '';
+            $clientSecret = '';
+            $isActive = false;
+        }
+
+        return [
+            'client_id' => $clientId,
+            'client_secret' => $clientSecret,
+            'is_active' => $isActive,
+        ];
+    }
+
+    public static function clearTokenCache(): void
+    {
+        Cache::forget('fatsecret_access_token');
     }
 
     /**
      * Mendapatkan OAuth 2.0 Access Token
      */
-    public function getAccessToken(): ?string
+    public function getAccessToken(?string $overrideClientId = null, ?string $overrideClientSecret = null): ?string
     {
-        return Cache::remember('fatsecret_access_token', now()->addHours(23), function () {
+        if ($overrideClientId !== null || $overrideClientSecret !== null) {
+            $cid = trim((string) $overrideClientId);
+            $csec = trim((string) $overrideClientSecret);
+            if ($cid === '' || $csec === '') {
+                return null;
+            }
+
             try {
                 $response = Http::asForm()
-                    ->withBasicAuth($this->clientId, $this->clientSecret)
+                    ->withBasicAuth($cid, $csec)
+                    ->timeout(10)
+                    ->post($this->tokenUrl, [
+                        'grant_type' => 'client_credentials',
+                        'scope' => 'basic',
+                    ]);
+
+                if ($response->successful()) {
+                    $data = $response->json();
+                    return $data['access_token'] ?? null;
+                }
+
+                Log::error('FatSecret OAuth Token Error: ' . $response->body());
+                return null;
+            } catch (\Throwable $e) {
+                Log::error('FatSecret OAuth Exception: ' . $e->getMessage());
+                return null;
+            }
+        }
+
+        $creds = $this->resolveCredentials();
+        if (!$creds['is_active'] || $creds['client_id'] === '' || $creds['client_secret'] === '') {
+            return null;
+        }
+
+        $this->clientId = $creds['client_id'];
+        $this->clientSecret = $creds['client_secret'];
+
+        return Cache::remember('fatsecret_access_token', now()->addHours(23), function () use ($creds) {
+            try {
+                $response = Http::asForm()
+                    ->withBasicAuth($creds['client_id'], $creds['client_secret'])
                     ->timeout(10)
                     ->post($this->tokenUrl, [
                         'grant_type' => 'client_credentials',
@@ -65,6 +147,18 @@ class FatSecretService
                 'success' => true,
                 'data' => array_slice($all, 0, $maxResults),
                 'total' => count($all),
+            ];
+        }
+
+        $creds = $this->resolveCredentials();
+        if (!$creds['is_active'] || $creds['client_id'] === '' || $creds['client_secret'] === '') {
+            $localMatches = $this->searchLocalCatalog($cleanQuery);
+            return [
+                'success' => false,
+                'error_code' => 401,
+                'error_message' => 'Layanan FatSecret API belum dikonfigurasi/diaktifkan di Pengaturan Layanan. Menampilkan hasil katalog lokal.',
+                'data' => $localMatches,
+                'total' => count($localMatches),
             ];
         }
 

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from "vue";
 import { router } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import {
     BookOpen,
     Search,
@@ -50,19 +51,14 @@ const expandedRecipeId = ref(null);
 const activeModalResep = ref(null);
 const showDetailModal = ref(false);
 
+const toast = useToast();
 // State Hapus Resep
 const isDeleting = ref(false);
 const recipeToDelete = ref(null);
 const showDeleteConfirmModal = ref(false);
-const notificationMessage = ref(null);
-const notificationType = ref("success"); // 'success' | 'error'
 
 function showNotification(msg, type = "success") {
-    notificationMessage.value = msg;
-    notificationType.value = type;
-    setTimeout(() => {
-        notificationMessage.value = null;
-    }, 4000);
+    toast.show(type, msg);
 }
 
 // Statistik Resep
@@ -262,31 +258,6 @@ function gunakanResepDiRancangMenu(resep) {
 
 <template>
     <div class="space-y-6">
-        <!-- Toast Notification -->
-        <transition
-            enter-active-class="transform transition ease-out duration-300"
-            enter-from-class="translate-y-2 opacity-0 sm:translate-y-0 sm:translate-x-2"
-            enter-to-class="translate-y-0 opacity-100 sm:translate-x-0"
-            leave-active-class="transition ease-in duration-200"
-            leave-from-class="opacity-100"
-            leave-to-class="opacity-0"
-        >
-            <div
-                v-if="notificationMessage"
-                class="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl text-xs font-bold text-white"
-                :class="
-                    notificationType === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
-                "
-            >
-                <CheckCircle2
-                    v-if="notificationType === 'success'"
-                    class="h-4 w-4 shrink-0"
-                />
-                <AlertCircle v-else class="h-4 w-4 shrink-0" />
-                <span>{{ notificationMessage }}</span>
-            </div>
-        </transition>
-
         <div
             class="rounded-2xl bg-white p-6 sm:p-8 border border-slate-200 shadow-2xs"
         >

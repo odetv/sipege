@@ -99,6 +99,7 @@ class StorageConfigService
             // Pastikan fallback lokal bersih
             self::resetToLocalDisks();
         } catch (\Throwable $e) {
+            self::resetToLocalDisks();
             Log::warning('Gagal memuat konfigurasi storage dinamis: ' . $e->getMessage());
         }
     }

@@ -192,7 +192,7 @@ const pageTitle = computed(() => {
     >
         <Head :title="pageTitle" />
 
-        <Deferred :data="['kelompokList', 'workOrdersList', 'resepsList', 'stats', 'activeWorkOrder', 'tkpiDatasets', 'periodes']">
+        <Deferred :data="['kelompokList', 'workOrdersList', 'resepsList', 'stats', 'activeWorkOrder', 'tkpiDatasets', 'periodes', 'pejabatSppg']">
             <template #fallback>
                 <GiziSkeleton :active-tab="activeSubMenu" />
             </template>

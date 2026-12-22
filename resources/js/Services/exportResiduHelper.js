@@ -59,22 +59,23 @@ function applyKopSurat(sheet, maxCols, logoBgnId, logoYayasanId, unitSppg = null
     sheet.getRow(4).height = 15;
 
     sheet.mergeCells(`A1:${lastColLetter}1`);
-    sheet.getCell('A1').value = kopConfig?.nama_instansi_1 || 'SPPG BULELENG SUKASADA TEGALLINGGAH';
+    sheet.getCell('A1').value = (kopConfig?.nama_instansi_1 || unitSppg?.nama || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase();
     sheet.getCell('A1').font = { name: 'Arial', size: 13, bold: true };
     sheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A2:${lastColLetter}2`);
-    sheet.getCell('A2').value = kopConfig?.nama_instansi_2 || 'YAYASAN PESANTREN MIFTAHUL ULUM';
+    sheet.getCell('A2').value = (kopConfig?.nama_instansi_2 || unitSppg?.nama_yayasan || '').toUpperCase();
     sheet.getCell('A2').font = { name: 'Arial', size: 12, bold: true };
     sheet.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A3:${lastColLetter}3`);
-    sheet.getCell('A3').value = kopConfig?.alamat_lengkap || 'Jl. Raya Angling Darma, Desa Tegallinggah, Kec. Sukasada, Kab. Buleleng, Bali';
+    sheet.getCell('A3').value = kopConfig?.alamat_lengkap || unitSppg?.alamat_lengkap || '';
     sheet.getCell('A3').font = { name: 'Arial', size: 9 };
     sheet.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
 
     sheet.mergeCells(`A4:${lastColLetter}4`);
-    sheet.getCell('A4').value = `E-mail: ${kopConfig?.email || 'sppgsukasadategallinggah@gmail.com'}${kopConfig?.telepon ? ' | Telp: ' + kopConfig.telepon : ''}`;
+    const residuEmail = kopConfig?.email || unitSppg?.email || '';
+    sheet.getCell('A4').value = [residuEmail ? `E-mail: ${residuEmail}` : '', kopConfig?.telepon ? `Telp: ${kopConfig.telepon}` : ''].filter(Boolean).join(' | ');
     sheet.getCell('A4').font = { name: 'Arial', size: 9, italic: true };
     sheet.getCell('A4').alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -152,7 +153,7 @@ export async function downloadRekapResiduExcel({
     if (!confirmed) return false;
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = "SIPEGE SPPG Buleleng";
+    workbook.creator = unitSppg?.nama ? `SIPEGE - ${unitSppg.nama}` : "SIPEGE SPPG";
     workbook.created = new Date();
 
     let logoBgnId = null;
@@ -332,12 +333,13 @@ export async function downloadRekapResiduExcel({
 
     // ─── 7. BLOK PENGESAHAN: 4 TTD SEJAJAR 1 BARIS, KATA "MENGETAHUI," LEBIH TINGGI ───
     const kopConfig = getActiveKopConfig(unitSppg);
-    const kotaStr = kopConfig?.kabupaten || "Buleleng";
+    const kotaStr = kopConfig?.kabupaten || unitSppg?.kabupaten || unitSppg?.kecamatan || "-";
     const signDateStr = formatTanggalIndo(new Date());
-    const korlapNama = pejabatTtd?.koordinator_lapangan || "Didik Marhadi";
-    const giziNama = pejabatTtd?.pengawas_gizi || "Ika Septiana";
-    const keuanganNama = pejabatTtd?.pengawas_keuangan || "I Gusti Ayu Made Padmi Swari";
-    const kepalaNama = pejabatTtd?.kepala_sppg || "I Gede Gelgel Abdiutama, S.Kom.";
+    const korlapNama = pejabatTtd?.koordinator_lapangan ? `( ${pejabatTtd.koordinator_lapangan} )` : "( .................................... )";
+    const giziNama = pejabatTtd?.pengawas_gizi ? `( ${pejabatTtd.pengawas_gizi} )` : "( .................................... )";
+    const keuanganNama = pejabatTtd?.pengawas_keuangan ? `( ${pejabatTtd.pengawas_keuangan} )` : "( .................................... )";
+    const kepalaResolved = pejabatTtd?.kepala_sppg || unitSppg?.nama_kepala || "";
+    const kepalaNama = kepalaResolved ? `( ${kepalaResolved} )` : "( .................................... )";
 
     // Row Pengesahan 1: Tanggal di atas Kepala SPPG
     currentRow += 2;
@@ -390,22 +392,22 @@ export async function downloadRekapResiduExcel({
     sheet.getRow(currentRow).height = 20;
 
     sheet.mergeCells(`A${currentRow}:B${currentRow}`);
-    sheet.getCell(`A${currentRow}`).value = `( ${korlapNama} )`;
+    sheet.getCell(`A${currentRow}`).value = korlapNama;
     sheet.getCell(`A${currentRow}`).font = { name: "Arial", size: 9, bold: true };
     sheet.getCell(`A${currentRow}`).alignment = { horizontal: "center", vertical: "middle" };
 
     sheet.mergeCells(`C${currentRow}:E${currentRow}`);
-    sheet.getCell(`C${currentRow}`).value = `( ${giziNama} )`;
+    sheet.getCell(`C${currentRow}`).value = giziNama;
     sheet.getCell(`C${currentRow}`).font = { name: "Arial", size: 9, bold: true };
     sheet.getCell(`C${currentRow}`).alignment = { horizontal: "center", vertical: "middle" };
 
     sheet.mergeCells(`F${currentRow}:G${currentRow}`);
-    sheet.getCell(`F${currentRow}`).value = `( ${keuanganNama} )`;
+    sheet.getCell(`F${currentRow}`).value = keuanganNama;
     sheet.getCell(`F${currentRow}`).font = { name: "Arial", size: 9, bold: true };
     sheet.getCell(`F${currentRow}`).alignment = { horizontal: "center", vertical: "middle" };
 
     sheet.mergeCells(`H${currentRow}:J${currentRow}`);
-    sheet.getCell(`H${currentRow}`).value = `( ${kepalaNama} )`;
+    sheet.getCell(`H${currentRow}`).value = kepalaNama;
     sheet.getCell(`H${currentRow}`).font = { name: "Arial", size: 9, bold: true };
     sheet.getCell(`H${currentRow}`).alignment = { horizontal: "center", vertical: "middle" };
 

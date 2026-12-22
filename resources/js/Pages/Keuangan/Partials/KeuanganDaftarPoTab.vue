@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from "vue";
 import { router, useForm, Link } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -66,6 +67,18 @@ const props = defineProps({
     periodes: {
         type: Array,
         default: () => [],
+    },
+    unitSppg: {
+        type: Object,
+        default: null,
+    },
+    pejabatSppg: {
+        type: Object,
+        default: () => ({}),
+    },
+    kopDokumen: {
+        type: Object,
+        default: null,
     },
     formatRupiah: {
         type: Function,
@@ -615,12 +628,11 @@ function addManualItemRow() {
     });
 }
 
-const manualPoError = ref("");
+const toast = useToast();
 
 function removeManualItemRow(idx) {
-    manualPoError.value = "";
     if (formManualPo.items.length <= 1) {
-        manualPoError.value = "Minimal harus ada 1 baris bahan baku.";
+        toast.warning("Minimal harus ada 1 baris bahan baku.");
         return;
     }
     formManualPo.items.splice(idx, 1);
@@ -1077,7 +1089,7 @@ function confirmDeletePo() {
 
                                     <button
                                         type="button"
-                                        @click="exportPoExcel(po)"
+                                        @click="exportPoExcel(po, { unitSppg: props.unitSppg, pejabatSppg: props.pejabatSppg, kopConfig: props.kopDokumen })"
                                         aria-label="Unduh laporan Excel PO"
                                         class="h-9 w-9 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                         title="Download Laporan Excel PO (.xlsx)"
@@ -1615,7 +1627,7 @@ function confirmDeletePo() {
                     >
                         <button
                             type="button"
-                            @click="exportPoExcel(editingPo)"
+                            @click="exportPoExcel(editingPo, { unitSppg: props.unitSppg, pejabatSppg: props.pejabatSppg, kopConfig: props.kopDokumen })"
                             class="px-3 py-2 text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-2xs"
                             title="Download Laporan Excel Nota PO (.xlsx)"
                         >
@@ -1741,9 +1753,6 @@ function confirmDeletePo() {
                 </div>
 
                 <div class="p-5 sm:p-6 space-y-5 overflow-y-auto flex-1 text-xs sm:text-sm">
-                    <div v-if="manualPoError" role="alert" class="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
-                        {{ manualPoError }}
-                    </div>
                     <div v-if="activeCreateMode === 'work_order'" class="space-y-4">
                         <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 flex items-start gap-2.5 text-xs">
                             <Layers class="w-4 h-4 text-blue-700 shrink-0 mt-0.5" aria-hidden="true" />

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { router, usePage } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { confirmLogoWarningIfNeeded, getPlaceholderLogoSvgDataUrl, getResolvedLogoUrl, resolveLogoForExport } from "@/Services/unitLogoResolver";
@@ -264,9 +265,9 @@ const lastSavedTime = ref("");
 let autoSaveTimer = null;
 const isInitialLoading = ref(false);
 
+const toast = useToast();
 // Modals
 const showSmartFillModal = ref(false);
-const showSuccessNotice = ref(false);
 const isSaving = ref(false);
 const showNewSurveyBackModal = ref(false);
 const showDeleteModal = ref(false);
@@ -804,8 +805,7 @@ function saveAndExitNewSurvey() {
             showNewSurveyBackModal.value = false;
             localStorage.removeItem(draftStorageKey.value);
             localDraftItem.value = null;
-            showSuccessNotice.value = true;
-            setTimeout(() => (showSuccessNotice.value = false), 3500);
+            toast.success("Formulir Survei Harga Pasar Berhasil Disimpan ke Database!");
             goBackToList();
         },
         onError: () => {
@@ -1066,11 +1066,10 @@ function saveSurvey() {
             payload,
             {
                 preserveScroll: true,
-                onSuccess: (page) => {
+                onSuccess: () => {
                     isSaving.value = false;
-                    showSuccessNotice.value = true;
+                    toast.success("Formulir Survei Harga Pasar Berhasil Disimpan ke Database!");
                     updateUrl(currentUid.value);
-                    setTimeout(() => (showSuccessNotice.value = false), 3500);
                 },
                 onError: () => {
                     isSaving.value = false;
@@ -1080,11 +1079,10 @@ function saveSurvey() {
     } else {
         router.post(route("keuangan.survei-harga.store"), payload, {
             preserveScroll: true,
-            onSuccess: (page) => {
+            onSuccess: () => {
                 isSaving.value = false;
-                showSuccessNotice.value = true;
+                toast.success("Formulir Survei Harga Pasar Berhasil Disimpan ke Database!");
                 updateUrl(currentUid.value);
-                setTimeout(() => (showSuccessNotice.value = false), 3500);
             },
             onError: () => {
                 isSaving.value = false;
@@ -1132,10 +1130,8 @@ function getBase64ImageFromUrl(url) {
 
 // Vector-based PDF Download Handler
 const isDownloadingPdf = ref(false);
-const pdfErrorAlert = ref("");
 
 async function downloadPdf() {
-    pdfErrorAlert.value = "";
     const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri"], "Laporan Survei Harga Pasar PDF");
     if (!confirmed) return;
     isDownloadingPdf.value = true;
@@ -1425,7 +1421,7 @@ async function downloadPdf() {
         );
         pdf.save(`Survei_Harga_Pasar_${safeDocNo}.pdf`);
     } catch (e) {
-        pdfErrorAlert.value = "Gagal mengunduh file PDF. Anda dapat menggunakan fitur Cetak / PDF dari peramban.";
+        toast.error("Gagal mengunduh file PDF. Anda dapat menggunakan fitur Cetak / PDF dari peramban.");
     } finally {
         isDownloadingPdf.value = false;
     }
@@ -1434,51 +1430,6 @@ async function downloadPdf() {
 
 <template>
     <div class="space-y-6">
-        <div
-            v-if="pdfErrorAlert"
-            role="alert"
-            class="flex items-center justify-between p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl shadow-2xs"
-        >
-            <p class="text-xs font-semibold">{{ pdfErrorAlert }}</p>
-            <button
-                type="button"
-                aria-label="Tutup pesan error PDF"
-                @click="pdfErrorAlert = ''"
-                class="p-1.5 rounded-lg text-rose-700 hover:bg-rose-100 cursor-pointer"
-            >
-                <X class="w-4 h-4" aria-hidden="true" />
-            </button>
-        </div>
-
-        <div
-            v-if="showSuccessNotice"
-            class="flex items-center justify-between p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl shadow-2xs"
-        >
-            <div class="flex items-center gap-3">
-                <div class="p-2 bg-emerald-100 text-emerald-700 rounded-lg">
-                    <CheckCircle2 class="w-5 h-5" aria-hidden="true" />
-                </div>
-                <div>
-                    <p class="font-bold text-sm">
-                        Formulir Survei Harga Pasar Berhasil Disimpan ke
-                        Database!
-                    </p>
-                    <p class="text-xs text-emerald-800">
-                        Data telah diarsipkan di basis data unit SPPG dan siap
-                        dicetak / dijadikan acuan pengadaan.
-                    </p>
-                </div>
-            </div>
-            <button
-                type="button"
-                aria-label="Tutup notifikasi berhasil"
-                @click="showSuccessNotice = false"
-                class="p-2 rounded-lg text-emerald-700 hover:bg-emerald-100 cursor-pointer"
-            >
-                <X class="w-4 h-4" aria-hidden="true" />
-            </button>
-        </div>
-
         <div
             class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex items-center gap-3"
         >

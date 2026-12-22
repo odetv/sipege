@@ -2,6 +2,7 @@
 import { ref, computed, watch } from "vue";
 import { Head, router, Link } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import { useToast } from "@/Services/toast";
 import DateRangePicker from "@/Components/DateRangePicker.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
@@ -425,12 +426,13 @@ function applyFilterTanggal() {
     );
 }
 
+const toast = useToast();
+
 function applyCustomDatesFilter() {
     if (selectedDates.value.length === 0) {
-        gajiActionError.value = "Pilih minimal 1 tanggal terlebih dahulu.";
+        toast.warning("Pilih minimal 1 tanggal terlebih dahulu.");
         return;
     }
-    gajiActionError.value = "";
     const sorted = [...selectedDates.value].sort();
     tanggalMulai.value = sorted[0];
     tanggalSelesai.value = sorted[sorted.length - 1];
@@ -1162,7 +1164,7 @@ const defaultPengawasKeuangan = computed(() => {
     return (
         pengawas?.nama ||
         props.unitSppg?.nama_pengawas_keuangan ||
-        "I Gusti Ayu Made Padmi Swari"
+        ""
     );
 });
 
@@ -1423,8 +1425,6 @@ function buildBniDirectCsvContent() {
 
 // ─── Trigger Download CSV ─────────────────────────────────────────────────────
 const isDownloading = ref(false);
-const downloadSuccess = ref(false);
-const gajiActionError = ref("");
 const pendingBniExportType = ref(null); // 'csv' | 'xls' | null
 
 function executeDownloadCsv() {
@@ -1442,21 +1442,17 @@ function executeDownloadCsv() {
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
 
-        downloadSuccess.value = true;
-        setTimeout(() => {
-            downloadSuccess.value = false;
-        }, 4000);
+        toast.success("File CSV BNI Direct berhasil dibuat & diunduh.");
     } catch (e) {
-        gajiActionError.value = "Gagal membuat file CSV: " + (e?.message || "Terjadi kesalahan");
+        toast.error("Gagal membuat file CSV: " + (e?.message || "Terjadi kesalahan"));
     } finally {
         isDownloading.value = false;
     }
 }
 
 function triggerDownloadCsv() {
-    gajiActionError.value = "";
     if (totalSelectedCount.value === 0) {
-        gajiActionError.value = "Pilih minimal 1 petugas untuk digaji.";
+        toast.warning("Pilih minimal 1 petugas untuk digaji.");
         return;
     }
 
@@ -1471,12 +1467,10 @@ function triggerDownloadCsv() {
 // ─── Trigger Download Template .XLS & CSV BNI Direct ─────────────────────────
 const isBniDropdownOpen = ref(false);
 const isDownloadingExcel = ref(false);
-const downloadExcelSuccess = ref(false);
 
 async function triggerDownloadExcel() {
-    gajiActionError.value = "";
     if (totalSelectedCount.value === 0) {
-        gajiActionError.value = "Pilih minimal 1 petugas untuk ekspor ke template .xls.";
+        toast.warning("Pilih minimal 1 petugas untuk ekspor ke template .xls.");
         return;
     }
 
@@ -1512,7 +1506,7 @@ async function executeDownloadExcel() {
             });
 
         if (validItems.length === 0) {
-            gajiActionError.value = "Tidak ada petugas terpilih dengan nominal gaji di atas 0.";
+            toast.warning("Tidak ada petugas terpilih dengan nominal gaji di atas 0.");
             return;
         }
 
@@ -1539,10 +1533,7 @@ async function executeDownloadExcel() {
         link.remove();
         window.URL.revokeObjectURL(url);
 
-        downloadExcelSuccess.value = true;
-        setTimeout(() => {
-            downloadExcelSuccess.value = false;
-        }, 5000);
+        toast.success("File Template .XLS BNI Direct berhasil diunduh.");
     } catch (e) {
         let errorMsg = "Terjadi kesalahan saat memproses file template .xls.";
         if (e.response?.data instanceof Blob) {
@@ -1561,7 +1552,7 @@ async function executeDownloadExcel() {
         } else if (e.message) {
             errorMsg = e.message;
         }
-        gajiActionError.value = errorMsg;
+        toast.error(errorMsg);
     } finally {
         isDownloadingExcel.value = false;
     }
@@ -1592,13 +1583,10 @@ function mapJabatanToPeran(jabatan) {
 
 // ─── Trigger Download Template Daftar Relawan Harian (.XLSX) ─────────────────
 const isDownloadingRelawan = ref(false);
-const downloadRelawanSuccess = ref(false);
 
 async function triggerDownloadRelawanExcel() {
-    gajiActionError.value = "";
     if (totalSelectedCount.value === 0) {
-        gajiActionError.value =
-            "Pilih minimal 1 petugas untuk diekspor ke Daftar Relawan Harian.";
+        toast.warning("Pilih minimal 1 petugas untuk diekspor ke Daftar Relawan Harian.");
         return;
     }
 
@@ -1632,8 +1620,7 @@ async function triggerDownloadRelawanExcel() {
             });
 
         if (validItems.length === 0) {
-            gajiActionError.value =
-                "Tidak ada petugas aktif terpilih dengan nominal gaji di atas 0.";
+            toast.warning("Tidak ada petugas aktif terpilih dengan nominal gaji di atas 0.");
             return;
         }
 
@@ -1680,10 +1667,7 @@ async function triggerDownloadRelawanExcel() {
         link.remove();
         window.URL.revokeObjectURL(url);
 
-        downloadRelawanSuccess.value = true;
-        setTimeout(() => {
-            downloadRelawanSuccess.value = false;
-        }, 5000);
+        toast.success("File Payroll ERP Gaji Petugas SPPG berhasil diunduh.");
     } catch (e) {
         let errorMsg =
             "Terjadi kesalahan saat memproses file Payroll ERP Gaji Petugas.";
@@ -1703,7 +1687,7 @@ async function triggerDownloadRelawanExcel() {
         } else if (e.message) {
             errorMsg = e.message;
         }
-        gajiActionError.value = errorMsg;
+        toast.error(errorMsg);
     } finally {
         isDownloadingRelawan.value = false;
     }
@@ -1789,9 +1773,8 @@ const previewFilename = ref("");
 const isCopied = ref(false);
 
 function openPreviewModal() {
-    gajiActionError.value = "";
     if (totalSelectedCount.value === 0) {
-        gajiActionError.value = "Pilih minimal 1 petugas untuk dipratinjau.";
+        toast.warning("Pilih minimal 1 petugas untuk dipratinjau.");
         return;
     }
     const { csvString, filename } = buildBniDirectCsvContent();
@@ -2162,15 +2145,6 @@ function copyRowRekening(id, text) {
                 </div>
 
                 <div
-                    v-if="gajiActionError"
-                    role="alert"
-                    class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2"
-                >
-                    <span>{{ gajiActionError }}</span>
-                    <button type="button" @click="gajiActionError = ''" aria-label="Tutup pesan galat penggajian" class="cursor-pointer"><X class="h-3.5 w-3.5" /></button>
-                </div>
-
-                <div
                     class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5"
                 >
                     <button
@@ -2237,93 +2211,6 @@ function copyRowRekening(id, text) {
 
             <!-- ─── KONTEN BANK BNI DIRECT (AKTIF BEROPERASI) ─── -->
             <div v-if="activeBankTab === 'BNI'" class="space-y-6">
-                <!-- Download Success Alert -->
-                <div
-                    v-if="downloadSuccess"
-                    class="flex items-center justify-between p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs shadow-2xs animate-in fade-in duration-200"
-                >
-                    <div class="flex items-center gap-2.5">
-                        <CheckCircle2
-                            class="h-5 w-5 text-emerald-600 shrink-0"
-                        />
-                        <div>
-                            <p class="font-bold">
-                                File CSV BNI Direct Berhasil Dibuat!
-                            </p>
-                            <p class="text-[11px] text-emerald-700 mt-0.5">
-                                File format <b>Uploadfile_IH_...csv</b> telah
-                                diunduh dan siap diupload langsung ke portal
-                                perbankan BNI Direct.
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        @click="downloadSuccess = false"
-                        aria-label="Tutup notifikasi sukses CSV"
-                        class="p-1 rounded-md text-emerald-600 hover:bg-emerald-100/60"
-                    >
-                        <X class="h-4 w-4" />
-                    </button>
-                </div>
-
-                <!-- Excel Download Success Alert -->
-                <div
-                    v-if="downloadExcelSuccess"
-                    class="flex items-center justify-between p-4 rounded-xl bg-teal-50 border border-teal-300 text-teal-900 text-xs shadow-2xs animate-in fade-in duration-200"
-                >
-                    <div class="flex items-center gap-2.5">
-                        <CheckCircle2 class="h-5 w-5 text-teal-600 shrink-0" />
-                        <div>
-                            <p class="font-bold">
-                                File Template .XLS BNI Direct Berhasil Diunduh!
-                            </p>
-                            <p class="text-[11px] text-teal-700 mt-0.5">
-                                File template
-                                <b>BNIDIRECT-EXCEL_TEMPLATE_v1.9.6.xls</b> telah
-                                diisikan datanya pada 3 kolom (Rek. Tujuan,
-                                Nama, Amount) tanpa mengubah format maupun macro
-                                template bawaan.
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        @click="downloadExcelSuccess = false"
-                        aria-label="Tutup notifikasi sukses Excel"
-                        class="p-1 rounded-md text-teal-600 hover:bg-teal-100/60"
-                    >
-                        <X class="h-4 w-4" />
-                    </button>
-                </div>
-
-                <!-- Relawan Harian Download Success Alert -->
-                <div
-                    v-if="downloadRelawanSuccess"
-                    class="flex items-center justify-between p-4 rounded-xl bg-blue-50 border border-blue-300 text-blue-900 text-xs shadow-2xs animate-in fade-in duration-200"
-                >
-                    <div class="flex items-center gap-2.5">
-                        <CheckCircle2 class="h-5 w-5 text-blue-600 shrink-0" />
-                        <div>
-                            <p class="font-bold">
-                                File Payroll ERP Gaji Petugas SPPG Berhasil
-                                Diunduh!
-                            </p>
-                            <p class="text-[11px] text-blue-700 mt-0.5">
-                                File format Payroll ERP telah terisi data nominatif (Peran standar BGN, Hari Kerja, Besaran Harian, &amp; Metode Bayar) serta rekap per peran otomatis.
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        @click="downloadRelawanSuccess = false"
-                        aria-label="Tutup notifikasi sukses Payroll ERP"
-                        class="p-1 rounded-md text-blue-600 hover:bg-blue-100/60"
-                    >
-                        <X class="h-4 w-4" />
-                    </button>
-                </div>
-
                 <!-- ─── TAB SWITCHER MODE TANGGAL: DERET RENTANG vs PILIH TANGGAL BEBAS ─── -->
                 <div
                     class="bg-white p-2 sm:p-2.5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5"
@@ -3752,7 +3639,7 @@ function copyRowRekening(id, text) {
                 aria-modal="true"
                 tabindex="-1"
                 @keydown.esc="closePreviewModal"
-                class="fixed inset-0 z-[99999] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200"
+                class="fixed inset-0 z-[99999] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
             >
                 <button
                     type="button"
@@ -3763,11 +3650,11 @@ function copyRowRekening(id, text) {
                 ></button>
 
                 <div
-                    class="relative z-10 w-full max-w-4xl bg-white rounded-2xl shadow-lg border border-slate-200 my-8 overflow-hidden animate-in zoom-in-95 duration-200"
+                    class="relative z-10 w-full max-w-4xl max-h-[92dvh] flex flex-col bg-white rounded-2xl shadow-lg border border-slate-200 my-auto overflow-hidden animate-in zoom-in-95 duration-200"
                 >
                     <!-- Header Modal -->
                     <div
-                        class="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50"
+                        class="flex items-center justify-between gap-2 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50 shrink-0"
                     >
                         <div class="flex items-center gap-3">
                             <div
@@ -3796,7 +3683,7 @@ function copyRowRekening(id, text) {
                     </div>
 
                     <!-- Body Modal: Raw Code View -->
-                    <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                    <div class="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
                         <div
                             class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5"
                         >
@@ -3836,7 +3723,7 @@ function copyRowRekening(id, text) {
 
                     <!-- Footer Actions -->
                     <div
-                        class="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-slate-200 bg-slate-50"
+                        class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 bg-slate-50 shrink-0"
                     >
                         <span
                             class="text-xs text-slate-500 font-mono w-full sm:w-auto text-center sm:text-left"
@@ -4050,18 +3937,18 @@ function copyRowRekening(id, text) {
                 <p class="text-xs text-slate-600 leading-relaxed">
                     Ada <strong>{{ missingRekeningCount }} petugas terpilih</strong> yang belum memiliki nomor rekening BNI valid. Lanjutkan pembuatan file hanya untuk rekening yang terisi?
                 </p>
-                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
                     <button
                         type="button"
                         @click="pendingBniExportType = null"
-                        class="px-3.5 py-2 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+                        class="w-full sm:w-auto px-3.5 py-2 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer text-center"
                     >
                         Batal
                     </button>
                     <button
                         type="button"
                         @click="pendingBniExportType === 'csv' ? executeDownloadCsv() : executeDownloadExcel()"
-                        class="px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer text-center"
                     >
                         Ya, Lanjutkan Ekspor
                     </button>

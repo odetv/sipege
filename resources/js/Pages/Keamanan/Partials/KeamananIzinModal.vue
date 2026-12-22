@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { useToast } from '@/Services/toast';
 import {
     X,
     LogOut,
@@ -61,8 +62,8 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'open-map']);
 
+const toast = useToast();
 const isSubmitting = ref(false);
-const errorMsg = ref('');
 const fotoKeluarFile = ref(null);
 const fotoKembaliFile = ref(null);
 
@@ -108,7 +109,6 @@ watch(
     () => props.show,
     (val) => {
         if (val) {
-            errorMsg.value = '';
             fotoKeluarFile.value = null;
             fotoKembaliFile.value = null;
             const nowTime = getNowWitaTime();
@@ -187,9 +187,8 @@ function onPetugasChange() {
 // Deteksi Lokasi (GPS)
 const locatingField = ref(null);
 function fetchLocation(target) {
-    errorMsg.value = '';
     if (!navigator.geolocation) {
-        errorMsg.value = 'Browser Anda tidak mendukung deteksi lokasi.';
+        toast.error('Browser Anda tidak mendukung deteksi lokasi.');
         return;
     }
     locatingField.value = target;
@@ -214,7 +213,7 @@ function fetchLocation(target) {
         },
         (err) => {
             locatingField.value = null;
-            errorMsg.value = `Gagal mengambil lokasi: ${err.message || 'Izin akses lokasi ditolak.'}`;
+            toast.error(`Gagal mengambil lokasi: ${err.message || 'Izin akses lokasi ditolak.'}`);
         },
         { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -324,28 +323,28 @@ const kalkulasiDurasiRealtime = computed(() => {
 // Submit Form Keluar
 function submitKeluar() {
     if (!formKeluar.value.petugas_id) {
-        errorMsg.value = 'Silakan pilih petugas keamanan yang akan izin keluar.';
+        toast.error('Silakan pilih petugas keamanan yang akan izin keluar.');
         return;
     }
     if (!formKeluar.value.keperluan.trim()) {
-        errorMsg.value = 'Uraian keperluan izin keluar wajib diisi.';
+        toast.error('Uraian keperluan izin keluar wajib diisi.');
         return;
     }
     if (!formKeluar.value.lokasi_tujuan.trim()) {
-        errorMsg.value = 'Tempat izin / tujuan wajib diisi.';
+        toast.error('Tempat izin / tujuan wajib diisi.');
         return;
     }
 
     const hasExistingKeluar = Boolean(props.izin?.foto_keluar_url || props.izin?.foto_keluar_uuid);
     if (!fotoKeluarFile.value && !(props.mode === 'edit' && hasExistingKeluar)) {
-        errorMsg.value = 'Dokumentasi foto langsung dari kamera saat keluar wajib diambil (maks. 100 KB).';
+        toast.error('Dokumentasi foto langsung dari kamera saat keluar wajib diambil (maks. 100 KB).');
         return;
     }
 
     if (props.mode === 'edit') {
         const hasExistingKembali = Boolean(props.izin?.foto_kembali_url || props.izin?.foto_kembali_uuid);
         if (formKembali.value.status === 'Sudah Kembali' && !fotoKembaliFile.value && !hasExistingKembali) {
-            errorMsg.value = 'Dokumentasi foto langsung dari kamera saat kembali wajib diambil (maks. 100 KB).';
+            toast.error('Dokumentasi foto langsung dari kamera saat kembali wajib diambil (maks. 100 KB).');
             return;
         }
     }
@@ -357,7 +356,6 @@ function submitKeluar() {
     }
 
     isSubmitting.value = true;
-    errorMsg.value = '';
 
     if (props.mode === 'edit' && props.izin) {
         router.post(
@@ -391,7 +389,7 @@ function submitKeluar() {
                 },
                 onError: (err) => {
                     isSubmitting.value = false;
-                    errorMsg.value = Object.values(err)[0] || 'Terjadi kesalahan saat mengupdate data.';
+                    toast.error(Object.values(err)[0] || 'Terjadi kesalahan saat mengupdate data.');
                 },
             }
         );
@@ -430,7 +428,7 @@ function submitKeluar() {
             },
             onError: (err) => {
                 isSubmitting.value = false;
-                errorMsg.value = Object.values(err)[0] || 'Terjadi kesalahan saat menyimpan.';
+                toast.error(Object.values(err)[0] || 'Terjadi kesalahan saat menyimpan.');
             },
         }
     );
@@ -439,16 +437,15 @@ function submitKeluar() {
 // Submit Form Kembali
 function submitKembali() {
     if (!formKembali.value.laporan_kegiatan.trim()) {
-        errorMsg.value = 'Pelaporan kegiatan / uraian hasil selama izin keluar wajib diisi.';
+        toast.error('Pelaporan kegiatan / uraian hasil selama izin keluar wajib diisi.');
         return;
     }
     if (!fotoKembaliFile.value && !props.izin?.foto_kembali_url && !props.izin?.foto_kembali_uuid) {
-        errorMsg.value = 'Dokumentasi foto langsung dari kamera saat kembali wajib diambil (maks. 100 KB).';
+        toast.error('Dokumentasi foto langsung dari kamera saat kembali wajib diambil (maks. 100 KB).');
         return;
     }
 
     isSubmitting.value = true;
-    errorMsg.value = '';
 
     router.post(
         route('keamanan.izin.kembali', props.izin.id),
@@ -471,7 +468,7 @@ function submitKembali() {
             },
             onError: (err) => {
                 isSubmitting.value = false;
-                errorMsg.value = Object.values(err)[0] || 'Terjadi kesalahan saat menyimpan.';
+                toast.error(Object.values(err)[0] || 'Terjadi kesalahan saat menyimpan.');
             },
         }
     );
@@ -526,10 +523,6 @@ function setKeperluan(text) {
                     >
                         <X class="h-4 w-4" aria-hidden="true" />
                     </button>
-                </div>
-
-                <div v-if="errorMsg" role="alert" class="mx-5 mt-4 p-3 bg-rose-50 border border-rose-300 rounded-xl text-xs text-rose-800 font-bold flex items-center gap-2">
-                    <span>{{ errorMsg }}</span>
                 </div>
 
                 <!-- Modal Body -->

@@ -1,9 +1,10 @@
 <script setup>
 import { Head, Link, useForm } from "@inertiajs/vue3";
-import { ref, onMounted, onUnmounted } from "vue";
+import { ref, watch, onMounted, onUnmounted } from "vue";
 import { Lock, Mail, AlertCircle, Eye, EyeOff, Info, X } from "lucide-vue-next";
+import { useToast } from "@/Services/toast";
 
-defineProps({
+const props = defineProps({
     canResetPassword: {
         type: Boolean,
     },
@@ -11,6 +12,15 @@ defineProps({
         type: String,
     },
 });
+
+const toast = useToast();
+watch(
+    () => props.status,
+    (val) => {
+        if (val) toast.success(val);
+    },
+    { immediate: true },
+);
 
 const showPassword = ref(false);
 const showDemoInfo = ref(false);
@@ -148,14 +158,6 @@ const submit = () => {
                     <p class="text-xs text-slate-600 font-normal mt-1">
                         Silakan masuk untuk mengelola unit SPPG Anda.
                     </p>
-                </div>
-
-                <!-- Status Message -->
-                <div
-                    v-if="status"
-                    class="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"
-                >
-                    {{ status }}
                 </div>
 
                 <!-- General Errors -->
