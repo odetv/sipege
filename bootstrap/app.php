@@ -12,10 +12,19 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
+        $trustedProxiesRaw = trim((string) env('TRUSTED_PROXIES', ''));
+        if ($trustedProxiesRaw !== '') {
+            $proxies = $trustedProxiesRaw === '*'
+                ? '*'
+                : array_values(array_filter(array_map('trim', explode(',', $trustedProxiesRaw))));
+            if (!empty($proxies)) {
+                $middleware->trustProxies(at: $proxies);
+            }
+        }
 
         $middleware->web(append: [
             \App\Http\Middleware\EnsureAccountIsActive::class,
+            \App\Http\Middleware\SecurityHeadersMiddleware::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);

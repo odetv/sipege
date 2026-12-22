@@ -19,6 +19,7 @@ import jsPDF from "jspdf";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 import { getActiveKopConfig, generateKopHtml } from "@/Services/kopDokumenHelper";
 import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
+import { sanitizeRichHtml } from "@/Services/htmlSanitizer";
 
 const props = defineProps({
     show: { type: Boolean, default: false },
@@ -289,13 +290,15 @@ const kopConfig = computed(() => {
 });
 
 const renderedKopHtml = computed(() => {
-    return generateKopHtml(kopConfig.value, {
-        mode: "print",
-        showBorder: true,
-        logoKiriSize: 70,
-        logoKananSize: 70,
-        compact: false,
-    });
+    return sanitizeRichHtml(
+        generateKopHtml(kopConfig.value, {
+            mode: "print",
+            showBorder: true,
+            logoKiriSize: 70,
+            logoKananSize: 70,
+            compact: false,
+        }),
+    );
 });
 
 // ─── Download PDF Kuitansi Langsung (jsPDF Vector Crisp, 1 Kuitansi per Hal) ───

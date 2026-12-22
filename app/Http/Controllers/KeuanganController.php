@@ -165,6 +165,10 @@ class KeuanganController extends Controller
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
 
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+
         $validated = $request->validate([
             'no_dokumen' => ['nullable', 'string', 'max:255'],
             'revisi' => ['nullable', 'string', 'max:50'],
@@ -192,14 +196,14 @@ class KeuanganController extends Controller
         ];
         $romanMonth = $romanMonths[(int) date('n')] ?? 'I';
         $year = date('Y');
-        $countThisYear = SurveiHargaPasar::where('unit_sppg_id', $unitSppg?->id)
+        $countThisYear = SurveiHargaPasar::where('unit_sppg_id', $unitSppg->id)
             ->whereYear('created_at', $year)
             ->count() + 1;
         $defaultNoDokumen = sprintf('%03d/SPPG/KEU/SHP/%s/%s', $countThisYear, $romanMonth, $year);
 
         $survei = SurveiHargaPasar::create([
             'uid' => !empty($validated['uid']) ? $validated['uid'] : (string) \Illuminate\Support\Str::uuid(),
-            'unit_sppg_id' => $unitSppg?->id,
+            'unit_sppg_id' => $unitSppg->id,
             'user_id' => $user->id,
             'no_dokumen' => $validated['no_dokumen'] ?? $defaultNoDokumen,
             'revisi' => !empty($validated['revisi']) ? $validated['revisi'] : null,
@@ -223,10 +227,16 @@ class KeuanganController extends Controller
      */
     public function updateSurveiHarga(Request $request, $id): RedirectResponse
     {
-        $survei = is_numeric($id)
-            ? SurveiHargaPasar::where('id', $id)->firstOrFail()
-            : SurveiHargaPasar::where('uid', $id)->firstOrFail();
         $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+        if (!$unitSppg && !$user->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+
+        $query = SurveiHargaPasar::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1));
+        $survei = is_numeric($id)
+            ? $query->where('id', $id)->firstOrFail()
+            : $query->where('uid', $id)->firstOrFail();
 
         $validated = $request->validate([
             'no_dokumen' => ['nullable', 'string', 'max:255'],
@@ -268,11 +278,18 @@ class KeuanganController extends Controller
     /**
      * Hapus data survei harga pasar.
      */
-    public function destroySurveiHarga($id): RedirectResponse
+    public function destroySurveiHarga(Request $request, $id): RedirectResponse
     {
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+        if (!$unitSppg && !$user->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+
+        $query = SurveiHargaPasar::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1));
         $survei = is_numeric($id)
-            ? SurveiHargaPasar::where('id', $id)->firstOrFail()
-            : SurveiHargaPasar::where('uid', $id)->firstOrFail();
+            ? $query->where('id', $id)->firstOrFail()
+            : $query->where('uid', $id)->firstOrFail();
         $survei->delete();
 
         return back()->with('success', 'Formulir survei harga pasar berhasil dihapus.');
@@ -289,6 +306,9 @@ class KeuanganController extends Controller
 
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -338,6 +358,9 @@ class KeuanganController extends Controller
             $tanggalPesanan = $perluNpo ? (!empty($validated['tanggal_pesanan']) ? $validated['tanggal_pesanan'] : $validated['tanggal']) : $validated['tanggal'];
             $rawWoId = $validated['work_order_id'] ?? null;
             $workOrderId = (is_numeric($rawWoId) && (int)$rawWoId > 0) ? (int)$rawWoId : null;
+            if ($workOrderId !== null) {
+                WorkOrder::where('unit_sppg_id', $unitSppg->id)->findOrFail($workOrderId);
+            }
             $volume = $validated['volume'] ?? 1;
             $satuan = $validated['satuan'] ?? 'Kg';
             $supplierId = $validated['supplier_id'] ?? null;
@@ -390,6 +413,9 @@ class KeuanganController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $validated = $request->validate([
             'items' => ['required', 'array', 'min:1'],
@@ -411,13 +437,14 @@ class KeuanganController extends Controller
         ]);
 
         $suppliersModels = Supplier::withTrashed()
-            ->when($unitSppg && !$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg->id))
+            ->where('unit_sppg_id', $unitSppg->id)
             ->get()
             ->keyBy('id');
+        $validWoIds = WorkOrder::where('unit_sppg_id', $unitSppg->id)->pluck('id')->flip();
         $todayStr = now()->toDateString();
         $countToday = TransaksiKeuangan::whereDate('created_at', $todayStr)->count();
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $user, $unitSppg, $suppliersModels, &$countToday) {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $user, $unitSppg, $suppliersModels, $validWoIds, &$countToday) {
             foreach ($validated['items'] as $item) {
                 $isSimplified = in_array($item['kategori'], ['Insentif Fasilitas', 'Dana Bantuan Pemerintah']);
                 $supplierSnapshot = null;
@@ -434,7 +461,7 @@ class KeuanganController extends Controller
                     $perluNpo = isset($item['perlu_npo']) ? (bool) $item['perlu_npo'] : true;
                     $tanggalPesanan = $perluNpo ? (!empty($item['tanggal_pesanan']) ? $item['tanggal_pesanan'] : $item['tanggal']) : $item['tanggal'];
                     $rawWoId = $item['work_order_id'] ?? null;
-                    $workOrderId = (is_numeric($rawWoId) && (int)$rawWoId > 0) ? (int)$rawWoId : null;
+                    $workOrderId = (is_numeric($rawWoId) && (int)$rawWoId > 0 && $validWoIds->has((int)$rawWoId)) ? (int)$rawWoId : null;
                     $volume = isset($item['volume']) && $item['volume'] !== '' && $item['volume'] !== null ? $item['volume'] : 1;
                     $satuan = !empty($item['satuan']) && $item['satuan'] !== '-' ? $item['satuan'] : 'Kg';
                     $supplierId = !empty($item['supplier_id']) ? (int) $item['supplier_id'] : null;
@@ -537,6 +564,9 @@ class KeuanganController extends Controller
             $tanggalPesanan = $perluNpo ? (!empty($validated['tanggal_pesanan']) ? $validated['tanggal_pesanan'] : $validated['tanggal']) : $validated['tanggal'];
             $rawWoId = $validated['work_order_id'] ?? null;
             $workOrderId = (is_numeric($rawWoId) && (int)$rawWoId > 0) ? (int)$rawWoId : null;
+            if ($workOrderId !== null) {
+                WorkOrder::where('unit_sppg_id', $unitSppg->id)->findOrFail($workOrderId);
+            }
             $volume = $validated['volume'] ?? 1;
             $satuan = $validated['satuan'] ?? 'Kg';
             $supplierId = $validated['supplier_id'] ?? null;
@@ -756,6 +786,9 @@ class KeuanganController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -770,7 +803,7 @@ class KeuanganController extends Controller
         $nomorPenyesuaian = 'ADJ-' . $tglStr . '-' . str_pad($countToday, 4, '0', STR_PAD_LEFT);
 
         KeuanganPenyesuaian::create([
-            'unit_sppg_id' => $unitSppg ? $unitSppg->id : null,
+            'unit_sppg_id' => $unitSppg->id,
             'user_id' => $user->id,
             'nomor_penyesuaian' => $nomorPenyesuaian,
             'tanggal' => $validated['tanggal'],
@@ -790,9 +823,12 @@ class KeuanganController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
+        if (!$unitSppg && !$user->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $penyesuaian = KeuanganPenyesuaian::where('id', $id)
-            ->when($unitSppg, fn($q) => $q->where('unit_sppg_id', $unitSppg->id))
+            ->when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
             ->firstOrFail();
 
         $validated = $request->validate([
@@ -821,9 +857,12 @@ class KeuanganController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
+        if (!$unitSppg && !$user->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $penyesuaian = KeuanganPenyesuaian::where('id', $id)
-            ->when($unitSppg, fn($q) => $q->where('unit_sppg_id', $unitSppg->id))
+            ->when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
             ->firstOrFail();
 
         $penyesuaian->delete();
@@ -951,9 +990,12 @@ class KeuanganController extends Controller
         }
 
         $validated = $request->validate([
-            'status_po' => ['required', 'string'],
-            'catatan' => ['nullable', 'string'],
+            'status_po' => ['required', 'string', 'in:Menunggu Verifikasi,Terverifikasi,Ditolak,Selesai,Lunas'],
+            'catatan' => ['nullable', 'string', 'max:2000'],
             'items' => ['nullable', 'array'],
+            'items.*.id' => ['required_with:items', 'integer'],
+            'items.*.harga_aktual' => ['nullable', 'numeric', 'min:0'],
+            'items.*.stok_digunakan_kg' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         DB::transaction(function () use ($po, $validated, $user) {
@@ -1118,6 +1160,9 @@ class KeuanganController extends Controller
             $poItem = $po->items()->find($itData['id']);
             if ($poItem) {
                 $itemSupId = !empty($itData['supplier_id']) ? (int)$itData['supplier_id'] : null;
+                if ($itemSupId && $poUnitId > 0) {
+                    Supplier::withTrashed()->where('unit_sppg_id', $poUnitId)->findOrFail($itemSupId);
+                }
                 $itemSupSnap = ($itemSupId && $poUnitId > 0)
                     ? MasterHistoryService::supplierSnapshotOnDate($poUnitId, $itemSupId, $poDateStr)
                     : null;
@@ -1202,6 +1247,20 @@ class KeuanganController extends Controller
             ]);
 
             $workOrder = WorkOrder::with('items')->where('unit_sppg_id', $unitSppg->id)->findOrFail($validated['work_order_id']);
+            if (!empty($validated['supplier_id'])) {
+                Supplier::withTrashed()->where('unit_sppg_id', $unitSppg->id)->findOrFail($validated['supplier_id']);
+            }
+            if (!empty($validated['items']) && is_array($validated['items'])) {
+                $validWoItemIds = $workOrder->items->pluck('id')->flip();
+                foreach ($validated['items'] as $itCheck) {
+                    if (!empty($itCheck['supplier_id'])) {
+                        Supplier::withTrashed()->where('unit_sppg_id', $unitSppg->id)->findOrFail($itCheck['supplier_id']);
+                    }
+                    if (!empty($itCheck['work_order_item_id']) && !$validWoItemIds->has((int) $itCheck['work_order_item_id'])) {
+                        abort(403, 'Item Work Order tidak sesuai dengan unit SPPG ini.');
+                    }
+                }
+            }
 
             if ($workOrder->metode_wo === 'manual') {
                 return back()->with('error', 'Work Order manual tidak memiliki rincian bahan baku. Gunakan opsi Tambah Manual PO untuk membuat PO.');
@@ -1320,6 +1379,15 @@ class KeuanganController extends Controller
                 'items.required' => 'Minimal satu baris bahan baku/belanja harus diinput.',
                 'items.*.nama.required' => 'Nama bahan baku wajib diisi pada setiap baris.',
             ]);
+
+            if (!empty($validated['supplier_id'])) {
+                Supplier::withTrashed()->where('unit_sppg_id', $unitSppg->id)->findOrFail($validated['supplier_id']);
+            }
+            foreach ($validated['items'] as $itCheck) {
+                if (!empty($itCheck['supplier_id'])) {
+                    Supplier::withTrashed()->where('unit_sppg_id', $unitSppg->id)->findOrFail($itCheck['supplier_id']);
+                }
+            }
 
             DB::transaction(function () use ($unitSppg, $user, $validated) {
                 $poDateStr = MasterHistoryService::normalizeDate($validated['tanggal']);
@@ -1819,8 +1887,8 @@ class KeuanganController extends Controller
 
         // 3. Data Survei Harga Pasar
         $surveiHargaList = SurveiHargaPasar::with(['user', 'unitSppg'])
-            ->when($unitSppg, function ($q) use ($unitSppg) {
-                $q->where('unit_sppg_id', $unitSppg->id);
+            ->when(!$user->isSuperAdmin() || $unitSppg, function ($q) use ($unitSppg) {
+                $q->where('unit_sppg_id', $unitSppg?->id ?: -1);
             })
             ->latest('tanggal_survei')
             ->latest('id')
@@ -1848,7 +1916,7 @@ class KeuanganController extends Controller
 
         $defaultSurveiItems = self::getDefaultSurveiItems();
 
-        $periodes = Periode::getUntukDropdown()->map(function ($p) {
+        $periodes = Periode::getUntukDropdown($unitSppg?->id)->map(function ($p) {
             $mulai = $p->tanggal_mulai ? $p->tanggal_mulai->format('d M Y') : '-';
             $selesai = $p->tanggal_selesai ? $p->tanggal_selesai->format('d M Y') : '-';
             return [
@@ -1862,8 +1930,8 @@ class KeuanganController extends Controller
 
         // Work Orders untuk pengaitan transaksi
         $woQuery = WorkOrder::query();
-        if ($unitSppg) {
-            $woQuery->where('unit_sppg_id', $unitSppg->id);
+        if ($unitSppg || !$user->isSuperAdmin()) {
+            $woQuery->where('unit_sppg_id', $unitSppg?->id ?: -1);
         }
         $workOrdersList = $woQuery->orderBy('tanggal_distribusi', 'desc')
             ->get(['id', 'nomor_wo', 'nama_menu', 'tanggal_distribusi', 'status', 'metode_wo'])

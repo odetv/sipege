@@ -569,13 +569,24 @@ class AsetDigitalController extends Controller
         ]);
 
         $unit = $request->user()?->getCachedUnitSppg();
-        $config = SettingKopDokumen::when($unit, fn($q) => $q->where('unit_sppg_id', $unit->id))
+        if (!$unit) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+
+        foreach (['logo_kiri_url', 'logo_kanan_url'] as $urlField) {
+            $urlVal = trim((string) ($validated[$urlField] ?? ''));
+            if ($urlVal !== '' && !preg_match('#^(https?://|/(?!/))#i', $urlVal)) {
+                abort(422, 'Skema URL logo tidak valid.');
+            }
+        }
+
+        $config = SettingKopDokumen::where('unit_sppg_id', $unit->id)
             ->where('is_aktif', true)->first();
 
         if ($config) {
             $config->update($validated);
         } else {
-            $validated['unit_sppg_id'] = $unit?->id;
+            $validated['unit_sppg_id'] = $unit->id;
             $config = SettingKopDokumen::create($validated);
         }
 
@@ -1103,7 +1114,7 @@ class AsetDigitalController extends Controller
 
         $oldFile = TenantFile::query()
             ->where('uuid', $uuid)
-            ->where('category', '!=', 'backup')
+            ->whereNotIn('category', ['backup', 'restore_log', 'bukti_pembayaran_langganan'])
             ->firstOrFail();
 
         if ((int) $oldFile->unit_sppg_id !== (int) $unit->id && !$user?->isSuperAdmin()) {
@@ -1121,6 +1132,10 @@ class AsetDigitalController extends Controller
         try {
             $uploadedFile = $request->file('file');
             $this->validateSingleUploadedAssetSize($uploadedFile);
+            $deltaBytes = max(0, (int) $uploadedFile->getSize() - (int) $oldFile->size_bytes);
+            if ($deltaBytes > 0) {
+                $fileService->assertWithinQuota($oldFile->unit_sppg_id, $deltaBytes);
+            }
 
             $oldMeta = is_array($oldFile->metadata) ? $oldFile->metadata : [];
             $newMeta = array_merge($oldMeta, [
@@ -1279,7 +1294,10 @@ class AsetDigitalController extends Controller
     public function downloadKopTemplate(Request $request, string $format)
     {
         $unit = $request->user()?->getCachedUnitSppg();
-        $config = SettingKopDokumen::getActiveConfig($unit?->id);
+        if (!$unit) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+        $config = SettingKopDokumen::getActiveConfig($unit->id);
         $orientation = $request->query('orientation', 'portrait');
 
         $resolvedKiri = LogoResolverService::resolveSlot($config->unit_sppg_id, LogoResolverService::SLOT_KOP_KIRI);
@@ -1628,12 +1646,17 @@ class AsetDigitalController extends Controller
         $logoKiriSrc = $hasKiri ? $this->resolvePublicOrStreamUrl($resolvedKiri['url'], '/images/logo/BGN_LOGO_MAIN.png') : '';
         $logoKananSrc = $hasKanan ? $this->resolvePublicOrStreamUrl($resolvedKanan['url'], '/images/logo/Logo_Yayasan.png') : '';
 
-        $instansi1 = strtoupper($config->nama_instansi_1 ?: ($config->nama_unit ?: 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)'));
-        $instansi2 = strtoupper($config->nama_instansi_2 ?? '');
-        $namaUnit = strtoupper($config->nama_unit ?? '');
-        $alamat = $config->alamat_lengkap ?? '';
+        $esc = static fn (?string $val): string => htmlspecialchars((string) ($val ?? ''), ENT_QUOTES, 'UTF-8');
 
-        $showUnitLine = (!empty($namaUnit) && $namaUnit !== $instansi1 && $namaUnit !== $instansi2 && !str_contains($instansi1, $namaUnit));
+        $instansi1Raw = strtoupper($config->nama_instansi_1 ?: ($config->nama_unit ?: 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)'));
+        $instansi2Raw = strtoupper($config->nama_instansi_2 ?? '');
+        $namaUnitRaw = strtoupper($config->nama_unit ?? '');
+
+        $instansi1 = $esc($instansi1Raw);
+        $instansi2 = $esc($instansi2Raw);
+        $alamat = $esc($config->alamat_lengkap ?? '');
+
+        $showUnitLine = (!empty($namaUnitRaw) && $namaUnitRaw !== $instansi1Raw && $namaUnitRaw !== $instansi2Raw && !str_contains($instansi1Raw, $namaUnitRaw));
 
         $contacts = [];
         if ($config->telepon) $contacts[] = 'Telp: ' . $config->telepon;
@@ -1641,14 +1664,16 @@ class AsetDigitalController extends Controller
         if ($config->email) $contacts[] = 'E-mail: ' . $config->email;
         if ($config->website) $contacts[] = 'Web: ' . $config->website;
 
-        $kontakStr = !empty($contacts) ? implode(' | ', $contacts) : ($config->email ? 'E-mail: ' . $config->email : '');
+        $kontakStr = $esc(!empty($contacts) ? implode(' | ', $contacts) : ($config->email ? 'E-mail: ' . $config->email : ''));
 
-        $dateNow = date('d F Y');
+        $dateNow = $esc(date('d F Y'));
+        $namaUnitEsc = $esc($config->nama_unit ?? '');
+        $kabupatenEsc = $esc($config->kabupaten ?? '');
 
         $isLandscape = ($orientation === 'landscape');
         $pageSizeCss = $isLandscape ? 'A4 landscape' : 'A4 portrait';
         $pageWidthCss = $isLandscape ? '297mm' : '210mm';
-        $unitLinePrint = $showUnitLine ? '<div class="unit-text">' . $namaUnit . '</div>' : '';
+        $unitLinePrint = $showUnitLine ? '<div class="unit-text">' . $esc($namaUnitRaw) . '</div>' : '';
 
         $logoKiriHtml = $hasKiri
             ? '<img src="' . htmlspecialchars($logoKiriSrc, ENT_QUOTES, 'UTF-8') . '" class="kop-logo" alt="Logo Kiri">'
@@ -1675,7 +1700,7 @@ class AsetDigitalController extends Controller
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Cetak Dokumen Resmi - {$config->nama_unit}</title>
+    <title>Cetak Dokumen Resmi - {$namaUnitEsc}</title>
     <style>
         @page {
             size: {$pageSizeCss};
@@ -1821,12 +1846,12 @@ class AsetDigitalController extends Controller
             <table style="width: 100%; border-collapse: collapse; margin-left: 15px; margin-bottom: 15px;">
                 <tr><td style="width: 120px; padding: 3px 0;">Nama</td><td style="padding: 3px 0;">: ..............................................................</td></tr>
                 <tr><td style="padding: 3px 0;">Jabatan</td><td style="padding: 3px 0;">: Kepala Satuan Pelayanan Program Gizi</td></tr>
-                <tr><td style="padding: 3px 0;">Unit Kerja</td><td style="padding: 3px 0;">: {$config->nama_unit}</td></tr>
+                <tr><td style="padding: 3px 0;">Unit Kerja</td><td style="padding: 3px 0;">: {$namaUnitEsc}</td></tr>
             </table>
             <p style="text-align: justify;">Menyatakan dengan sesungguhnya bahwa naskah dinas ini dibuat sesuai dengan ketentuan tata naskah dinas dan petunjuk teknis Badan Gizi Nasional (BGN).</p>
             <div style="margin-top: 50px; float: right; width: 250px; text-align: center;">
-                <div>{$config->kabupaten}, {$dateNow}</div>
-                <div style="font-weight: bold; margin-bottom: 60px;">Kepala {$config->nama_unit}</div>
+                <div>{$kabupatenEsc}, {$dateNow}</div>
+                <div style="font-weight: bold; margin-bottom: 60px;">Kepala {$namaUnitEsc}</div>
                 <div style="font-weight: bold; text-decoration: underline;">( .................................................... )</div>
                 <div>NIP. ....................................................</div>
             </div>

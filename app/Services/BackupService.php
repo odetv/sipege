@@ -129,8 +129,9 @@ class BackupService
         }
 
         // Bila enkripsi aktif, gunakan ZIP AES-256 agar proteksi password bekerja nyata
-        $format = in_array($options['format_kompresi'] ?? 'zip', ['zip', 'tar_gz'], true)
-            ? $options['format_kompresi']
+        $rawFormat = (string) ($options['format_kompresi'] ?? 'zip');
+        $format = in_array($rawFormat, ['zip', 'tar_gz'], true)
+            ? $rawFormat
             : 'zip';
         if ($encrypt) {
             if (strlen($password) < 4) {
@@ -475,11 +476,14 @@ class BackupService
             $backupTenantId = isset($manifest['tenant_id']) && $manifest['tenant_id'] !== null ? (int) $manifest['tenant_id'] : null;
 
             if (!$isSuperAdmin) {
+                if (!$requesterUnitId) {
+                    throw new RuntimeException('Akun Anda belum terhubung ke Unit SPPG.');
+                }
                 if ($backupIsFullPlatform) {
                     throw new RuntimeException('Arsip cadangan cakupan Semua SPPG hanya dapat dipulihkan oleh Superadmin.');
                 }
-                if ($backupTenantId && $backupTenantId !== (int) $requesterUnitId) {
-                    throw new RuntimeException('Arsip cadangan ini milik Unit SPPG lain dan tidak dapat dipulihkan ke unit Anda.');
+                if (!$backupTenantId || $backupTenantId !== (int) $requesterUnitId) {
+                    throw new RuntimeException('Arsip cadangan ini bukan milik Unit SPPG Anda dan tidak dapat dipulihkan.');
                 }
             }
 
@@ -602,9 +606,33 @@ class BackupService
             foreach ($mediaList as $item) {
                 $entry = $item['zip_entry'] ?? null;
                 $label = $item['original_name'] ?? $entry ?? 'media_tanpa_nama';
-                if (!$entry || !$reader['exists']($entry)) {
+                if (!is_string($entry) || $entry === '' || str_contains($entry, '..') || str_contains($entry, '\\') || str_starts_with($entry, '/')) {
+                    $mediaIntegrityErrors[] = "{$label} (path entri arsip tidak aman)";
+                    continue;
+                }
+                if (!$reader['exists']($entry)) {
                     $mediaIntegrityErrors[] = "{$label} (entri arsip hilang)";
                     continue;
+                }
+
+                $targetPath = (string) ($item['path'] ?? '');
+                if ($targetPath === '' || str_contains($targetPath, '..') || str_contains($targetPath, '\\') || str_starts_with($targetPath, '/')) {
+                    $mediaIntegrityErrors[] = "{$label} (path tujuan penyimpanan tidak valid)";
+                    continue;
+                }
+
+                if (!$isSuperAdmin) {
+                    if ($backupTenantId && ($item['unit_sppg_id'] ?? null) !== null && (int) $item['unit_sppg_id'] !== (int) $requesterUnitId) {
+                        $mediaIntegrityErrors[] = "{$label} (media bukan milik Unit SPPG Anda)";
+                        continue;
+                    }
+                    if (!empty($item['uuid'])) {
+                        $existingOwner = TenantFile::withTrashed()->where('uuid', $item['uuid'])->value('unit_sppg_id');
+                        if ($existingOwner !== null && (int) $existingOwner !== (int) $requesterUnitId) {
+                            $mediaIntegrityErrors[] = "{$label} (UUID bertabrakan dengan berkas Unit SPPG lain)";
+                            continue;
+                        }
+                    }
                 }
 
                 $binary = $reader['get']($entry);
@@ -717,10 +745,13 @@ class BackupService
             }
 
             // Mode DIRECT RESTORE:
+            $restoreAsFullPlatform = $backupIsFullPlatform && $isSuperAdmin;
             $targetTenantId = $backupIsFullPlatform
                 ? null
                 : ($isSuperAdmin ? ($backupTenantId ?: $requesterUnitId) : $requesterUnitId);
-            $restoreAsFullPlatform = $backupIsFullPlatform && $isSuperAdmin;
+            if (!$restoreAsFullPlatform && !$targetTenantId) {
+                throw new RuntimeException('Tenant tujuan pemulihan tidak valid.');
+            }
 
             $restoredRows = 0;
             $restoredTablesCount = 0;
@@ -805,36 +836,29 @@ class BackupService
                         $colCount = count($adaptedRows[0]);
                         $chunkSize = max(20, min(200, intdiv(5000, max(1, $colCount))));
 
-                        if ($table === 'unit_sppg' && !$restoreAsFullPlatform) {
+                        if (!$restoreAsFullPlatform && in_array($table, ['users', 'unit_sppg', 'pengaturan_layanans'], true)) {
+                            // Jangan izinkan pemulihan non-platform menimpa akun user, status langganan unit, atau pengaturan layanan global.
+                            continue;
+                        }
+
+                        if ($table === 'pengaturan_layanans') {
                             foreach ($adaptedRows as $row) {
-                                DB::table('unit_sppg')->updateOrInsert(['id' => $row['id']], $row);
+                                DB::table('pengaturan_layanans')->updateOrInsert(['id' => $row['id']], $row);
                                 $restoredRows++;
-                            }
-                        } elseif ($table === 'users' && !$restoreAsFullPlatform) {
-                            foreach ($adaptedRows as $row) {
-                                $existing = DB::table('users')->where('id', $row['id'])->first();
-                                if ($existing && ($existing->unit_sppg_id ?? null) !== $targetTenantId) {
-                                    continue;
-                                }
-                                if (!empty($row['email']) && DB::table('users')->where('email', $row['email'])->where('id', '!=', $row['id'])->exists()) {
-                                    continue;
-                                }
-                                DB::table('users')->updateOrInsert(['id' => $row['id']], $row);
-                                $restoredRows++;
-                            }
-                        } elseif ($table === 'pengaturan_layanans') {
-                            if ($restoreAsFullPlatform) {
-                                foreach ($adaptedRows as $row) {
-                                    DB::table('pengaturan_layanans')->updateOrInsert(['id' => $row['id']], $row);
-                                    $restoredRows++;
-                                }
                             }
                         } elseif ($table === 'kategori_kpm' && !$restoreAsFullPlatform) {
                             foreach ($adaptedRows as $row) {
                                 if (($row['unit_sppg_id'] ?? null) === null) {
                                     DB::table('kategori_kpm')->insertOrIgnore([$row]);
-                                } else {
-                                    DB::table('kategori_kpm')->updateOrInsert(['id' => $row['id']], $row);
+                                } elseif ((int) $row['unit_sppg_id'] === $targetTenantId) {
+                                    $existingOwner = DB::table('kategori_kpm')->where('id', $row['id'])->value('unit_sppg_id');
+                                    if ($existingOwner !== null && (int) $existingOwner !== $targetTenantId) {
+                                        continue;
+                                    }
+                                    DB::table('kategori_kpm')->updateOrInsert(
+                                        ['id' => $row['id'], 'unit_sppg_id' => $targetTenantId],
+                                        $row
+                                    );
                                     $restoredRows++;
                                 }
                             }
@@ -890,7 +914,21 @@ class BackupService
                 $targetDisk = $visibility === 'public'
                     ? StorageConfigService::getTenantPublicDisk()
                     : StorageConfigService::getTenantPrivateDisk();
-                $targetPath = $item['path'];
+                $targetPath = ltrim(str_replace(['..', '\\'], ['', '/'], (string) ($item['path'] ?? '')), '/');
+                if ($targetPath === '') {
+                    continue;
+                }
+
+                $restoredUnitId = $restoreAsFullPlatform
+                    ? ($item['unit_sppg_id'] ?? $targetTenantId)
+                    : $targetTenantId;
+
+                if (!$restoreAsFullPlatform && !empty($item['uuid'])) {
+                    $existingOwner = TenantFile::withTrashed()->where('uuid', $item['uuid'])->value('unit_sppg_id');
+                    if ($existingOwner !== null && (int) $existingOwner !== (int) $targetTenantId) {
+                        continue;
+                    }
+                }
 
                 Storage::disk($targetDisk)->put($targetPath, $binary, [
                     'visibility' => $visibility,
@@ -905,7 +943,7 @@ class BackupService
                 TenantFile::withTrashed()->updateOrCreate(
                     ['uuid' => $item['uuid']],
                     [
-                        'unit_sppg_id' => $item['unit_sppg_id'] ?? $targetTenantId,
+                        'unit_sppg_id' => $restoredUnitId,
                         'uploaded_by' => $item['uploaded_by'] ?? null,
                         'disk' => $targetDisk,
                         'path' => $targetPath,
@@ -926,24 +964,31 @@ class BackupService
                 $mediaRestored++;
             }
 
-            // Pulihkan storage_assets/ jika ada
-            foreach ($storageAssets as $assetEntry) {
-                $binary = $reader['get']($assetEntry);
-                if ($binary === false || $binary === null) {
-                    continue;
-                }
-                $relPath = substr($assetEntry, strlen('storage_assets/'));
-                $relPath = ltrim(str_replace(['..', '\\'], ['', '/'], $relPath), '/');
-                if ($relPath === '') {
-                    continue;
-                }
-                $dest = storage_path('app/public/' . $relPath);
-                $destDir = dirname($dest);
-                if (!is_dir($destDir)) {
-                    @mkdir($destDir, 0755, true);
-                }
-                if (@file_put_contents($dest, $binary) !== false) {
-                    $mediaRestored++;
+            // Pulihkan storage_assets/ hanya untuk Superadmin full platform, dengan allowlist ekstensi aman
+            if ($restoreAsFullPlatform) {
+                $allowedAssetExts = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf', 'xlsx', 'xls', 'csv', 'docx', 'doc'];
+                foreach ($storageAssets as $assetEntry) {
+                    $binary = $reader['get']($assetEntry);
+                    if ($binary === false || $binary === null) {
+                        continue;
+                    }
+                    $relPath = substr($assetEntry, strlen('storage_assets/'));
+                    $relPath = ltrim(str_replace(['..', '\\'], ['', '/'], $relPath), '/');
+                    if ($relPath === '') {
+                        continue;
+                    }
+                    $ext = strtolower(pathinfo($relPath, PATHINFO_EXTENSION));
+                    if (!in_array($ext, $allowedAssetExts, true)) {
+                        continue;
+                    }
+                    $dest = storage_path('app/public/' . $relPath);
+                    $destDir = dirname($dest);
+                    if (!is_dir($destDir)) {
+                        @mkdir($destDir, 0755, true);
+                    }
+                    if (@file_put_contents($dest, $binary) !== false) {
+                        $mediaRestored++;
+                    }
                 }
             }
 
@@ -1533,31 +1578,11 @@ class BackupService
         }
 
         if ($table === 'tenant_files') {
-            $unitUsers = array_values(array_filter($allPayloads['users'] ?? [], fn ($u) => (int) ($u['unit_sppg_id'] ?? 0) === $targetTenantId));
-            $unitUserIdSet = array_flip(array_map(fn ($u) => (int) ($u['id'] ?? 0), $unitUsers));
-            $unitProofUuidSet = [];
-            foreach ($unitUsers as $u) {
-                if (!empty($u['bukti_pembayaran'])) {
-                    $unitProofUuidSet[(string) $u['bukti_pembayaran']] = true;
-                }
-            }
-
-            return array_values(array_filter($rows, function ($r) use ($targetTenantId, $unitUserIdSet, $unitProofUuidSet) {
-                if (in_array($r['category'] ?? '', ['backup', 'restore_log'], true)) {
+            return array_values(array_filter($rows, function ($r) use ($targetTenantId) {
+                if (in_array($r['category'] ?? '', ['backup', 'restore_log', 'bukti_pembayaran_langganan'], true)) {
                     return false;
                 }
-                if ((int) ($r['unit_sppg_id'] ?? 0) === $targetTenantId) {
-                    return true;
-                }
-                if (($r['unit_sppg_id'] ?? null) === null) {
-                    if (!empty($r['uuid']) && isset($unitProofUuidSet[(string) $r['uuid']])) {
-                        return true;
-                    }
-                    if (!empty($r['uploaded_by']) && isset($unitUserIdSet[(int) $r['uploaded_by']])) {
-                        return true;
-                    }
-                }
-                return false;
+                return (int) ($r['unit_sppg_id'] ?? 0) === $targetTenantId;
             }));
         }
 
@@ -2023,7 +2048,7 @@ class BackupService
 
         if ($driver === 'pgsql') {
             foreach ($tables as $table) {
-                if (!Schema::hasTable($table)) {
+                if (!preg_match('/^[a-zA-Z0-9_]+$/', (string) $table) || !Schema::hasTable($table)) {
                     continue;
                 }
                 foreach (Schema::getColumns($table) as $col) {
@@ -2183,10 +2208,12 @@ class BackupService
             $pushUrl($u->photo ?? null);
         }
 
-        $kops = DB::table('setting_kop_dokumens')->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))->get();
-        foreach ($kops as $k) {
-            $pushUrl($k->logo_kiri_url ?? null);
-            $pushUrl($k->logo_kanan_url ?? null);
+        if (Schema::hasTable('setting_kop_dokumens')) {
+            $kops = DB::table('setting_kop_dokumens')->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))->get();
+            foreach ($kops as $k) {
+                $pushUrl($k->logo_kiri_url ?? null);
+                $pushUrl($k->logo_kanan_url ?? null);
+            }
         }
 
         $users = DB::table('users')->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))->get();
@@ -2287,6 +2314,26 @@ class BackupService
                 }
 
                 $phar = new PharData($readablePath);
+                $entryCount = 0;
+                $totalUncompressed = 0;
+                $itCheck = new \RecursiveIteratorIterator($phar);
+                foreach ($itCheck as $entryInfo) {
+                    $entryCount++;
+                    if ($entryCount > 5000) {
+                        throw new RuntimeException('Arsip melebihi batas maksimal 5.000 entri.');
+                    }
+                    $relEntry = str_replace('\\', '/', $entryInfo->getSubPathName() ?? $entryInfo->getFilename());
+                    if (str_contains($relEntry, '..') || str_starts_with($relEntry, '/')) {
+                        throw new RuntimeException('Arsip mengandung path traversal tidak aman.');
+                    }
+                    if ($entryInfo->isLink()) {
+                        throw new RuntimeException('Arsip mengandung symlink yang tidak diizinkan.');
+                    }
+                    $totalUncompressed += max(0, (int) $entryInfo->getSize());
+                    if ($totalUncompressed > 512 * 1024 * 1024) {
+                        throw new RuntimeException('Ukuran total hasil ekstraksi arsip melebihi batas 512 MB.');
+                    }
+                }
                 $phar->extractTo($extractDir, null, true);
                 unset($phar);
             } catch (\Throwable $e) {
@@ -2330,6 +2377,34 @@ class BackupService
         $zip = new ZipArchive();
         if ($zip->open($archivePath) !== true) {
             throw new RuntimeException('Berkas bukan arsip ZIP yang valid atau rusak.');
+        }
+
+        if ($zip->numFiles > 5000) {
+            @$zip->close();
+            throw new RuntimeException('Arsip ZIP melebihi batas maksimal 5.000 entri.');
+        }
+
+        $totalZipBytes = 0;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $stat = $zip->statIndex($i);
+            if ($stat === false) {
+                continue;
+            }
+            $name = (string) ($stat['name'] ?? '');
+            if (str_contains($name, '..') || str_contains($name, '\\') || str_starts_with($name, '/')) {
+                @$zip->close();
+                throw new RuntimeException('Arsip ZIP mengandung path tidak aman.');
+            }
+            $unixMode = (($stat['external_attributes'] ?? 0) >> 16) & 0xF000;
+            if ($unixMode === 0xA000) {
+                @$zip->close();
+                throw new RuntimeException('Arsip ZIP mengandung symlink yang tidak diizinkan.');
+            }
+            $totalZipBytes += max(0, (int) ($stat['size'] ?? 0));
+            if ($totalZipBytes > 512 * 1024 * 1024) {
+                @$zip->close();
+                throw new RuntimeException('Ukuran total isi arsip ZIP melebihi batas 512 MB.');
+            }
         }
 
         if (!empty($password)) {

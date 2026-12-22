@@ -29,6 +29,9 @@ class LaporanController extends Controller
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
+        if (!$unitId && !$user->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $tz = config('app.timezone', 'Asia/Makassar') ?: 'Asia/Makassar';
         $todayStr = Carbon::now($tz)->format('Y-m-d');
@@ -48,8 +51,8 @@ class LaporanController extends Controller
 
             // Seluruh WO untuk kalender dan dropdown (disertai jumlah foto dokumentasi)
             $woQuery = WorkOrder::query();
-            if ($unitId) {
-                $woQuery->where('unit_sppg_id', $unitId);
+            if ($unitId || !$user->isSuperAdmin()) {
+                $woQuery->where('unit_sppg_id', $unitId ?: -1);
             }
             $allWorkOrders = $woQuery
                 ->withCount(['files as dokumentasi_count' => fn ($q) => $q->where('category', 'wo_dokumentasi')])
@@ -65,8 +68,8 @@ class LaporanController extends Controller
             $workOrder = null;
             if ($selectedDate) {
                 $woDateQuery = WorkOrder::query();
-                if ($unitId) {
-                    $woDateQuery->where('unit_sppg_id', $unitId);
+                if ($unitId || !$user->isSuperAdmin()) {
+                    $woDateQuery->where('unit_sppg_id', $unitId ?: -1);
                 }
                 $workOrder = $woDateQuery->whereDate('tanggal_distribusi', $selectedDate)
                     ->with([
@@ -132,6 +135,9 @@ class LaporanController extends Controller
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
+        if (!$unitId && !$user->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $kopConfig = SettingKopDokumen::getActiveConfig($unitId);
         $kepalaSppg = $unitSppg?->user?->nama_lengkap ?? $user->nama_lengkap ?? $user->nama;
@@ -141,8 +147,8 @@ class LaporanController extends Controller
 
         // Daftar ringkas seluruh WO untuk deteksi rentang & kalender
         $woQuery = WorkOrder::query();
-        if ($unitId) {
-            $woQuery->where('unit_sppg_id', $unitId);
+        if ($unitId || !$user->isSuperAdmin()) {
+            $woQuery->where('unit_sppg_id', $unitId ?: -1);
         }
         $allWorkOrders = $woQuery->orderBy('tanggal_distribusi', 'desc')
             ->get(['id', 'uuid', 'nomor_wo', 'tanggal_distribusi', 'nama_menu', 'status', 'total_pm', 'total_pk', 'total_pb']);
@@ -227,8 +233,8 @@ class LaporanController extends Controller
 
             // Ambil seluruh WO lengkap di rentang terpilih (urut kronologis ascending)
             $rangeQuery = WorkOrder::query();
-            if ($unitId) {
-                $rangeQuery->where('unit_sppg_id', $unitId);
+            if ($unitId || !$user->isSuperAdmin()) {
+                $rangeQuery->where('unit_sppg_id', $unitId ?: -1);
             }
             $workOrdersInRange = $rangeQuery
                 ->whereDate('tanggal_distribusi', '>=', $startDate)
@@ -248,8 +254,8 @@ class LaporanController extends Controller
 
             // Hitung nomor Hari Ke- awal berdasarkan jumlah WO sebelum startDate (+1)
             $priorQuery = WorkOrder::query();
-            if ($unitId) {
-                $priorQuery->where('unit_sppg_id', $unitId);
+            if ($unitId || !$user->isSuperAdmin()) {
+                $priorQuery->where('unit_sppg_id', $unitId ?: -1);
             }
             $priorWoCount = $priorQuery->whereDate('tanggal_distribusi', '<', $startDate)
                 ->distinct('tanggal_distribusi')
@@ -317,7 +323,7 @@ class LaporanController extends Controller
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
 
-        if ($unitSppg && (int) $workOrder->unit_sppg_id !== (int) $unitSppg->id && !$user->isSuperAdmin()) {
+        if (!$user->isSuperAdmin() && (!$unitSppg || (int) $workOrder->unit_sppg_id !== (int) $unitSppg->id)) {
             abort(403, 'Anda tidak memiliki akses ke Work Order ini.');
         }
 
@@ -385,7 +391,7 @@ class LaporanController extends Controller
             ->where('category', 'wo_dokumentasi')
             ->firstOrFail();
 
-        if ($unitSppg && (int) $oldFile->unit_sppg_id !== (int) $unitSppg->id && !$user->isSuperAdmin()) {
+        if (!$user->isSuperAdmin() && (!$unitSppg || (int) $oldFile->unit_sppg_id !== (int) $unitSppg->id)) {
             abort(403, 'Anda tidak memiliki akses untuk memperbarui berkas ini.');
         }
 
@@ -451,7 +457,7 @@ class LaporanController extends Controller
             ->where('category', 'wo_dokumentasi')
             ->firstOrFail();
 
-        if ($unitSppg && (int) $file->unit_sppg_id !== (int) $unitSppg->id && !$user->isSuperAdmin()) {
+        if (!$user->isSuperAdmin() && (!$unitSppg || (int) $file->unit_sppg_id !== (int) $unitSppg->id)) {
             abort(403, 'Anda tidak memiliki akses untuk menghapus berkas ini.');
         }
 
@@ -513,7 +519,7 @@ class LaporanController extends Controller
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
 
-        if ($unitSppg && (int) $workOrder->unit_sppg_id !== (int) $unitSppg->id && !$user->isSuperAdmin()) {
+        if (!$user->isSuperAdmin() && (!$unitSppg || (int) $workOrder->unit_sppg_id !== (int) $unitSppg->id)) {
             abort(403, 'Anda tidak memiliki akses ke Work Order ini.');
         }
 
@@ -962,7 +968,8 @@ class LaporanController extends Controller
         // 2. Cek apakah ada Work Order lain dengan nama menu yang sama yang memiliki data AKG
         if (!empty($wo->nama_menu)) {
             $cleanName = trim(strtolower($wo->nama_menu));
-            $matchedWo = WorkOrder::where('id', '!=', $wo->id)
+            $matchedWo = WorkOrder::where('unit_sppg_id', $wo->unit_sppg_id)
+                ->where('id', '!=', $wo->id)
                 ->whereNotNull('akg_pk')
                 ->where(function ($q) use ($cleanName) {
                     $q->whereRaw('LOWER(nama_menu) = ?', [$cleanName])
@@ -999,7 +1006,8 @@ class LaporanController extends Controller
                 $smClean = trim(strtolower($smName));
                 if (!$smClean) continue;
 
-                $matchItem = WorkOrderItem::whereRaw('LOWER(nama_sub_menu) LIKE ?', ['%' . $smClean . '%'])
+                $matchItem = WorkOrderItem::whereHas('workOrder', fn ($q) => $q->where('unit_sppg_id', $wo->unit_sppg_id))
+                    ->whereRaw('LOWER(nama_sub_menu) LIKE ?', ['%' . $smClean . '%'])
                     ->whereNotNull('nutrisi_pb')
                     ->latest()
                     ->first();
@@ -1232,8 +1240,9 @@ class LaporanController extends Controller
                 continue;
             }
 
-            // Cek apakah ada WO lain yang pernah mencatat AKG untuk jenis alergi ini
-            $otherAkg = WorkOrder::whereNotNull('akg_alergi')
+            // Cek apakah ada WO lain pada unit yang sama yang pernah mencatat AKG untuk jenis alergi ini
+            $otherAkg = WorkOrder::where('unit_sppg_id', $wo->unit_sppg_id)
+                ->whereNotNull('akg_alergi')
                 ->where('id', '!=', $wo->id)
                 ->latest()
                 ->get()

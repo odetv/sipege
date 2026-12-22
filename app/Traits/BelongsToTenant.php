@@ -33,7 +33,7 @@ trait BelongsToTenant
     }
 
     /**
-     * Scope query otomatis menyaring data milik tenant saat ini.
+     * Scope query otomatis menyaring data milik tenant saat ini (fail-closed bila null).
      */
     public function scopeForCurrentTenant(Builder $query): Builder
     {
@@ -41,7 +41,8 @@ trait BelongsToTenant
         if ($tenantId) {
             return $query->where($this->qualifyColumn('unit_sppg_id'), $tenantId);
         }
-        return $query;
+
+        return $query->whereRaw('1 = 0');
     }
 
     /**

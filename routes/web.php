@@ -180,7 +180,8 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     Route::delete('/dashboard/unit-sppg/photo', [DashboardController::class, 'deleteUnitPhoto'])->name('dashboard.unit.photo.delete');
 
     // Kelompok Penerima Manfaat (Daftar KPM, Kategori KPM, Rekap Distribusi, Pembayaran Insentif)
-    Route::prefix('penerima-manfaat')->name('penerima-manfaat.')->group(function () {
+    Route::middleware('role:superadmin,administrator,member,staf_gizi,staf_keuangan')->group(function () {
+        Route::prefix('penerima-manfaat')->name('penerima-manfaat.')->group(function () {
         Route::get('/daftar-kpm', [KelompokPenerimaManfaatController::class, 'index'])->name('daftar-kpm');
         Route::get('/daftar-pm', fn() => redirect()->route('penerima-manfaat.daftar-kpm'))->name('daftar-pm');
         Route::get('/rekap-distribusi', [KelompokPenerimaManfaatController::class, 'rekapDistribusi'])->name('rekap-distribusi');
@@ -199,8 +200,9 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
             Route::delete('/{id}', [KategoriKpmController::class, 'destroy'])->name('destroy');
             Route::post('/reset', [KategoriKpmController::class, 'resetDefaults'])->name('reset');
         });
+        });
+        Route::resource('penerima-manfaat', KelompokPenerimaManfaatController::class)->except(['show']);
     });
-    Route::resource('penerima-manfaat', KelompokPenerimaManfaatController::class)->except(['show']);
 
     // Work Order SPPG (Menu Khusus Buat WO & Manajemen WO)
     Route::prefix('work-order')->middleware('role:superadmin,administrator,member,staf_gizi')->name('work-order.')->group(function () {
@@ -340,41 +342,53 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // Supplier Rekanan SPPG
-    Route::get('/supplier/template-excel', [SupplierController::class, 'downloadTemplate'])->name('supplier.template-excel');
-    Route::get('/supplier/export-excel', [SupplierController::class, 'exportExcel'])->name('supplier.export-excel');
-    Route::post('/supplier/import-excel', [SupplierController::class, 'importExcel'])->name('supplier.import-excel');
-    Route::patch('/supplier/{id}/toggle-status', [SupplierController::class, 'toggleStatus'])->name('supplier.toggle-status');
-    Route::resource('supplier', SupplierController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::middleware('role:superadmin,administrator,member,staf_keuangan,staf_gizi')->group(function () {
+        Route::get('/supplier/template-excel', [SupplierController::class, 'downloadTemplate'])->name('supplier.template-excel');
+        Route::get('/supplier/export-excel', [SupplierController::class, 'exportExcel'])->name('supplier.export-excel');
+        Route::post('/supplier/import-excel', [SupplierController::class, 'importExcel'])->name('supplier.import-excel');
+        Route::patch('/supplier/{id}/toggle-status', [SupplierController::class, 'toggleStatus'])->name('supplier.toggle-status');
+        Route::resource('supplier', SupplierController::class)->only(['index', 'store', 'update', 'destroy']);
+    });
 
     // Petugas SPPG (Daftar Petugas, Rekap Kehadiran, Rekap Bonus & Pembayaran Gaji BNI Direct)
-    Route::get('/petugas/daftar-petugas', fn() => redirect()->route('petugas.index'))->name('petugas.daftar-petugas');
-    Route::get('/petugas/shifting', fn() => redirect()->route('petugas.index'))->name('petugas.shifting');
-    Route::get('/petugas/rekap-kehadiran', [PetugasController::class, 'rekapKehadiran'])->name('petugas.rekap-kehadiran');
-    Route::post('/petugas/rekap-kehadiran/simpan', [PetugasController::class, 'simpanPresensi'])->name('petugas.rekap-kehadiran.simpan');
-    Route::post('/petugas/rekap-kehadiran/update-gaji-harian', [PetugasController::class, 'updateGajiHarianPresensi'])->name('petugas.rekap-kehadiran.update-gaji-harian');
-    Route::get('/petugas/kehadiran', [PetugasController::class, 'rekapKehadiran'])->name('petugas.kehadiran');
-    Route::get('/petugas/rekap-bonus', [PetugasController::class, 'rekapBonus'])->name('petugas.rekap-bonus');
-    Route::get('/petugas/pembayaran-gaji', [PetugasController::class, 'pembayaranGaji'])->name('petugas.pembayaran-gaji');
-    Route::post('/petugas/pembayaran-gaji/generate-bni-csv', [PetugasController::class, 'generateBniDirectCsv'])->name('petugas.pembayaran-gaji.generate-csv');
-    Route::post('/petugas/pembayaran-gaji/download-xls', [PetugasController::class, 'downloadBniDirectXls'])->name('petugas.pembayaran-gaji.download-xls');
-    Route::post('/petugas/pembayaran-gaji/download-relawan-harian', [PetugasController::class, 'downloadDaftarRelawanHarian'])->name('petugas.pembayaran-gaji.download-relawan-harian');
-    Route::post('/petugas/pembayaran-gaji/ajukan-pembayaran', [PetugasController::class, 'ajukanPembayaranGaji'])->name('petugas.pembayaran-gaji.ajukan-pembayaran');
-    Route::resource('petugas', PetugasController::class)
-        ->only(['index', 'store', 'update', 'destroy'])
-        ->whereNumber('petuga');
+    Route::middleware('role:superadmin,administrator,member,staf_keuangan,staf_gizi')->group(function () {
+        Route::get('/petugas/daftar-petugas', fn() => redirect()->route('petugas.index'))->name('petugas.daftar-petugas');
+        Route::get('/petugas/shifting', fn() => redirect()->route('petugas.index'))->name('petugas.shifting');
+        Route::get('/petugas/rekap-kehadiran', [PetugasController::class, 'rekapKehadiran'])->name('petugas.rekap-kehadiran');
+        Route::post('/petugas/rekap-kehadiran/simpan', [PetugasController::class, 'simpanPresensi'])->name('petugas.rekap-kehadiran.simpan');
+        Route::post('/petugas/rekap-kehadiran/update-gaji-harian', [PetugasController::class, 'updateGajiHarianPresensi'])->name('petugas.rekap-kehadiran.update-gaji-harian');
+        Route::get('/petugas/kehadiran', [PetugasController::class, 'rekapKehadiran'])->name('petugas.kehadiran');
+        Route::get('/petugas/rekap-bonus', [PetugasController::class, 'rekapBonus'])->name('petugas.rekap-bonus');
+        Route::get('/petugas/pembayaran-gaji', [PetugasController::class, 'pembayaranGaji'])->name('petugas.pembayaran-gaji');
+        Route::post('/petugas/pembayaran-gaji/generate-bni-csv', [PetugasController::class, 'generateBniDirectCsv'])->name('petugas.pembayaran-gaji.generate-csv');
+        Route::post('/petugas/pembayaran-gaji/download-xls', [PetugasController::class, 'downloadBniDirectXls'])->name('petugas.pembayaran-gaji.download-xls');
+        Route::post('/petugas/pembayaran-gaji/download-relawan-harian', [PetugasController::class, 'downloadDaftarRelawanHarian'])->name('petugas.pembayaran-gaji.download-relawan-harian');
+        Route::post('/petugas/pembayaran-gaji/ajukan-pembayaran', [PetugasController::class, 'ajukanPembayaranGaji'])->name('petugas.pembayaran-gaji.ajukan-pembayaran');
+        Route::post('/petugas/{petuga}/create-account', [PetugasController::class, 'createAccount'])
+            ->middleware('admin')
+            ->whereNumber('petuga')
+            ->name('petugas.create-account');
+        Route::post('/petugas/{petuga}/resend-account-setup', [PetugasController::class, 'resendAccountSetup'])
+            ->middleware('admin')
+            ->whereNumber('petuga')
+            ->name('petugas.resend-account-setup');
+        Route::resource('petugas', PetugasController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
+            ->whereNumber('petuga');
+    });
 
     // Label SPPG (Menu Langsung)
-    Route::prefix('label')->name('label.')->group(function () {
+    Route::prefix('label')->middleware('role:superadmin,administrator,member,staf_gizi')->name('label.')->group(function () {
         Route::get('/', [LabelController::class, 'index'])->name('index');
         Route::get('/buat', [LabelController::class, 'buat'])->name('buat');
         Route::get('/daftar', [LabelController::class, 'daftar'])->name('daftar');
     });
 
     // Menu Residu (Pencatatan Limbah Harian SPPG)
-    Route::prefix('residu')->name('residu.')->group(function () {
+    Route::prefix('residu')->middleware('role:superadmin,administrator,member,staf_gizi,staf_keuangan')->name('residu.')->group(function () {
         Route::get('/', [ResiduController::class, 'index'])->name('index');
         Route::post('/', [ResiduController::class, 'store'])->name('store');
-        Route::post('/ai-parse', [ResiduController::class, 'aiParse'])->name('ai-parse');
+        Route::post('/ai-parse', [ResiduController::class, 'aiParse'])->middleware('throttle:15,1')->name('ai-parse');
         Route::post('/bulk-store', [ResiduController::class, 'bulkStore'])->name('bulk-store');
         Route::post('/bulk-destroy', [ResiduController::class, 'bulkDestroy'])->name('bulk-destroy');
         Route::put('/{id}', [ResiduController::class, 'update'])->name('update');
@@ -396,7 +410,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // Menu Keamanan (Laporan Mutasi & Patroli Keamanan)
-    Route::prefix('keamanan')->name('keamanan.')->group(function () {
+    Route::prefix('keamanan')->middleware('role:superadmin,administrator,member,petugas_keamanan')->name('keamanan.')->group(function () {
         Route::get('/', [KeamananController::class, 'index'])->name('index');
         Route::post('/', [KeamananController::class, 'storeOrUpdate'])->name('store');
         Route::post('/quick-check', [KeamananController::class, 'quickCheck'])->name('quick-check');
@@ -415,7 +429,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // Menu Persuratan & Disposisi SPPG
-    Route::prefix('persuratan')->name('persuratan.')->group(function () {
+    Route::prefix('persuratan')->middleware('role:superadmin,administrator,member,staf_gizi,staf_keuangan,petugas_keamanan')->name('persuratan.')->group(function () {
         Route::get('/', [PersuratanController::class, 'index'])->name('index');
         Route::get('/next-number', [PersuratanController::class, 'nextNumber'])->name('next-number');
         Route::get('/file/{uuid}', [PersuratanController::class, 'streamFile'])->name('file.stream');
@@ -432,7 +446,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // Menu Laporan SPPG
-    Route::prefix('laporan')->name('laporan.')->group(function () {
+    Route::prefix('laporan')->middleware('role:superadmin,administrator,member,staf_gizi,staf_keuangan')->name('laporan.')->group(function () {
         Route::get('/', [LaporanController::class, 'harianLintasSektor'])->name('index');
         Route::get('/laporan-harian', [LaporanController::class, 'harianLintasSektor'])->name('laporan-harian');
         Route::get('/harian', [LaporanController::class, 'harianLintasSektor'])->name('harian');
@@ -447,11 +461,13 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // Periode Operasional SPPG
-    Route::post('periode/penyesuaian', [PeriodeController::class, 'penyesuaian'])->name('periode.penyesuaian');
-    Route::patch('periode/{periode}/toggle-visibility', [PeriodeController::class, 'toggleVisibility'])->name('periode.toggle-visibility');
-    Route::resource('periode', PeriodeController::class)
-        ->names('periode')
-        ->only(['index', 'store', 'update', 'destroy']);
+    Route::middleware('role:superadmin,administrator,member,staf_gizi,staf_keuangan')->group(function () {
+        Route::post('periode/penyesuaian', [PeriodeController::class, 'penyesuaian'])->name('periode.penyesuaian');
+        Route::patch('periode/{periode}/toggle-visibility', [PeriodeController::class, 'toggleVisibility'])->name('periode.toggle-visibility');
+        Route::resource('periode', PeriodeController::class)
+            ->names('periode')
+            ->only(['index', 'store', 'update', 'destroy']);
+    });
 
     // Redirect kompatibilitas URL lama periode
     Route::redirect('/pengaturan/periode', '/periode');
@@ -468,14 +484,14 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
 
     // API Manajemen Berkas & Kuota Storage Tenant (Lokal / Cloudflare R2)
-    Route::prefix('api/files')->name('api.files.')->group(function () {
+    Route::prefix('api/files')->middleware('role:superadmin,administrator,member,staf_gizi,staf_keuangan,petugas_keamanan')->name('api.files.')->group(function () {
         Route::get('/', [TenantFileController::class, 'index'])->name('index');
         Route::post('/upload', [TenantFileController::class, 'upload'])->name('upload');
         Route::delete('/{uuid}', [TenantFileController::class, 'destroy'])->name('destroy');
     });
 
     // Menu Aset Digital (Logo, Denah, Struktur, Plang Ruangan, Poster — terisolasi per Unit SPPG)
-    Route::prefix('aset-digital')->name('aset-digital.')->group(function () {
+    Route::prefix('aset-digital')->middleware('role:superadmin,administrator,member,staf_gizi,staf_keuangan')->name('aset-digital.')->group(function () {
         Route::get('/', [AsetDigitalController::class, 'index'])->name('index');
         Route::get('/logo', [AsetDigitalController::class, 'logo'])->name('logo');
         Route::get('/denah', [AsetDigitalController::class, 'denah'])->name('denah');
@@ -508,8 +524,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
 });
 
 // Admin Panel: Khusus Administrator & Superadmin
-// Admin Panel: Khusus Administrator & Superadmin
-Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+Route::middleware(['auth', 'verified', 'subscription.active', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     // 1. Monitoring & Manajemen Pengguna
     Route::get('/pengguna', [PenggunaController::class, 'index'])->name('pengguna.index');
     Route::put('/pengguna/{user}/role', [PenggunaController::class, 'updateRole'])->name('pengguna.update-role');
@@ -521,8 +536,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     // 2. Pengaturan Sistem & Layanan Admin Panel
     Route::prefix('pengaturan')->name('pengaturan.')->group(function () {
-        // Pengaturan Paket Langganan Pengguna
-        Route::prefix('paket-langganan')->name('paket-langganan.')->group(function () {
+        // Pengaturan Paket Langganan Pengguna (Khusus Superadmin Platform)
+        Route::prefix('paket-langganan')->middleware('superadmin')->name('paket-langganan.')->group(function () {
             Route::get('/', [\App\Http\Controllers\Admin\PaketLanggananSettingController::class, 'index'])->name('index');
             Route::get('/export', [\App\Http\Controllers\Admin\PaketLanggananSettingController::class, 'exportConfig'])->name('export');
             Route::post('/import', [\App\Http\Controllers\Admin\PaketLanggananSettingController::class, 'importConfig'])->name('import');

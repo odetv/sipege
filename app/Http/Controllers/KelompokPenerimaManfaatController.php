@@ -991,7 +991,7 @@ class KelompokPenerimaManfaatController extends Controller
         $totalHari = (int) $startDate->diffInDays($endDate) + 1;
 
         // Ambil data Work Order yang dibuat dalam rentang tanggal beserta rincian kelompoknya
-        $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)
+        $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg?->id ?: -1)
             ->whereBetween('tanggal_distribusi', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
             ->with(['kelompoks'])
             ->get();
@@ -1059,7 +1059,7 @@ class KelompokPenerimaManfaatController extends Controller
         }
 
         // Ambil data catatan distribusi yang tersimpan di database
-        $distribusiRecords = DistribusiPenerimaManfaat::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)
+        $distribusiRecords = DistribusiPenerimaManfaat::where('unit_sppg_id', $unitSppg?->id ?: -1)
             ->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
             ->get();
 
@@ -1269,7 +1269,7 @@ class KelompokPenerimaManfaatController extends Controller
             'unitSppg' => $unitSppg,
             'periodes' => $periodes,
             'activePeriode' => $activePeriode,
-            'petugas' => Petugas::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)->get(),
+            'petugas' => Petugas::where('unit_sppg_id', $unitSppg?->id ?: -1)->get(),
             'distribusiList' => $distribusiList,
             'summary' => $summary,
             'stats' => $summary,
@@ -1507,7 +1507,7 @@ class KelompokPenerimaManfaatController extends Controller
         $hariOperasional = (int) $startDate->diffInDays($endDate) + 1;
 
         // Ambil data Work Order dalam rentang tanggal beserta rincian kelompoknya
-        $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)
+        $workOrders = WorkOrder::where('unit_sppg_id', $unitSppg?->id ?: -1)
             ->whereBetween('tanggal_distribusi', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
             ->with(['kelompoks'])
             ->get();
@@ -1541,7 +1541,7 @@ class KelompokPenerimaManfaatController extends Controller
         }
 
         // Ambil data catatan distribusi yang tersimpan di database untuk rentang ini
-        $distribusiRecords = DistribusiPenerimaManfaat::where('unit_sppg_id', $unitSppg ? $unitSppg->id : 1)
+        $distribusiRecords = DistribusiPenerimaManfaat::where('unit_sppg_id', $unitSppg?->id ?: -1)
             ->whereBetween('tanggal', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
             ->get();
 
@@ -1552,7 +1552,7 @@ class KelompokPenerimaManfaatController extends Controller
         }
 
         $extraKpmIdsInsentif = $distribusiRecords->pluck('kelompok_id')->unique()->map(fn ($id) => (int) $id)->all();
-        $unitIdInsentif = $unitSppg ? $unitSppg->id : 1;
+        $unitIdInsentif = $unitSppg?->id ?: -1;
         $rangeKelompokAll = MasterHistoryService::kpmInRange(
             $unitIdInsentif,
             $startDate->format('Y-m-d'),
@@ -2353,9 +2353,9 @@ class KelompokPenerimaManfaatController extends Controller
                 // Col A: No
                 $sheet->setCellValue("A{$row}", $i + 1);
                 // Col B: Nama Relawan (Nama Sekolah / Posyandu)
-                $sheet->setCellValue("B{$row}", $namaKelompok);
+                $sheet->setCellValueExplicit("B{$row}", \App\Support\SpreadsheetSanitizer::neutralizeFormula($namaKelompok), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 // Col C: Peran (Penanggung Jawab Satuan Pendidikan / Kader Posyandu)
-                $sheet->setCellValue("C{$row}", $peran);
+                $sheet->setCellValueExplicit("C{$row}", \App\Support\SpreadsheetSanitizer::neutralizeFormula($peran), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 // Col D: Hari Kerja (Hari Distribusi)
                 $sheet->setCellValue("D{$row}", $hariKerja);
                 // Col E: Besaran Harian (Rp)
@@ -2363,11 +2363,11 @@ class KelompokPenerimaManfaatController extends Controller
                 // Col F: Formula Jumlah Diterima (Rp)
                 $sheet->setCellValue("F{$row}", "=IF(OR(D{$row}=\"\",E{$row}=\"\"),\"\",D{$row}*E{$row})");
                 // Col G: Metode Bayar (Tunai)
-                $sheet->setCellValue("G{$row}", $metodeBayar);
+                $sheet->setCellValueExplicit("G{$row}", $metodeBayar, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 // Col H: Tanggal Bayar (tanggal saat download)
-                $sheet->setCellValue("H{$row}", $tglSaatDownload);
+                $sheet->setCellValueExplicit("H{$row}", (string) $tglSaatDownload, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 // Col I: Keterangan
-                $sheet->setCellValue("I{$row}", $keterangan);
+                $sheet->setCellValueExplicit("I{$row}", \App\Support\SpreadsheetSanitizer::neutralizeFormula($keterangan), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 // Col J: Formula Status Baris
                 $sheet->setCellValue("J{$row}", "=IF(B{$row}=\"\",\"\",IF(COUNTIF(\$B\$9:\$B\$108,B{$row})>1,\"DUPLIKAT NAMA\",IF(OR(C{$row}=\"\",D{$row}=\"\",E{$row}=\"\",G{$row}=\"\",H{$row}=\"\"),\"BELUM LENGKAP\",\"OK\")))");
             }

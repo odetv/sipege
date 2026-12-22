@@ -821,47 +821,170 @@ function hasSchemaAdaptations(obj) {
             </template>
 
             <div class="space-y-4 max-w-full pb-16">
-            <!-- ─── PEMANTAU PROGRES LATAR BELAKANG REAL-TIME ─── -->
+            <!-- ─── HEADER UTAMA ─── -->
+            <div
+                class="flex flex-col md:flex-row md:items-center md:justify-between gap-3.5 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs"
+            >
+                <div class="flex items-start sm:items-center gap-3 min-w-0">
+                    <div class="p-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                        <DatabaseBackup class="h-5 w-5 sm:h-6 sm:w-6" />
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                                Cadangkan &amp; Pulihkan
+                            </h1>
+                            <span
+                                :class="[
+                                    'px-2 py-0.5 rounded-md text-[10.5px] font-bold border',
+                                    summary.is_cloud_active
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                        : 'bg-slate-100 text-slate-700 border-slate-200',
+                                ]"
+                            >
+                                {{ summary.is_cloud_active ? "Cloudflare R2" : "Penyimpanan Lokal" }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                            Pencadangan, pratinjau isi arsip, dan pemulihan utuh seluruh tabel relasi, riwayat historis, pengaturan paket/layanan, serta media.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        @click="openUploadRestoreModal"
+                        class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold shadow-2xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                    >
+                        <UploadCloud class="h-4 w-4 text-slate-700 shrink-0" />
+                        <span>Pulihkan</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openCreateBackupModal"
+                        class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                    >
+                        <DatabaseBackup class="h-4 w-4 shrink-0" />
+                        <span>Cadangkan</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ─── KPI SUMMARY CARDS (4 KARTU) ─── -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
+                    <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                        <ShieldCheck class="h-5 w-5" />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[10.5px] font-semibold text-slate-600 uppercase tracking-wider">Status Basis Data</p>
+                        <p class="text-base font-bold text-slate-900 leading-tight mt-0.5">Optimal &amp; Sehat</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5 truncate tabular-nums">
+                            {{ summary.db_driver ?? "PGSQL" }} &bull; {{ summary.total_tabel ?? 0 }} Tabel Aktif
+                        </p>
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
+                    <div class="p-2.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                        <Clock class="h-5 w-5" />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[10.5px] font-semibold text-slate-600 uppercase tracking-wider">Cadangan Terakhir</p>
+                        <p class="text-base font-bold text-slate-900 leading-tight truncate mt-0.5">
+                            {{ summary.cadangan_terakhir ?? "Belum ada cadangan" }}
+                        </p>
+                        <p class="text-[11px] text-slate-600 mt-0.5 truncate tabular-nums">
+                            Ukuran: {{ summary.cadangan_terakhir_ukuran ?? "0 B" }} &bull; {{ summary.is_cloud_active ? "R2" : "Lokal" }}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
+                    <div class="p-2.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                        <Archive class="h-5 w-5" />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[10.5px] font-semibold text-slate-600 uppercase tracking-wider">Total Berkas Arsip</p>
+                        <p class="text-base font-bold text-slate-900 leading-tight mt-0.5 tabular-nums">
+                            {{ summary.total_cadangan ?? 0 }} <span class="text-xs font-medium text-slate-600">berkas</span>
+                        </p>
+                        <p class="text-[11px] text-slate-600 mt-0.5 truncate tabular-nums">
+                            Total Ukuran: {{ summary.total_ukuran ?? "0 B" }}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
+                    <div class="p-2.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                        <CalendarClock class="h-5 w-5" />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[10.5px] font-semibold text-slate-600 uppercase tracking-wider">Mode Penjadwalan</p>
+                        <p class="text-base font-bold text-slate-900 leading-tight truncate mt-0.5">
+                            {{ summary.auto_backup_status ?? "Manual (Nonaktif)" }}
+                        </p>
+                        <p class="text-[11px] text-slate-600 mt-0.5 truncate tabular-nums">
+                            Retensi {{ summary.retensi_hari ?? 14 }} Hari &bull; Media: {{ storageUsage.used_formatted ?? "0 B" }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ─── PEMANTAU PROGRES LATAR BELAKANG REAL-TIME (DI BAWAH 4 CARD) ─── -->
             <div v-if="trackedTasks.length > 0" class="space-y-2.5">
                 <div
                     v-for="task in trackedTasks"
                     :key="task.task_id"
                     :class="[
-                        'p-4 rounded-xl border shadow-xs transition-all space-y-2',
+                        'p-4 rounded-xl border shadow-2xs transition-colors space-y-2.5',
                         task.status === 'failed'
                             ? 'bg-rose-50 border-rose-200 text-rose-950'
                             : task.status === 'completed'
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                                : task.type === 'restore'
-                                    ? 'bg-amber-50/90 border-amber-200 text-amber-950'
-                                    : 'bg-indigo-50/90 border-indigo-200 text-indigo-950',
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                              : task.type === 'restore'
+                                ? 'bg-amber-50 border-amber-200 text-amber-950'
+                                : 'bg-blue-50 border-blue-200 text-slate-900',
                     ]"
                 >
                     <div class="flex items-center justify-between gap-3">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <Loader2
                                 v-if="task.status === 'queued' || task.status === 'running'"
-                                :class="['h-4 w-4 animate-spin shrink-0', task.type === 'restore' ? 'text-amber-600' : 'text-indigo-600']"
+                                :class="['h-4 w-4 animate-spin shrink-0', task.type === 'restore' ? 'text-amber-700' : 'text-blue-600']"
                             />
-                            <CheckCircle2 v-else-if="task.status === 'completed'" class="h-4 w-4 text-emerald-600 shrink-0" />
-                            <AlertTriangle v-else class="h-4 w-4 text-rose-600 shrink-0" />
+                            <CheckCircle2 v-else-if="task.status === 'completed'" class="h-4 w-4 text-emerald-700 shrink-0" />
+                            <AlertTriangle v-else class="h-4 w-4 text-rose-700 shrink-0" />
 
                             <div class="flex flex-wrap items-center gap-2 min-w-0">
-                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-white/80 border border-black/10">
-                                    {{ task.type === 'restore' ? 'Pemulihan' : 'Pencadangan' }}
+                                <span
+                                    :class="[
+                                        'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border bg-white',
+                                        task.status === 'failed'
+                                            ? 'border-rose-200 text-rose-800'
+                                            : task.status === 'completed'
+                                              ? 'border-emerald-200 text-emerald-800'
+                                              : task.type === 'restore'
+                                                ? 'border-amber-200 text-amber-900'
+                                                : 'border-blue-200 text-blue-800',
+                                    ]"
+                                >
+                                    {{ task.type === "restore" ? "Pemulihan" : "Pencadangan" }}
                                 </span>
                                 <span class="text-xs font-bold truncate">{{ task.message }}</span>
                             </div>
                         </div>
 
                         <div class="flex items-center gap-2 shrink-0">
-                            <span class="font-mono text-xs font-extrabold">{{ task.progress ?? 0 }}%</span>
+                            <span class="font-mono text-xs font-extrabold tabular-nums">{{ task.progress ?? 0 }}%</span>
                             <button
                                 v-if="task.status === 'completed' || task.status === 'failed'"
                                 type="button"
                                 @click="dismissTask(task.task_id)"
                                 aria-label="Tutup pemantau tugas"
-                                class="p-1 rounded-lg hover:bg-black/5 cursor-pointer"
+                                class="h-7 w-7 rounded-lg hover:bg-black/5 flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
                                 title="Tutup"
                             >
                                 <X class="h-3.5 w-3.5" />
@@ -869,32 +992,36 @@ function hasSchemaAdaptations(obj) {
                         </div>
                     </div>
 
-                    <div class="w-full h-2 rounded-full bg-white/80 border border-black/10 overflow-hidden">
+                    <div class="w-full h-2.5 rounded-full bg-white border border-slate-200/80 overflow-hidden">
                         <div
                             :class="[
                                 'h-full transition-all duration-300 rounded-full',
                                 task.status === 'failed'
                                     ? 'bg-rose-600'
                                     : task.status === 'completed'
-                                        ? 'bg-emerald-600'
-                                        : task.type === 'restore'
-                                            ? 'bg-amber-500'
-                                            : 'bg-indigo-600',
+                                      ? 'bg-emerald-600'
+                                      : task.type === 'restore'
+                                        ? 'bg-amber-600'
+                                        : 'bg-blue-600',
                             ]"
                             :style="{ width: `${Math.max(4, task.progress ?? 0)}%` }"
                         ></div>
                     </div>
 
-                    <div class="flex items-center justify-between text-[11px] opacity-80">
-                        <span class="flex items-center gap-1.5">
-                            <Activity class="h-3 w-3" />
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span class="flex items-center gap-1.5 font-medium">
+                            <Activity class="h-3.5 w-3.5 shrink-0" />
                             <span>
-                                {{ task.status === 'running' || task.status === 'queued'
-                                    ? 'Berjalan di latar belakang. Anda tetap dapat beraktivitas tanpa menunggu.'
-                                    : (task.status === 'completed' ? 'Proses selesai.' : 'Proses gagal.') }}
+                                {{
+                                    task.status === "running" || task.status === "queued"
+                                        ? "Berjalan di latar belakang. Anda tetap dapat beraktivitas tanpa menunggu."
+                                        : task.status === "completed"
+                                          ? "Proses selesai."
+                                          : "Proses gagal."
+                                }}
                             </span>
                         </span>
-                        <span v-if="task.detail?.total" class="font-mono font-bold">
+                        <span v-if="task.detail?.total" class="font-mono font-bold tabular-nums">
                             {{ task.detail.done }} / {{ task.detail.total }}
                         </span>
                     </div>
@@ -904,166 +1031,68 @@ function hasSchemaAdaptations(obj) {
             <!-- ─── LAPORAN PEMULIHAN TERAKHIR ─── -->
             <div
                 v-if="lastOperationReport"
-                class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/60 text-xs text-slate-800 space-y-2"
+                class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/70 text-xs text-slate-800 space-y-2"
             >
                 <div class="flex items-start justify-between gap-3">
-                    <div class="flex items-center gap-2 font-bold text-indigo-950">
-                        <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
+                    <div class="flex items-center gap-2 font-bold text-emerald-950">
+                        <CheckCircle2 class="h-4 w-4 text-emerald-700 shrink-0" />
                         <span>Laporan Pemulihan Selesai</span>
                     </div>
                     <button
                         type="button"
                         @click="lastOperationReport = null"
                         aria-label="Tutup laporan pemulihan"
-                        class="p-1 rounded-lg hover:bg-indigo-100 text-slate-600 cursor-pointer"
+                        class="p-1 rounded-lg hover:bg-emerald-100 text-slate-700 cursor-pointer"
                     >
                         <X class="h-4 w-4" />
                     </button>
                 </div>
                 <p class="text-slate-700">{{ lastOperationReport.message }}</p>
                 <div class="flex flex-wrap gap-2 text-[11px] font-mono">
-                    <span class="px-2 py-0.5 rounded bg-white border border-indigo-200 font-bold">
+                    <span class="px-2 py-0.5 rounded-md bg-white border border-emerald-200 font-bold text-slate-800">
                         Tabel Dipulihkan: {{ lastOperationReport.restored_tables }}
                     </span>
-                    <span class="px-2 py-0.5 rounded bg-white border border-indigo-200 font-bold">
+                    <span class="px-2 py-0.5 rounded-md bg-white border border-emerald-200 font-bold text-slate-800">
                         Baris Data: {{ lastOperationReport.restored_rows }}
                     </span>
-                    <span class="px-2 py-0.5 rounded bg-white border border-indigo-200 font-bold">
+                    <span class="px-2 py-0.5 rounded-md bg-white border border-emerald-200 font-bold text-slate-800">
                         Media Dipulihkan: {{ lastOperationReport.media_restored }}
                     </span>
-                    <span class="px-2 py-0.5 rounded bg-white border border-indigo-200 font-bold">
+                    <span class="px-2 py-0.5 rounded-md bg-white border border-emerald-200 font-bold text-slate-800">
                         Sequence Disinkronkan: {{ lastOperationReport.sequences_reset ?? 0 }}
                     </span>
                 </div>
-                <div v-if="hasSchemaAdaptations(lastOperationReport.schema_adaptations)" class="pt-2 border-t border-indigo-200/70 space-y-1">
-                    <p class="font-bold text-indigo-900">Penyesuaian Skema Otomatis:</p>
+                <div v-if="hasSchemaAdaptations(lastOperationReport.schema_adaptations)" class="pt-2 border-t border-emerald-200/80 space-y-1">
+                    <p class="font-bold text-emerald-950">Penyesuaian Skema Otomatis:</p>
                     <ul class="list-disc pl-5 space-y-0.5 text-[11px] text-slate-700 font-mono">
                         <li v-for="(info, tblName) in lastOperationReport.schema_adaptations" :key="tblName">
                             <strong>{{ tblName }}</strong>:
-                            <span v-if="info.new_columns?.length">kolom baru teradaptasi ({{ info.new_columns.join(', ') }})</span>
-                            <span v-if="info.dropped_columns?.length"> | kolom usang diabaikan ({{ info.dropped_columns.join(', ') }})</span>
+                            <span v-if="info.new_columns?.length">kolom baru teradaptasi ({{ info.new_columns.join(", ") }})</span>
+                            <span v-if="info.dropped_columns?.length"> | kolom usang diabaikan ({{ info.dropped_columns.join(", ") }})</span>
                             <span v-if="info.status">{{ info.status }}</span>
                         </li>
                     </ul>
                 </div>
             </div>
 
-            <!-- ─── HEADER UTAMA ─── -->
-            <div
-                class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-2xs"
-            >
-                <div class="flex items-center gap-2.5">
-                    <div class="p-2 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200 shadow-2xs shrink-0">
-                        <DatabaseBackup class="h-5 w-5" />
-                    </div>
-                    <div>
-                        <h1 class="text-lg font-bold text-slate-900 tracking-tight">
-                            Cadangkan & Pulihkan
-                        </h1>
-                        <p class="text-xs text-slate-500">
-                            Pencadangan, pratinjau isi arsip, dan pemulihan utuh seluruh tabel relasi, riwayat historis, serta media.
-                        </p>
-                    </div>
-                </div>
-
-                <div class="flex items-center gap-2 shrink-0">
-                    <button
-                        type="button"
-                        @click="openUploadRestoreModal"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                    >
-                        <UploadCloud class="h-3.5 w-3.5 text-slate-600" />
-                        <span>Pulihkan</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        @click="openCreateBackupModal"
-                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                    >
-                        <DatabaseBackup class="h-3.5 w-3.5" />
-                        <span>Cadangkan</span>
-                    </button>
-                </div>
-            </div>
-
-            <!-- ─── KPI SUMMARY CARDS ─── -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
-                    <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100">
-                        <ShieldCheck class="h-5 w-5" />
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Status Basis Data</p>
-                        <p class="text-base font-bold text-slate-900 leading-tight">Optimal & Sehat</p>
-                        <p class="text-[10.5px] text-slate-500 mt-0.5 truncate">
-                            {{ summary.db_driver ?? 'PGSQL' }} • {{ summary.total_tabel ?? 0 }} Tabel Aktif
-                        </p>
-                    </div>
-                </div>
-
-                <div class="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200 shadow-2xs flex items-center gap-3">
-                    <div class="p-2.5 rounded-lg bg-indigo-600 text-white shadow-xs">
-                        <Clock class="h-5 w-5" />
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">Cadangan Terakhir</p>
-                        <p class="text-base font-bold text-indigo-950 leading-tight truncate">
-                            {{ summary.cadangan_terakhir ?? 'Belum ada cadangan' }}
-                        </p>
-                        <p class="text-[10.5px] text-indigo-800/80 font-medium mt-0.5 truncate">
-                            Ukuran: {{ summary.cadangan_terakhir_ukuran ?? '0 B' }} • {{ summary.is_cloud_active ? 'Cloudflare R2' : 'Lokal' }}
-                        </p>
-                    </div>
-                </div>
-
-                <div class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
-                    <div class="p-2.5 rounded-lg bg-teal-50 text-teal-600 border border-teal-100">
-                        <Archive class="h-5 w-5" />
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Total Berkas Arsip</p>
-                        <p class="text-base font-bold text-slate-900 leading-tight">
-                            {{ summary.total_cadangan ?? 0 }} <span class="text-xs font-normal text-slate-500">berkas</span>
-                        </p>
-                        <p class="text-[10.5px] text-slate-500 mt-0.5 truncate">Total Ukuran: {{ summary.total_ukuran ?? '0 B' }}</p>
-                    </div>
-                </div>
-
-                <div class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
-                    <div class="p-2.5 rounded-lg bg-amber-50 text-amber-600 border border-amber-100">
-                        <CalendarClock class="h-5 w-5" />
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">Mode Penjadwalan</p>
-                        <p class="text-base font-bold text-slate-900 leading-tight truncate">
-                            {{ summary.auto_backup_status ?? 'Manual (Nonaktif)' }}
-                        </p>
-                        <p class="text-[10.5px] text-slate-500 mt-0.5 truncate">
-                            Retensi {{ summary.retensi_hari ?? 14 }} Hari • Media: {{ storageUsage.used_formatted ?? '0 B' }}
-                        </p>
-                    </div>
-                </div>
-            </div>
-
             <!-- ─── TAB NAVIGASI UTAMA (2 TAB: RIWAYAT & PENJADWALAN) ─── -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-2xs p-1">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-2xs p-1.5">
                 <div class="flex flex-wrap items-center gap-1">
                     <button
                         type="button"
                         @click="activeTab = 'riwayat'"
                         :class="[
-                            'flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                            'flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
                             activeTab === 'riwayat'
-                                ? 'bg-indigo-50 text-indigo-700 shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50',
+                                ? 'bg-blue-600 text-white shadow-2xs'
+                                : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100',
                         ]"
                     >
                         <Archive class="h-4 w-4" />
                         <span>Riwayat</span>
                         <span
-                            class="px-1.5 py-0.2 rounded-full text-[10px] font-bold"
-                            :class="activeTab === 'riwayat' ? 'bg-indigo-200 text-indigo-800' : 'bg-slate-100 text-slate-600'"
+                            class="px-1.5 py-0.2 rounded-md text-[10px] font-bold tabular-nums"
+                            :class="activeTab === 'riwayat' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'"
                         >
                             {{ backupHistory.length }}
                         </span>
@@ -1073,10 +1102,10 @@ function hasSchemaAdaptations(obj) {
                         type="button"
                         @click="activeTab = 'penjadwalan'"
                         :class="[
-                            'flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                            'flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
                             activeTab === 'penjadwalan'
-                                ? 'bg-indigo-50 text-indigo-700 shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50',
+                                ? 'bg-blue-600 text-white shadow-2xs'
+                                : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100',
                         ]"
                     >
                         <Settings2 class="h-4 w-4" />
@@ -1096,10 +1125,10 @@ function hasSchemaAdaptations(obj) {
                             type="button"
                             @click="filterAktivitas = 'semua'"
                             :class="[
-                                'px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer',
+                                'px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
                                 filterAktivitas === 'semua'
                                     ? 'bg-slate-900 text-white border-slate-900'
-                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50',
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50',
                             ]"
                         >
                             Semua ({{ historyCounts.semua }})
@@ -1108,10 +1137,10 @@ function hasSchemaAdaptations(obj) {
                             type="button"
                             @click="filterAktivitas = 'cadangan'"
                             :class="[
-                                'px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer',
+                                'px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
                                 filterAktivitas === 'cadangan'
-                                    ? 'bg-indigo-600 text-white border-indigo-600'
-                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700',
+                                    ? 'bg-blue-600 text-white border-blue-600'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700',
                             ]"
                         >
                             Riwayat Cadangan ({{ historyCounts.cadangan }})
@@ -1120,10 +1149,10 @@ function hasSchemaAdaptations(obj) {
                             type="button"
                             @click="filterAktivitas = 'pemulihan'"
                             :class="[
-                                'px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer',
+                                'px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
                                 filterAktivitas === 'pemulihan'
-                                    ? 'bg-amber-600 text-white border-amber-600'
-                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-amber-50 hover:text-amber-700',
+                                    ? 'bg-amber-700 text-white border-amber-700'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-amber-50 hover:text-amber-800',
                             ]"
                         >
                             Riwayat Pemulihan ({{ historyCounts.pemulihan }})
@@ -1132,34 +1161,34 @@ function hasSchemaAdaptations(obj) {
 
                     <div class="flex flex-wrap items-center gap-2 flex-1 lg:max-w-xl justify-end">
                         <div class="relative flex-1 min-w-[200px]">
-                            <Search class="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <Search class="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
                             <input
                                 type="text"
                                 v-model="searchQuery"
                                 placeholder="Cari berkas, jabatan, nama, atau keterangan..."
-                                class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                class="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-900 placeholder:text-slate-500 focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
                             />
                         </div>
 
                         <div class="flex items-center gap-1.5 shrink-0">
-                            <Filter class="h-3.5 w-3.5 text-slate-400" />
+                            <Filter class="h-3.5 w-3.5 text-slate-600" />
                             <select
                                 v-model="filterTipe"
-                                class="py-1.5 px-2.5 rounded-lg border border-slate-300 text-xs text-slate-700 font-medium focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
+                                class="py-1.5 px-2.5 rounded-lg border border-slate-300 text-xs text-slate-800 font-semibold focus:border-blue-600 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
                             >
                                 <option value="semua">Semua Lingkup</option>
                                 <option value="full">Lengkap (Data + Media)</option>
                                 <option value="database">Basis Data</option>
-                                <option value="media">Media & Berkas</option>
+                                <option value="media">Media &amp; Berkas</option>
                             </select>
                         </div>
 
                         <button
                             type="button"
                             @click="refreshHistory"
-                            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-colors cursor-pointer"
+                            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
                         >
-                            <RefreshCw class="h-3 w-3" />
+                            <RefreshCw class="h-3.5 w-3.5" />
                             <span>Segarkan</span>
                         </button>
                     </div>

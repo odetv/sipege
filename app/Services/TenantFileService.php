@@ -54,6 +54,10 @@ class TenantFileService
         $originalName = $uploadedFile->getClientOriginalName() ?: ('file_' . time());
         $extension = strtolower($uploadedFile->getClientOriginalExtension() ?: pathinfo($originalName, PATHINFO_EXTENSION));
         $mimeType = $uploadedFile->getMimeType() ?: $uploadedFile->getClientMimeType() ?: 'application/octet-stream';
+        $isSvg = ($extension === 'svg' || str_contains(strtolower((string) $mimeType), 'svg'));
+        if ($isSvg) {
+            $visibility = 'private';
+        }
         $hash = $realPath && is_file($realPath) ? hash_file('sha256', $realPath) : null;
 
         // Cek deduplikasi dalam tenant & disk yang sama
@@ -68,10 +72,11 @@ class TenantFileService
 
             $targetPath = TenantPathResolver::tenantPath($category, $uniqueName, $unitId, $datePartition);
 
-            if ($extension === 'svg' && $realPath && is_file($realPath)) {
+            if ($isSvg && $realPath && is_file($realPath)) {
                 $svgRaw = (string) @file_get_contents($realPath);
                 $sanitizedSvg = self::sanitizeSvgContent($svgRaw);
                 $sizeBytes = strlen($sanitizedSvg);
+                $mimeType = 'image/svg+xml';
                 $ok = Storage::disk($disk)->put($targetPath, $sanitizedSvg, [
                     'visibility' => $visibility,
                     'ContentType' => 'image/svg+xml',
@@ -240,7 +245,7 @@ class TenantFileService
         ];
 
         if ($isSvg) {
-            $headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'";
+            $headers['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
         }
 
         return response()->stream(function () use ($stream) {
@@ -256,11 +261,63 @@ class TenantFileService
 
     private static function sanitizeSvgContent(string $svg): string
     {
-        $clean = preg_replace('/<script\b[^>]*>(.*?)<\/script>/is', '', $svg) ?? $svg;
-        $clean = preg_replace('/<foreignObject\b[^>]*>(.*?)<\/foreignObject>/is', '', $clean) ?? $clean;
-        $clean = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean) ?? $clean;
-        $clean = preg_replace('/(?:href|xlink:href)\s*=\s*(?:"javascript:[^"]*"|\'javascript:[^\']*\')/i', '', $clean) ?? $clean;
-        return $clean;
+        if (trim($svg) === '') {
+            return '';
+        }
+
+        $allowedTags = [
+            'svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon',
+            'ellipse', 'defs', 'lineargradient', 'radialgradient', 'stop',
+            'clippath', 'mask', 'pattern', 'title', 'desc', 'text', 'tspan',
+        ];
+        $dropTags = ['script', 'foreignobject', 'iframe', 'object', 'embed', 'animate', 'set', 'animatetransform', 'animatemotion', 'use'];
+
+        $dom = new \DOMDocument('1.0', 'UTF-8');
+        $prev = libxml_use_internal_errors(true);
+        $loaded = @$dom->loadXML($svg, LIBXML_NONET | LIBXML_NOCDATA);
+        libxml_clear_errors();
+        libxml_use_internal_errors($prev);
+
+        if (!$loaded || !$dom->documentElement) {
+            $clean = preg_replace('/<script\b[^>]*>(.*?)<\/script>/is', '', $svg) ?? $svg;
+            $clean = preg_replace('/<foreignObject\b[^>]*>(.*?)<\/foreignObject>/is', '', $clean) ?? $clean;
+            $clean = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean) ?? $clean;
+            return preg_replace('/(?:href|xlink:href)\s*=\s*(?:"(?:javascript|data|vbscript):[^"]*"|\'(?:javascript|data|vbscript):[^\']*\')/i', '', $clean) ?? $clean;
+        }
+
+        $walk = static function (\DOMNode $node) use (&$walk, $allowedTags, $dropTags): void {
+            $children = [];
+            foreach ($node->childNodes as $c) {
+                $children[] = $c;
+            }
+            foreach ($children as $child) {
+                if (!$child instanceof \DOMElement) {
+                    continue;
+                }
+                $tag = strtolower($child->localName ?: $child->tagName);
+                if (in_array($tag, $dropTags, true) || !in_array($tag, $allowedTags, true)) {
+                    $node->removeChild($child);
+                    continue;
+                }
+                $removeAttrs = [];
+                foreach ($child->attributes as $attr) {
+                    $aName = strtolower($attr->name);
+                    $aVal = strtolower(trim($attr->value));
+                    if (str_starts_with($aName, 'on') || str_contains($aVal, 'javascript:') || str_contains($aVal, 'vbscript:') || str_contains($aVal, 'data:') || ($aName === 'style' && (str_contains($aVal, 'url(') || str_contains($aVal, 'expression')))) {
+                        $removeAttrs[] = $attr->name;
+                    }
+                }
+                foreach ($removeAttrs as $r) {
+                    $child->removeAttribute($r);
+                }
+                $walk($child);
+            }
+        };
+
+        $walk($dom->documentElement);
+        $out = $dom->saveXML($dom->documentElement);
+
+        return is_string($out) ? $out : '';
     }
 
     /**
@@ -392,12 +449,14 @@ class TenantFileService
 
     public function getUsedBytes(?int $unitSppgId): int
     {
-        $query = TenantFile::query()->whereNotIn('category', ['backup', 'restore_log']);
-        if ($unitSppgId) {
-            $query->where('unit_sppg_id', $unitSppgId);
+        if (!$unitSppgId) {
+            return 0;
         }
 
-        return (int) $query->sum('size_bytes');
+        return (int) TenantFile::query()
+            ->whereNotIn('category', ['backup', 'restore_log'])
+            ->where('unit_sppg_id', $unitSppgId)
+            ->sum('size_bytes');
     }
 
     public function assertWithinQuota(?int $unitSppgId, int $incomingBytes): void
@@ -417,9 +476,23 @@ class TenantFileService
         $quota = $this->getQuotaBytesForUnit($unitSppgId);
         $used = $this->getUsedBytes($unitSppgId);
 
+        if (!$unitSppgId) {
+            return [
+                'unit_sppg_id' => null,
+                'active_driver' => StorageConfigService::getActiveDriver(),
+                'used_bytes' => 0,
+                'used_formatted' => TenantFile::formatBytes(0),
+                'quota_bytes' => $quota,
+                'quota_formatted' => TenantFile::formatBytes($quota),
+                'usage_percent' => 0,
+                'total_files' => 0,
+                'by_category' => [],
+            ];
+        }
+
         $byCategory = TenantFile::query()
             ->where('category', '!=', 'restore_log')
-            ->when($unitSppgId, fn($q) => $q->where('unit_sppg_id', $unitSppgId))
+            ->where('unit_sppg_id', $unitSppgId)
             ->selectRaw('category, COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')
             ->groupBy('category')
             ->get()
@@ -440,7 +513,7 @@ class TenantFileService
             'quota_bytes' => $quota,
             'quota_formatted' => TenantFile::formatBytes($quota),
             'usage_percent' => $quota > 0 ? min(100, round(($used / $quota) * 100, 1)) : 0,
-            'total_files' => TenantFile::query()->where('category', '!=', 'restore_log')->when($unitSppgId, fn($q) => $q->where('unit_sppg_id', $unitSppgId))->count(),
+            'total_files' => TenantFile::query()->where('category', '!=', 'restore_log')->where('unit_sppg_id', $unitSppgId)->count(),
             'by_category' => $byCategory,
         ];
     }

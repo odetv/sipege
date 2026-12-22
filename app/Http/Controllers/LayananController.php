@@ -55,7 +55,7 @@ class LayananController extends Controller
             $savedConfigs[$cfg->provider] = [
                 'id' => $cfg->id,
                 'provider' => $cfg->provider,
-                'api_key' => (string) ($cfg->api_key ?? ''),
+                'api_key' => '',
                 'api_key_masked' => self::maskSecret($cfg->api_key),
                 'has_api_key' => !empty($cfg->api_key),
                 'model' => $cfg->model,
@@ -199,12 +199,12 @@ class LayananController extends Controller
         $safeCloudConfig = $cloudConfig;
         $safeCloudConfig['has_password'] = !empty($cloudConfig['password']);
         $safeCloudConfig['password_masked'] = self::maskSecret($cloudConfig['password'] ?? '');
-        $safeCloudConfig['password'] = (string) ($cloudConfig['password'] ?? '');
+        $safeCloudConfig['password'] = '';
 
         $safeLocalConfig = $localConfig;
         $safeLocalConfig['has_password'] = !empty($localConfig['password']);
         $safeLocalConfig['password_masked'] = self::maskSecret($localConfig['password'] ?? '');
-        $safeLocalConfig['password'] = (string) ($localConfig['password'] ?? '');
+        $safeLocalConfig['password'] = '';
 
         $databaseInfo = [
             'driver' => $dbDefault,
@@ -315,7 +315,7 @@ class LayananController extends Controller
             'r2_config' => [
                 'account_id' => $storageConfig['account_id'] ?? '',
                 'access_key_id' => $storageConfig['access_key_id'] ?? '',
-                'secret_access_key' => (string) ($storageConfig['secret_access_key'] ?? ''),
+                'secret_access_key' => '',
                 'secret_access_key_masked' => self::maskSecret($storageConfig['secret_access_key'] ?? ''),
                 'has_secret_access_key' => !empty($storageConfig['secret_access_key']),
                 'bucket' => $storageConfig['bucket'] ?? '',
@@ -392,7 +392,7 @@ class LayananController extends Controller
                 'port' => (int) ($mailConfig['port'] ?? 587),
                 'encryption' => $mailConfig['encryption'] ?? 'tls',
                 'username' => $mailConfig['username'] ?? '',
-                'password' => (string) ($mailConfig['password'] ?? ''),
+                'password' => '',
                 'password_masked' => self::maskSecret($mailConfig['password'] ?? ''),
                 'has_password' => !empty($mailConfig['password']),
                 'from_address' => $mailConfig['from_address'] ?? '',
@@ -420,7 +420,7 @@ class LayananController extends Controller
         $fatsecretInfo = [
             'is_active' => (bool) ($dbFatsecret?->is_active ?? false),
             'client_id' => (string) ($fsConfig['client_id'] ?? ''),
-            'client_secret' => (string) ($fsConfig['client_secret'] ?? ''),
+            'client_secret' => '',
             'client_secret_masked' => self::maskSecret($fsConfig['client_secret'] ?? ''),
             'has_client_secret' => !empty($fsConfig['client_secret']),
             'status_koneksi' => $dbFatsecret?->status_koneksi ?? 'belum_dites',
@@ -532,6 +532,16 @@ class LayananController extends Controller
                     'success' => false,
                     'status' => 'gagal',
                     'message' => 'Variabel Access Key ID, Secret Access Key, dan Nama Bucket Cloudflare R2 wajib diisi.',
+                ], 422);
+            }
+
+            try {
+                self::assertSafeNetworkTarget($endpoint, false, true);
+            } catch (\InvalidArgumentException $e) {
+                return response()->json([
+                    'success' => false,
+                    'status' => 'gagal',
+                    'message' => $e->getMessage(),
                 ], 422);
             }
 
@@ -818,6 +828,24 @@ class LayananController extends Controller
                     'success' => false,
                     'status' => 'gagal',
                     'message' => 'Alamat email Google dan Sandi Aplikasi (Google App Password) wajib diisi.',
+                ], 422);
+            }
+
+            if ($port < 1 || $port > 65535 || !in_array(strtolower($encryption), ['tls', 'ssl', 'starttls', 'none'], true)) {
+                return response()->json([
+                    'success' => false,
+                    'status' => 'gagal',
+                    'message' => 'Port atau mode enkripsi SMTP tidak valid.',
+                ], 422);
+            }
+
+            try {
+                self::assertSafeNetworkTarget($host, false, false);
+            } catch (\InvalidArgumentException $e) {
+                return response()->json([
+                    'success' => false,
+                    'status' => 'gagal',
+                    'message' => $e->getMessage(),
                 ], 422);
             }
 
@@ -1184,10 +1212,35 @@ class LayananController extends Controller
         $importedSections = [];
 
         if (!empty($data['database']) && is_array($data['database'])) {
+            $cloud = is_array($data['database']['cloud'] ?? null) ? $data['database']['cloud'] : [];
+            $local = is_array($data['database']['local'] ?? null) ? $data['database']['local'] : [];
+
+            $sanitizeDbEntry = static function (array $cfg): array {
+                $driver = in_array((string) ($cfg['driver'] ?? 'pgsql'), ['pgsql', 'mysql', 'mariadb', 'sqlite'], true)
+                    ? (string) $cfg['driver']
+                    : 'pgsql';
+                $host = self::sanitizeDsnToken((string) ($cfg['host'] ?? ''), 'host');
+                $port = max(1, min(65535, (int) ($cfg['port'] ?? ($driver === 'pgsql' ? 5432 : 3306))));
+                $database = self::sanitizeDsnToken((string) ($cfg['database'] ?? 'postgres'), 'database');
+                $sslmode = in_array((string) ($cfg['sslmode'] ?? 'prefer'), ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)
+                    ? (string) $cfg['sslmode']
+                    : 'prefer';
+
+                return [
+                    'driver' => $driver,
+                    'host' => $host,
+                    'port' => $port,
+                    'database' => $database,
+                    'username' => trim((string) ($cfg['username'] ?? '')),
+                    'password' => (string) ($cfg['password'] ?? ''),
+                    'sslmode' => $sslmode,
+                ];
+            };
+
             $dbPayload = [
                 'active_target' => ($data['database']['active_target'] ?? '') === 'local' ? 'local' : 'cloud',
-                'cloud' => (array) ($data['database']['cloud'] ?? []),
-                'local' => (array) ($data['database']['local'] ?? []),
+                'cloud' => $sanitizeDbEntry($cloud),
+                'local' => $sanitizeDbEntry($local),
                 'updated_at' => now()->toIso8601String(),
             ];
             @file_put_contents(storage_path('app/database_config.json'), json_encode($dbPayload, JSON_PRETTY_PRINT));
@@ -1485,23 +1538,47 @@ class LayananController extends Controller
 
         // Jika user mengoper parameter form, lakukan live test via PDO
         if (!empty($host)) {
-            $driver = $request->input('driver', 'pgsql');
+            $driver = (string) $request->input('driver', 'pgsql');
             $port = (int) $request->input('port', $driver === 'pgsql' ? 5432 : 3306);
             $database = trim((string) $request->input('database', 'postgres'));
             $username = trim((string) $request->input('username', ''));
             $dbConfigFile = storage_path('app/database_config.json');
             $prevDbConfig = file_exists($dbConfigFile) ? (json_decode(file_get_contents($dbConfigFile), true) ?: []) : [];
-            $isLocalHost = in_array(strtolower($host), ['127.0.0.1', 'localhost', '::1', 'db']);
+            $isLocalHost = in_array(strtolower($host), ['127.0.0.1', 'localhost', '::1', 'db'], true);
+
+            try {
+                if (!in_array($driver, ['pgsql', 'mysql', 'mariadb'], true)) {
+                    throw new \InvalidArgumentException("Driver {$driver} tidak didukung untuk live test.");
+                }
+                if ($port < 1 || $port > 65535) {
+                    throw new \InvalidArgumentException('Port database tidak valid (1-65535).');
+                }
+                $safeHost = self::sanitizeDsnToken($host, 'host');
+                $safeDatabase = self::sanitizeDsnToken($database, 'database');
+                $sslmode = trim((string) $request->input('sslmode', 'prefer'));
+                if (!in_array($sslmode, ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)) {
+                    throw new \InvalidArgumentException('Parameter sslmode tidak valid.');
+                }
+                self::assertSafeNetworkTarget($safeHost, $isLocalHost, false);
+            } catch (\InvalidArgumentException $e) {
+                return response()->json([
+                    'success' => false,
+                    'status' => 'gagal',
+                    'latency_ms' => 0,
+                    'message' => $e->getMessage(),
+                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                ], 422);
+            }
+
             $storedDbPass = $isLocalHost
                 ? ($prevDbConfig['local']['password'] ?? '')
                 : ($prevDbConfig['cloud']['password'] ?? env('DB_PASSWORD', ''));
             $password = self::resolveIncomingSecret($request->input('password', ''), $storedDbPass);
-            $sslmode = trim((string) $request->input('sslmode', 'prefer'));
 
             try {
                 $start = microtime(true);
                 if ($driver === 'pgsql') {
-                    $dsn = "pgsql:host={$host};port={$port};dbname={$database};sslmode={$sslmode}";
+                    $dsn = "pgsql:host={$safeHost};port={$port};dbname={$safeDatabase};sslmode={$sslmode}";
                     $pdo = new \PDO($dsn, $username, $password, [
                         \PDO::ATTR_TIMEOUT => 6,
                         \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
@@ -1509,8 +1586,8 @@ class LayananController extends Controller
                     $latency = round((microtime(true) - $start) * 1000, 2);
                     $v = $pdo->query("SELECT version()")->fetchColumn();
                     $t = $pdo->query("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'")->fetchColumn();
-                } elseif ($driver === 'mysql' || $driver === 'mariadb') {
-                    $dsn = "mysql:host={$host};port={$port};dbname={$database};charset=utf8mb4";
+                } else {
+                    $dsn = "mysql:host={$safeHost};port={$port};dbname={$safeDatabase};charset=utf8mb4";
                     $pdo = new \PDO($dsn, $username, $password, [
                         \PDO::ATTR_TIMEOUT => 6,
                         \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
@@ -1518,8 +1595,6 @@ class LayananController extends Controller
                     $latency = round((microtime(true) - $start) * 1000, 2);
                     $v = $pdo->query("SELECT VERSION()")->fetchColumn();
                     $t = $pdo->query("SELECT count(*) FROM information_schema.tables WHERE table_schema = DATABASE()")->fetchColumn();
-                } else {
-                    throw new Exception("Driver {$driver} belum didukung untuk live test.");
                 }
 
                 return response()->json([
@@ -1584,6 +1659,70 @@ class LayananController extends Controller
                 'message' => 'Gagal menghubungi database: ' . $e->getMessage(),
                 'tested_at' => now()->format('d/m/Y H:i:s'),
             ], 500);
+        }
+    }
+
+    private static function sanitizeDsnToken(string $value, string $field): string
+    {
+        $clean = trim($value);
+        if ($clean === '' || !preg_match('/^[a-zA-Z0-9\.\-_\:\[\]]+$/', $clean)) {
+            throw new \InvalidArgumentException("Nilai {$field} mengandung karakter yang tidak diizinkan.");
+        }
+        return $clean;
+    }
+
+    private static function assertSafeNetworkTarget(string $target, bool $allowLoopbackLocal = false, bool $requireHttpsUrl = false): void
+    {
+        $clean = trim($target);
+        if ($clean === '' || preg_match('/[\s;\\\\\x00-\x1f]/', $clean)) {
+            throw new \InvalidArgumentException('Host atau endpoint jaringan tidak valid.');
+        }
+
+        if ($requireHttpsUrl) {
+            $parsed = parse_url($clean);
+            if (!is_array($parsed) || strtolower((string) ($parsed['scheme'] ?? '')) !== 'https' || empty($parsed['host'])) {
+                throw new \InvalidArgumentException('Endpoint storage harus menggunakan protokol https:// yang valid.');
+            }
+            $host = (string) $parsed['host'];
+        } else {
+            $parsed = parse_url(str_contains($clean, '://') ? $clean : 'tcp://' . $clean);
+            $host = is_array($parsed) && !empty($parsed['host']) ? (string) $parsed['host'] : $clean;
+        }
+
+        $hostLower = strtolower(trim($host, '[]'));
+        if ($hostLower === '' || str_ends_with($hostLower, '.internal') || str_ends_with($hostLower, '.local')) {
+            throw new \InvalidArgumentException('Host jaringan internal tidak diperbolehkan.');
+        }
+
+        if (in_array($hostLower, ['localhost', '127.0.0.1', '::1', 'db'], true)) {
+            if ($allowLoopbackLocal) {
+                return;
+            }
+            throw new \InvalidArgumentException('Host loopback lokal tidak diperbolehkan untuk layanan eksternal.');
+        }
+
+        $checkIp = static function (string $ip) use ($allowLoopbackLocal): void {
+            if ($ip === '0.0.0.0' || str_starts_with($ip, '169.254.') || str_starts_with(strtolower($ip), 'fe80:')) {
+                throw new \InvalidArgumentException('Alamat IP metadata/link-local diblokir demi keamanan SSRF.');
+            }
+            if ($allowLoopbackLocal && in_array($ip, ['127.0.0.1', '::1'], true)) {
+                return;
+            }
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                throw new \InvalidArgumentException("Alamat IP privat/tercadang ({$ip}) diblokir demi keamanan SSRF.");
+            }
+        };
+
+        if (filter_var($hostLower, FILTER_VALIDATE_IP) !== false) {
+            $checkIp($hostLower);
+            return;
+        }
+
+        $resolvedIps = @gethostbynamel($hostLower);
+        if (is_array($resolvedIps)) {
+            foreach ($resolvedIps as $ip) {
+                $checkIp($ip);
+            }
         }
     }
 

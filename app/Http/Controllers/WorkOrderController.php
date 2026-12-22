@@ -502,9 +502,17 @@ class WorkOrderController extends Controller
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
 
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG belum terdaftar.');
+        }
+
         $workOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
             ->where('id', $id)
             ->firstOrFail();
+
+        if ($workOrder->purchaseOrder && in_array($workOrder->purchaseOrder->status_po, ['Terverifikasi', 'Selesai', 'Lunas'], true)) {
+            return back()->with('error', 'Work Order tidak dapat diajukan ulang karena Purchase Order sudah diverifikasi.');
+        }
 
         $workOrder->update([
             'status' => 'Diajukan ke Keuangan',
@@ -527,7 +535,7 @@ class WorkOrderController extends Controller
         }
 
         $request->validate([
-            'status' => ['required', 'string', 'max:50'],
+            'status' => ['required', 'string', 'in:Draft,Siap Produksi,Diajukan ke Keuangan,Ditolak'],
         ]);
 
         $workOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
@@ -542,6 +550,10 @@ class WorkOrderController extends Controller
                 }
             })
             ->firstOrFail();
+
+        if ($workOrder->purchaseOrder && in_array($workOrder->purchaseOrder->status_po, ['Terverifikasi', 'Selesai', 'Lunas'], true)) {
+            return back()->with('error', "Status Work Order {$workOrder->nomor_wo} terkunci karena PO terkait sudah {$workOrder->purchaseOrder->status_po}.");
+        }
 
         $newStatus = $request->input('status');
         $workOrder->update([
@@ -565,7 +577,7 @@ class WorkOrderController extends Controller
 
         $request->validate([
             'ids' => ['required', 'array', 'min:1'],
-            'status' => ['required', 'string', 'max:50'],
+            'status' => ['required', 'string', 'in:Draft,Siap Produksi,Diajukan ke Keuangan,Ditolak'],
         ]);
 
         $ids = $request->input('ids', []);
@@ -575,6 +587,7 @@ class WorkOrderController extends Controller
         $uuidList = array_values(array_filter($ids, fn($val) => !is_numeric($val) && is_string($val)));
 
         $updatedCount = WorkOrder::where('unit_sppg_id', $unitSppg->id)
+            ->whereDoesntHave('purchaseOrder', fn($pq) => $pq->whereIn('status_po', ['Terverifikasi', 'Selesai', 'Lunas']))
             ->where(function ($query) use ($numericIds, $uuidList) {
                 if (!empty($numericIds) && !empty($uuidList)) {
                     $query->whereIn('id', $numericIds)
@@ -659,6 +672,10 @@ class WorkOrderController extends Controller
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
 
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG belum terdaftar.');
+        }
+
         $workOrder = WorkOrder::where('unit_sppg_id', $unitSppg->id)
             ->where(function ($query) use ($id) {
                 $idStr = (string) $id;
@@ -671,6 +688,10 @@ class WorkOrderController extends Controller
                 }
             })
             ->firstOrFail();
+
+        if ($workOrder->purchaseOrder && in_array($workOrder->purchaseOrder->status_po, ['Terverifikasi', 'Selesai', 'Lunas'], true)) {
+            return back()->with('error', "Work Order {$workOrder->nomor_wo} tidak dapat dihapus karena Purchase Order terkait sudah {$workOrder->purchaseOrder->status_po}.");
+        }
 
         DB::transaction(function () use ($workOrder) {
             if ($workOrder->purchaseOrder) {

@@ -11,6 +11,8 @@ class PengaturanLayanan extends Model
 
     protected $table = 'pengaturan_layanans';
 
+    protected $hidden = ['konfigurasi'];
+
     protected $fillable = [
         'kategori',
         'driver',

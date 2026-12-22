@@ -10,6 +10,7 @@ use App\Services\PaketLanggananService;
 use App\Services\TenantFileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -120,6 +121,7 @@ class PenggunaController extends Controller
                     'email_verified_at' => $u->email_verified_at ? $u->email_verified_at->format('d M Y, H:i') : null,
                     'is_email_verified' => $u->hasVerifiedEmail(),
                     'role' => $u->role,
+                    'jabatan' => $u->jabatan,
                     'is_active' => (bool) ($u->is_active ?? true),
                     'alasan_nonaktif' => $u->alasan_nonaktif,
                     'dinonaktifkan_pada' => $u->dinonaktifkan_pada ? $u->dinonaktifkan_pada->format('d M Y, H:i') : null,
@@ -242,6 +244,10 @@ class PenggunaController extends Controller
             return back()->with('error', 'Anda tidak dapat mengedit akun Anda sendiri melalui panel ini.');
         }
 
+        if (($user->isSuperAdmin() || $user->isAdministrator()) && !$currentUser->isSuperAdmin()) {
+            abort(403, 'Hanya Superadmin Platform yang berwenang mengubah akun Administrator atau Superadmin.');
+        }
+
         // Isolasi tenant: Cegah edit user dari tenant lain
         if (!$currentUser->isSuperAdmin()) {
             $myUnitId = $currentUser->unit_sppg_id ?? $currentUser->getCachedUnitSppg()?->id;
@@ -249,11 +255,18 @@ class PenggunaController extends Controller
             if (!$myUnitId || $myUnitId !== $targetUnitId) {
                 abort(403, 'Anda tidak memiliki izin mengelola pengguna dari SPPG lain.');
             }
+
+            $tenantAllowedRoles = ['staf_gizi', 'staf_keuangan', 'petugas_keamanan', 'member', 'guest'];
+            $tenantValidated = $request->validate([
+                'role' => ['required', 'string', Rule::in($tenantAllowedRoles)],
+            ]);
+
+            $user->forceFill(['role' => $tenantValidated['role']])->save();
+
+            return back()->with('success', "Role pengguna {$user->nama} ({$user->email}) berhasil diperbarui.");
         }
 
-        $allowedRoles = $currentUser->isSuperAdmin()
-            ? ['superadmin', 'administrator', 'staf_gizi', 'staf_keuangan', 'petugas_keamanan', 'member', 'guest']
-            : ['administrator', 'staf_gizi', 'staf_keuangan', 'petugas_keamanan', 'member', 'guest'];
+        $allowedRoles = ['superadmin', 'administrator', 'staf_gizi', 'staf_keuangan', 'petugas_keamanan', 'member', 'guest'];
 
         $validated = $request->validate([
             'role' => ['required', 'string', Rule::in($allowedRoles)],
@@ -357,67 +370,81 @@ class PenggunaController extends Controller
     {
         $currentUser = $request->user();
 
+        if (!$currentUser->isSuperAdmin()) {
+            abort(403, 'Hanya Superadmin Platform yang berwenang menyetujui pembayaran atau pengajuan paket langganan.');
+        }
+
         if ($currentUser->id === $user->id) {
             return back()->with('error', 'Anda tidak dapat menyetujui akun Anda sendiri melalui panel ini.');
         }
 
-        if (!$currentUser->isSuperAdmin()) {
-            $myUnitId = $currentUser->unit_sppg_id ?? $currentUser->getCachedUnitSppg()?->id;
-            $targetUnitId = $user->unit_sppg_id ?? $user->getCachedUnitSppg()?->id;
-            if (!$myUnitId || $myUnitId !== $targetUnitId) {
-                abort(403, 'Anda tidak memiliki izin mengelola pengajuan pengguna dari SPPG lain.');
+        $result = DB::transaction(function () use ($user) {
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedUser->status_pembayaran !== 'menunggu_pembayaran') {
+                return ['ok' => false, 'message' => 'Pengajuan langganan ini sudah diproses atau tidak berstatus menunggu pembayaran.'];
             }
+
+            $paket = $lockedUser->paket_langganan ?? User::PAKET_BASIC;
+            $isFree = $paket === User::PAKET_FREE;
+
+            if ($isFree && $lockedUser->hasUsedTrial()) {
+                return ['ok' => false, 'message' => 'Akun ini sudah pernah mengaktifkan Free Trial 3 Hari sebelumnya. Minta pengguna memilih paket berbayar atau ubah paket di Edit Role & Status.'];
+            }
+
+            if (!$isFree && empty($lockedUser->bukti_pembayaran)) {
+                return ['ok' => false, 'message' => 'Pengajuan paket berbayar wajib memiliki bukti transfer sebelum disetujui.'];
+            }
+
+            $siklus = $isFree
+                ? User::SIKLUS_TRIAL_3_HARI
+                : ($lockedUser->siklus_langganan === User::SIKLUS_TAHUNAN ? User::SIKLUS_TAHUNAN : User::SIKLUS_BULANAN);
+
+            $daftarPaket = PaketLanggananService::getDaftarPaket();
+            $trialDays = PaketLanggananService::getTrialDays();
+            $infoPaket = $daftarPaket[$paket] ?? $daftarPaket[User::PAKET_BASIC];
+            $nominal = $isFree ? 0 : ($siklus === User::SIKLUS_TAHUNAN ? $infoPaket['harga_tahunan'] : $infoPaket['harga_bulanan']);
+
+            $startAt = now();
+            $endAt = match ($siklus) {
+                User::SIKLUS_TRIAL_3_HARI => $startAt->copy()->addDays($trialDays),
+                User::SIKLUS_TAHUNAN => $startAt->copy()->addYear(),
+                default => $startAt->copy()->addMonth(),
+            };
+
+            $nextRole = $lockedUser->isGuest() ? User::ROLE_MEMBER : $lockedUser->role;
+
+            $updateData = [
+                'paket_langganan' => $paket,
+                'siklus_langganan' => $siklus,
+                'nominal_langganan' => $nominal,
+                'tgl_pembayaran' => $startAt,
+                'tgl_berakhir_langganan' => $endAt,
+                'pengajuan_langganan_at' => null,
+                'catatan_pembayaran' => $isFree
+                    ? "Pengajuan Paket Free Trial {$trialDays} Hari telah disetujui Administrator."
+                    : "Pembayaran {$infoPaket['nama']} telah diverifikasi & disetujui Administrator.",
+            ];
+
+            if ($isFree) {
+                $updateData['has_used_trial'] = true;
+                $updateData['trial_activated_at'] = $startAt;
+            }
+
+            $lockedUser->update($updateData);
+            $lockedUser->forceFill([
+                'role' => $nextRole,
+                'status_pembayaran' => 'lunas',
+            ])->save();
+
+            return ['ok' => true, 'paket_nama' => $infoPaket['nama'], 'user' => $lockedUser];
+        });
+
+        if (!$result['ok']) {
+            return back()->with('error', $result['message']);
         }
 
-        $paket = $user->paket_langganan ?? User::PAKET_BASIC;
-        $isFree = $paket === User::PAKET_FREE;
-
-        if ($isFree && $user->hasUsedTrial()) {
-            return back()->with('error', 'Akun ini sudah pernah mengaktifkan Free Trial 3 Hari sebelumnya. Minta pengguna memilih paket berbayar atau ubah paket di Edit Role & Status.');
-        }
-
-        $siklus = $isFree
-            ? User::SIKLUS_TRIAL_3_HARI
-            : ($user->siklus_langganan === User::SIKLUS_TAHUNAN ? User::SIKLUS_TAHUNAN : User::SIKLUS_BULANAN);
-
-        $daftarPaket = PaketLanggananService::getDaftarPaket();
-        $trialDays = PaketLanggananService::getTrialDays();
-        $infoPaket = $daftarPaket[$paket] ?? $daftarPaket[User::PAKET_BASIC];
-        $nominal = $isFree ? 0 : ($siklus === User::SIKLUS_TAHUNAN ? $infoPaket['harga_tahunan'] : $infoPaket['harga_bulanan']);
-
-        $startAt = now();
-        $endAt = match ($siklus) {
-            User::SIKLUS_TRIAL_3_HARI => $startAt->copy()->addDays($trialDays),
-            User::SIKLUS_TAHUNAN => $startAt->copy()->addYear(),
-            default => $startAt->copy()->addMonth(),
-        };
-
-        $nextRole = $user->isGuest() ? User::ROLE_MEMBER : $user->role;
-
-        $updateData = [
-            'paket_langganan' => $paket,
-            'siklus_langganan' => $siklus,
-            'nominal_langganan' => $nominal,
-            'tgl_pembayaran' => $startAt,
-            'tgl_berakhir_langganan' => $endAt,
-            'pengajuan_langganan_at' => null,
-            'catatan_pembayaran' => $isFree
-                ? "Pengajuan Paket Free Trial {$trialDays} Hari telah disetujui Administrator."
-                : "Pembayaran {$infoPaket['nama']} telah diverifikasi & disetujui Administrator.",
-        ];
-
-        if ($isFree) {
-            $updateData['has_used_trial'] = true;
-            $updateData['trial_activated_at'] = $startAt;
-        }
-
-        $user->update($updateData);
-        $user->forceFill([
-            'role' => $nextRole,
-            'status_pembayaran' => 'lunas',
-        ])->save();
-
-        return back()->with('success', "Pengajuan {$infoPaket['nama']} untuk {$user->nama} ({$user->email}) berhasil disetujui.");
+        return back()->with('success', "Pengajuan {$result['paket_nama']} untuk {$result['user']->nama} ({$result['user']->email}) berhasil disetujui.");
     }
 
     /**
@@ -427,16 +454,12 @@ class PenggunaController extends Controller
     {
         $currentUser = $request->user();
 
-        if ($currentUser->id === $user->id) {
-            return back()->with('error', 'Anda tidak dapat memproses akun Anda sendiri melalui panel ini.');
+        if (!$currentUser->isSuperAdmin()) {
+            abort(403, 'Hanya Superadmin Platform yang berwenang menolak pengajuan langganan.');
         }
 
-        if (!$currentUser->isSuperAdmin()) {
-            $myUnitId = $currentUser->unit_sppg_id ?? $currentUser->getCachedUnitSppg()?->id;
-            $targetUnitId = $user->unit_sppg_id ?? $user->getCachedUnitSppg()?->id;
-            if (!$myUnitId || $myUnitId !== $targetUnitId) {
-                abort(403, 'Anda tidak memiliki izin mengelola pengajuan pengguna dari SPPG lain.');
-            }
+        if ($currentUser->id === $user->id) {
+            return back()->with('error', 'Anda tidak dapat memproses akun Anda sendiri melalui panel ini.');
         }
 
         $validated = $request->validate([
@@ -490,13 +513,8 @@ class PenggunaController extends Controller
     {
         $currentUser = $request->user();
 
-        // Isolasi tenant
         if (!$currentUser->isSuperAdmin()) {
-            $myUnitId = $currentUser->unit_sppg_id ?? $currentUser->getCachedUnitSppg()?->id;
-            $targetUnitId = $user->unit_sppg_id ?? $user->getCachedUnitSppg()?->id;
-            if (!$myUnitId || $myUnitId !== $targetUnitId) {
-                abort(403, 'Anda tidak memiliki izin memverifikasi email pengguna SPPG lain.');
-            }
+            abort(403, 'Hanya Superadmin Platform yang berwenang memverifikasi email pengguna secara manual.');
         }
 
         if ($user->hasVerifiedEmail()) {
@@ -521,6 +539,10 @@ class PenggunaController extends Controller
 
         if ($user->isSuperAdmin()) {
             return back()->with('error', 'Akun Superadmin tidak dapat dinonaktifkan.');
+        }
+
+        if ($user->isAdministrator() && !$currentUser->isSuperAdmin()) {
+            abort(403, 'Hanya Superadmin Platform yang berwenang mengubah status akun Administrator.');
         }
 
         // Isolasi tenant
@@ -570,6 +592,10 @@ class PenggunaController extends Controller
 
         if ($currentUser->id === $user->id) {
             return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
+        }
+
+        if (($user->isSuperAdmin() || $user->isAdministrator()) && !$currentUser->isSuperAdmin()) {
+            abort(403, 'Hanya Superadmin Platform yang berwenang menghapus akun Administrator atau Superadmin.');
         }
 
         // Isolasi tenant

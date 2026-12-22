@@ -44,9 +44,10 @@ class VerifyEmailController extends Controller
             event(new Verified($user));
         }
 
-        // Jika belum login, otomatis login pengguna tersebut
-        if (!Auth::check()) {
+        // Jika belum login, otomatis login hanya jika akun masih berstatus aktif
+        if (!Auth::check() && $user->isActiveAccount()) {
             Auth::login($user);
+            $request->session()->regenerate();
         }
 
         if (!$user->isPaymentVerified()) {

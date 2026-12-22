@@ -102,7 +102,7 @@ class PeriodeController extends Controller
         ]);
 
         // Cek tumpang tindih dengan periode yang sudah ada milik tenant ini
-        $overlap = Periode::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))
+        $overlap = Periode::where('unit_sppg_id', $unitId)
             ->where(function ($query) use ($validated) {
                 $query->where('tanggal_mulai', '<=', $validated['tanggal_selesai'])
                       ->where('tanggal_selesai', '>=', $validated['tanggal_mulai']);
@@ -115,7 +115,7 @@ class PeriodeController extends Controller
             ]);
         }
 
-        $nextNomor = (Periode::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))->max('nomor_periode') ?? 0) + 1;
+        $nextNomor = (Periode::where('unit_sppg_id', $unitId)->max('nomor_periode') ?? 0) + 1;
         $validated['unit_sppg_id'] = $unitId;
         $validated['nomor_periode'] = $nextNomor;
         $validated['is_penyesuaian'] = $validated['is_penyesuaian'] ?? false;
@@ -150,7 +150,8 @@ class PeriodeController extends Controller
         ]);
 
         // Cek tumpang tindih dengan periode lain milik tenant ini
-        $overlap = Periode::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))
+        $scopeUnitId = $periode->unit_sppg_id ?: $unitId;
+        $overlap = Periode::where('unit_sppg_id', $scopeUnitId)
             ->where('id', '!=', $periode->id)
             ->where(function ($query) use ($validated) {
                 $query->where('tanggal_mulai', '<=', $validated['tanggal_selesai'])
@@ -226,10 +227,10 @@ class PeriodeController extends Controller
             : "Penyesuaian periode awal sebelum penggunaan aplikasi";
 
         // Cek apakah ada periode lain milik tenant ini yang tanggalnya bertabrakan
-        $existingPeriode = Periode::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))
+        $existingPeriode = Periode::where('unit_sppg_id', $unitId)
             ->where('nomor_periode', $nomorPeriode)->first();
 
-        $overlap = Periode::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))
+        $overlap = Periode::where('unit_sppg_id', $unitId)
             ->when($existingPeriode, function ($q) use ($existingPeriode) {
                 return $q->where('id', '!=', $existingPeriode->id);
             }, function ($q) use ($nomorPeriode) {
@@ -269,7 +270,7 @@ class PeriodeController extends Controller
         }
 
         // Sinkronkan tanggal operasional unit SPPG jika periode ini adalah tanggal paling awal
-        $minTanggal = Periode::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))->min('tanggal_mulai');
+        $minTanggal = Periode::where('unit_sppg_id', $unitId)->min('tanggal_mulai');
         if ($minTanggal && $unitSppg) {
             $unitSppg->update(['tanggal_operasional' => $minTanggal]);
         }

@@ -35,6 +35,8 @@ import {
     Lock,
     History,
     MoreVertical,
+    UserPlus,
+    Send,
 } from "lucide-vue-next";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -81,7 +83,7 @@ function toggleRowActionMenu(p, event) {
     activeActionPetugas.value = p;
     if (event?.currentTarget) {
         const rect = event.currentTarget.getBoundingClientRect();
-        const estimatedHeight = 220;
+        const estimatedHeight = 255;
         const spaceBelow = window.innerHeight - rect.bottom;
         const topPos =
             spaceBelow < estimatedHeight
@@ -667,6 +669,40 @@ function syncSelectedJabatans() {
 
 const toast = useToast();
 
+const SINGLE_SLOT_JABATAN_RULES = [
+    { key: "kepala_sppg", label: "Kepala SPPG", aliases: ["kepala sppg", "kepala_sppg"] },
+    { key: "pengawas_gizi", label: "Pengawas Gizi", aliases: ["pengawas gizi", "pengawas_gizi"] },
+    { key: "pengawas_keuangan", label: "Pengawas Keuangan", aliases: ["pengawas keuangan", "pengawas_keuangan"] },
+];
+
+function getSingleSlotRule(jab) {
+    const lower = String(jab || "").trim().toLowerCase();
+    return (
+        SINGLE_SLOT_JABATAN_RULES.find((rule) =>
+            rule.aliases.some((alias) => lower === alias || lower.includes(alias))
+        ) || null
+    );
+}
+
+function getOccupiedSingleSlotHolder(jab) {
+    const rule = getSingleSlotRule(jab);
+    if (!rule) return null;
+
+    const excludeId = isEditing.value ? currentPetugasId.value : null;
+    return (
+        (props.petugas || []).find((p) => {
+            if (excludeId && Number(p.id) === Number(excludeId)) return false;
+            if ((p.status || "Aktif") !== "Aktif") return false;
+            return parseJabatanList(p.jabatan).some((j) => getSingleSlotRule(j)?.key === rule.key);
+        }) || null
+    );
+}
+
+function isSingleSlotTakenForForm(jab) {
+    if (selectedJabatans.value.includes(jab)) return false;
+    return Boolean(getOccupiedSingleSlotHolder(jab));
+}
+
 function toggleJabatan(jab) {
     if (!jab) return;
     if (selectedJabatans.value.includes(jab)) {
@@ -676,6 +712,11 @@ function toggleJabatan(jab) {
         }
         selectedJabatans.value = selectedJabatans.value.filter((j) => j !== jab);
     } else {
+        const holder = getOccupiedSingleSlotHolder(jab);
+        if (holder && (!isEditing.value || (form.status || "Aktif") === "Aktif")) {
+            toast.warning(`Jabatan ${jab} sudah diisi oleh ${holder.nama}. Hanya boleh 1 orang yang mengisi jabatan ini.`);
+            return;
+        }
         selectedJabatans.value.push(jab);
     }
     syncSelectedJabatans();
@@ -683,6 +724,11 @@ function toggleJabatan(jab) {
 
 function addJabatan(jab) {
     if (!jab) return;
+    const holder = getOccupiedSingleSlotHolder(jab);
+    if (holder && (!isEditing.value || (form.status || "Aktif") === "Aktif")) {
+        toast.warning(`Jabatan ${jab} sudah diisi oleh ${holder.nama}. Hanya boleh 1 orang yang mengisi jabatan ini.`);
+        return;
+    }
     if (!selectedJabatans.value.includes(jab)) {
         selectedJabatans.value.push(jab);
     }
@@ -805,10 +851,13 @@ function validateForm() {
 
     if (!form.jabatan || selectedJabatans.value.length === 0) {
         errors.jabatan = "Jabatan / Divisi wajib dipilih (minimal 1 jabatan).";
-    } else if (isEditing.value && isOriginalKepalaSppg.value) {
-        const hasKepala = selectedJabatans.value.some((j) => j.toLowerCase().includes("kepala sppg"));
-        if (!hasKepala) {
-            errors.jabatan = "Jabatan Kepala SPPG tidak boleh dihapus karena merupakan pemilik utama.";
+    } else if (isEditing.value && isOriginalKepalaSppg.value && !selectedJabatans.value.some((j) => j.toLowerCase().includes("kepala sppg"))) {
+        errors.jabatan = "Jabatan Kepala SPPG tidak boleh dihapus karena merupakan pemilik utama.";
+    } else if (!isEditing.value || form.status === "Aktif") {
+        const conflictedJab = selectedJabatans.value.find((j) => Boolean(getOccupiedSingleSlotHolder(j)));
+        if (conflictedJab) {
+            const holder = getOccupiedSingleSlotHolder(conflictedJab);
+            errors.jabatan = `Jabatan ${conflictedJab} sudah diisi oleh ${holder.nama}. Hanya boleh 1 orang yang mengisi jabatan tersebut.`;
         }
     }
 
@@ -1073,11 +1122,87 @@ function executeDelete() {
     });
 }
 
+// ─── Modal Buat Akun Login Petugas (Khusus Pengawas Gizi & Pengawas Keuangan) ──
+const isAccountModalOpen = ref(false);
+const accountTargetPetugas = ref(null);
+const isResendingId = ref(null);
+
+const accountForm = useForm({});
+
+function isEligibleStaffAccount(p) {
+    if (!p) return false;
+    if (typeof p.is_account_eligible_role === "boolean") {
+        return p.is_account_eligible_role;
+    }
+    return parseJabatanList(p.jabatan).some((j) => {
+        const low = j.toLowerCase();
+        return (
+            low.includes("pengawas gizi") ||
+            low.includes("pengawas_gizi") ||
+            low.includes("pengawas keuangan") ||
+            low.includes("pengawas_keuangan")
+        );
+    });
+}
+
+function openCreateAccountModal(p) {
+    if (!p || !isEligibleStaffAccount(p)) {
+        toast.warning("Pembuatan akun login hanya tersedia untuk Pengawas Gizi dan Pengawas Keuangan.");
+        return;
+    }
+    if ((p.status || "Aktif") !== "Aktif") {
+        toast.warning("Hanya petugas berstatus Aktif yang dapat dibuatkan akun login.");
+        return;
+    }
+    accountTargetPetugas.value = p;
+    accountForm.clearErrors();
+    isAccountModalOpen.value = true;
+}
+
+function closeCreateAccountModal() {
+    isAccountModalOpen.value = false;
+    accountTargetPetugas.value = null;
+    accountForm.clearErrors();
+}
+
+function submitCreateAccount() {
+    if (!accountTargetPetugas.value) return;
+    accountForm.post(route("petugas.create-account", accountTargetPetugas.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            closeCreateAccountModal();
+        },
+    });
+}
+
+function resendAccountSetupEmail(p) {
+    if (!p || isResendingId.value === p.id) return;
+    isResendingId.value = p.id;
+    router.post(
+        route("petugas.resend-account-setup", p.id),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                isResendingId.value = null;
+            },
+        }
+    );
+}
+
+function openEditEmailForAccount() {
+    const target = accountTargetPetugas.value;
+    closeCreateAccountModal();
+    if (target) {
+        openEditModal(target);
+    }
+}
+
 // Kunci scroll body dan pastikan backdrop gelap menyelimuti seluruh layar saat modal aktif
 watch(
-    [isFormModalOpen, isDetailModalOpen, isDeleteModalOpen],
-    ([formOpen, detailOpen, delOpen]) => {
-        if (formOpen || detailOpen || delOpen) {
+    [isFormModalOpen, isDetailModalOpen, isDeleteModalOpen, isAccountModalOpen],
+    ([formOpen, detailOpen, delOpen, accOpen]) => {
+        if (formOpen || detailOpen || delOpen || accOpen) {
             document.body.style.overflow = "hidden";
         } else {
             document.body.style.overflow = "";
@@ -1501,6 +1626,65 @@ watch(
                                                 <span class="truncate" :title="p.email">{{ p.email }}</span>
                                             </div>
                                             <div
+                                                v-if="p.is_account_eligible_role && !asOfDate"
+                                                class="pt-0.5 flex flex-wrap items-center gap-1"
+                                            >
+                                                <template v-if="p.linked_account">
+                                                    <span
+                                                        :class="[
+                                                            'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border',
+                                                            !p.linked_account.is_active
+                                                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                                : p.linked_account.pending_password_setup
+                                                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        ]"
+                                                        :title="`Akun Member (${p.linked_account.jabatan}) terhubung ke ${p.linked_account.email}`"
+                                                    >
+                                                        <Clock v-if="p.linked_account.is_active && p.linked_account.pending_password_setup" class="h-3 w-3 shrink-0" />
+                                                        <CheckCircle2 v-else class="h-3 w-3 shrink-0" />
+                                                        <span>
+                                                            {{
+                                                                !p.linked_account.is_active
+                                                                    ? 'Akun Nonaktif'
+                                                                    : p.linked_account.pending_password_setup
+                                                                    ? 'Menunggu Buat Sandi'
+                                                                    : 'Akun Member Aktif'
+                                                            }}
+                                                        </span>
+                                                    </span>
+                                                    <button
+                                                        v-if="p.linked_account.is_active && p.linked_account.pending_password_setup"
+                                                        type="button"
+                                                        @click="resendAccountSetupEmail(p)"
+                                                        :disabled="isResendingId === p.id"
+                                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 disabled:opacity-60 transition-colors cursor-pointer"
+                                                        title="Kirim ulang email berisi tombol Buat Kata Sandi"
+                                                    >
+                                                        <Send class="h-2.5 w-2.5 shrink-0" />
+                                                        <span>{{ isResendingId === p.id ? 'Mengirim...' : 'Kirim Ulang' }}</span>
+                                                    </button>
+                                                </template>
+                                                <span
+                                                    v-else-if="p.email_conflict_other_unit"
+                                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                                                    title="Email ini sudah digunakan oleh akun lain di sistem"
+                                                >
+                                                    <AlertTriangle class="h-3 w-3 shrink-0" />
+                                                    <span>Email Sudah Terpakai</span>
+                                                </span>
+                                                <button
+                                                    v-else-if="p.can_create_account"
+                                                    type="button"
+                                                    @click="openCreateAccountModal(p)"
+                                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 transition-colors cursor-pointer"
+                                                    title="Buat akun login SIPEGE (role Member) dari email petugas ini"
+                                                >
+                                                    <UserPlus class="h-3 w-3 shrink-0" />
+                                                    <span>Buat Akun Login</span>
+                                                </button>
+                                            </div>
+                                            <div
                                                 v-if="p.nomor_rekening"
                                                 class="flex items-center gap-1 text-[10.5px] text-slate-600 font-mono pt-1 border-t border-slate-100"
                                                 :title="`Bank ${p.jenis_bank || 'BNI'} - ${p.nomor_rekening}`"
@@ -1875,9 +2059,15 @@ watch(
                                                 v-for="opt in listOpsiJabatan"
                                                 :key="opt"
                                                 :value="opt"
-                                                :disabled="selectedJabatans.includes(opt)"
+                                                :disabled="selectedJabatans.includes(opt) || isSingleSlotTakenForForm(opt)"
                                             >
-                                                {{ selectedJabatans.includes(opt) ? opt + ' (Sudah dipilih)' : '+ ' + opt }}
+                                                {{
+                                                    selectedJabatans.includes(opt)
+                                                        ? opt + ' (Sudah dipilih)'
+                                                        : getOccupiedSingleSlotHolder(opt)
+                                                            ? opt + ' (Sudah terisi: ' + getOccupiedSingleSlotHolder(opt).nama + ')'
+                                                            : '+ ' + opt
+                                                }}
                                             </option>
                                         </select>
                                     </div>
@@ -1920,22 +2110,42 @@ watch(
                                                 :key="opt"
                                                 type="button"
                                                 @click="toggleJabatan(opt)"
-                                                :disabled="isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt)"
-                                                :title="isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt) ? 'Jabatan utama pemilik (tidak bisa dibatalkan)' : ''"
+                                                :disabled="
+                                                    (isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt)) ||
+                                                    isSingleSlotTakenForForm(opt)
+                                                "
+                                                :title="
+                                                    isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt)
+                                                        ? 'Jabatan utama pemilik (tidak bisa dibatalkan)'
+                                                        : isSingleSlotTakenForForm(opt)
+                                                            ? `Sudah diisi oleh ${getOccupiedSingleSlotHolder(opt)?.nama} (maksimal 1 orang)`
+                                                            : ''
+                                                "
                                                 :class="[
                                                     'px-2 py-0.5 rounded text-[10.5px] transition-all border flex items-center gap-1',
                                                     isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt)
                                                         ? 'bg-emerald-700 text-white border-emerald-700 font-bold cursor-not-allowed opacity-90'
-                                                        : selectedJabatans.includes(opt)
-                                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold cursor-pointer'
-                                                            : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-emerald-700 font-medium cursor-pointer'
+                                                        : isSingleSlotTakenForForm(opt)
+                                                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                                                            : selectedJabatans.includes(opt)
+                                                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs font-bold cursor-pointer'
+                                                                : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-emerald-700 font-medium cursor-pointer'
                                                 ]"
                                             >
-                                                <Lock v-if="isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt)" class="h-2.5 w-2.5 inline" />
+                                                <Lock
+                                                    v-if="
+                                                        (isEditing && isOriginalKepalaSppg && opt.toLowerCase().includes('kepala sppg') && selectedJabatans.includes(opt)) ||
+                                                        isSingleSlotTakenForForm(opt)
+                                                    "
+                                                    class="h-2.5 w-2.5 inline"
+                                                />
                                                 <Check v-else-if="selectedJabatans.includes(opt)" class="h-2.5 w-2.5 inline" />
                                                 <span>{{ opt }}</span>
                                             </button>
                                         </div>
+                                        <p class="text-[10px] text-slate-500 mt-1.5">
+                                            Jabatan Kepala SPPG, Pengawas Gizi, dan Pengawas Keuangan masing-masing hanya dapat diisi oleh 1 orang petugas aktif.
+                                        </p>
                                     </div>
 
                                     <p v-if="clientErrors.jabatan || form.errors.jabatan" class="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
@@ -2680,6 +2890,37 @@ watch(
                             <span>Edit Data Petugas</span>
                         </button>
 
+                        <button
+                            v-if="
+                                activeActionPetugas.can_create_account &&
+                                !activeActionPetugas.linked_account &&
+                                !activeActionPetugas.email_conflict_other_unit
+                            "
+                            type="button"
+                            role="menuitem"
+                            @click="openCreateAccountModal(activeActionPetugas); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer text-left"
+                        >
+                            <UserPlus class="w-4 h-4 shrink-0 text-emerald-600" />
+                            <span>Buat Akun &amp; Kirim Email</span>
+                        </button>
+
+                        <button
+                            v-else-if="
+                                activeActionPetugas.can_create_account &&
+                                activeActionPetugas.linked_account &&
+                                activeActionPetugas.linked_account.is_active &&
+                                activeActionPetugas.linked_account.pending_password_setup
+                            "
+                            type="button"
+                            role="menuitem"
+                            @click="resendAccountSetupEmail(activeActionPetugas); closeRowActionMenu()"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer text-left"
+                        >
+                            <Send class="w-4 h-4 shrink-0 text-amber-600" />
+                            <span>Kirim Ulang Email Sandi</span>
+                        </button>
+
                         <div class="my-1 border-t border-slate-100"></div>
 
                         <button
@@ -2714,5 +2955,162 @@ watch(
             :histories="historyModalTarget?.histories || []"
             @close="historyModalTarget = null"
         />
+
+        <!-- ─── Modal Buat Akun Login Petugas (Pengawas Gizi / Keuangan) ── -->
+        <Teleport to="body">
+            <div
+                v-if="isAccountModalOpen && accountTargetPetugas"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="modal-buat-akun-petugas-title"
+                class="fixed inset-0 z-[99992] flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-[2px]"
+                @click.self="closeCreateAccountModal"
+            >
+                <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col">
+                    <!-- Header -->
+                    <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/80 flex items-start justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
+                                <UserPlus class="w-5 h-5" />
+                            </div>
+                            <div class="min-w-0">
+                                <h3 id="modal-buat-akun-petugas-title" class="text-sm font-bold text-slate-900">
+                                    Buat Akun Login Petugas
+                                </h3>
+                                <p class="text-[11px] text-slate-600">
+                                    Role otomatis <span class="font-semibold text-emerald-700">Member</span> sesuai jabatan terdaftar
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="closeCreateAccountModal"
+                            aria-label="Tutup modal buat akun"
+                            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 transition-colors cursor-pointer shrink-0"
+                        >
+                            <X class="w-4 h-4" />
+                        </button>
+                    </div>
+
+                    <!-- Body -->
+                    <form @submit.prevent="submitCreateAccount" class="flex-1 flex flex-col min-h-0">
+                        <div class="p-5 space-y-4 overflow-y-auto flex-1">
+                            <!-- Ringkasan Petugas & Role -->
+                            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[11px] font-medium text-slate-500">Nama Petugas</span>
+                                    <span class="text-xs font-bold text-slate-900 text-right">{{ accountTargetPetugas.nama }}</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[11px] font-medium text-slate-500">Jabatan Terdaftar</span>
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+                                        {{ accountTargetPetugas.jabatan }}
+                                    </span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[11px] font-medium text-slate-500">Hak Akses (Role)</span>
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <UserCheck class="w-3 h-3" />
+                                        Member
+                                    </span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
+                                    <span class="text-[11px] font-medium text-slate-500">Email Login</span>
+                                    <span
+                                        v-if="accountTargetPetugas.email"
+                                        class="text-xs font-mono font-semibold text-slate-800 truncate max-w-[220px]"
+                                        :title="accountTargetPetugas.email"
+                                    >
+                                        {{ accountTargetPetugas.email }}
+                                    </span>
+                                    <span v-else class="text-[11px] font-semibold text-rose-600">
+                                        Belum diisi
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Kondisi Belum Ada Email -->
+                            <div
+                                v-if="!accountTargetPetugas.email"
+                                class="rounded-xl border border-amber-200 bg-amber-50 p-3.5 space-y-2.5 text-xs text-amber-900"
+                            >
+                                <div class="flex items-start gap-2">
+                                    <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                    <p class="leading-relaxed">
+                                        Petugas ini belum memiliki email terdaftar. Silakan isi alamat email aktif pada data petugas terlebih dahulu untuk membuat akun login.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    @click="openEditEmailForAccount"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                                >
+                                    <Pencil class="w-3.5 h-3.5" />
+                                    <span>Edit Email Petugas Sekarang</span>
+                                </button>
+                            </div>
+
+                            <!-- Kondisi Email Konflik dengan Akun Lain -->
+                            <div
+                                v-else-if="accountTargetPetugas.email_conflict_other_unit"
+                                class="rounded-xl border border-rose-200 bg-rose-50 p-3.5 space-y-2.5 text-xs text-rose-900"
+                            >
+                                <div class="flex items-start gap-2">
+                                    <AlertCircle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                                    <p class="leading-relaxed">
+                                        Email <span class="font-mono font-bold">{{ accountTargetPetugas.email }}</span> sudah digunakan oleh akun lain di sistem. Gunakan email lain yang belum terdaftar.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    @click="openEditEmailForAccount"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                                >
+                                    <Pencil class="w-3.5 h-3.5" />
+                                    <span>Ubah Email Petugas</span>
+                                </button>
+                            </div>
+
+                            <!-- Penjelasan Alur Kirim Email Buat Kata Sandi -->
+                            <template v-else>
+                                <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 px-3.5 py-3 space-y-1.5 text-xs text-emerald-950">
+                                    <p class="font-bold flex items-center gap-1.5 text-emerald-800">
+                                        <Send class="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <span>Aktivasi Mandiri via Email</span>
+                                    </p>
+                                    <p class="text-[11px] leading-relaxed text-emerald-900">
+                                        Akun <span class="font-semibold">Member</span> akan dibuat tanpa kata sandi awal. Sistem langsung mengirimkan email ke <span class="font-mono font-semibold">{{ accountTargetPetugas.email }}</span> berisi tombol <span class="font-bold">Buat Kata Sandi</span>. Setelah petugas menetapkan kata sandinya lewat tautan tersebut, petugas akan langsung masuk ke SIPEGE.
+                                    </p>
+                                </div>
+
+                                <div class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-[11px] text-slate-600 leading-relaxed">
+                                    Tautan pembuatan kata sandi berlaku selama 72 jam dan hanya dapat digunakan satu kali. Anda dapat mengirim ulang email bila diperlukan.
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Footer -->
+                        <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0">
+                            <button
+                                type="button"
+                                @click="closeCreateAccountModal"
+                                class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                v-if="accountTargetPetugas.email && !accountTargetPetugas.email_conflict_other_unit"
+                                type="submit"
+                                :disabled="accountForm.processing"
+                                class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                            >
+                                <Send class="w-4 h-4" />
+                                <span>{{ accountForm.processing ? 'Membuat & Mengirim Email...' : 'Buat Akun & Kirim Email' }}</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </Teleport>
     </AppLayout>
 </template>

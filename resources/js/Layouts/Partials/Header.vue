@@ -16,6 +16,7 @@ import {
 import Button from "@/Components/ui/Button.vue";
 import { formatNamaLengkap } from "@/Services/wilayah";
 import { cleanHeaderTitle, resolvePageMeta } from "@/Services/pageMeta";
+import { clearTenantClientCaches } from "@/Services/htmlSanitizer";
 
 const props = defineProps({
     title: {
@@ -117,6 +118,7 @@ onUnmounted(() => document.removeEventListener("keydown", handleEscape));
 
 function logout() {
     closeProfileMenu();
+    clearTenantClientCaches();
     router.post(route("logout"));
 }
 </script>

@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\AbsensiPetugas;
+use App\Models\PengaturanLayanan;
 use App\Models\Periode;
 use App\Models\Petugas;
 use App\Models\TransaksiKeuangan;
 use App\Models\UnitSppg;
+use App\Models\User;
+use App\Notifications\StaffAccountSetupNotification;
+use App\Services\MailConfigService;
 use App\Services\MasterHistoryService;
 use App\Services\TenantFileService;
 use App\Services\TenantPathResolver;
@@ -14,7 +19,13 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -97,6 +108,7 @@ class PetugasController extends Controller
                 $summary['total_pengeluaran_bulanan'] = $summary['total_pengeluaran_bulanan_20'];
 
                 $daftarJabatan = $this->extractDaftarJabatan($petugas);
+                $petugas = $this->enrichPetugasAccountStatus($petugas, $unitSppg, (bool) $asOfDate);
             }
 
             return $memo = [
@@ -499,6 +511,9 @@ class PetugasController extends Controller
                 continue;
             }
             $p = $allPetugas->get((int) $petugasId);
+            if (! $p) {
+                continue;
+            }
 
             foreach ($dates as $tgl => $status) {
                 if (in_array($status, $allowedStatuses)) {
@@ -599,7 +614,11 @@ class PetugasController extends Controller
 
         if (! empty($deleteByPetugas)) {
             foreach ($deleteByPetugas as $pId => $tglList) {
-                AbsensiPetugas::where('petugas_id', $pId)
+                if (! $allPetugas->has((int) $pId)) {
+                    continue;
+                }
+                AbsensiPetugas::where('unit_sppg_id', $unitSppg->id)
+                    ->where('petugas_id', $pId)
                     ->whereIn('tanggal', $tglList)
                     ->delete();
             }
@@ -817,6 +836,12 @@ class PetugasController extends Controller
         $alasan = trim((string) ($validated['alasan_perubahan'] ?? '')) ?: 'Pendaftaran petugas baru';
         unset($validated['berlaku_mulai'], $validated['alasan_perubahan']);
 
+        $this->ensureUniqueSingleSlotPositions(
+            (int) $unitSppg->id,
+            $validated['jabatan'],
+            $validated['status']
+        );
+
         $validated['unit_sppg_id'] = $unitSppg->id;
         $validated['tanggal_mulai_aktif'] = $effectiveDate;
         $validated['tanggal_nonaktif'] = $validated['status'] === 'Nonaktif' ? $effectiveDate : null;
@@ -924,6 +949,13 @@ class PetugasController extends Controller
         if (stripos($petugas->jabatan ?? '', 'Kepala SPPG') !== false && stripos($validated['jabatan'] ?? '', 'Kepala SPPG') === false) {
             return back()->with('error', 'Jabatan Kepala SPPG tidak dapat dihapus karena merupakan pemilik utama.');
         }
+
+        $this->ensureUniqueSingleSlotPositions(
+            (int) $unitSppg->id,
+            $validated['jabatan'],
+            $validated['status'],
+            (int) $petugas->id
+        );
 
         $historyMode = $validated['history_mode'] ?? 'versioned';
         $effectiveDate = MasterHistoryService::normalizeDate($validated['berlaku_mulai'] ?? null);
@@ -1702,9 +1734,9 @@ class PetugasController extends Controller
                 // Col A: No
                 $sheet->setCellValue("A{$row}", $i + 1);
                 // Col B: Nama Relawan
-                $sheet->setCellValue("B{$row}", $nama);
+                $sheet->setCellValueExplicit("B{$row}", \App\Support\SpreadsheetSanitizer::neutralizeFormula($nama), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 // Col C: Peran
-                $sheet->setCellValue("C{$row}", $peran);
+                $sheet->setCellValueExplicit("C{$row}", \App\Support\SpreadsheetSanitizer::neutralizeFormula($peran), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 // Col D: Hari Kerja
                 $sheet->setCellValue("D{$row}", $hariKerja);
                 // Col E: Besaran Harian (Rp)
@@ -1712,11 +1744,11 @@ class PetugasController extends Controller
                 // Col F: Formula Jumlah Diterima (Rp)
                 $sheet->setCellValue("F{$row}", "=IF(OR(D{$row}=\"\",E{$row}=\"\"),\"\",D{$row}*E{$row})");
                 // Col G: Metode Bayar
-                $sheet->setCellValue("G{$row}", $metodeBayar);
+                $sheet->setCellValueExplicit("G{$row}", \App\Support\SpreadsheetSanitizer::neutralizeFormula($metodeBayar), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 // Col H: Tanggal Bayar (tanggal saat download)
-                $sheet->setCellValue("H{$row}", $tglSaatDownload);
+                $sheet->setCellValueExplicit("H{$row}", (string) $tglSaatDownload, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 // Col I: Keterangan
-                $sheet->setCellValue("I{$row}", $keterangan);
+                $sheet->setCellValueExplicit("I{$row}", \App\Support\SpreadsheetSanitizer::neutralizeFormula($keterangan), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
                 // Col J: Formula Status Baris
                 $sheet->setCellValue("J{$row}", "=IF(B{$row}=\"\",\"\",IF(COUNTIF(\$B\$9:\$B\$108,B{$row})>1,\"DUPLIKAT NAMA\",IF(OR(C{$row}=\"\",D{$row}=\"\",E{$row}=\"\",G{$row}=\"\",H{$row}=\"\"),\"BELUM LENGKAP\",\"OK\")))");
             }
@@ -1950,5 +1982,362 @@ class PetugasController extends Controller
             'message' => "Pengajuan pembayaran gaji sebesar Rp " . number_format($validated['nominal'], 0, ',', '.') . " berhasil masuk ke Menu Transaksi dengan status DITUNDA (Nomor: {$newTrx->nomor_transaksi}). Silakan disetujui di Menu Keuangan agar sah terhitung.",
             'data' => $newTrx,
         ]);
+    }
+
+    /**
+     * Membuat akun login SIPEGE (role member) dari email terdaftar petugas
+     * khusus untuk jabatan Pengawas Gizi dan Pengawas Keuangan, lalu
+     * mengirim email berisi tombol Buat Kata Sandi agar pengguna dapat
+     * mengatur sandinya sendiri hingga berhasil login.
+     */
+    public function createAccount(Request $request, Petugas $petuga): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (! $unitSppg || (int) $petuga->unit_sppg_id !== (int) $unitSppg->id) {
+            abort(403, 'Anda tidak berwenang membuat akun untuk petugas unit SPPG ini.');
+        }
+
+        if (($petuga->status ?? 'Aktif') !== 'Aktif') {
+            return back()->with('error', 'Hanya petugas berstatus Aktif yang dapat dibuatkan akun login.');
+        }
+
+        if (! self::isEligibleForStaffAccount($petuga->jabatan)) {
+            return back()->with('error', 'Pembuatan akun petugas saat ini hanya tersedia untuk Pengawas Gizi dan Pengawas Keuangan.');
+        }
+
+        $email = strtolower(trim((string) $petuga->email));
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return back()->with('error', 'Email petugas belum diisi atau formatnya tidak valid. Perbarui data email petugas terlebih dahulu.');
+        }
+
+        $existingUser = User::whereRaw('LOWER(email) = ?', [$email])->first();
+        if ($existingUser) {
+            $suffix = ((int) $existingUser->unit_sppg_id === (int) $unitSppg->id)
+                ? 'pada unit SPPG ini.'
+                : 'oleh akun lain di sistem.';
+
+            return back()->with('error', "Email {$email} sudah terdaftar {$suffix}");
+        }
+
+        $jabatanLabel = self::resolvePetugasJabatanLabel($petuga);
+        $billingOwner = $unitSppg->user ?? $user;
+
+        $cleanNik = preg_replace('/\D/', '', (string) $petuga->nik);
+        $nikForUser = (strlen($cleanNik) === 16 && ! User::where('nik', $cleanNik)->exists())
+            ? $cleanNik
+            : null;
+
+        try {
+            $createdUser = DB::transaction(function () use ($petuga, $unitSppg, $billingOwner, $email, $jabatanLabel, $nikForUser) {
+                $payload = [
+                    'nik' => $nikForUser,
+                    'nama' => trim((string) $petuga->nama),
+                    'jenis_kelamin' => $petuga->jenis_kelamin ?: null,
+                    'tempat_lahir' => $petuga->tempat_lahir ?: null,
+                    'tanggal_lahir' => $petuga->tanggal_lahir ?: null,
+                    'alamat_lengkap_ktp' => $petuga->alamat ?: null,
+                    'alamat_lengkap_domisili' => $petuga->alamat ?: null,
+                    'telepon' => $petuga->no_telp ?: null,
+                    'email' => $email,
+                    'password' => Hash::make(Str::random(64)),
+                    'unit_sppg_id' => $unitSppg->id,
+                    'status_onboarding' => 'selesai',
+                    'paket_langganan' => $billingOwner?->paket_langganan ?? 'basic',
+                    'siklus_langganan' => $billingOwner?->siklus_langganan ?? 'bulanan',
+                    'nominal_langganan' => 0,
+                    'tgl_pembayaran' => $billingOwner?->tgl_pembayaran ?? now(),
+                    'tgl_berakhir_langganan' => $billingOwner?->tgl_berakhir_langganan ?? now()->addMonth(),
+                    'catatan_pembayaran' => "Akun staf {$jabatanLabel} unit SPPG dibuat oleh pengelola unit",
+                ];
+
+                if (Schema::hasColumn('users', 'jabatan')) {
+                    $payload['jabatan'] = $jabatanLabel;
+                }
+
+                $slots = self::extractSingleSlotPositions((string) $petuga->jabatan);
+                $hasGizi = isset($slots[Petugas::JABATAN_PENGAWAS_GIZI]);
+                $hasKeuangan = isset($slots[Petugas::JABATAN_PENGAWAS_KEUANGAN]);
+                $assignedRole = match (true) {
+                    $hasGizi && !$hasKeuangan => User::ROLE_STAF_GIZI,
+                    $hasKeuangan && !$hasGizi => User::ROLE_STAF_KEUANGAN,
+                    default => User::ROLE_MEMBER,
+                };
+
+                $newUser = User::create($payload);
+                $newUser->forceFill([
+                    'role' => $assignedRole,
+                    'status_pembayaran' => 'lunas',
+                    'email_verified_at' => now(),
+                    'is_active' => true,
+                    'pending_password_setup' => true,
+                ])->save();
+
+                $this->issueAndSendSetupEmail($newUser, $unitSppg, $jabatanLabel);
+
+                return $newUser;
+            });
+        } catch (\Throwable $e) {
+            Log::warning('Gagal membuat akun dan mengirim email undangan petugas', [
+                'petugas_id' => $petuga->id,
+                'email' => $email,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', "Gagal mengirim email aktivasi ke {$email}: {$e->getMessage()}");
+        }
+
+        HandleInertiaRequests::forgetUserJabatanCache($createdUser->id);
+        $mailSetting = PengaturanLayanan::getKategori('mail');
+        MailConfigService::recordSentEmail($mailSetting?->driver === 'smtp' ? 'smtp' : 'log');
+
+        return back()->with('success', "Akun Member ({$jabatanLabel}) dibuat dan email tombol Buat Kata Sandi telah dikirim ke {$email}.");
+    }
+
+    /**
+     * Kirim ulang email berisi tombol Buat Kata Sandi bagi petugas yang belum
+     * menyelesaikan pengaturan kata sandi pertamanya.
+     */
+    public function resendAccountSetup(Request $request, Petugas $petuga): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (! $unitSppg || (int) $petuga->unit_sppg_id !== (int) $unitSppg->id) {
+            abort(403, 'Anda tidak berwenang mengirim ulang undangan akun unit SPPG ini.');
+        }
+
+        if (($petuga->status ?? 'Aktif') !== 'Aktif' || ! self::isEligibleForStaffAccount($petuga->jabatan)) {
+            return back()->with('error', 'Pengiriman ulang email hanya berlaku untuk Pengawas Gizi dan Pengawas Keuangan yang aktif.');
+        }
+
+        $email = strtolower(trim((string) $petuga->email));
+        $linkedUser = $email !== '' ? User::whereRaw('LOWER(email) = ?', [$email])->first() : null;
+
+        if (! $linkedUser || (int) $linkedUser->unit_sppg_id !== (int) $unitSppg->id) {
+            return back()->with('error', 'Akun login untuk petugas ini belum terdaftar pada unit SPPG ini.');
+        }
+
+        if (! $linkedUser->pending_password_setup) {
+            return back()->with('info', "Petugas {$petuga->nama} sudah membuat kata sandi dan akun siap digunakan untuk masuk.");
+        }
+
+        $jabatanLabel = $linkedUser->jabatan ?: self::resolvePetugasJabatanLabel($petuga);
+
+        try {
+            $this->issueAndSendSetupEmail($linkedUser, $unitSppg, $jabatanLabel);
+        } catch (\Throwable $e) {
+            Log::warning('Gagal mengirim ulang email buat kata sandi petugas', [
+                'petugas_id' => $petuga->id,
+                'user_id' => $linkedUser->id,
+                'email' => $email,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', "Gagal mengirim ulang email aktivasi ke {$email}: {$e->getMessage()}");
+        }
+
+        $mailSetting = PengaturanLayanan::getKategori('mail');
+        MailConfigService::recordSentEmail($mailSetting?->driver === 'smtp' ? 'smtp' : 'log');
+
+        return back()->with('success', "Email tombol Buat Kata Sandi berhasil dikirim ulang ke {$email}.");
+    }
+
+    /**
+     * Terbitkan token sekali pakai dan kirim email undangan Buat Kata Sandi.
+     */
+    private function issueAndSendSetupEmail(User $targetUser, UnitSppg $unitSppg, string $jabatanLabel): void
+    {
+        $plainToken = Str::random(64);
+        $targetUser->forceFill([
+            'password_setup_token' => hash('sha256', $plainToken),
+            'pending_password_setup' => true,
+            'password_setup_expires_at' => now()->addHours(72),
+        ])->save();
+
+        $setupUrl = URL::temporarySignedRoute(
+            'staff.password.setup',
+            now()->addHours(72),
+            [
+                'user' => $targetUser->id,
+                'token' => $plainToken,
+            ]
+        );
+
+        $unitNama = $unitSppg->nama ?: 'Unit SPPG';
+        $targetUser->notify(new StaffAccountSetupNotification($setupUrl, $unitNama, $jabatanLabel));
+    }
+
+    /**
+     * Enrich collection Petugas dengan status keterhubungan akun login SIPEGE.
+     */
+    private function enrichPetugasAccountStatus($petugasCollection, ?UnitSppg $unitSppg, bool $isHistoryView)
+    {
+        if (! $unitSppg || $petugasCollection->isEmpty()) {
+            return $petugasCollection;
+        }
+
+        $emails = $petugasCollection
+            ->pluck('email')
+            ->filter(fn ($e) => is_string($e) && trim($e) !== '')
+            ->map(fn ($e) => strtolower(trim((string) $e)))
+            ->unique()
+            ->values();
+
+        $matchedUsersByEmail = collect();
+        if ($emails->isNotEmpty()) {
+            $placeholders = implode(',', array_fill(0, $emails->count(), '?'));
+            $matchedUsersByEmail = User::query()
+                ->select(['id', 'nama', 'email', 'role', 'jabatan', 'unit_sppg_id', 'is_active', 'pending_password_setup'])
+                ->whereRaw("LOWER(email) IN ({$placeholders})", $emails->all())
+                ->get()
+                ->keyBy(fn ($u) => strtolower(trim((string) $u->email)));
+        }
+
+        return $petugasCollection->map(function ($p) use ($matchedUsersByEmail, $unitSppg, $isHistoryView) {
+            $eligibleRole = self::isEligibleForStaffAccount($p->jabatan);
+            $email = strtolower(trim((string) ($p->email ?? '')));
+            $matchedUser = $email !== '' ? $matchedUsersByEmail->get($email) : null;
+
+            $sameUnitMatch = $matchedUser && (int) $matchedUser->unit_sppg_id === (int) $unitSppg->id;
+            $otherUnitConflict = $matchedUser && (int) $matchedUser->unit_sppg_id !== (int) $unitSppg->id;
+
+            $linkedAccount = $sameUnitMatch ? [
+                'id' => $matchedUser->id,
+                'email' => $matchedUser->email,
+                'role' => $matchedUser->role,
+                'jabatan' => $matchedUser->jabatan ?: self::resolvePetugasJabatanLabel($p),
+                'is_active' => (bool) ($matchedUser->is_active ?? true),
+                'pending_password_setup' => (bool) ($matchedUser->pending_password_setup ?? false),
+            ] : null;
+
+            $p->setAttribute('is_account_eligible_role', $eligibleRole);
+            $p->setAttribute('linked_account', $linkedAccount);
+            $p->setAttribute('email_conflict_other_unit', $otherUnitConflict);
+            $p->setAttribute(
+                'can_create_account',
+                ! $isHistoryView && $eligibleRole && ($p->status ?? 'Aktif') === 'Aktif'
+            );
+
+            return $p;
+        });
+    }
+
+    /**
+     * Cek apakah jabatan petugas termasuk Pengawas Gizi atau Pengawas Keuangan
+     * (tidak termasuk Relawan).
+     */
+    private static function isEligibleForStaffAccount(?string $jabatan): bool
+    {
+        if (! is_string($jabatan) || trim($jabatan) === '') {
+            return false;
+        }
+
+        $parts = array_filter(array_map(
+            fn ($item) => strtolower(trim((string) $item)),
+            preg_split('/[,;|]/', $jabatan) ?: []
+        ));
+
+        foreach ($parts as $part) {
+            if (
+                str_contains($part, 'pengawas gizi')
+                || str_contains($part, 'pengawas_gizi')
+                || str_contains($part, 'pengawas keuangan')
+                || str_contains($part, 'pengawas_keuangan')
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Pastikan jabatan Kepala SPPG, Pengawas Gizi, dan Pengawas Keuangan
+     * hanya diisi oleh maksimal 1 orang aktif per Unit SPPG.
+     *
+     * @throws ValidationException
+     */
+    private function ensureUniqueSingleSlotPositions(
+        int $unitSppgId,
+        string $jabatanStr,
+        string $targetStatus,
+        ?int $ignorePetugasId = null
+    ): void {
+        $requestedSlots = self::extractSingleSlotPositions($jabatanStr);
+        if (empty($requestedSlots)) {
+            return;
+        }
+
+        $existingActiveHolders = Petugas::where('unit_sppg_id', $unitSppgId)
+            ->where('status', 'Aktif')
+            ->when($ignorePetugasId, fn ($q) => $q->where('id', '!=', $ignorePetugasId))
+            ->get(['id', 'nama', 'jabatan']);
+
+        foreach ($existingActiveHolders as $holder) {
+            $holderSlots = self::extractSingleSlotPositions((string) $holder->jabatan);
+            foreach ($requestedSlots as $slotKey => $slotLabel) {
+                if (isset($holderSlots[$slotKey]) && ($ignorePetugasId === null || $targetStatus === 'Aktif')) {
+                    throw ValidationException::withMessages([
+                        'jabatan' => "Jabatan {$slotLabel} sudah diisi oleh {$holder->nama}. Hanya diperbolehkan 1 orang untuk mengisi jabatan tersebut.",
+                    ]);
+                }
+            }
+        }
+    }
+
+    /**
+     * Ekstrak jabatan tunggal (Kepala SPPG, Pengawas Gizi, Pengawas Keuangan) dari string jabatan.
+     *
+     * @return array<string, string>
+     */
+    private static function extractSingleSlotPositions(?string $jabatan): array
+    {
+        if (! is_string($jabatan) || trim($jabatan) === '') {
+            return [];
+        }
+
+        $slots = [];
+        $parts = array_filter(array_map(
+            fn ($item) => strtolower(trim((string) $item)),
+            preg_split('/[,&\/;|]+/', $jabatan) ?: []
+        ));
+
+        foreach ($parts as $part) {
+            if ($part === 'kepala_sppg' || str_contains($part, 'kepala sppg')) {
+                $slots['kepala_sppg'] = 'Kepala SPPG';
+            }
+            if ($part === Petugas::JABATAN_PENGAWAS_GIZI || str_contains($part, 'pengawas gizi')) {
+                $slots[Petugas::JABATAN_PENGAWAS_GIZI] = 'Pengawas Gizi';
+            }
+            if ($part === Petugas::JABATAN_PENGAWAS_KEUANGAN || str_contains($part, 'pengawas keuangan')) {
+                $slots[Petugas::JABATAN_PENGAWAS_KEUANGAN] = 'Pengawas Keuangan';
+            }
+        }
+
+        return $slots;
+    }
+
+    /**
+     * Normalisasi label jabatan dari record Petugas untuk disimpan pada akun User.
+     */
+    private static function resolvePetugasJabatanLabel(Petugas $petuga): string
+    {
+        $rawParts = array_filter(array_map('trim', preg_split('/[,;|]/', (string) $petuga->jabatan) ?: []));
+        $mapped = [];
+
+        foreach ($rawParts as $part) {
+            $lower = strtolower($part);
+            if ($lower === Petugas::JABATAN_PENGAWAS_GIZI || str_contains($lower, 'pengawas gizi')) {
+                $mapped[] = 'Pengawas Gizi';
+            } elseif ($lower === Petugas::JABATAN_PENGAWAS_KEUANGAN || str_contains($lower, 'pengawas keuangan')) {
+                $mapped[] = 'Pengawas Keuangan';
+            } else {
+                $mapped[] = Petugas::JABATAN_LIST[$lower] ?? $part;
+            }
+        }
+
+        return implode(', ', array_values(array_unique($mapped)));
     }
 }

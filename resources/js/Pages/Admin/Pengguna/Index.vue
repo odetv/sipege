@@ -53,10 +53,21 @@ const props = defineProps({
 
 const page = usePage();
 
-// Current logged in user ID
+// Current logged in user ID & privilege flag
 const currentUserId = computed(() => page.props.auth?.user?.id);
+const isSuperAdmin = computed(() =>
+    Boolean(
+        page.props.auth?.isSuperAdmin ||
+            page.props.auth?.user?.role === "superadmin",
+    ),
+);
 function isCurrentUser(u) {
     return u && u.id === currentUserId.value;
+}
+function canManageUser(u) {
+    if (!u || isCurrentUser(u)) return false;
+    if (isSuperAdmin.value) return u.role !== "superadmin";
+    return u.role !== "superadmin" && u.role !== "administrator";
 }
 
 // State Filter
@@ -256,23 +267,55 @@ const isTrialLocked = computed(() => {
     );
 });
 
-const editRoleOptions = [
-    {
-        value: "guest",
-        label: "Guest",
-        hint: "Hanya melihat halaman tunggu & pemilihan paket langganan.",
-    },
-    {
-        value: "member",
-        label: "Member",
-        hint: "Akses operasional penuh untuk unit SPPG yang terhubung.",
-    },
-    {
-        value: "administrator",
-        label: "Administrator",
-        hint: "Akses penuh manajemen unit SPPG dan kontrol pengguna.",
-    },
-];
+const editRoleOptions = computed(() => {
+    if (isSuperAdmin.value) {
+        return [
+            {
+                value: "guest",
+                label: "Guest",
+                hint: "Hanya melihat halaman tunggu & pemilihan paket langganan.",
+            },
+            {
+                value: "member",
+                label: "Member",
+                hint: "Akses operasional penuh untuk unit SPPG yang terhubung.",
+            },
+            {
+                value: "administrator",
+                label: "Administrator",
+                hint: "Akses penuh manajemen unit SPPG dan kontrol pengguna.",
+            },
+        ];
+    }
+
+    return [
+        {
+            value: "staf_gizi",
+            label: "Staf Gizi",
+            hint: "Akses operasional modul Gizi, Menu, dan KPM pada unit SPPG.",
+        },
+        {
+            value: "staf_keuangan",
+            label: "Staf Keuangan",
+            hint: "Akses operasional modul Keuangan, PO, dan Supplier pada unit SPPG.",
+        },
+        {
+            value: "petugas_keamanan",
+            label: "Keamanan",
+            hint: "Akses operasional modul Keamanan dan Mutasi Jaga pada unit SPPG.",
+        },
+        {
+            value: "member",
+            label: "Member",
+            hint: "Akses operasional staf unit SPPG.",
+        },
+        {
+            value: "guest",
+            label: "Guest",
+            hint: "Akses terbatas / non-operasional.",
+        },
+    ];
+});
 
 const editStatusPembayaranOptions = [
     { value: "belum_bayar", label: "Belum Bayar", tone: "rose" },
@@ -381,7 +424,7 @@ function applyQuickActivateMember() {
 }
 
 const activeRoleHint = computed(() => {
-    const found = editRoleOptions.find((r) => r.value === editForm.role);
+    const found = editRoleOptions.value.find((r) => r.value === editForm.role);
     return found ? found.hint : "";
 });
 
@@ -1010,27 +1053,36 @@ function formatRp(val) {
                                 <td class="py-3 px-4 whitespace-nowrap">
                                     <div class="space-y-1.5">
                                         <!-- Role Badge Murni: Guest, Member, atau Administrator -->
-                                        <span
-                                            v-if="formatRole(u.role) === 'Administrator'"
-                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
-                                        >
-                                            <Shield class="w-3 h-3" />
-                                            Administrator
-                                        </span>
-                                        <span
-                                            v-else-if="formatRole(u.role) === 'Member'"
-                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                        >
-                                            <UserCheck class="w-3 h-3" />
-                                            Member
-                                        </span>
-                                        <span
-                                            v-else
-                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200"
-                                        >
-                                            <Clock class="w-3 h-3" />
-                                            Guest
-                                        </span>
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span
+                                                v-if="formatRole(u.role) === 'Administrator'"
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                            >
+                                                <Shield class="w-3 h-3" />
+                                                Administrator
+                                            </span>
+                                            <span
+                                                v-else-if="formatRole(u.role) === 'Member'"
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                            >
+                                                <UserCheck class="w-3 h-3" />
+                                                Member
+                                            </span>
+                                            <span
+                                                v-else
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200"
+                                            >
+                                                <Clock class="w-3 h-3" />
+                                                Guest
+                                            </span>
+
+                                            <span
+                                                v-if="u.jabatan"
+                                                class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-sky-50 text-sky-700 border border-sky-200"
+                                            >
+                                                {{ u.jabatan }}
+                                            </span>
+                                        </div>
 
                                         <!-- Email Verified Badge -->
                                         <div class="flex items-center gap-1 text-[10.5px]">
@@ -1196,9 +1248,9 @@ function formatRp(val) {
                                 <!-- Aksi Buttons -->
                                 <td class="py-3 px-4 text-right whitespace-nowrap">
                                     <div class="inline-flex items-center justify-end gap-1.5">
-                                        <!-- Tombol Tinjau Pengajuan (Muncul hanya jika Menunggu Persetujuan) -->
+                                        <!-- Tombol Tinjau Pengajuan (Muncul hanya jika Menunggu Persetujuan & Superadmin) -->
                                         <button
-                                            v-if="!isCurrentUser(u) && u.status_pembayaran === 'menunggu_pembayaran'"
+                                            v-if="isSuperAdmin && !isCurrentUser(u) && u.status_pembayaran === 'menunggu_pembayaran'"
                                             type="button"
                                             @click="openApproveSubModal(u)"
                                             aria-label="Tinjau pengajuan langganan"
@@ -1780,6 +1832,7 @@ function formatRp(val) {
                                         <span>Hak Akses (Role Pengguna)</span>
                                     </label>
                                     <button
+                                        v-if="isSuperAdmin"
                                         type="button"
                                         @click="applyQuickActivateMember"
                                         class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
@@ -1789,7 +1842,14 @@ function formatRp(val) {
                                     </button>
                                 </div>
 
-                                <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200" role="radiogroup" aria-label="Role Pengguna">
+                                <div
+                                    :class="[
+                                        'grid gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200',
+                                        isSuperAdmin ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-5',
+                                    ]"
+                                    role="radiogroup"
+                                    aria-label="Role Pengguna"
+                                >
                                     <button
                                         v-for="opt in editRoleOptions"
                                         :key="opt.value"
@@ -1815,6 +1875,7 @@ function formatRp(val) {
                                 </p>
                             </div>
 
+                            <template v-if="isSuperAdmin">
                             <div class="border-t border-slate-100"></div>
 
                             <!-- 2. Paket Langganan (Interactive Cards) -->
@@ -2037,6 +2098,7 @@ function formatRp(val) {
                                     {{ editForm.errors.tgl_berakhir_langganan }}
                                 </p>
                             </div>
+                            </template>
                         </div>
 
                         <!-- Modal Footer -->
@@ -2339,7 +2401,7 @@ function formatRp(val) {
 
                     <div class="py-1 text-xs">
                         <button
-                            v-if="activeActionUser.status_pembayaran === 'menunggu_pembayaran'"
+                            v-if="isSuperAdmin && activeActionUser.status_pembayaran === 'menunggu_pembayaran'"
                             type="button"
                             role="menuitem"
                             @click="openApproveSubModal(activeActionUser); closeRowActionMenu()"
@@ -2360,6 +2422,7 @@ function formatRp(val) {
                         </button>
 
                         <button
+                            v-if="canManageUser(activeActionUser)"
                             type="button"
                             role="menuitem"
                             @click="openEditRole(activeActionUser); closeRowActionMenu()"
@@ -2370,7 +2433,7 @@ function formatRp(val) {
                         </button>
 
                         <button
-                            v-if="!activeActionUser.is_email_verified"
+                            v-if="isSuperAdmin && !activeActionUser.is_email_verified"
                             type="button"
                             role="menuitem"
                             @click="openVerifyModal(activeActionUser); closeRowActionMenu()"
@@ -2381,7 +2444,7 @@ function formatRp(val) {
                         </button>
 
                         <button
-                            v-if="activeActionUser.role !== 'superadmin'"
+                            v-if="canManageUser(activeActionUser)"
                             type="button"
                             role="menuitem"
                             @click="openToggleStatusModal(activeActionUser); closeRowActionMenu()"
@@ -2397,9 +2460,10 @@ function formatRp(val) {
                             <span>{{ activeActionUser.is_active ? 'Nonaktifkan Akun' : 'Aktifkan Kembali Akun' }}</span>
                         </button>
 
-                        <div class="my-1 border-t border-slate-100"></div>
+                        <div v-if="canManageUser(activeActionUser)" class="my-1 border-t border-slate-100"></div>
 
                         <button
+                            v-if="canManageUser(activeActionUser)"
                             type="button"
                             role="menuitem"
                             @click="openDeleteModal(activeActionUser); closeRowActionMenu()"

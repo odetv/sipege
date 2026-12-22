@@ -118,7 +118,7 @@ class BackupTaskService
             }
 
             if (!$isSuperAdmin) {
-                if ((int) ($state['unit_sppg_id'] ?? 0) !== (int) $unitId) {
+                if (!$unitId || ($state['unit_sppg_id'] ?? null) === null || (int) $state['unit_sppg_id'] !== (int) $unitId) {
                     continue;
                 }
             } elseif ($unitId && ($state['unit_sppg_id'] ?? null) !== null && (int) $state['unit_sppg_id'] !== (int) $unitId) {

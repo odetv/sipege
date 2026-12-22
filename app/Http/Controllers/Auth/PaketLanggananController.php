@@ -110,11 +110,11 @@ class PaketLanggananController extends Controller
     {
         $user = $request->user();
         $isExpired = !$user->isGuest() && $user->isPaymentVerified() && !$user->isSubscriptionActive();
-        $alreadySubmitted = !empty($user->bukti_pembayaran)
-            && ($user->status_pembayaran === 'menunggu_pembayaran' || !$isExpired);
+        $alreadySubmitted = $user->status_pembayaran === 'menunggu_pembayaran'
+            || (!empty($user->bukti_pembayaran) && !$isExpired);
 
         if ($alreadySubmitted) {
-            return back()->with('error', 'Bukti transfer Anda sudah pernah diunggah dan sedang menunggu verifikasi Administrator.');
+            return back()->with('error', 'Pengajuan paket Anda sedang menunggu verifikasi Administrator.');
         }
 
         $request->validate([
@@ -166,6 +166,10 @@ class PaketLanggananController extends Controller
     public function ajukanFree(Request $request): RedirectResponse
     {
         $user = $request->user();
+        if ($user->status_pembayaran === 'menunggu_pembayaran') {
+            return back()->with('error', 'Pengajuan Anda sudah dikirim dan sedang menunggu persetujuan Administrator.');
+        }
+
         $daftarPaket = PaketLanggananService::getDaftarPaket();
         $trialDays = PaketLanggananService::getTrialDays();
 

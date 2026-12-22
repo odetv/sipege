@@ -8,6 +8,7 @@ use App\Models\Penerimaan;
 use App\Models\Petugas;
 use App\Models\PurchaseOrder;
 use App\Models\ResiduLimbah;
+use App\Models\Surat;
 use App\Models\Supplier;
 use App\Models\TenantFile;
 use App\Models\TransaksiKeuangan;
@@ -51,7 +52,13 @@ class TenantFileController extends Controller
         $unitId = $user?->getCachedUnitSppg()?->id;
 
         $query = TenantFile::query()->latest();
-        if (!$user?->isSuperAdmin() || $unitId) {
+        if (!$user?->isSuperAdmin()) {
+            if (!$unitId) {
+                return response()->json(['success' => false, 'message' => 'Unit SPPG aktif Anda tidak ditemukan.'], 403);
+            }
+            $query->where('unit_sppg_id', $unitId)
+                ->whereNotIn('category', ['backup', 'restore_log', 'bukti_pembayaran_langganan']);
+        } elseif ($unitId) {
             $query->where('unit_sppg_id', $unitId);
         }
 
@@ -95,6 +102,15 @@ class TenantFileController extends Controller
             return response()->json(['success' => false, 'message' => 'Akun Guest tidak diizinkan mengunggah berkas.'], 403);
         }
         $unitId = $user?->getCachedUnitSppg()?->id ?? TenantPathResolver::resolveUnitId();
+
+        if (!$user?->isSuperAdmin()) {
+            if (!$unitId) {
+                return response()->json(['success' => false, 'message' => 'Unit SPPG aktif Anda tidak ditemukan.'], 403);
+            }
+            if (in_array(strtolower((string) $validated['category']), ['backup', 'restore_log', 'bukti_pembayaran_langganan'], true)) {
+                return response()->json(['success' => false, 'message' => 'Kategori berkas tidak diizinkan untuk unggahan langsung.'], 403);
+            }
+        }
 
         $fileable = null;
         if (!empty($validated['fileable_type']) && !empty($validated['fileable_id'])) {
@@ -168,7 +184,7 @@ class TenantFileController extends Controller
         $user = $request->user();
         $unitId = $user?->getCachedUnitSppg()?->id;
 
-        if (!$user?->isSuperAdmin() && ($user?->isGuest() || $file->unit_sppg_id !== $unitId)) {
+        if (!$user?->isSuperAdmin() && ($user?->isGuest() || !$unitId || (int) $file->unit_sppg_id !== (int) $unitId || in_array($file->category, ['backup', 'restore_log', 'bukti_pembayaran_langganan'], true))) {
             return response()->json([
                 'success' => false,
                 'message' => 'Anda tidak memiliki izin untuk menghapus berkas ini.',
@@ -186,12 +202,15 @@ class TenantFileController extends Controller
 
     private function authorizeRead(Request $request, TenantFile $file): void
     {
-        if ($file->visibility === 'public') {
+        $isSvg = strtolower((string) $file->extension) === 'svg' || str_contains(strtolower((string) $file->mime_type), 'svg');
+        $sensitiveCategories = ['backup', 'restore_log', 'bukti_pembayaran_langganan'];
+
+        if ($file->visibility === 'public' && !$isSvg && !in_array($file->category, $sensitiveCategories, true)) {
             return;
         }
 
         $user = $request->user();
-        if (!$user || $user->isGuest()) {
+        if (!$user || $user->isGuest() || !$user->hasVerifiedEmail() || !$user->isActiveAccount()) {
             abort(403, 'Akses ditolak.');
         }
 
@@ -200,8 +219,26 @@ class TenantFileController extends Controller
         }
 
         $unitId = $user->getCachedUnitSppg()?->id;
-        if ((int) $file->unit_sppg_id !== (int) $unitId) {
+        if (!$unitId || $file->unit_sppg_id === null || (int) $file->unit_sppg_id !== (int) $unitId) {
             abort(403, 'Berkas ini bukan milik Unit SPPG Anda.');
+        }
+
+        if ($file->category === 'bukti_pembayaran_langganan') {
+            abort(403, 'Bukti pembayaran hanya dapat diakses melalui endpoint langganan terotorisasi.');
+        }
+
+        if (in_array($file->category, ['backup', 'restore_log'], true) && !$user->isAdministrator()) {
+            abort(403, 'Hanya Administrator Unit SPPG yang dapat mengakses berkas cadangan.');
+        }
+
+        if ($file->fileable_type === Surat::class && $file->fileable_id) {
+            $surat = Surat::where('unit_sppg_id', $unitId)->find($file->fileable_id);
+            if ($surat && $surat->sifat_surat === 'rahasia' && !$user->isAdministrator() && !$user->isMember() && (int) $surat->created_by !== (int) $user->id) {
+                $assigned = $surat->disposisis()->where('ke_user_id', $user->id)->exists();
+                if (!$assigned) {
+                    abort(403, 'Surat ini bersifat rahasia dan tidak didisposisikan kepada Anda.');
+                }
+            }
         }
     }
 
@@ -209,15 +246,14 @@ class TenantFileController extends Controller
     {
         $query = $modelClass::query()->whereKey($id);
 
-        if (!$isSuperAdmin && $unitId) {
+        if (!$isSuperAdmin) {
+            $scopeId = $unitId ?: -1;
             if ($modelClass === UnitSppg::class) {
-                $query->where('id', $unitId);
+                $query->where('id', $scopeId);
             } elseif ($modelClass === MutasiKeamananSerahTerima::class) {
-                $query->whereHas('mutasiKeamanan', fn($q) => $q->where('unit_sppg_id', $unitId));
-            } elseif ($modelClass === PurchaseOrder::class) {
-                $query->where('unit_sppg_id', $unitId);
+                $query->whereHas('mutasi', fn($q) => $q->where('unit_sppg_id', $scopeId));
             } else {
-                $query->where('unit_sppg_id', $unitId);
+                $query->where('unit_sppg_id', $scopeId);
             }
         }
 

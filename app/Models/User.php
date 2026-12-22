@@ -132,6 +132,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'email',
         'password',
         'photo',
+        'jabatan',
         'unit_sppg_id',
         'status_onboarding',
         'tgl_pembayaran',
@@ -165,6 +166,7 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $hidden = [
         'password',
         'remember_token',
+        'password_setup_token',
     ];
 
     /**
@@ -183,6 +185,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'dinonaktifkan_pada' => 'datetime',
             'has_used_trial' => 'boolean',
             'is_active' => 'boolean',
+            'pending_password_setup' => 'boolean',
             'nominal_langganan' => 'decimal:2',
             'tanggal_lahir' => 'date',
             'latitude_domisili' => 'float',

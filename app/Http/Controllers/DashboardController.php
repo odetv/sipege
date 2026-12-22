@@ -293,6 +293,10 @@ class DashboardController extends Controller
             return redirect()->route('dashboard')->with('error', 'Data Unit SPPG tidak ditemukan.');
         }
 
+        if (!$user?->isAdministrator() && (int) $unitSppg->user_id !== (int) $user?->id) {
+            abort(403, 'Hanya pengelola atau Administrator SPPG yang berwenang mengubah profil Unit SPPG.');
+        }
+
         $validated = $request->validate([
             'id_sppg' => ['required', 'string', 'size:8', 'alpha_num', Rule::unique('unit_sppg', 'id_sppg')->ignore($unitSppg->id)],
             'kode_sppg' => ['required', 'string', 'max:100'],
@@ -355,6 +359,10 @@ class DashboardController extends Controller
                 'success' => false,
                 'message' => 'Data Unit SPPG tidak ditemukan.',
             ], 404);
+        }
+
+        if (!$user?->isAdministrator() && (int) $unitSppg->user_id !== (int) $user?->id) {
+            abort(403, 'Hanya pengelola atau Administrator SPPG yang berwenang mengubah foto Unit SPPG.');
         }
 
         $request->validate([
@@ -423,6 +431,10 @@ class DashboardController extends Controller
                 'success' => false,
                 'message' => 'Data Unit SPPG tidak ditemukan.',
             ], 404);
+        }
+
+        if (!$user?->isAdministrator() && (int) $unitSppg->user_id !== (int) $user?->id) {
+            abort(403, 'Hanya pengelola atau Administrator SPPG yang berwenang menghapus foto Unit SPPG.');
         }
 
         $oldPhotos = $unitSppg->filesByCategory('unit_sppg_photo')->get();

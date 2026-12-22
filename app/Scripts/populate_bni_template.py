@@ -4,6 +4,12 @@ import os
 import shutil
 import win32com.client
 
+def safe_text(val):
+    s = str(val or '').strip()
+    if s and s[0] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + s
+    return s
+
 def populate_bni_xls(template_path, output_path, data_json_path):
     if not os.path.exists(template_path):
         raise FileNotFoundError(f"Template not found: {template_path}")
@@ -82,24 +88,28 @@ def populate_bni_xls(template_path, output_path, data_json_path):
             
             # Col 1 (A): Rek. Tujuan(16)
             ws.Cells(row, 1).NumberFormat = "@"
-            ws.Cells(row, 1).Value = rek
+            ws.Cells(row, 1).Value = safe_text(rek)
             
             # Col 2 (B): Nama Penerima(40)
-            ws.Cells(row, 2).Value = nama[:40]
+            ws.Cells(row, 2).NumberFormat = "@"
+            ws.Cells(row, 2).Value = safe_text(nama)[:40]
             
             # Col 3 (C): Amount
             ws.Cells(row, 3).Value = amount
             
             # Col 4 (D): Remark1(33)
-            ws.Cells(row, 4).Value = item_rem1[:33]
+            ws.Cells(row, 4).NumberFormat = "@"
+            ws.Cells(row, 4).Value = safe_text(item_rem1)[:33]
             
             # Col 5 (E): Remark2(50)
-            ws.Cells(row, 5).Value = item_rem2[:50]
+            ws.Cells(row, 5).NumberFormat = "@"
+            ws.Cells(row, 5).Value = safe_text(item_rem2)[:50]
             
             # Col 17 (Q): EMAIL FLAG(1) & Col 18 (R): Email(100)
             has_email = '@' in email and '.' in email
             ws.Cells(row, 17).Value = "Y" if has_email else "N"
-            ws.Cells(row, 18).Value = email[:100] if has_email else ""
+            ws.Cells(row, 18).NumberFormat = "@"
+            ws.Cells(row, 18).Value = safe_text(email)[:100] if has_email else ""
             
             # Col 20 (T): FLAG(1) -> 'N'
             ws.Cells(row, 20).Value = "N"

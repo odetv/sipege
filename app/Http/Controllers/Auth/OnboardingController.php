@@ -54,12 +54,27 @@ class OnboardingController extends Controller
     {
         $user = $request->user();
 
+        if (!$user->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice')
+                ->with('warning', 'Silakan verifikasi alamat email Anda terlebih dahulu.');
+        }
+
         if ($user->isGuest()) {
             return redirect()->route('paket-langganan.index')->with('warning', 'Akun Guest tidak memiliki akses untuk menyimpan data onboarding.');
         }
 
         if (!$user->isPaymentVerified()) {
             return redirect()->route('paket-langganan.index')->with('warning', 'Status pembayaran paket langganan belum terverifikasi.');
+        }
+
+        if (!$user->isSubscriptionActive()) {
+            return redirect()->route('subscription.expired')
+                ->with('warning', 'Masa aktif langganan Anda telah berakhir.');
+        }
+
+        if ($user->isProfileCompleted() || !empty($user->unit_sppg_id) || $user->ownedUnitSppg()->exists()) {
+            return redirect()->route('dashboard')
+                ->with('info', 'Onboarding unit SPPG sudah diselesaikan sebelumnya.');
         }
 
         $request->validate([

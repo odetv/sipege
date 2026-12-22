@@ -20,6 +20,7 @@ class PaketLanggananSettingController extends Controller
     public function index(Request $request): Response
     {
         $currentUser = $request->user();
+        abort_unless($currentUser?->isSuperAdmin(), 403, 'Hanya Superadmin yang dapat mengelola pengaturan paket langganan platform.');
         $config = PaketLanggananService::getConfig();
         $defaults = PaketLanggananService::getDefaults();
 
@@ -82,6 +83,7 @@ class PaketLanggananSettingController extends Controller
      */
     public function update(Request $request): RedirectResponse
     {
+        abort_unless($request->user()?->isSuperAdmin(), 403, 'Hanya Superadmin yang dapat mengubah konfigurasi paket langganan platform.');
         $validated = $request->validate([
             'pakets' => ['required', 'array'],
             'pakets.free' => ['required', 'array'],
@@ -166,8 +168,9 @@ class PaketLanggananSettingController extends Controller
     /**
      * Kembalikan pengaturan paket langganan & rekening ke nilai bawaan.
      */
-    public function reset(): RedirectResponse
+    public function reset(Request $request): RedirectResponse
     {
+        abort_unless($request->user()?->isSuperAdmin(), 403, 'Hanya Superadmin yang dapat mereset konfigurasi paket langganan platform.');
         PaketLanggananService::resetToDefault();
 
         return back()->with('success', 'Pengaturan paket langganan dikembalikan ke konfigurasi bawaan.');
@@ -178,6 +181,7 @@ class PaketLanggananSettingController extends Controller
      */
     public function exportConfig(Request $request): SymfonyResponse
     {
+        abort_unless($request->user()?->isSuperAdmin(), 403, 'Hanya Superadmin yang dapat mengekspor konfigurasi paket langganan platform.');
         $config = PaketLanggananService::getConfig();
 
         $payload = [
@@ -207,6 +211,7 @@ class PaketLanggananSettingController extends Controller
      */
     public function importConfig(Request $request): RedirectResponse
     {
+        abort_unless($request->user()?->isSuperAdmin(), 403, 'Hanya Superadmin yang dapat mengimpor konfigurasi paket langganan platform.');
         $request->validate([
             'file' => ['required', 'file', 'mimes:json,txt', 'max:2048'],
         ], [

@@ -32,9 +32,12 @@ class StorageAndFileManagementTest extends TestCase
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             $table->string('role')->default('member');
+            $table->boolean('is_active')->default(true);
+            $table->string('status_onboarding')->default('selesai');
             $table->unsignedBigInteger('unit_sppg_id')->nullable();
             $table->string('paket_langganan')->nullable();
             $table->string('status_pembayaran')->nullable();
+            $table->string('bukti_pembayaran')->nullable();
             $table->timestamp('tgl_berakhir_langganan')->nullable();
             $table->rememberToken();
             $table->timestamps();
@@ -46,7 +49,25 @@ class StorageAndFileManagementTest extends TestCase
             $table->string('nama')->nullable();
             $table->string('kode_sppg')->nullable();
             $table->string('id_sppg')->nullable();
+            $table->string('status')->nullable();
+            $table->string('kabupaten')->nullable();
+            $table->string('kecamatan')->nullable();
+            $table->string('kop_logo_kiri_uuid')->nullable();
+            $table->string('kop_logo_kanan_uuid')->nullable();
+            $table->string('logo_bgn_uuid')->nullable();
+            $table->string('logo_yayasan_uuid')->nullable();
+            $table->string('photo')->nullable();
             $table->text('alamat_lengkap')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('setting_kop_dokumens', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('unit_sppg_id')->nullable();
+            $table->string('nama_unit')->nullable();
+            $table->string('logo_kiri_url')->nullable();
+            $table->string('logo_kanan_url')->nullable();
+            $table->boolean('is_aktif')->default(true);
             $table->timestamps();
         });
 
@@ -71,19 +92,24 @@ class StorageAndFileManagementTest extends TestCase
         $owner = User::create([
             'nama' => 'Penguji ' . uniqid(),
             'email' => 'test_' . uniqid() . '@sipege.test',
-            'email_verified_at' => now(),
             'password' => bcrypt('secret123'),
-            'role' => $role,
+            'status_onboarding' => 'selesai',
             'paket_langganan' => $paket,
-            'status_pembayaran' => 'lunas',
             'tgl_berakhir_langganan' => now()->addMonth(),
         ]);
+        $owner->forceFill([
+            'role' => $role,
+            'is_active' => true,
+            'email_verified_at' => now(),
+            'status_pembayaran' => 'lunas',
+        ])->save();
 
         $unit = UnitSppg::create([
             'user_id' => $owner->id,
             'nama' => 'SPPG Test ' . $owner->id,
             'kode_sppg' => '51.08.05.' . rand(1000, 9999),
             'id_sppg' => 'SPPG' . rand(1000, 9999),
+            'status' => 'Operasional',
             'alamat_lengkap' => 'Jl. Pengujian No. 1',
         ]);
 
@@ -190,7 +216,7 @@ class StorageAndFileManagementTest extends TestCase
         $service->assertWithinQuota($unitFree->id, 101 * 1024 * 1024);
     }
 
-    public function test_aset_digital_and_petunjuk_tenant_upload_isolation(): void
+    public function test_aset_digital_tenant_upload_and_delete_isolation(): void
     {
         Storage::fake('tenant_private');
         Storage::fake('tenant_public');
@@ -211,25 +237,15 @@ class StorageAndFileManagementTest extends TestCase
             'category' => 'denah',
         ])->assertRedirect();
 
-        $this->post(route('petunjuk.upload'), [
-            'file' => UploadedFile::fake()->create('pedoman_unit_a.pdf', 100, 'application/pdf'),
-            'type' => 'pedoman',
-            'title' => 'Pedoman Internal Unit A',
-        ])->assertRedirect();
-
         $this->assertDatabaseHas('tenant_files', [
             'unit_sppg_id' => $unitA->id,
             'category' => 'aset_denah',
         ]);
-        $this->assertDatabaseHas('tenant_files', [
-            'unit_sppg_id' => $unitA->id,
-            'category' => 'petunjuk_pedoman',
-        ]);
 
-        // Tenant B tidak bisa menghapus dokumen milik Tenant A
-        $docA = TenantFile::where('unit_sppg_id', $unitA->id)->where('category', 'petunjuk_pedoman')->first();
+        // Tenant B tidak dapat menghapus aset digital milik Tenant A
+        $assetA = TenantFile::where('unit_sppg_id', $unitA->id)->where('category', 'aset_denah')->firstOrFail();
         $this->actingAs($userB);
-        $this->delete(route('petunjuk.destroy', ['uuid' => $docA->uuid]))->assertStatus(403);
+        $this->delete(route('aset-digital.destroy-item', ['uuid' => $assetA->uuid]))->assertStatus(403);
     }
 
     public function test_backup_service_creates_encrypted_zip_runs_dry_run_and_direct_restore(): void

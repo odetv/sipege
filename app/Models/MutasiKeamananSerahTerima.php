@@ -15,6 +15,8 @@ class MutasiKeamananSerahTerima extends Model
 
     protected $guarded = ['id'];
 
+    protected $hidden = ['snapshot_petugas'];
+
     protected function casts(): array
     {
         return [

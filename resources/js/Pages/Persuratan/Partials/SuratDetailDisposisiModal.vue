@@ -21,6 +21,7 @@ import {
     formatTanggalIndoSurat,
 } from "@/Services/exportSuratPdfHelper";
 
+import { sanitizeRichHtml } from "@/Services/htmlSanitizer";
 const props = defineProps({
     show: { type: Boolean, default: false },
     surat: { type: Object, default: null },
@@ -71,17 +72,7 @@ const safeBodyHtmlPreview = computed(() => {
         props.unitSppg,
         props.pejabatSppg,
     );
-    if (typeof DOMParser === "undefined") return "";
-    const doc = new DOMParser().parseFromString(raw, "text/html");
-    doc.querySelectorAll("script, style, iframe, object, embed").forEach((el) => el.remove());
-    doc.body.querySelectorAll("*").forEach((el) => {
-        Array.from(el.attributes).forEach((attr) => {
-            if (attr.name.toLowerCase().startsWith("on")) {
-                el.removeAttribute(attr.name);
-            }
-        });
-    });
-    return doc.body.innerHTML;
+    return sanitizeRichHtml(raw);
 });
 
 const dispStatusBadgeMap = {

@@ -56,6 +56,10 @@ class OptimizeTenantImageJob implements ShouldQueue
             }
 
             [$width, $height, $type] = $info;
+            // Cegah pixel-flood DoS saat GD mendekode gambar berukuran ekstrem
+            if ($width > 12000 || $height > 12000 || ($width * $height) > 40000000) {
+                return;
+            }
             if ($width <= $this->maxWidth && $file->size_bytes <= 450 * 1024) {
                 return;
             }

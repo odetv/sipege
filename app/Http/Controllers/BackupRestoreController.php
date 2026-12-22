@@ -117,6 +117,12 @@ class BackupRestoreController extends Controller
         $user = $request->user();
         $unit = $user?->getCachedUnitSppg();
         $isSuperAdmin = $user?->isSuperAdmin() ?? false;
+        if (!$isSuperAdmin && !$unit) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unit SPPG tidak ditemukan untuk melakukan pencadangan.',
+            ], 403);
+        }
         $requestedScope = $validated['cakupan_unit'] ?? ($unit ? 'unit' : 'semua_sppg');
         $isFullSystem = $isSuperAdmin && (in_array($requestedScope, ['platform', 'semua_sppg'], true) || !$unit);
         $jabatan = BackupService::resolveUserJabatan($user, $unit?->id);
@@ -376,6 +382,12 @@ class BackupRestoreController extends Controller
         $user = $request->user();
         $unit = $user?->getCachedUnitSppg();
         $isSuperAdmin = $user?->isSuperAdmin() ?? false;
+        if (!$isSuperAdmin && !$unit) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unit SPPG Anda belum terhubung sehingga tidak dapat memulihkan arsip.',
+            ], 403);
+        }
         $mode = $validated['mode'] ?? 'dry_run';
 
         if ($mode === 'dry_run') {
@@ -492,7 +504,7 @@ class BackupRestoreController extends Controller
         $unit = $user?->getCachedUnitSppg();
         $isSuperAdmin = $user?->isSuperAdmin() ?? false;
 
-        if (!$isSuperAdmin && (int) ($task['unit_sppg_id'] ?? 0) !== (int) $unit?->id) {
+        if (!$isSuperAdmin && (!$unit || ($task['unit_sppg_id'] ?? null) === null || (int) $task['unit_sppg_id'] !== (int) $unit->id)) {
             return response()->json(['success' => false, 'message' => 'Akses ditolak.'], 403);
         }
 

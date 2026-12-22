@@ -26,16 +26,16 @@ return new class extends Migration
 
         // Khusus MIN 3 (MIN 3 Buleleng) Kelas 4, 5, dan 6 set batasnya jam 14:00
         $min3Ids = DB::table('kelompok_penerima_manfaat')
-            ->where('nama_kelompok', 'ILIKE', '%MIN 3%')
+            ->whereRaw('LOWER(nama_kelompok) LIKE ?', ['%min 3%'])
             ->pluck('id');
 
         if ($min3Ids->isNotEmpty()) {
             DB::table('rincian_penerima_manfaat')
                 ->whereIn('kelompok_penerima_manfaat_id', $min3Ids)
                 ->where(function ($query) {
-                    $query->where('sub_kategori', 'ILIKE', '%Kelas 4%')
-                        ->orWhere('sub_kategori', 'ILIKE', '%Kelas 5%')
-                        ->orWhere('sub_kategori', 'ILIKE', '%Kelas 6%');
+                    $query->whereRaw('LOWER(sub_kategori) LIKE ?', ['%kelas 4%'])
+                        ->orWhereRaw('LOWER(sub_kategori) LIKE ?', ['%kelas 5%'])
+                        ->orWhereRaw('LOWER(sub_kategori) LIKE ?', ['%kelas 6%']);
                 })
                 ->update(['waktu_batas_makan' => '14:00']);
         }

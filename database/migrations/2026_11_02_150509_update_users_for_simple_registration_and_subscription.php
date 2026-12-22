@@ -33,8 +33,30 @@ return new class extends Migration
             'telepon',
         ];
 
-        foreach ($nullableCols as $col) {
-            DB::statement("ALTER TABLE users ALTER COLUMN {$col} DROP NOT NULL;");
+        if (DB::getDriverName() === 'pgsql') {
+            foreach ($nullableCols as $col) {
+                DB::statement("ALTER TABLE users ALTER COLUMN {$col} DROP NOT NULL;");
+            }
+        } else {
+            Schema::table('users', function (Blueprint $table) {
+                $table->string('nik', 16)->nullable()->change();
+                $table->string('agama')->nullable()->change();
+                $table->string('jenis_kelamin', 10)->nullable()->change();
+                $table->string('tempat_lahir')->nullable()->change();
+                $table->date('tanggal_lahir')->nullable()->change();
+                $table->string('status_kawin')->nullable()->change();
+                $table->string('provinsi_ktp')->nullable()->change();
+                $table->string('kabupaten_ktp')->nullable()->change();
+                $table->string('kecamatan_ktp')->nullable()->change();
+                $table->string('desa_kelurahan_ktp')->nullable()->change();
+                $table->string('provinsi_domisili')->nullable()->change();
+                $table->string('kabupaten_domisili')->nullable()->change();
+                $table->string('kecamatan_domisili')->nullable()->change();
+                $table->string('desa_kelurahan_domisili')->nullable()->change();
+                $table->decimal('latitude_domisili', 10, 7)->nullable()->change();
+                $table->decimal('longitude_domisili', 10, 7)->nullable()->change();
+                $table->string('telepon')->nullable()->change();
+            });
         }
 
         // 2. Tambahkan kolom status pembayaran sewa & onboarding kelengkapan data

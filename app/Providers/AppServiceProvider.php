@@ -85,10 +85,14 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
+        $appUrl = (string) config('app.url');
+        if (!app()->isLocal() && !app()->runningUnitTests() && $appUrl !== '') {
+            URL::forceRootUrl(rtrim($appUrl, '/'));
+        }
+
         if (
-            request()->header('x-forwarded-proto') === 'https' ||
-            request()->server('HTTP_X_FORWARDED_PROTO') === 'https' ||
-            str_starts_with(config('app.url'), 'https://')
+            str_starts_with($appUrl, 'https://') ||
+            request()->isSecure()
         ) {
             URL::forceScheme('https');
         }

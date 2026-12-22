@@ -54,9 +54,15 @@ class UserFactory extends Factory
             'telepon' => '6285123456789',
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password123'),
+            'password' => static::$password ??= Hash::make('password'),
             'photo' => null,
             'role' => 'administrator',
+            'status_onboarding' => 'selesai',
+            'paket_langganan' => User::PAKET_PRO,
+            'status_pembayaran' => 'lunas',
+            'tgl_pembayaran' => now()->subDay(),
+            'tgl_berakhir_langganan' => now()->addMonth(),
+            'is_active' => true,
             'remember_token' => Str::random(10),
         ];
     }
@@ -69,5 +75,32 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
         ]);
+    }
+
+    /**
+     * Indicate that the user belongs to a newly created Unit SPPG.
+     */
+    public function withUnit(): static
+    {
+        return $this->afterCreating(function (User $user) {
+            if (!$user->unit_sppg_id) {
+                $unit = \App\Models\UnitSppg::create([
+                    'user_id' => $user->id,
+                    'id_sppg' => strtoupper(Str::random(8)),
+                    'kode_sppg' => '51.08.05.' . random_int(1000, 9999),
+                    'nama' => 'SPPG Unit ' . $user->id,
+                    'status' => 'Operasional',
+                    'provinsi' => 'Bali',
+                    'kabupaten' => 'Buleleng',
+                    'kecamatan' => 'Sukasada',
+                    'desa_kelurahan' => 'Tegallinggah',
+                    'latitude' => -8.15,
+                    'longitude' => 115.09,
+                    'kode_pos' => '81161',
+                    'alamat_lengkap' => 'Jl. Pengujian SPPG',
+                ]);
+                $user->forceFill(['unit_sppg_id' => $unit->id])->save();
+            }
+        });
     }
 }

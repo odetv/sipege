@@ -42,9 +42,9 @@ class UserSeeder extends Seeder
             'latitude_domisili' => -8.16056370112416,
             'longitude_domisili' => 115.11315832651155,
             'telepon' => '6285739683673',
-            'email' => 'admin@sipege.com',
+            'email' => env('SEED_ADMIN_EMAIL', 'admin@sipege.com'),
             'email_verified_at' => now(),
-            'password' => Hash::make('Password@123'),
+            'password' => Hash::make((string) env('SEED_ADMIN_PASSWORD', \Illuminate\Support\Str::random(24))),
             'photo' => null,
             'role' => 'administrator',
         ]);

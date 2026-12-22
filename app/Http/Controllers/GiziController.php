@@ -612,11 +612,15 @@ class GiziController extends Controller
                 }
             }
 
-            // Otomatisasi Purchase Order (PO) ke tabel Keuangan
+            // Otomatisasi Purchase Order (PO) ke tabel Keuangan (hanya jika PO belum diverifikasi/difinalisasi)
             $tglStr = str_replace('-', '', $validated['tanggal_distribusi']);
             $nomorPo = 'PO-' . $tglStr . '-' . str_pad($workOrder->id, 3, '0', STR_PAD_LEFT);
             $poStatus = ($validated['status'] === 'Diajukan ke Keuangan' || $validated['status'] === 'Siap Produksi') ? 'Menunggu Verifikasi' : 'Draft PO';
             $existingPo = PurchaseOrder::where('work_order_id', $workOrder->id)->first();
+
+            if ($existingPo && in_array($existingPo->status_po, ['Terverifikasi', 'Selesai', 'Lunas'], true)) {
+                throw new \RuntimeException("Purchase Order terkait ({$existingPo->nomor_po}) sudah berstatus {$existingPo->status_po} dan tidak dapat ditimpa dari rancangan menu.");
+            }
 
             $po = PurchaseOrder::updateOrCreate(
                 [

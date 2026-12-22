@@ -12,6 +12,8 @@ class PengaturanApi extends Model
 
     protected $table = 'pengaturan_apis';
 
+    protected $hidden = ['api_key'];
+
     protected $fillable = [
         'unit_sppg_id',
         'provider',

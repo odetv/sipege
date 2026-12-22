@@ -1372,8 +1372,11 @@ function buildBniDirectCsvContent() {
             .slice(0, 16);
         const namaClean = sanitizeBniText(r.petugas.nama || "", 40);
         const amount = parseInt(r.amount, 10) || 0;
-        const email = (r.petugas.email || "").trim();
-        const hasEmail = email.includes("@") && email.includes(".");
+        const emailRaw = (r.petugas.email || "").replace(/[\r\n,"']/g, "").trim();
+        const hasEmail =
+            emailRaw.includes("@") &&
+            emailRaw.includes(".") &&
+            !/^[=+\-@\t\r]/.test(emailRaw);
 
         const personRemark = computePersonRemark(r);
         const { remark1: personRem1, remark2: personRem2 } =
@@ -1408,7 +1411,7 @@ function buildBniDirectCsvContent() {
             "",
             "",
             hasEmail ? "Y" : "N",
-            hasEmail ? email : "",
+            hasEmail ? emailRaw : "",
             "",
             "N",
         ];

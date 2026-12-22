@@ -74,9 +74,21 @@ class EnsureSubscriptionAndProfileCompleted
             return redirect()->route('subscription.expired');
         }
 
-        // Administrator tenant yang masih aktif langganannya diizinkan akses operasional
+        // Administrator tenant yang masih aktif langganannya harus tetap memiliki unit SPPG terhubung
         if ($user->role === 'administrator') {
-            return $next($request);
+            $hasUnit = !empty($user->unit_sppg_id) || $user->ownedUnitSppg()->exists();
+            if ($hasUnit || $request->routeIs('onboarding.*')) {
+                return $next($request);
+            }
+
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unit SPPG belum terhubung dengan akun Anda. Silakan selesaikan onboarding terlebih dahulu.',
+                ], 403);
+            }
+
+            return redirect()->route('onboarding.index');
         }
 
         // 2. Cek status pembayaran paket langganan (Role Member)

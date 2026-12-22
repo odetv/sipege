@@ -1963,8 +1963,9 @@ function closeMobile() {
                                     <span class="truncate">Layanan</span>
                                 </Link>
 
-                                <!-- Sub-menu 2: Paket Langganan -->
+                                <!-- Sub-menu 2: Paket Langganan (Platform Config - Superadmin only) -->
                                 <Link
+                                    v-if="isSuperAdmin"
                                     :href="route('admin.pengaturan.paket-langganan.index')"
                                     :class="[
                                         'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',

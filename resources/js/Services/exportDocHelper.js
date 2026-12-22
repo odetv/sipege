@@ -1,6 +1,7 @@
 import { generateKopHtml, getActiveKopConfig } from "@/Services/kopDokumenHelper";
 import { LOGO_BGN_BASE64, LOGO_YAYASAN_BASE64 } from "@/Services/logoBase64Helper";
 import { confirmLogoWarningIfNeeded, getResolvedLogoUrl, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
+import { escapeHtml } from "@/Services/htmlSanitizer";
 import ExcelJS from "exceljs";
 import {
     Document,
@@ -3747,12 +3748,12 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
 
     function getKopHtmlSnippet() {
         const kopCfg = getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null);
-        const logoKiriSrc = getResolvedLogoUrl('kop_kiri');
-        const logoKananSrc = getResolvedLogoUrl('kop_kanan');
-        const h1 = (kopCfg?.nama_instansi_1 || kopCfg?.nama_unit || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase();
-        const h2 = (kopCfg?.nama_instansi_2 || '').toUpperCase();
-        const addr = kopCfg?.alamat_lengkap || '';
-        const emailLine = kopCfg?.email ? `E-mail: ${kopCfg.email}` : '';
+        const logoKiriSrc = escapeHtml(getResolvedLogoUrl('kop_kiri'));
+        const logoKananSrc = escapeHtml(getResolvedLogoUrl('kop_kanan'));
+        const h1 = escapeHtml((kopCfg?.nama_instansi_1 || kopCfg?.nama_unit || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)').toUpperCase());
+        const h2 = escapeHtml((kopCfg?.nama_instansi_2 || '').toUpperCase());
+        const addr = escapeHtml(kopCfg?.alamat_lengkap || '');
+        const emailLine = kopCfg?.email ? escapeHtml(`E-mail: ${kopCfg.email}`) : '';
         return `
         <div class="kop-container">
             <div class="kop-spacer"></div>
@@ -3774,12 +3775,12 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
         <tr>
             <td style="text-align: center;">${idx + 1}</td>
             <td style="text-align: center; font-weight: bold; color: #047857;">Menerima</td>
-            <td style="font-weight: bold;">${row.nama_kpm}</td>
-            <td style="text-align: center;">${row.kategori}</td>
-            <td style="text-align: center;">${row.jumlah_pk}</td>
-            <td style="text-align: center;">${row.jumlah_pb}</td>
-            <td style="text-align: center; font-weight: bold;">${row.total_pm}</td>
-            <td>${row.alergi_desc || '-'}</td>
+            <td style="font-weight: bold;">${escapeHtml(row.nama_kpm)}</td>
+            <td style="text-align: center;">${escapeHtml(row.kategori)}</td>
+            <td style="text-align: center;">${escapeHtml(row.jumlah_pk)}</td>
+            <td style="text-align: center;">${escapeHtml(row.jumlah_pb)}</td>
+            <td style="text-align: center; font-weight: bold;">${escapeHtml(row.total_pm)}</td>
+            <td>${escapeHtml(row.alergi_desc || '-')}</td>
         </tr>
     `).join('');
 
@@ -3788,10 +3789,10 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
             <tr>
                 <td style="text-align: center;">${idx + 1}</td>
                 <td style="text-align: center; font-weight: bold; color: #b91c1c;">Libur</td>
-                <td colspan="2" style="font-weight: bold;">${row.nama_kpm}</td>
-                <td style="text-align: center;">${row.jumlah_pk}</td>
-                <td style="text-align: center;">${row.jumlah_pb}</td>
-                <td colspan="2" style="text-align: center; font-weight: bold;">${row.total_pm} PM</td>
+                <td colspan="2" style="font-weight: bold;">${escapeHtml(row.nama_kpm)}</td>
+                <td style="text-align: center;">${escapeHtml(row.jumlah_pk)}</td>
+                <td style="text-align: center;">${escapeHtml(row.jumlah_pb)}</td>
+                <td colspan="2" style="text-align: center; font-weight: bold;">${escapeHtml(row.total_pm)} PM</td>
             </tr>
         `).join('')
         : `
@@ -3800,7 +3801,7 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
             </tr>
         `;
 
-    const thAllergenCols1 = data.menuAllergenTypes.map(al => `<th colspan="2" style="text-align: center; color: #b91c1c;">Alergi ${al}</th>`).join('');
+    const thAllergenCols1 = data.menuAllergenTypes.map(al => `<th colspan="2" style="text-align: center; color: #b91c1c;">Alergi ${escapeHtml(al)}</th>`).join('');
     const thAllergenCols2 = data.menuAllergenTypes.map(() => `<th style="text-align: center;">PK</th><th style="text-align: center;">PB</th>`).join('');
     const tdAllergenVals = data.menuAllergenTypes.map(al => {
         const pk = data.sasaranAlergiPerType[al]?.pk || 0;
@@ -3811,32 +3812,32 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
     const rowsItems = data.formattedItems.map((item, idx) => `
         <tr>
             <td style="text-align: center;">${idx + 1}</td>
-            <td style="font-weight: bold;">${item.sub_menu}</td>
-            <td style="font-weight: bold;">${item.bahan_master}</td>
-            <td>${item.nama_po}</td>
-            <td style="text-align: center;">${item.satuan}</td>
-            <td style="text-align: center;">${item.jenis}</td>
-            <td style="text-align: center;">${item.peruntukan}</td>
-            <td style="text-align: center;">${item.gram_pk}</td>
-            <td style="text-align: center;">${item.gram_pb}</td>
+            <td style="font-weight: bold;">${escapeHtml(item.sub_menu)}</td>
+            <td style="font-weight: bold;">${escapeHtml(item.bahan_master)}</td>
+            <td>${escapeHtml(item.nama_po)}</td>
+            <td style="text-align: center;">${escapeHtml(item.satuan)}</td>
+            <td style="text-align: center;">${escapeHtml(item.jenis)}</td>
+            <td style="text-align: center;">${escapeHtml(item.peruntukan)}</td>
+            <td style="text-align: center;">${escapeHtml(item.gram_pk)}</td>
+            <td style="text-align: center;">${escapeHtml(item.gram_pb)}</td>
             <td style="text-align: center;">${Number(item.gross_kg_pk.toFixed(2))}</td>
             <td style="text-align: center;">${Number(item.gross_kg_pb.toFixed(2))}</td>
-            <td style="text-align: center;">${item.bdd}</td>
-            <td style="text-align: center;">${item.buffer}</td>
+            <td style="text-align: center;">${escapeHtml(item.bdd)}</td>
+            <td style="text-align: center;">${escapeHtml(item.buffer)}</td>
             <td style="text-align: center; font-weight: bold;">${Number(item.total_gross.toFixed(2))}</td>
-            <td style="text-align: right;">${formatRupiahNum(item.harga)}</td>
-            <td style="text-align: right; font-weight: bold;">${formatRupiahNum(item.subtotal)}</td>
-            <td style="font-size: 6.5pt;">${item.keterangan || '-'}</td>
+            <td style="text-align: right;">${escapeHtml(formatRupiahNum(item.harga))}</td>
+            <td style="text-align: right; font-weight: bold;">${escapeHtml(formatRupiahNum(item.subtotal))}</td>
+            <td style="font-size: 6.5pt;">${escapeHtml(item.keterangan || '-')}</td>
         </tr>
     `).join('');
 
     const rowsFcNormal = data.foodCostNormalList.map((row, idx) => `
         <tr>
             <td style="text-align: center;">${idx + 1}</td>
-            <td style="font-weight: bold;">${row.sub_menu}</td>
+            <td style="font-weight: bold;">${escapeHtml(row.sub_menu)}</td>
             <td style="text-align: center;">${row.count} Bahan</td>
-            <td style="text-align: right;">${formatRupiahNum(row.cost_pk)}</td>
-            <td style="text-align: right;">${formatRupiahNum(row.cost_pb)}</td>
+            <td style="text-align: right;">${escapeHtml(formatRupiahNum(row.cost_pk))}</td>
+            <td style="text-align: right;">${escapeHtml(formatRupiahNum(row.cost_pb))}</td>
             <td style="text-align: center;">${row.percent_pk.toFixed(1)}</td>
             <td style="text-align: center;">${row.percent_pb.toFixed(1)}</td>
         </tr>
@@ -3846,10 +3847,10 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
         const altRows = alt.list.map((row, idx) => `
             <tr>
                 <td style="text-align: center;">${idx + 1}</td>
-                <td style="font-weight: bold;">${row.sub_menu}</td>
+                <td style="font-weight: bold;">${escapeHtml(row.sub_menu)}</td>
                 <td style="text-align: center;">${row.count} Bahan</td>
-                <td style="text-align: right;">${formatRupiahNum(row.cost_pk)}</td>
-                <td style="text-align: right;">${formatRupiahNum(row.cost_pb)}</td>
+                <td style="text-align: right;">${escapeHtml(formatRupiahNum(row.cost_pk))}</td>
+                <td style="text-align: right;">${escapeHtml(formatRupiahNum(row.cost_pb))}</td>
                 <td style="text-align: center;">${row.percent_pk.toFixed(1)}</td>
                 <td style="text-align: center;">${row.percent_pb.toFixed(1)}</td>
             </tr>
@@ -3857,7 +3858,7 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
 
         return `
         <div style="margin-top: 10px;">
-            <p style="margin: 0 0 3px; font-weight: bold; color: #b91c1c;">Tabel ${tIdx + 2}: Rincian Food Cost Per Sub Menu Alergi ${alt.jenis_alergi}</p>
+            <p style="margin: 0 0 3px; font-weight: bold; color: #b91c1c;">Tabel ${tIdx + 2}: Rincian Food Cost Per Sub Menu Alergi ${escapeHtml(alt.jenis_alergi)}</p>
             <table>
                 <thead>
                     <tr style="background-color: #fee2e2; color: #b91c1c;">
@@ -3877,9 +3878,9 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
                 <tbody>${altRows}</tbody>
                 <tfoot>
                     <tr style="background-color: #fee2e2; font-weight: bold;">
-                        <td colspan="3" style="text-align: right;">Rekap Total Food Cost Alergi ${alt.jenis_alergi}:</td>
-                        <td style="text-align: right; color: #b91c1c;">${formatRupiahNum(alt.total_pk)}</td>
-                        <td style="text-align: right; color: #b91c1c;">${formatRupiahNum(alt.total_pb)}</td>
+                        <td colspan="3" style="text-align: right;">Rekap Total Food Cost Alergi ${escapeHtml(alt.jenis_alergi)}:</td>
+                        <td style="text-align: right; color: #b91c1c;">${escapeHtml(formatRupiahNum(alt.total_pk))}</td>
+                        <td style="text-align: right; color: #b91c1c;">${escapeHtml(formatRupiahNum(alt.total_pb))}</td>
                         <td style="text-align: center;">100</td>
                         <td style="text-align: center;">100</td>
                     </tr>
@@ -3891,15 +3892,15 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
 
     const rowsGizi = data.flatGiziRows.map((g) => `
         <tr>
-            ${g.rowSpan > 0 ? `<td rowspan="${g.rowSpan}" style="text-align: center; vertical-align: middle;">${g.no}</td>` : ''}
-            ${g.rowSpan > 0 ? `<td rowspan="${g.rowSpan}" style="font-weight: bold; vertical-align: middle;">${g.peruntukan}</td>` : ''}
-            <td style="text-align: center; font-weight: bold; background-color: ${g.jenis_pm === 'PK' ? '#fef9c3' : '#e0f2fe'};">${g.jenis_pm}</td>
-            <td style="text-align: center;">${g.energi}</td>
-            <td style="text-align: center;">${g.protein}</td>
-            <td style="text-align: center;">${g.lemak}</td>
-            <td style="text-align: center;">${g.karbo}</td>
-            <td style="text-align: center;">${g.serat}</td>
-            ${g.rowSpan > 0 ? `<td rowspan="${g.rowSpan}" style="text-align: center; font-weight: bold; color: #047857; background-color: #dcfce7; vertical-align: middle;">${g.status || 'Memenuhi'}</td>` : ''}
+            ${g.rowSpan > 0 ? `<td rowspan="${g.rowSpan}" style="text-align: center; vertical-align: middle;">${escapeHtml(g.no)}</td>` : ''}
+            ${g.rowSpan > 0 ? `<td rowspan="${g.rowSpan}" style="font-weight: bold; vertical-align: middle;">${escapeHtml(g.peruntukan)}</td>` : ''}
+            <td style="text-align: center; font-weight: bold; background-color: ${g.jenis_pm === 'PK' ? '#fef9c3' : '#e0f2fe'};">${escapeHtml(g.jenis_pm)}</td>
+            <td style="text-align: center;">${escapeHtml(g.energi)}</td>
+            <td style="text-align: center;">${escapeHtml(g.protein)}</td>
+            <td style="text-align: center;">${escapeHtml(g.lemak)}</td>
+            <td style="text-align: center;">${escapeHtml(g.karbo)}</td>
+            <td style="text-align: center;">${escapeHtml(g.serat)}</td>
+            ${g.rowSpan > 0 ? `<td rowspan="${g.rowSpan}" style="text-align: center; font-weight: bold; color: #047857; background-color: #dcfce7; vertical-align: middle;">${escapeHtml(g.status || 'Memenuhi')}</td>` : ''}
         </tr>
     `).join('');
 
@@ -3908,13 +3909,13 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
             ? items.map((it, idx) => `
                 <tr>
                     <td style="text-align: center;">${idx + 1}</td>
-                    <td style="font-weight: bold;">${it.nama_menu || '-'}</td>
-                    <td>${it.bahan_baku || '-'}</td>
-                    <td style="text-align: center;">${it.kuantitas || '-'}</td>
-                    <td style="text-align: center;">${it.waktu_mulai || it.mulai || '-'}</td>
-                    <td style="text-align: center;">${it.waktu_selesai || it.selesai || '-'}</td>
-                    <td>${it.perlakuan || '-'}</td>
-                    <td>${it.keterangan || '-'}</td>
+                    <td style="font-weight: bold;">${escapeHtml(it.nama_menu || '-')}</td>
+                    <td>${escapeHtml(it.bahan_baku || '-')}</td>
+                    <td style="text-align: center;">${escapeHtml(it.kuantitas || '-')}</td>
+                    <td style="text-align: center;">${escapeHtml(it.waktu_mulai || it.mulai || '-')}</td>
+                    <td style="text-align: center;">${escapeHtml(it.waktu_selesai || it.selesai || '-')}</td>
+                    <td>${escapeHtml(it.perlakuan || '-')}</td>
+                    <td>${escapeHtml(it.keterangan || '-')}</td>
                 </tr>
             `).join('')
             : `<tr><td colspan="8" style="text-align: center; font-style: italic; color: #94a3b8; padding: 6px;">Belum ada catatan kerja yang diinputkan untuk tim ini.</td></tr>`;
@@ -6545,15 +6546,15 @@ export async function exportPoWord(po) {
         return `
         <tr>
             <td style="text-align: center; border: 1px solid #94a3b8; padding: 5px;">${idx + 1}</td>
-            <td style="border: 1px solid #94a3b8; padding: 5px; font-weight: bold;">${it.nama || '-'}</td>
-            <td style="border: 1px solid #94a3b8; padding: 5px;">${it.kategori || '-'}</td>
-            <td style="border: 1px solid #94a3b8; padding: 5px; font-weight: 600;">${supName}</td>
-            <td style="text-align: center; border: 1px solid #94a3b8; padding: 5px;">${trxType}</td>
+            <td style="border: 1px solid #94a3b8; padding: 5px; font-weight: bold;">${escapeHtml(it.nama || '-')}</td>
+            <td style="border: 1px solid #94a3b8; padding: 5px;">${escapeHtml(it.kategori || '-')}</td>
+            <td style="border: 1px solid #94a3b8; padding: 5px; font-weight: 600;">${escapeHtml(supName)}</td>
+            <td style="text-align: center; border: 1px solid #94a3b8; padding: 5px;">${escapeHtml(trxType)}</td>
             <td style="text-align: right; border: 1px solid #94a3b8; padding: 5px;">${gross.toFixed(2)} kg</td>
             <td style="text-align: right; border: 1px solid #94a3b8; padding: 5px;">${stok.toFixed(2)} kg</td>
             <td style="text-align: right; border: 1px solid #94a3b8; padding: 5px; font-weight: bold;">${qtyBeli.toFixed(2)} kg</td>
-            <td style="text-align: right; border: 1px solid #94a3b8; padding: 5px;">${formatRupiahNum(harga)}</td>
-            <td style="text-align: right; border: 1px solid #94a3b8; padding: 5px; font-weight: bold;">${formatRupiahNum(subtotal)}</td>
+            <td style="text-align: right; border: 1px solid #94a3b8; padding: 5px;">${escapeHtml(formatRupiahNum(harga))}</td>
+            <td style="text-align: right; border: 1px solid #94a3b8; padding: 5px; font-weight: bold;">${escapeHtml(formatRupiahNum(subtotal))}</td>
         </tr>
         `;
     }).join('');
@@ -6572,7 +6573,7 @@ export async function exportPoWord(po) {
         <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
         <head>
             <meta charset="utf-8">
-            <title>Purchase Order ${po.id}</title>
+            <title>Purchase Order ${escapeHtml(po.id)}</title>
             <style>
                 body { font-family: 'Times New Roman', Times, serif; font-size: 11pt; line-height: 1.4; color: #000; }
                 .kop-header { text-align: center; border-bottom: 3px double #000; padding-bottom: 12px; margin-bottom: 20px; }
@@ -6597,39 +6598,39 @@ export async function exportPoWord(po) {
                 <tr>
                     <td style="width: 180px; font-weight: bold;">Nomor Purchase Order</td>
                     <td style="width: 10px;">:</td>
-                    <td><strong>${po.id}</strong></td>
+                    <td><strong>${escapeHtml(po.id)}</strong></td>
                     <td style="width: 160px; font-weight: bold;">Tanggal Distribusi</td>
                     <td style="width: 10px;">:</td>
-                    <td>${formatTanggalIndoFull(po.tanggal)}</td>
+                    <td>${escapeHtml(formatTanggalIndoFull(po.tanggal))}</td>
                 </tr>
                 <tr>
                     <td style="font-weight: bold;">Referensi Work Order</td>
                     <td>:</td>
-                    <td>${po.wo_id}</td>
+                    <td>${escapeHtml(po.wo_id)}</td>
                     <td style="font-weight: bold;">Vendor / Supplier</td>
                     <td>:</td>
-                    <td><strong>${displayVendor}</strong></td>
+                    <td><strong>${escapeHtml(displayVendor)}</strong></td>
                 </tr>
                 <tr>
                     <td style="font-weight: bold;">Menu MBG</td>
                     <td>:</td>
-                    <td>${po.menu}</td>
+                    <td>${escapeHtml(po.menu)}</td>
                     <td style="font-weight: bold;">Jenis Transaksi</td>
                     <td>:</td>
-                    <td><strong>${displayTrx}</strong></td>
+                    <td><strong>${escapeHtml(displayTrx)}</strong></td>
                 </tr>
                 <tr>
                     <td style="font-weight: bold;">Sasaran Porsi</td>
                     <td>:</td>
-                    <td>${Number(po.total_porsi || 0).toLocaleString('id-ID')} PM (${po.porsi_pk || 0} PK / ${po.porsi_pb || 0} PB)</td>
+                    <td>${Number(po.total_porsi || 0).toLocaleString('id-ID')} PM (${Number(po.porsi_pk || 0)} PK / ${Number(po.porsi_pb || 0)} PB)</td>
                     <td style="font-weight: bold;">Total Nilai PO</td>
                     <td>:</td>
-                    <td><strong style="color: #047857; font-size: 11pt;">${formatRupiahNum(po.total_nominal || totalNominal)}</strong></td>
+                    <td><strong style="color: #047857; font-size: 11pt;">${escapeHtml(formatRupiahNum(po.total_nominal || totalNominal))}</strong></td>
                 </tr>
                 <tr>
                     <td style="font-weight: bold;">Status Pembayaran</td>
                     <td>:</td>
-                    <td><strong>${po.status_bayar || 'Belum Bayar'}</strong></td>
+                    <td><strong>${escapeHtml(po.status_bayar || 'Belum Bayar')}</strong></td>
                     <td style="font-weight: bold;"></td>
                     <td></td>
                     <td></td>
@@ -6670,7 +6671,7 @@ export async function exportPoWord(po) {
             <table class="ttd-box" style="width: 100%;">
                 <tr>
                     <td style="width: 50%; text-align: center;">
-                        <p>Penyedia / Vendor:<br><strong>${displayVendor !== '-' ? displayVendor : 'Rekanan Bahan Pangan'}</strong></p>
+                        <p>Penyedia / Vendor:<br><strong>${escapeHtml(displayVendor !== '-' ? displayVendor : 'Rekanan Bahan Pangan')}</strong></p>
                         <br><br><br>
                         <p>( .................................................... )</p>
                     </td>

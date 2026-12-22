@@ -472,8 +472,9 @@ class AiResiduService
                 }
             }
 
-            // 3. Fallback konfigurasi global dari database jika ada
-            $globalConfig = PengaturanApi::whereNotNull('api_key')
+            // 3. Fallback konfigurasi global resmi dari database (hanya unit_sppg_id NULL)
+            $globalConfig = PengaturanApi::whereNull('unit_sppg_id')
+                ->whereNotNull('api_key')
                 ->where('api_key', '!=', '')
                 ->orderByDesc('is_active')
                 ->orderByDesc('updated_at')
@@ -1266,9 +1267,16 @@ EOT;
     protected function readSpreadsheetRows(string $filePath, string $ext): array
     {
         try {
-            $spreadsheet = IOFactory::load($filePath);
+            $reader = IOFactory::createReaderForFile($filePath);
+            if (method_exists($reader, 'setReadDataOnly')) {
+                $reader->setReadDataOnly(true);
+            }
+            $spreadsheet = $reader->load($filePath);
             $sheet = $spreadsheet->getActiveSheet();
-            return $sheet->toArray(null, true, true, false);
+            $highestRow = min(2000, max(1, (int) $sheet->getHighestDataRow()));
+            $highestCol = min(30, \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($sheet->getHighestDataColumn() ?: 'A'));
+            $maxColLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($highestCol);
+            return $sheet->rangeToArray("A1:{$maxColLetter}{$highestRow}", null, true, false, false);
         } catch (\Throwable $e) {
             Log::warning("Spreadsheet load error: " . $e->getMessage());
             return [];

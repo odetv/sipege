@@ -267,7 +267,7 @@ class TenantPathResolver
      *
      * @return array{path: string, cleanup: bool}|null
      */
-    public static function resolveLocalReadablePath(?string $urlOrPath, ?string $fallbackPublicPath = null): ?array
+    public static function resolveLocalReadablePath(?string $urlOrPath, ?string $fallbackPublicPath = null, ?int $expectedUnitId = null): ?array
     {
         $target = trim((string) $urlOrPath);
         if ($target === '' && $fallbackPublicPath) {
@@ -285,29 +285,37 @@ class TenantPathResolver
         ) {
             $tenantFile = \App\Models\TenantFile::where('uuid', $matches[1])->first();
             if ($tenantFile) {
+                if ($expectedUnitId !== null && $tenantFile->unit_sppg_id !== null && (int) $tenantFile->unit_sppg_id !== $expectedUnitId) {
+                    return null;
+                }
                 return self::copyTenantFileToLocalReadable($tenantFile);
             }
         }
 
-        // 2. Jika URL penuh milik domain lokal atau path relatif ke public/
+        // 2. Jika URL penuh milik domain lokal atau path relatif ke public/ (cegah path traversal)
         $pathPart = parse_url($target, PHP_URL_PATH) ?: $target;
-        $trimmed = ltrim($pathPart, '/');
+        $trimmed = ltrim(str_replace('\\', '/', $pathPart), '/');
+        if (str_contains($trimmed, '..')) {
+            return null;
+        }
 
         if (str_starts_with($trimmed, 'storage/')) {
             $relStorage = substr($trimmed, strlen('storage/'));
-            $storageLocal = storage_path('app/public/' . $relStorage);
-            if (is_file($storageLocal)) {
-                return ['path' => $storageLocal, 'cleanup' => false];
+            $storageRoot = realpath(storage_path('app/public'));
+            $storageReal = $storageRoot ? realpath($storageRoot . DIRECTORY_SEPARATOR . $relStorage) : false;
+            if ($storageRoot && $storageReal && str_starts_with($storageReal, $storageRoot . DIRECTORY_SEPARATOR) && is_file($storageReal)) {
+                return ['path' => $storageReal, 'cleanup' => false];
             }
         }
 
-        $publicCandidate = public_path($trimmed);
-        if (is_file($publicCandidate)) {
-            return ['path' => $publicCandidate, 'cleanup' => false];
+        $publicRoot = realpath(public_path());
+        $publicReal = $publicRoot ? realpath($publicRoot . DIRECTORY_SEPARATOR . $trimmed) : false;
+        if ($publicRoot && $publicReal && str_starts_with($publicReal, $publicRoot . DIRECTORY_SEPARATOR) && is_file($publicReal)) {
+            return ['path' => $publicReal, 'cleanup' => false];
         }
 
         if ($fallbackPublicPath && $target !== $fallbackPublicPath) {
-            return self::resolveLocalReadablePath($fallbackPublicPath);
+            return self::resolveLocalReadablePath($fallbackPublicPath, null, $expectedUnitId);
         }
 
         return null;

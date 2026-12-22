@@ -50,6 +50,7 @@ import {
 } from "lucide-vue-next";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
 import { getResolvedLogoUrl } from "@/Services/unitLogoResolver";
+import { sanitizeRichHtml } from "@/Services/htmlSanitizer";
 
 const props = defineProps({
     modelValue: { type: String, default: "" },
@@ -202,19 +203,7 @@ const rulerMarks = computed(() => {
 });
 
 function sanitizeHtml(rawHtml) {
-    if (!rawHtml) return "";
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(String(rawHtml), "text/html");
-    doc.querySelectorAll("script, style, iframe, object, embed, link, meta").forEach((el) => el.remove());
-    doc.body.querySelectorAll("*").forEach((el) => {
-        Array.from(el.attributes).forEach((attr) => {
-            const name = attr.name.toLowerCase();
-            if (name.startsWith("on") || name === "srcdoc") {
-                el.removeAttribute(attr.name);
-            }
-        });
-    });
-    return doc.body.innerHTML;
+    return sanitizeRichHtml(rawHtml);
 }
 
 function updateStats() {

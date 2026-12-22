@@ -300,13 +300,17 @@ class SupplierExcelService
         string $mode = 'upsert',
         ?string $alasan = null
     ): array {
-        $spreadsheet = IOFactory::load($filePath);
+        $reader = IOFactory::createReaderForFile($filePath);
+        if (method_exists($reader, 'setReadDataOnly')) {
+            $reader->setReadDataOnly(true);
+        }
+        $spreadsheet = $reader->load($filePath);
         $sheet = $spreadsheet->getSheetByName('Detail')
             ?? $spreadsheet->getSheetByName('Sheet1')
             ?? $spreadsheet->getSheet(0);
 
-        $highestRow = (int) $sheet->getHighestDataRow();
-        $highestColIdx = Coordinate::columnIndexFromString($sheet->getHighestDataColumn());
+        $highestRow = min(2000, (int) $sheet->getHighestDataRow());
+        $highestColIdx = min(40, Coordinate::columnIndexFromString($sheet->getHighestDataColumn() ?: 'A'));
 
         if ($highestRow < 2) {
             throw new \InvalidArgumentException('File Excel kosong atau tidak memiliki baris data di bawah baris judul.');

@@ -20,17 +20,21 @@ class KategoriKpmController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
 
+        if (!$unitId) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+
         $memo = null;
         $resolve = function () use (&$memo, $unitId): array {
             if ($memo !== null) {
                 return $memo;
             }
-            $count = KategoriKpm::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))->count();
+            $count = KategoriKpm::where('unit_sppg_id', $unitId)->count();
             if ($count === 0) {
                 KategoriKpm::seedDefaults($unitId);
             }
 
-            $kategoriList = KategoriKpm::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))
+            $kategoriList = KategoriKpm::where('unit_sppg_id', $unitId)
                 ->orderBy('urutan', 'asc')
                 ->orderBy('id', 'asc')
                 ->get();
@@ -60,6 +64,9 @@ class KategoriKpmController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:255'],
@@ -73,9 +80,9 @@ class KategoriKpmController extends Controller
             'pagu_per_porsi.min' => 'Pagu porsi tidak boleh bernilai negatif.',
         ]);
 
-        $maxUrutan = (int) KategoriKpm::when($unitSppg?->id, fn($q) => $q->where('unit_sppg_id', $unitSppg->id))->max('urutan');
+        $maxUrutan = (int) KategoriKpm::where('unit_sppg_id', $unitSppg->id)->max('urutan');
         $validated['urutan'] = $maxUrutan + 1;
-        $validated['unit_sppg_id'] = $unitSppg?->id;
+        $validated['unit_sppg_id'] = $unitSppg->id;
         $validated['status'] = $validated['status'] ?? 'Aktif';
 
         KategoriKpm::create($validated);
@@ -90,8 +97,11 @@ class KategoriKpmController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
-        $kategori = KategoriKpm::when($unitSppg?->id, fn($q) => $q->where('unit_sppg_id', $unitSppg->id))->findOrFail($id);
+        $kategori = KategoriKpm::where('unit_sppg_id', $unitSppg->id)->findOrFail($id);
 
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:255'],
@@ -117,8 +127,11 @@ class KategoriKpmController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
-        $kategori = KategoriKpm::when($unitSppg?->id, fn($q) => $q->where('unit_sppg_id', $unitSppg->id))->findOrFail($id);
+        $kategori = KategoriKpm::where('unit_sppg_id', $unitSppg->id)->findOrFail($id);
         $nama = $kategori->nama;
         $kategori->delete();
 
@@ -133,8 +146,11 @@ class KategoriKpmController extends Controller
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
+        if (!$unitId) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
-        KategoriKpm::when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))->delete();
+        KategoriKpm::where('unit_sppg_id', $unitId)->delete();
         KategoriKpm::seedDefaults($unitId);
 
         return back()->with('success', 'Kategori KPM berhasil direset ke 11 kategori standar default BGN.');

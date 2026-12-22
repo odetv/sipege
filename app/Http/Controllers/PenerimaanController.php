@@ -40,6 +40,9 @@ class PenerimaanController extends Controller
             $unitSppg->save();
         }
         $unitId = $unitSppg?->id;
+        if (!$unitId && !$user?->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $periodeList = Periode::getUntukDropdown($unitId)
             ->sortByDesc('nomor_periode')
@@ -97,7 +100,7 @@ class PenerimaanController extends Controller
             'supplier:id,nama_usaha,jenis_supplier',
             'penerimaPetugas:id,nama,jabatan',
             'files' => fn ($q) => $q->where('category', 'penerimaan_foto')->orderBy('id'),
-        ])->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId));
+        ])->when(!$user?->isSuperAdmin() || $unitId, fn ($q) => $q->where('unit_sppg_id', $unitId ?: -1));
 
         if (!$isAllTime && $startDate && $endDate) {
             $query->whereBetween('tanggal_terima', [$startDate, $endDate]);
@@ -109,7 +112,7 @@ class PenerimaanController extends Controller
         $woFilter = $request->query('work_order_id', 'all');
 
         $memo = null;
-        $resolve = function () use (&$memo, $query, $search, $kategori, $kondisi, $woFilter, $unitId): array {
+        $resolve = function () use (&$memo, $query, $search, $kategori, $kondisi, $woFilter, $unitId, $user): array {
             if ($memo !== null) {
                 return $memo;
             }
@@ -159,13 +162,13 @@ class PenerimaanController extends Controller
             ];
 
             $suppliersList = Supplier::query()
-                ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
+                ->when(!$user?->isSuperAdmin() || $unitId, fn ($q) => $q->where('unit_sppg_id', $unitId ?: -1))
                 ->where(fn ($q) => $q->whereNull('is_aktif')->orWhere('is_aktif', true))
                 ->orderBy('nama_usaha')
                 ->get(['id', 'nama_usaha', 'jenis_supplier']);
 
             $petugasList = Petugas::query()
-                ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
+                ->when(!$user?->isSuperAdmin() || $unitId, fn ($q) => $q->where('unit_sppg_id', $unitId ?: -1))
                 ->where(function ($q) {
                     $q->whereNull('status')->orWhere('status', '!=', 'Nonaktif');
                 })
@@ -179,7 +182,7 @@ class PenerimaanController extends Controller
                 ]);
 
             $workOrdersList = WorkOrder::query()
-                ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
+                ->when(!$user?->isSuperAdmin() || $unitId, fn ($q) => $q->where('unit_sppg_id', $unitId ?: -1))
                 ->orderByDesc('tanggal_distribusi')
                 ->limit(90)
                 ->get(['id', 'uuid', 'nomor_wo', 'tanggal_distribusi', 'nama_menu', 'status'])
@@ -543,10 +546,10 @@ class PenerimaanController extends Controller
                 'keterangan' => $validated['keterangan'] ?? null,
             ]];
 
-        // Validasi kepemilikan relasi lintas tenant
+        // Validasi kepemilikan relasi lintas tenant (fail-closed bagi non-superadmin)
         $supplier = null;
         if (!empty($validated['supplier_id'])) {
-            $supplier = Supplier::when($unitId && !$isSuperAdmin, fn ($q) => $q->where('unit_sppg_id', $unitId))
+            $supplier = Supplier::when(!$isSuperAdmin || $unitId, fn ($q) => $q->where('unit_sppg_id', $unitId ?: -1))
                 ->findOrFail($validated['supplier_id']);
         }
         $supplierNama = trim((string) ($validated['supplier_nama'] ?? '')) ?: $supplier?->nama_usaha;
@@ -556,7 +559,7 @@ class PenerimaanController extends Controller
 
         $petugas = null;
         if (!empty($validated['penerima_petugas_id'])) {
-            $petugas = Petugas::when($unitId && !$isSuperAdmin, fn ($q) => $q->where('unit_sppg_id', $unitId))
+            $petugas = Petugas::when(!$isSuperAdmin || $unitId, fn ($q) => $q->where('unit_sppg_id', $unitId ?: -1))
                 ->findOrFail($validated['penerima_petugas_id']);
         }
         $penerimaNama = trim((string) ($validated['penerima_nama'] ?? '')) ?: $petugas?->nama;
@@ -566,7 +569,7 @@ class PenerimaanController extends Controller
 
         $workOrder = null;
         if (!empty($validated['work_order_id'])) {
-            $workOrder = WorkOrder::when($unitId && !$isSuperAdmin, fn ($q) => $q->where('unit_sppg_id', $unitId))
+            $workOrder = WorkOrder::when(!$isSuperAdmin || $unitId, fn ($q) => $q->where('unit_sppg_id', $unitId ?: -1))
                 ->findOrFail($validated['work_order_id']);
         }
 

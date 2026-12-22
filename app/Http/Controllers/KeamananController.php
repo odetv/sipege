@@ -807,6 +807,7 @@ class KeamananController extends Controller
 
         $file = TenantFile::query()
             ->where('uuid', $uuid)
+            ->whereIn('category', ['aset_logo', 'kop_logo_kiri', 'kop_logo_kanan', 'unit_sppg_photo'])
             ->where(function ($q) use ($unitSppg) {
                 $q->where('unit_sppg_id', $unitSppg->id)
                   ->orWhere('visibility', 'public');
@@ -817,12 +818,11 @@ class KeamananController extends Controller
     }
 
     /**
-     * Stream foto dokumentasi Keamanan melalui token monitoring/formulir publik yang sah.
+     * Stream foto dokumentasi Keamanan melalui token monitoring publik yang sah.
      */
     public function publicStreamFoto(string $token, string $uuid, TenantFileService $fileService): StreamedResponse
     {
         $unitSppg = UnitSppg::where('token_monitoring', $token)
-            ->orWhere('token_keamanan', $token)
             ->firstOrFail();
 
         $file = TenantFile::query()
@@ -1589,7 +1589,7 @@ class KeamananController extends Controller
             ->where('status', 'Aktif')
             ->orderBy('urutan', 'asc')
             ->orderBy('nama', 'asc')
-            ->get(['id', 'nama', 'jabatan', 'no_telp']);
+            ->get(['id', 'nama', 'jabatan']);
 
         if ($petugasKeamanan->isEmpty()) {
             $petugasKeamanan = Petugas::where('unit_sppg_id', $unitId)
@@ -1597,7 +1597,7 @@ class KeamananController extends Controller
                 ->orderBy('urutan', 'asc')
                 ->orderBy('nama', 'asc')
                 ->take(2)
-                ->get(['id', 'nama', 'jabatan', 'no_telp']);
+                ->get(['id', 'nama', 'jabatan']);
         }
 
         // Seluruh Petugas SPPG Aktif (untuk kendala/catatan personil SPPG)
@@ -1605,7 +1605,7 @@ class KeamananController extends Controller
             ->where('status', 'Aktif')
             ->orderBy('urutan', 'asc')
             ->orderBy('nama', 'asc')
-            ->get(['id', 'nama', 'jabatan', 'no_telp']);
+            ->get(['id', 'nama', 'jabatan']);
 
         // Cari rentang jam otomatis saat ini (WITA / UTC+8)
         $currentHour = $nowWita->hour;
@@ -3416,14 +3416,10 @@ class KeamananController extends Controller
     public function publicMonitoring(Request $request, string $token): Response
     {
         $unitSppg = UnitSppg::where('token_monitoring', $token)
-            ->orWhere('token_keamanan', $token)
             ->first();
 
         if (!$unitSppg) {
             $unitSppgOld = UnitSppg::whereJsonContains('old_tokens_monitoring', $token)
-                ->orWhereJsonContains('old_tokens_keamanan', $token)
-                ->orWhere('old_tokens_monitoring', 'like', "%\"{$token}\"%")
-                ->orWhere('old_tokens_keamanan', 'like', "%\"{$token}\"%")
                 ->first();
 
             if ($unitSppgOld) {
@@ -3485,7 +3481,7 @@ class KeamananController extends Controller
             ->where('status', 'Aktif')
             ->orderBy('urutan', 'asc')
             ->orderBy('nama', 'asc')
-            ->get(['id', 'nama', 'jabatan', 'no_telp']);
+            ->get(['id', 'nama', 'jabatan']);
 
         if ($petugasKeamanan->isEmpty()) {
             $petugasKeamanan = Petugas::where('unit_sppg_id', $unitId)
@@ -3493,7 +3489,7 @@ class KeamananController extends Controller
                 ->orderBy('urutan', 'asc')
                 ->orderBy('nama', 'asc')
                 ->take(2)
-                ->get(['id', 'nama', 'jabatan', 'no_telp']);
+                ->get(['id', 'nama', 'jabatan']);
         }
 
         // Ambil data Mutasi pada rentang 2 tanggal operasional (Hari Pertama & Hari Berikutnya)
@@ -3674,7 +3670,6 @@ class KeamananController extends Controller
                 'id' => $pet->id,
                 'nama' => $pet->nama,
                 'jabatan' => $pet->jabatan ?: 'Petugas Keamanan SPPG',
-                'no_hp' => $pet->no_telp,
                 'total_laporan_hari_ini' => $totalLaporanHariIni,
                 'status_kode' => $statusKode,
                 'status_label' => $statusLabel,

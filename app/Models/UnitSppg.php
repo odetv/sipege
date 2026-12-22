@@ -26,6 +26,15 @@ class UnitSppg extends Model
      */
     protected $guarded = ['id'];
 
+    protected $hidden = [
+        'token_keamanan',
+        'token_monitoring',
+        'token_penerimaan',
+        'old_tokens_keamanan',
+        'old_tokens_monitoring',
+        'old_tokens_penerimaan',
+    ];
+
     /**
      * Get the attributes that should be cast.
      *

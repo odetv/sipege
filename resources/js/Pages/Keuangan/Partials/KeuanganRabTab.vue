@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { router, usePage } from "@inertiajs/vue3";
+import { sanitizeRichHtml } from "@/Services/htmlSanitizer";
 import {
     Calculator,
     Calendar,
@@ -6171,7 +6172,7 @@ watch(
                                 </h3>
                                 <div
                                     class="text-xs text-slate-600 leading-relaxed"
-                                    v-html="confirmModal.message"
+                                    v-html="sanitizeRichHtml(confirmModal.message)"
                                 ></div>
                             </div>
                         </div>

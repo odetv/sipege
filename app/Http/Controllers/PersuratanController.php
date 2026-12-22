@@ -13,6 +13,7 @@ use App\Models\UnitSppg;
 use App\Models\User;
 use App\Services\LogoResolverService;
 use App\Services\TenantFileService;
+use App\Support\HtmlSanitizer;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -502,7 +503,11 @@ class PersuratanController extends Controller
             return back()->withErrors(['nomor_surat' => $msg])->withInput();
         }
 
-        $surat = DB::transaction(function () use ($validated, $unitId, $user, $kode, $kategoriNama, $nomorSurat, $nomorUrut, $tahunSurat, $tanggalSurat, $request, $fileService) {
+        $kontenGenerator = isset($validated['konten_generator'])
+            ? HtmlSanitizer::sanitizeGeneratorPayload($validated['konten_generator'])
+            : null;
+
+        $surat = DB::transaction(function () use ($validated, $unitId, $user, $kode, $kategoriNama, $nomorSurat, $nomorUrut, $tahunSurat, $tanggalSurat, $kontenGenerator, $request, $fileService) {
             $perluTindakLanjut = (bool) ($validated['perlu_tindak_lanjut'] ?? false);
             if (in_array($validated['status'], Surat::OPEN_FOLLOWUP_STATUSES, true)) {
                 $perluTindakLanjut = true;
@@ -530,7 +535,7 @@ class PersuratanController extends Controller
                 'sifat_surat' => $validated['sifat_surat'],
                 'mode_pembuatan' => $validated['mode_pembuatan'],
                 'template_kode' => $validated['template_kode'] ?? null,
-                'konten_generator' => $validated['konten_generator'] ?? null,
+                'konten_generator' => $kontenGenerator,
                 'status' => $validated['status'],
                 'perlu_tindak_lanjut' => $perluTindakLanjut,
                 'batas_tindak_lanjut' => ($validated['batas_tindak_lanjut'] ?? null) ?: null,
@@ -643,7 +648,11 @@ class PersuratanController extends Controller
             $diselesaikanPada = null;
         }
 
-        $updated = DB::transaction(function () use ($surat, $validated, $unitId, $kode, $kategoriNama, $nomorSurat, $tanggalSurat, $tahunSurat, $perluTindakLanjut, $diselesaikanPada, $request, $fileService) {
+        $kontenGenerator = isset($validated['konten_generator'])
+            ? HtmlSanitizer::sanitizeGeneratorPayload($validated['konten_generator'])
+            : null;
+
+        $updated = DB::transaction(function () use ($surat, $validated, $unitId, $kode, $kategoriNama, $nomorSurat, $tanggalSurat, $tahunSurat, $perluTindakLanjut, $diselesaikanPada, $kontenGenerator, $request, $fileService) {
             $fileUuid = $surat->file_uuid;
             $fileNamaAsli = $surat->file_nama_asli;
 
@@ -695,7 +704,7 @@ class PersuratanController extends Controller
                 'sifat_surat' => $validated['sifat_surat'],
                 'mode_pembuatan' => $validated['mode_pembuatan'],
                 'template_kode' => $validated['template_kode'] ?? null,
-                'konten_generator' => $validated['konten_generator'] ?? null,
+                'konten_generator' => $kontenGenerator,
                 'status' => $validated['status'],
                 'perlu_tindak_lanjut' => $perluTindakLanjut,
                 'batas_tindak_lanjut' => ($validated['batas_tindak_lanjut'] ?? null) ?: null,
@@ -1004,19 +1013,21 @@ class PersuratanController extends Controller
         $user = $request->user();
         [, $unitId] = $this->resolveUnit($user);
 
+        if (!$user->isSuperAdmin() && !$unitId) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+
         $file = TenantFile::where('uuid', $uuid)->firstOrFail();
 
-        if (!$user->isSuperAdmin() && (int) $file->unit_sppg_id !== (int) $unitId) {
+        if (!$user->isSuperAdmin() && ($file->unit_sppg_id === null || (int) $file->unit_sppg_id !== (int) $unitId)) {
             abort(403, 'Anda tidak memiliki izin mengakses berkas surat ini.');
         }
 
-        if (!$this->canManage($user)) {
-            $surat = Surat::where('unit_sppg_id', $unitId)->where('file_uuid', $uuid)->first();
-            if ($surat && $surat->sifat_surat === 'rahasia') {
-                $assigned = $surat->disposisis()->where('ke_user_id', $user->id)->exists();
-                if (!$assigned) {
-                    abort(403, 'Surat ini bersifat rahasia dan tidak didisposisikan kepada Anda.');
-                }
+        $surat = Surat::where('unit_sppg_id', $unitId)->where('file_uuid', $uuid)->first();
+        if ($surat && $surat->sifat_surat === 'rahasia' && !$this->canManage($user) && (int) $surat->created_by !== (int) $user->id) {
+            $assigned = $surat->disposisis()->where('ke_user_id', $user->id)->exists();
+            if (!$assigned) {
+                abort(403, 'Surat ini bersifat rahasia dan tidak didisposisikan kepada Anda.');
             }
         }
 

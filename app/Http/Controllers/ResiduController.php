@@ -26,6 +26,9 @@ class ResiduController extends Controller
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
+        if (!$unitId && !$user?->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $kopConfig = SettingKopDokumen::getActiveConfig($unitId);
         $periodeList = Periode::getUntukDropdown($unitId)
@@ -96,13 +99,14 @@ class ResiduController extends Controller
         $status = $request->query('status') ?: $request->query('status_berbahaya');
 
         $memo = null;
-        $resolve = function () use (&$memo, $unitId, $isAllTime, $startDate, $endDate, $search, $jenis, $sumber, $metode, $status): array {
+        $resolve = function () use (&$memo, $user, $unitId, $isAllTime, $startDate, $endDate, $search, $jenis, $sumber, $metode, $status): array {
             if ($memo !== null) {
                 return $memo;
             }
 
             // Query Dasar
-            $query = ResiduLimbah::query()->when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId));
+            $query = ResiduLimbah::query()
+                ->when(!$user?->isSuperAdmin() || $unitId, fn($q) => $q->where('unit_sppg_id', $unitId ?: -1));
 
             if (!$isAllTime && $startDate && $endDate) {
                 $query->whereBetween('tanggal', [$startDate, $endDate]);
@@ -145,7 +149,8 @@ class ResiduController extends Controller
             ];
 
             // Hitung KPI Akumulasi Seluruh Database (All-Time / Semua Waktu)
-            $allBaseQuery = ResiduLimbah::query()->when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId));
+            $allBaseQuery = ResiduLimbah::query()
+                ->when(!$user?->isSuperAdmin() || $unitId, fn($q) => $q->where('unit_sppg_id', $unitId ?: -1));
             $allTimeSummary = [
                 'total_catatan' => (clone $allBaseQuery)->count(),
                 'total_berat_kg' => round((float) (clone $allBaseQuery)->where('satuan', 'Kg')->sum('jumlah'), 2),
@@ -203,6 +208,9 @@ class ResiduController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -240,8 +248,11 @@ class ResiduController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg && !$user?->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
-        $residu = ResiduLimbah::when($unitSppg?->id, fn($q) => $q->where('unit_sppg_id', $unitSppg->id))->findOrFail($id);
+        $residu = ResiduLimbah::when(!$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))->findOrFail($id);
 
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -277,8 +288,11 @@ class ResiduController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg && !$user?->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
-        $residu = ResiduLimbah::when($unitSppg?->id, fn($q) => $q->where('unit_sppg_id', $unitSppg->id))->findOrFail($id);
+        $residu = ResiduLimbah::when(!$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))->findOrFail($id);
         $nama = $residu->nama_limbah;
         $residu->delete();
 
@@ -298,11 +312,14 @@ class ResiduController extends Controller
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
+        if (!$unitId && !$user?->isSuperAdmin()) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $ids = $request->input('ids', []);
 
         $deletedCount = ResiduLimbah::whereIn('id', $ids)
-            ->when($unitId, fn($q) => $q->where('unit_sppg_id', $unitId))
+            ->when(!$user?->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitId ?: -1))
             ->delete();
 
         return back()->with('success', "Berhasil menghapus {$deletedCount} catatan limbah terpilih.");
@@ -314,16 +331,27 @@ class ResiduController extends Controller
      */
     public function aiParse(Request $request, AiResiduService $aiService): JsonResponse
     {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg && !$user?->isSuperAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unit SPPG aktif Anda tidak ditemukan.',
+            ], 403);
+        }
+
         $request->validate([
             'mode' => ['required', 'in:text,chat,file'],
             'prompt' => ['nullable', 'string', 'max:10000'],
-            'file' => ['nullable', 'file', 'max:25600'],
-            'files' => ['nullable', 'array', 'max:30'],
-            'files.*' => ['nullable', 'file', 'max:25600'],
+            'file' => ['nullable', 'file', 'mimes:xlsx,xls,csv,txt', 'max:10240'],
+            'files' => ['nullable', 'array', 'max:10'],
+            'files.*' => ['nullable', 'file', 'mimes:xlsx,xls,csv,txt', 'max:10240'],
         ], [
-            'file.max' => 'Ukuran file dokumen maksimal 25MB.',
-            'files.*.max' => 'Ukuran setiap file dokumen maksimal 25MB.',
-            'files.max' => 'Maksimal 30 file dokumen sekaligus.',
+            'file.mimes' => 'Format file dokumen harus .xlsx, .xls, .csv, atau .txt.',
+            'file.max' => 'Ukuran file dokumen maksimal 10MB.',
+            'files.*.mimes' => 'Format setiap file dokumen harus .xlsx, .xls, .csv, atau .txt.',
+            'files.*.max' => 'Ukuran setiap file dokumen maksimal 10MB.',
+            'files.max' => 'Maksimal 10 file dokumen sekaligus.',
         ]);
 
         try {
@@ -488,6 +516,12 @@ class ResiduController extends Controller
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
         $unitId = $unitSppg?->id;
+        if (!$unitId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unit SPPG aktif Anda tidak ditemukan.',
+            ], 403);
+        }
 
         $items = $request->input('items', []);
 
