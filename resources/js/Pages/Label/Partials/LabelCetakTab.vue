@@ -1,4 +1,12 @@
 <script setup>
+import "@fontsource/fredoka/600.css";
+import "@fontsource/fredoka/700.css";
+import "@fontsource/playfair-display/700.css";
+import "@fontsource/playfair-display/800.css";
+import "@fontsource/playfair-display/900.css";
+import "@fontsource/roboto-condensed/500.css";
+import "@fontsource/roboto-condensed/600.css";
+import "@fontsource/roboto-condensed/700.css";
 import { ref, computed, watch, nextTick, onMounted } from "vue";
 import { router } from "@inertiajs/vue3";
 import { useToast } from "@/Services/toast";

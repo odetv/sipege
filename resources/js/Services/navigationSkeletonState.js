@@ -32,9 +32,16 @@ function clearPendingSwrTimer() {
 
 function clonePlain(value) {
     try {
+        if (typeof structuredClone === "function") {
+            return structuredClone(value);
+        }
         return JSON.parse(JSON.stringify(value));
     } catch {
-        return null;
+        try {
+            return JSON.parse(JSON.stringify(value));
+        } catch {
+            return null;
+        }
     }
 }
 

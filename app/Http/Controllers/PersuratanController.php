@@ -112,15 +112,19 @@ class PersuratanController extends Controller
         string $jenisSurat,
         string $kategoriKode,
         string $tanggalSurat,
-        ?int $excludeSuratId = null
+        ?int $excludeSuratId = null,
+        $preloadedKlasifikasi = null
     ): array {
         $date = Carbon::parse($tanggalSurat ?: now()->toDateString());
         $tahun = (int) $date->year;
         $bulan = (int) $date->month;
+        $upperKode = strtoupper($kategoriKode);
 
-        $klasifikasi = SuratKlasifikasi::where('unit_sppg_id', $unitId)
-            ->where('kode', strtoupper($kategoriKode))
-            ->first();
+        $klasifikasi = $preloadedKlasifikasi
+            ? collect($preloadedKlasifikasi)->first(fn ($k) => strtoupper((string) $k->kode) === $upperKode)
+            : SuratKlasifikasi::where('unit_sppg_id', $unitId)
+                ->where('kode', $upperKode)
+                ->first();
 
         $format = $klasifikasi?->format_nomor ?: SuratKlasifikasi::DEFAULT_FORMAT_NOMOR;
 
@@ -225,7 +229,7 @@ class PersuratanController extends Controller
             ]);
         }
 
-        $kopConfig = SettingKopDokumen::getActiveConfig($unitId);
+        $kopConfig = $unitSppg?->settingKopDokumen ?: SettingKopDokumen::getActiveConfig($unitId);
         $kopLogoSlots = LogoResolverService::resolveAllForUnit($unitId);
         $klasifikasiList = SuratKlasifikasi::ensureDefaultsForUnit($unitId);
 
@@ -398,8 +402,8 @@ class PersuratanController extends Controller
                 'disposisi_saya' => $disposisiSayaCount,
             ],
             'nextNumbers' => [
-                'masuk' => $this->buildNextNumberPayload($unitId, $unitSppg, $kopConfig, 'masuk', $defaultKode, $todayStr),
-                'keluar' => $this->buildNextNumberPayload($unitId, $unitSppg, $kopConfig, 'keluar', $defaultKode, $todayStr),
+                'masuk' => $this->buildNextNumberPayload($unitId, $unitSppg, $kopConfig, 'masuk', $defaultKode, $todayStr, null, $klasifikasiList),
+                'keluar' => $this->buildNextNumberPayload($unitId, $unitSppg, $kopConfig, 'keluar', $defaultKode, $todayStr, null, $klasifikasiList),
             ],
         ]);
     }

@@ -2,15 +2,30 @@
 
 namespace App\Models;
 
+use App\Support\SchemaCache;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
 
 class SettingKopDokumen extends Model
 {
     use HasFactory;
 
     protected $table = 'setting_kop_dokumens';
+
+    protected static function booted(): void
+    {
+        $flush = static function (self $model): void {
+            if ($model->unit_sppg_id) {
+                $sig = SchemaCache::connectionSignature();
+                Cache::forget("kop_dokumen_active_v1_{$sig}_{$model->unit_sppg_id}");
+            }
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
+    }
 
     protected $fillable = [
         'unit_sppg_id',
@@ -53,6 +68,17 @@ class SettingKopDokumen extends Model
      */
     public static function getActiveConfig(?int $unitSppgId = null): self
     {
+        $sig = SchemaCache::connectionSignature();
+        if ($unitSppgId && !app()->runningUnitTests()) {
+            $cached = Cache::get("kop_dokumen_active_v1_{$sig}_{$unitSppgId}");
+            if (is_array($cached) && !empty($cached)) {
+                $hydrated = new self();
+                $hydrated->setRawAttributes($cached, true);
+                $hydrated->exists = true;
+                return $hydrated;
+            }
+        }
+
         $query = self::query()->where('is_aktif', true);
         if ($unitSppgId) {
             $query->where('unit_sppg_id', $unitSppgId);
@@ -64,6 +90,10 @@ class SettingKopDokumen extends Model
             $unitId = $unitSppgId ?: (\Illuminate\Support\Facades\Auth::check() ? \Illuminate\Support\Facades\Auth::user()?->getCachedUnitSppg()?->id : null);
             $unit = $unitId ? UnitSppg::find($unitId) : null;
             $config = self::createDefaultFromUnit($unit);
+        }
+
+        if ($unitSppgId && $config && !app()->runningUnitTests()) {
+            Cache::put("kop_dokumen_active_v1_{$sig}_{$unitSppgId}", $config->getAttributes(), 300);
         }
 
         return $config;

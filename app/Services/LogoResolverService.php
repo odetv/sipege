@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\SettingKopDokumen;
 use App\Models\TenantFile;
 use App\Models\UnitSppg;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 class LogoResolverService
@@ -88,6 +89,18 @@ class LogoResolverService
             return self::resolveUnconfiguredDefaults();
         }
 
+        if (!app()->runningUnitTests()) {
+            return Cache::remember("inertia_v1_logos_{$unitSppgId}", 300, fn () => self::computeAllForUnit($unitSppgId));
+        }
+
+        return self::computeAllForUnit($unitSppgId);
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function computeAllForUnit(int $unitSppgId): array
+    {
         StorageConfigService::applyConfig();
 
         $kopConfig = SettingKopDokumen::query()

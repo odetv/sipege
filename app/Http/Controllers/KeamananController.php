@@ -35,9 +35,8 @@ class KeamananController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
-        $unitSppg?->loadMissing('settingKopDokumen');
         $unitId = $unitSppg?->id;
-        $kopConfig = $unitId ? SettingKopDokumen::getActiveConfig($unitId) : null;
+        $kopConfig = $unitSppg?->settingKopDokumen ?: ($unitId ? SettingKopDokumen::getActiveConfig($unitId) : null);
 
         // Tanggal yang sedang aktif dilihat / diinput (default hari ini)
         $tanggal = $request->input('tanggal', Carbon::today()->toDateString());
@@ -78,18 +77,15 @@ class KeamananController extends Controller
 
             ['petugasKeamanan' => $petugasKeamanan, 'pejabatSppg' => $pejabatSppg] = $this->resolvePetugasAndPejabat($unitId, $unitSppg, $user);
 
-            // Ambil data Mutasi Keamanan pada siklus 24 jam (Hari Pertama 06.00 s/d Hari Kedua 06.00)
-            $mutasiPertama = MutasiKeamanan::with(['details.petugas', 'petugas', 'izins.petugas', 'serahTerimas.petugas'])
+            // Ambil data Mutasi Keamanan pada siklus 24 jam (Hari Pertama 06.00 s/d Hari Kedua 06.00) dalam 1 query
+            $mutasiCycle = MutasiKeamanan::with(['details.petugas', 'petugas', 'izins.petugas', 'serahTerimas.petugas'])
                 ->where('unit_sppg_id', $unitId)
-                ->where('tanggal', $hariPertama)
+                ->whereIn('tanggal', [$hariPertama, $hariKedua])
                 ->where('shift', $shift)
-                ->first();
+                ->get();
 
-            $mutasiKedua = MutasiKeamanan::with(['details.petugas', 'petugas', 'izins.petugas', 'serahTerimas.petugas'])
-                ->where('unit_sppg_id', $unitId)
-                ->where('tanggal', $hariKedua)
-                ->where('shift', $shift)
-                ->first();
+            $mutasiPertama = $mutasiCycle->first(fn ($m) => substr((string) $m->tanggal, 0, 10) === $hariPertama);
+            $mutasiKedua = $mutasiCycle->first(fn ($m) => substr((string) $m->tanggal, 0, 10) === $hariKedua);
 
             $dayData = $this->assembleOperationalDay($mutasiPertama, $mutasiKedua, $hariPertama, $hariKedua);
             $operationalDetails = $dayData['details'];
@@ -291,45 +287,33 @@ class KeamananController extends Controller
 
     private function resolvePetugasAndPejabat(?int $unitId, ?UnitSppg $unitSppg, $user): array
     {
-        $petugasKeamanan = Petugas::where('unit_sppg_id', $unitId)
-            ->where(function ($q) {
-                $q->whereRaw('LOWER(jabatan) LIKE ?', ['%keamanan%'])
-                  ->orWhereRaw('LOWER(jabatan) LIKE ?', ['%security%'])
-                  ->orWhereRaw('LOWER(jabatan) LIKE ?', ['%satpam%']);
-            })
-            ->where('status', 'Aktif')
+        $allPetugas = Petugas::where('unit_sppg_id', $unitId)
             ->orderBy('urutan', 'asc')
             ->orderBy('nama', 'asc')
-            ->get(['id', 'nama', 'jabatan', 'no_telp']);
+            ->get(['id', 'nama', 'jabatan', 'no_telp', 'status']);
+
+        $activePetugas = $allPetugas->filter(fn ($p) => $p->status === 'Aktif')->values();
+
+        $petugasKeamanan = $activePetugas->filter(function ($p) {
+            $j = strtolower((string) $p->jabatan);
+            return str_contains($j, 'keamanan') || str_contains($j, 'security') || str_contains($j, 'satpam');
+        })->values();
 
         if ($petugasKeamanan->isEmpty()) {
-            $petugasKeamanan = Petugas::where('unit_sppg_id', $unitId)
-                ->where('status', 'Aktif')
-                ->orderBy('urutan', 'asc')
-                ->orderBy('nama', 'asc')
-                ->take(2)
-                ->get(['id', 'nama', 'jabatan', 'no_telp']);
+            $petugasKeamanan = $activePetugas->take(2)->values();
         }
 
-        $kepalaSppg = Petugas::where('unit_sppg_id', $unitId)
-            ->where('status', 'Aktif')
-            ->where('jabatan', 'like', '%Kepala%')
-            ->orderBy('urutan', 'asc')
-            ->value('nama')
-            ?? Petugas::where('unit_sppg_id', $unitId)
-                ->where('jabatan', 'like', '%Kepala%')
-                ->value('nama')
+        $kepalaSppg = ($activePetugas->first(fn ($p) => stripos((string) $p->jabatan, 'kepala') !== false)?->nama)
+            ?? ($allPetugas->first(fn ($p) => stripos((string) $p->jabatan, 'kepala') !== false)?->nama)
             ?? $unitSppg?->nama_kepala
             ?? $user?->nama_lengkap
             ?? $user?->nama
             ?? 'Kepala SPPG';
 
-        $korlap = Petugas::where('unit_sppg_id', $unitId)
-            ->where(function ($q) {
-                $q->where('jabatan', 'like', '%Koordinator Lapangan%')
-                  ->orWhere('jabatan', 'like', '%Korlap%');
-            })
-            ->value('nama') ?? 'Koordinator Lapangan';
+        $korlap = ($allPetugas->first(function ($p) {
+            $j = strtolower((string) $p->jabatan);
+            return str_contains($j, 'koordinator lapangan') || str_contains($j, 'korlap');
+        })?->nama) ?? 'Koordinator Lapangan';
 
         return [
             'petugasKeamanan' => $petugasKeamanan,

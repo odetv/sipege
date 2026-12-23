@@ -6,18 +6,9 @@
 @import '@fontsource/poppins/700-italic.css';
 @import '@fontsource/poppins/800-italic.css';
 @import '@fontsource/poppins/900-italic.css';
-@import '@fontsource/fredoka/600.css';
-@import '@fontsource/fredoka/700.css';
-@import '@fontsource/playfair-display/700.css';
-@import '@fontsource/playfair-display/800.css';
-@import '@fontsource/playfair-display/900.css';
 @import '@fontsource/roboto/400.css';
 @import '@fontsource/roboto/500.css';
 @import '@fontsource/roboto/700.css';
-@import '@fontsource/roboto-condensed/500.css';
-@import '@fontsource/roboto-condensed/600.css';
-@import '@fontsource/roboto-condensed/700.css';
-@import 'leaflet/dist/leaflet.css';
 
 @tailwind base;
 @tailwind components;
