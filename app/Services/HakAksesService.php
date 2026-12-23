@@ -5,13 +5,16 @@ namespace App\Services;
 use App\Models\PengaturanLayanan;
 use App\Models\Petugas;
 use App\Models\User;
+use App\Support\SchemaCache;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 
 class HakAksesService
 {
     public const CACHE_KEY = 'sipege_hak_akses_config_v6';
     public const CATEGORY = 'hak_akses';
+
+    /** @var array<string, array<string, mixed>> */
+    private static array $memoryConfig = [];
 
     public const ROLE_OPTIONS = [
         User::ROLE_GUEST => 'Guest',
@@ -510,22 +513,31 @@ class HakAksesService
 
     public static function getConfig(): array
     {
+        $sig = SchemaCache::connectionSignature();
+        if (isset(self::$memoryConfig[$sig])) {
+            return self::$memoryConfig[$sig];
+        }
+
         try {
-            if (!Schema::hasTable('pengaturan_layanans')) {
-                return self::getDefaults();
-            }
+            $config = Cache::remember(self::CACHE_KEY, 1800, function () {
+                if (!SchemaCache::hasTable('pengaturan_layanans')) {
+                    return self::getDefaults();
+                }
+
+                $row = PengaturanLayanan::where('kategori', self::CATEGORY)->first();
+                if (!$row || !is_array($row->konfigurasi)) {
+                    return self::getDefaults();
+                }
+
+                return self::mergeWithDefaults($row->konfigurasi, $row->updated_at?->toIso8601String());
+            });
+
+            self::$memoryConfig[$sig] = $config;
+
+            return $config;
         } catch (\Throwable) {
             return self::getDefaults();
         }
-
-        return Cache::remember(self::CACHE_KEY, 1800, function () {
-            $row = PengaturanLayanan::where('kategori', self::CATEGORY)->first();
-            if (!$row || !is_array($row->konfigurasi)) {
-                return self::getDefaults();
-            }
-
-            return self::mergeWithDefaults($row->konfigurasi, $row->updated_at?->toIso8601String());
-        });
     }
 
     public static function saveConfig(array $input): array
@@ -572,7 +584,13 @@ class HakAksesService
 
     public static function clearCache(): void
     {
+        self::$memoryConfig = [];
         Cache::forget(self::CACHE_KEY);
+    }
+
+    public static function flushMemory(): void
+    {
+        self::$memoryConfig = [];
     }
 
     /**
@@ -812,12 +830,17 @@ class HakAksesService
 
         if ($rawJabatan === '' && $user->role === User::ROLE_MEMBER && $user->unit_sppg_id && $user->email) {
             try {
-                $petugasRow = Petugas::where('unit_sppg_id', $user->unit_sppg_id)
-                    ->whereRaw('LOWER(email) = ?', [strtolower($user->email)])
-                    ->first(['jabatan']);
-                if ($petugasRow && !empty($petugasRow->jabatan)) {
-                    $rawJabatan = (string) $petugasRow->jabatan;
-                }
+                $rawJabatan = (string) Cache::remember(
+                    "user_petugas_jabatan_v1_{$user->unit_sppg_id}_{$user->id}",
+                    300,
+                    function () use ($user) {
+                        $petugasRow = Petugas::where('unit_sppg_id', $user->unit_sppg_id)
+                            ->whereRaw('LOWER(email) = ?', [strtolower($user->email)])
+                            ->first(['jabatan']);
+
+                        return (string) ($petugasRow?->jabatan ?? '');
+                    }
+                );
             } catch (\Throwable) {
                 // Abaikan jika skema belum siap
             }
@@ -877,28 +900,83 @@ class HakAksesService
 
         $config = self::getConfig();
         $module = $config['modules'][$moduleKey] ?? null;
-
-        if (!$module) {
-            return false;
-        }
-
-        if (!empty($module['superadmin_only'])) {
+        if (!$module || !empty($module['superadmin_only'])) {
             return false;
         }
 
         $canonicalRole = self::resolveCanonicalRole($user);
+        $userPaket = self::resolveUserPaket($user);
+        $userJabatans = self::resolveUserJabatans($user);
+
+        return self::evaluateModuleAccess($module, $actionKey, $canonicalRole, $userPaket, $userJabatans);
+    }
+
+    /**
+     * Bangun peta izin ringkas untuk dishare ke frontend Inertia (resolusi user cukup 1x).
+     */
+    public static function getPermissionsForUser(?User $user): array
+    {
+        if (!$user) {
+            return [];
+        }
+
+        $config = self::getConfig();
+        $isSuperAdmin = $user->isSuperAdmin();
+        $canonicalRole = $isSuperAdmin ? User::ROLE_SUPERADMIN : self::resolveCanonicalRole($user);
+        $userPaket = $isSuperAdmin ? User::PAKET_PRO : self::resolveUserPaket($user);
+        $userJabatans = $isSuperAdmin ? [] : self::resolveUserJabatans($user);
+
+        $permissions = [];
+
+        foreach ($config['modules'] as $moduleKey => $module) {
+            if ($isSuperAdmin) {
+                $permissions[$moduleKey] = [
+                    'access' => true,
+                    'actions' => array_fill_keys(array_keys($module['actions'] ?? []), true),
+                ];
+                continue;
+            }
+
+            if (!empty($module['superadmin_only'])) {
+                $permissions[$moduleKey] = [
+                    'access' => false,
+                    'actions' => array_fill_keys(array_keys($module['actions'] ?? []), false),
+                ];
+                continue;
+            }
+
+            $canModule = self::evaluateModuleAccess($module, null, $canonicalRole, $userPaket, $userJabatans);
+            $actions = [];
+
+            foreach (array_keys($module['actions'] ?? []) as $actionKey) {
+                $actions[$actionKey] = $canModule && self::evaluateModuleAccess($module, $actionKey, $canonicalRole, $userPaket, $userJabatans);
+            }
+
+            $permissions[$moduleKey] = [
+                'access' => $canModule,
+                'actions' => $actions,
+            ];
+        }
+
+        return $permissions;
+    }
+
+    private static function evaluateModuleAccess(
+        array $module,
+        ?string $actionKey,
+        string $canonicalRole,
+        string $userPaket,
+        array $userJabatans
+    ): bool {
         $moduleRoles = $module['roles'] ?? [];
         if (!in_array($canonicalRole, $moduleRoles, true)) {
             return false;
         }
 
-        $userPaket = self::resolveUserPaket($user);
         $modulePakets = $module['pakets'] ?? array_keys(self::PAKET_OPTIONS);
         if (!in_array($userPaket, $modulePakets, true)) {
             return false;
         }
-
-        $userJabatans = self::resolveUserJabatans($user);
 
         if (empty($module['all_jabatan'])) {
             $allowedModuleJabatans = $module['jabatans'] ?? [];
@@ -914,7 +992,7 @@ class HakAksesService
             }
         }
 
-        $passesAction = function (array $action) use ($canonicalRole, $moduleRoles, $userPaket, $modulePakets, $userJabatans): bool {
+        $passesAction = static function (array $action) use ($canonicalRole, $moduleRoles, $userPaket, $modulePakets, $userJabatans): bool {
             if (array_key_exists('enabled', $action) && !$action['enabled']) {
                 return false;
             }
@@ -960,34 +1038,5 @@ class HakAksesService
         }
 
         return $passesAction($action);
-    }
-
-    /**
-     * Bangun peta izin ringkas untuk dishare ke frontend Inertia.
-     */
-    public static function getPermissionsForUser(?User $user): array
-    {
-        if (!$user) {
-            return [];
-        }
-
-        $config = self::getConfig();
-        $permissions = [];
-
-        foreach ($config['modules'] as $moduleKey => $module) {
-            $canModule = self::can($user, $moduleKey, null);
-            $actions = [];
-
-            foreach (array_keys($module['actions'] ?? []) as $actionKey) {
-                $actions[$actionKey] = $canModule && self::can($user, $moduleKey, $actionKey);
-            }
-
-            $permissions[$moduleKey] = [
-                'access' => $canModule,
-                'actions' => $actions,
-            ];
-        }
-
-        return $permissions;
     }
 }

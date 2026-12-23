@@ -411,15 +411,11 @@ class SupplierController extends Controller
         }
 
         $spreadsheet = $excelService->buildTemplateSpreadsheet($unitSppg);
-        $fileName = 'Template_Import_Supplier_SIPEGE.xlsx';
 
-        return response()->streamDownload(function () use ($spreadsheet) {
-            $writer = new Xlsx($spreadsheet);
-            $writer->save('php://output');
-        }, $fileName, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Cache-Control' => 'max-age=0',
-        ]);
+        return \App\Support\MasterExcelHelper::streamSpreadsheet(
+            $spreadsheet,
+            \App\Support\MasterExcelHelper::templateFileName('Supplier')
+        );
     }
 
     /**
@@ -445,74 +441,59 @@ class SupplierController extends Controller
         }
 
         $spreadsheet = $excelService->buildExportSpreadsheet($suppliers, $unitSppg);
-        $slugSppg = Str::slug($unitSppg->nama ?: 'sppg', '_');
-        $dateSuffix = Carbon::now('Asia/Makassar')->format('Y-m-d');
-        $fileName = "Data_Supplier_{$slugSppg}_{$dateSuffix}.xlsx";
 
-        return response()->streamDownload(function () use ($spreadsheet) {
-            $writer = new Xlsx($spreadsheet);
-            $writer->save('php://output');
-        }, $fileName, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Cache-Control' => 'max-age=0',
-        ]);
+        return \App\Support\MasterExcelHelper::streamSpreadsheet(
+            $spreadsheet,
+            \App\Support\MasterExcelHelper::exportFileName('Supplier', $unitSppg, $asOfDate)
+        );
     }
 
     /**
      * Import & sinkronisasi data supplier dari file Excel (.xlsx / .xls).
      */
-    public function importExcel(Request $request, SupplierExcelService $excelService): RedirectResponse
+    public function importExcel(Request $request, SupplierExcelService $excelService): \Symfony\Component\HttpFoundation\Response
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
 
         if (!$unitSppg) {
-            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+            return $request->boolean('validate_only') || $request->expectsJson()
+                ? response()->json(['valid' => false, 'message' => 'Unit SPPG tidak ditemukan.'], 422)
+                : back()->with('error', 'Unit SPPG tidak ditemukan.');
         }
 
-        $validated = $request->validate([
-            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
-            'mode' => ['nullable', 'string', 'in:upsert,create_only'],
-            'berlaku_mulai' => ['nullable', 'date'],
-            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
-        ], [
-            'file.required' => 'File Excel (.xlsx atau .xls) wajib dipilih.',
-            'file.file' => 'File Excel yang diunggah tidak valid.',
-            'file.mimes' => 'Format file harus Excel (.xlsx atau .xls).',
-            'file.max' => 'Ukuran file Excel maksimal 5 MB.',
-        ]);
+        return \App\Support\MasterExcelHelper::handleExcelImportRequest(
+            $request,
+            function (array $validated, bool $dryRun) use ($excelService, $unitSppg, $user) {
+                $res = $excelService->importFromPath(
+                    $validated['file']->getRealPath(),
+                    $unitSppg->id,
+                    $user->id,
+                    $validated['berlaku_mulai'] ?? null,
+                    (string) ($validated['mode'] ?? 'upsert'),
+                    $validated['alasan_perubahan'] ?? null,
+                    $dryRun
+                );
+                if (($res['total_processed'] ?? 0) === 0 && ($res['skipped'] ?? 0) === 0) {
+                    throw new \InvalidArgumentException('Tidak ada baris supplier yang valid untuk diimpor dari file Excel tersebut.');
+                }
 
-        try {
-            $result = $excelService->importFromPath(
-                $request->file('file')->getRealPath(),
-                $unitSppg->id,
-                $user->id,
-                $validated['berlaku_mulai'] ?? null,
-                $validated['mode'] ?? 'upsert',
-                $validated['alasan_perubahan'] ?? null
-            );
-        } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Gagal memproses file Excel supplier: ' . $e->getMessage());
-            return back()->with('error', 'Gagal memproses file Excel supplier. Pastikan format template sesuai.');
-        }
+                return $res;
+            },
+            function (array $result) {
+                $msgParts = [];
+                if (($result['updated'] ?? 0) > 0) {
+                    $msgParts[] = "{$result['updated']} supplier diperbarui";
+                }
+                if (($result['created'] ?? 0) > 0) {
+                    $msgParts[] = "{$result['created']} supplier baru ditambahkan";
+                }
+                if (($result['skipped'] ?? 0) > 0) {
+                    $msgParts[] = "{$result['skipped']} baris dilewati";
+                }
 
-        if ($result['total_processed'] === 0) {
-            return back()->with('error', 'Tidak ada baris supplier yang valid untuk diimpor dari file Excel tersebut.');
-        }
-
-        $msgParts = [];
-        if ($result['updated'] > 0) {
-            $msgParts[] = "{$result['updated']} supplier diperbarui";
-        }
-        if ($result['created'] > 0) {
-            $msgParts[] = "{$result['created']} supplier baru ditambahkan";
-        }
-        if ($result['skipped'] > 0) {
-            $msgParts[] = "{$result['skipped']} baris dilewati";
-        }
-
-        return back()->with('success', 'Import Excel selesai: ' . implode(', ', $msgParts) . '.');
+                return 'Import Excel selesai: ' . implode(', ', $msgParts) . '.';
+            }
+        );
     }
 }

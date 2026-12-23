@@ -2,1122 +2,1518 @@
 
 namespace App\Services;
 
+use App\Models\User;
+
 class SystemGuideCatalog
 {
     /**
-     * Daftar lengkap panduan penggunaan fitur sistem SIPEGE yang terarah step-by-step
-     * dan akurat sesuai antarmuka aktual aplikasi.
+     * Daftar lengkap panduan penggunaan fitur SIPEGE yang disusun mengikuti struktur Sidebar terbaru.
      *
      * @return array<int, array<string, mixed>>
      */
     public static function all(): array
     {
-        $raw = [
-            [
-                'number' => 1,
-                'slug' => 'panduan-dashboard-profil-sppg-dan-pengingat',
-                'code' => 'SYS-01',
-                'title' => 'Panduan Dashboard, Profil Unit SPPG, Foto 4:3 & Pengingat Sistem',
-                'short_title' => 'Dashboard, Profil SPPG & Pengingat Sistem',
-                'category' => 'Panduan Awal & Dashboard',
-                'menu_path' => 'Menu Utama -> Dashboard',
-                'description' => 'Panduan langkah demi langkah memahami KPI Dashboard, navigasi 5 tab profil SPPG, mengganti & crop foto unit rasio 4:3, hingga menindaklanjuti modal pengingat.',
-                'target_route' => 'dashboard',
-                'target_label' => 'Buka Dashboard',
-                'quick_links' => [
-                    ['label' => 'Dashboard', 'route' => 'dashboard'],
-                ],
-                'role_access' => 'Semua Pengguna Terdaftar',
-                'prerequisites' => [
-                    'Akun sudah login, email terverifikasi, paket langganan aktif, dan proses Onboarding Unit SPPG sudah selesai.',
-                ],
-                'overview' => 'Menu Dashboard adalah halaman utama setelah masuk aplikasi untuk memantau ringkasan operasional SPPG harian, mengelola profil unit & pejabat, mengganti foto gedung/dapur SPPG berasio 4:3, memantau titik lokasi peta, serta mengecek pengingat kelengkapan data.',
-                'steps' => [
-                    [
-                        'title' => 'Menindaklanjuti Modal Pengingat Kelengkapan Saat Awal Buka Web',
-                        'detail' => 'Setiap kali membuka web di sesi browser/tab baru, sistem mengecek 4 kelengkapan utama. Bila ada yang belum terpenuhi, modal Pengingat Kelengkapan & Status SPPG muncul otomatis.',
-                        'sub_steps' => [
-                            'Periksa daftar peringatan yang muncul: Periode hampir berakhir/belum dibuat, Rekening Virtual Account (Kas & Bank) belum diisi, Slot Logo Wajib Aset Digital belum diisi, atau Dokumentasi Foto Laporan Harian periode aktif belum lengkap (< 4 foto).',
-                            'Klik tombol aksi berwarna pada salah satu kartu peringatan (misal "Isi Rekening Bank" atau "Atur Aset Digital") untuk langsung lompat ke halaman yang perlu dilengkapi.',
-                            'Jika ingin mengerjakannya nanti, klik "Mengerti, Tutup" (modal tidak akan mengganggu lagi selama tab browser belum ditutup).',
-                        ],
-                        'fields' => ['Modal Pengingat Awal', 'Tombol Aksi Per Kartu', 'Mengerti, Tutup'],
-                    ],
-                    [
-                        'title' => 'Memantau Ringkasan & Navigasi 5 Tab Profil Dashboard',
-                        'detail' => 'Di bawah Hero Banner Dashboard terdapat kartu statistik operasional serta bar navigasi 5 tab untuk memeriksa data identitas unit SPPG.',
-                        'sub_steps' => [
-                            'Klik tab "Data Unit SPPG" untuk melihat profil lembaga, ID/kode SPPG, alamat lengkap, nomor kontak, dan informasi operasional unit.',
-                            'Klik tab "Data Kepala SPPG", "Data Pengawas Gizi", atau "Data Pengawas Keuangan" untuk mengecek data pejabat penanggung jawab unit.',
-                            'Klik tab "Peta & Geospasial" untuk meninjau lokasi koordinat unit SPPG dan sebaran titik penerima manfaat di peta.',
-                        ],
-                        'fields' => ['Data Unit SPPG', 'Data Kepala SPPG', 'Data Pengawas Gizi', 'Data Pengawas Keuangan', 'Peta & Geospasial'],
-                    ],
-                    [
-                        'title' => 'Mengubah & Memotong (Crop) Foto Unit SPPG Rasio 4:3 di Hero Banner',
-                        'detail' => 'Foto profil Unit SPPG berada di sisi kanan atas Hero Banner Dashboard (melebar penuh kiri-kanan pada layar HP). Tombol aksi hanya muncul saat kursor diarahkan (hover) atau area foto disentuh.',
-                        'sub_steps' => [
-                            'Arahkan kursor (desktop) atau sentuh area foto Unit SPPG di Hero Banner (HP) hingga tombol "Pratinjau", "Ubah Foto", dan ikon Hapus muncul.',
-                            'Klik tombol "Ubah Foto", lalu pilih berkas gambar dari komputer atau galeri HP.',
-                            'Pada modal editor crop, geser dan sesuaikan kotak seleksi (terkunci otomatis pada rasio 4:3).',
-                            'Klik Simpan untuk memperbarui foto unit SPPG.',
-                        ],
-                        'fields' => ['Hero Banner (Foto Unit SPPG)', 'Ubah Foto', 'Crop Rasio 4:3', 'Hapus Foto Unit SPPG'],
-                    ],
-                    [
-                        'title' => 'Membuka Pratinjau Foto Unit SPPG Ukuran Penuh',
-                        'detail' => 'Untuk memeriksa kualitas foto gedung/dapur SPPG secara detail, Anda dapat membuka pratinjau ukuran besar.',
-                        'sub_steps' => [
-                            'Klik langsung gambar foto Unit SPPG atau klik tombol "Pratinjau" saat hover/sentuh.',
-                            'Modal pratinjau penuh akan terbuka agar foto dapat dilihat dengan jelas.',
-                            'Tekan tombol tutup (X) atau klik area luar modal untuk kembali ke Dashboard.',
-                        ],
-                        'fields' => ['Tombol Pratinjau', 'Modal Pratinjau Penuh'],
-                    ],
-                ],
-                'rules' => [
-                    'Rasio pemotongan foto SPPG terkunci di 4:3 dan tanpa teks keterangan rasio di tampilan publik kartu.',
-                    'Pada layar HP, area foto SPPG membentang penuh kiri-kanan agar jelas dilihat.',
-                ],
-                'outputs' => 'Dashboard terpantau, foto Unit SPPG terpasang rapi rasio 4:3, dan peringatan kelengkapan sistem tertangani.',
-            ],
-            [
-                'number' => 2,
-                'slug' => 'panduan-data-master-petugas-absensi-bonus-gaji',
-                'code' => 'SYS-02',
-                'title' => 'Panduan Data Master Petugas (Daftar, Kehadiran, Bonus & Pembayaran Gaji)',
-                'short_title' => 'Data Master Petugas, Kehadiran, Bonus & Gaji',
-                'category' => 'Panduan Data Master',
-                'menu_path' => 'Data Master -> Petugas',
-                'description' => 'Langkah lengkap mengelola Daftar Petugas + riwayat snapshot, mengisi presensi Rekap Kehadiran, mengatur Rekap Bonus, dan mencetak berkas Pembayaran Gaji BNI Direct.',
-                'target_route' => 'petugas.index',
-                'target_label' => 'Buka Daftar Petugas',
-                'quick_links' => [
-                    ['label' => 'Daftar Petugas', 'route' => 'petugas.index'],
-                    ['label' => 'Rekap Kehadiran', 'route' => 'petugas.rekap-kehadiran'],
-                    ['label' => 'Rekap Bonus', 'route' => 'petugas.rekap-bonus'],
-                    ['label' => 'Pembayaran Gaji', 'route' => 'petugas.pembayaran-gaji'],
-                ],
-                'role_access' => 'Administrator, Kepala SPPG, Staf Keuangan, Member',
-                'prerequisites' => [
-                    'Data Unit SPPG aktif dan daftar Periode kerja sudah terdaftar.',
-                ],
-                'overview' => 'Menu Data Master -> Petugas mengelola seluruh SDM SPPG mulai dari pendaftaran biodata & shift kerja, pencatatan absensi harian, perhitungan bonus, hingga pengajuan pembayaran gaji & ekspor format BNI Direct.',
-                'steps' => [
-                    [
-                        'title' => 'Membuka Sub-Menu Daftar Petugas & Menambah Data Baru',
-                        'detail' => 'Daftarkan seluruh pejabat struktural maupun relawan/petugas lapangan SPPG agar tercatat resmi di sistem.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Data Master -> Petugas -> Daftar Petugas.',
-                            'Klik tombol "Tambah Petugas" di kanan atas halaman.',
-                            'Isi identitas lengkap (Nama, NIK, Jabatan seperti Kepala SPPG, Pengawas Gizi, Pengawas Keuangan, Koordinator Lapangan, Ahli Gizi, Petugas Keamanan, atau Relawan/Produksi).',
-                            'Masukkan No. Telp setelah prefiks +62 (mulai langsung dari angka 8, hanya angka) dan email bila ada.',
-                        ],
-                        'fields' => ['Tambah Petugas', 'Identitas & Jabatan', 'No. Telp (+62 diawali 8)'],
-                    ],
-                    [
-                        'title' => 'Mengatur Shift Kerja, Data Rekening & Menyimpan Petugas',
-                        'detail' => 'Atur jadwal jam jaga/kerja dan rekening penerima gaji pada form yang sama sebelum disimpan.',
-                        'sub_steps' => [
-                            'Pada bagian Shift Kerja, klik "Tambah Shift" bila petugas memiliki jadwal jam khusus (format jam tersimpan misal 05.00).',
-                            'Isi rincian Nama Bank, Nomor Rekening, dan Nama Pemilik Rekening untuk keperluan transfer gaji.',
-                            'Tentukan tanggal efektif bila merupakan perubahan data, isi Keterangan Tambahan bila perlu, lalu klik "Simpan Petugas" (atau "Simpan Perubahan" saat mengedit).',
-                        ],
-                        'fields' => ['Tambah Shift', 'Data Rekening Bank', 'Simpan Petugas / Simpan Perubahan'],
-                    ],
-                    [
-                        'title' => 'Memantau Riwayat Snapshot Perubahan Petugas',
-                        'detail' => 'SIPEGE menyimpan snapshot petugas secara historis sehingga pergantian petugas atau pejabat tidak mengubah riwayat laporan tanggal-tanggal sebelumnya.',
-                        'sub_steps' => [
-                            'Cari baris petugas pada tabel Daftar Petugas.',
-                            'Klik tombol ikon Riwayat untuk membuka timeline perubahan data petugas.',
-                            'Periksa tanggal efektif setiap versi data pejabat/petugas yang tercatat.',
-                        ],
-                        'fields' => ['Timeline Riwayat Snapshot'],
-                    ],
-                    [
-                        'title' => 'Mengisi Rekap Kehadiran & Penyesuaian Gaji Harian',
-                        'detail' => 'Catat presensi kerja harian setiap petugas agar perhitungan hak gaji berjalan otomatis.',
-                        'sub_steps' => [
-                            'Buka Data Master -> Petugas -> Rekap Kehadiran.',
-                            'Pilih periode atau tanggal kerja yang akan dicatat.',
-                            'Tandai status kehadiran tiap petugas (Hadir / Izin / Sakit / Alpha) lalu simpan presensi.',
-                            'Jika ada penyesuaian upah harian pada tanggal tertentu, buka modal edit nominal gaji harian lalu klik "Simpan Nominal".',
-                        ],
-                        'fields' => ['Filter Tanggal/Periode', 'Status Kehadiran', 'Simpan Nominal'],
-                    ],
-                    [
-                        'title' => 'Mengelola Rekap Bonus & Mengajukan Pembayaran Gaji (BNI Direct)',
-                        'detail' => 'Setelah presensi periode lengkap, hitung bonus (bila ada) lalu ajukan pembayaran dan unduh berkas transfer bank.',
-                        'sub_steps' => [
-                            'Buka Data Master -> Petugas -> Rekap Bonus untuk menginput bonus periode dan klik "Simpan Bonus".',
-                            'Masuk ke Data Master -> Petugas -> Pembayaran Gaji dan pilih periode penggajian.',
-                            'Klik "Download CSV" untuk menghasilkan format BNI Direct, "Download XLS" untuk rekap Excel, atau "Daftar Relawan Harian" untuk lampiran daftar hadir.',
-                            'Klik "Ya, Ajukan Pembayaran" untuk meneruskan pengajuan gaji ke modul Keuangan.',
-                        ],
-                        'fields' => ['Simpan Bonus', 'Download CSV (BNI Direct)', 'Download XLS', 'Daftar Relawan Harian', 'Ya, Ajukan Pembayaran'],
-                    ],
-                ],
-                'rules' => [
-                    'Jabatan inti (Kepala SPPG, Pengawas Gizi, Pengawas Keuangan, Koordinator Lapangan) digunakan otomatis pada blok tanda tangan PDF laporan.',
-                    'Riwayat snapshot menjaga agar perubahan nama pejabat hari ini tidak mengubah pejabat penandatangan pada PDF tanggal minggu lalu.',
-                ],
-                'outputs' => 'Database petugas + snapshot per tanggal, rekap kehadiran & bonus, file BNI Direct CSV, file Excel gaji, dan pengajuan transaksi Keuangan.',
-            ],
-            [
-                'number' => 3,
-                'slug' => 'panduan-penerima-manfaat-kpm-distribusi-insentif',
-                'code' => 'SYS-03',
-                'title' => 'Panduan Penerima Manfaat (Daftar KPM, Kategori, Distribusi & Insentif)',
-                'short_title' => 'Penerima Manfaat (KPM), Kategori, Distribusi & Insentif',
-                'category' => 'Panduan Data Master',
-                'menu_path' => 'Data Master -> Penerima Manfaat',
-                'description' => 'Langkah detail mengelola Kategori KPM, menambah Daftar Kelompok Penerima Manfaat (KPM) dengan rincian porsi & alergi, meninjau Rekap Distribusi, dan Pembayaran Insentif.',
-                'target_route' => 'penerima-manfaat.daftar-kpm',
-                'target_label' => 'Buka Daftar KPM',
-                'quick_links' => [
-                    ['label' => 'Daftar KPM', 'route' => 'penerima-manfaat.daftar-kpm'],
-                    ['label' => 'Kategori KPM', 'route' => 'penerima-manfaat.kategori-kpm.index'],
-                    ['label' => 'Rekap Distribusi', 'route' => 'penerima-manfaat.rekap-distribusi'],
-                    ['label' => 'Pembayaran Insentif', 'route' => 'penerima-manfaat.pembayaran-insentif'],
-                ],
-                'role_access' => 'Administrator, Staf Gizi, Staf Keuangan, Member',
-                'prerequisites' => [
-                    'Daftar Kategori KPM sasaran sudah tersedia.',
-                ],
-                'overview' => 'Sub-menu Penerima Manfaat mengatur seluruh lembaga sasaran program MBG (sekolah, posyandu, balita, ibu hamil/menyusui) beserta rincian jumlah porsi kecil, porsi besar, dan catatan alergi per anak/penerima.',
-                'steps' => [
-                    [
-                        'title' => 'Menyesuaikan Kategori KPM Sasaran',
-                        'detail' => 'Pastikan klasifikasi kelompok penerima manfaat dan jenis porsi sudah sesuai sebelum menambah kelompok.',
-                        'sub_steps' => [
-                            'Buka Data Master -> Penerima Manfaat -> Kategori KPM.',
-                            'Periksa daftar kategori (misalnya PAUD/TK, SD, SMP, SMA/SMK, Ibu Hamil, Ibu Menyusui, Posyandu/Balita).',
-                            'Tambahkan atau ubah sub-kategori beserta penentuan apakah masuk Porsi Kecil atau Porsi Besar.',
-                        ],
-                        'fields' => ['Kategori KPM', 'Sub-Kategori', 'Jenis Porsi (Kecil / Besar)'],
-                    ],
-                    [
-                        'title' => 'Menambah Kelompok Penerima Manfaat (Daftar KPM)',
-                        'detail' => 'Masukkan setiap titik sekolah atau posyandu yang dilayani SPPG beserta rincian jumlah siswanya.',
-                        'sub_steps' => [
-                            'Buka Data Master -> Penerima Manfaat -> Daftar KPM lalu klik "Tambah Kelompok".',
-                            'Isi Nama Kelompok (nama sekolah/posyandu), pilih Kategori, serta lengkapi Desa/Kelurahan dan Kecamatan.',
-                            'Isi rincian jumlah penerima pada setiap tingkatan/kelas; sistem otomatis menghitung total Porsi Kecil dan Porsi Besar.',
-                            'Tambahkan catatan Alergi (nama/kelas & jenis alergen) apabila ada penerima dengan pantangan pangan, lalu simpan.',
-                        ],
-                        'fields' => ['Tambah Kelompok', 'Nama Kelompok & Kategori', 'Rincian Porsi Kecil & Besar', 'Keterangan Alergi'],
-                    ],
-                    [
-                        'title' => 'Meninjau Riwayat Snapshot KPM saat Jumlah Sasaran Berubah',
-                        'detail' => 'Jika di tengah periode terdapat penambahan/pengurangan siswa pada sebuah sekolah, edit data KPM terkait agar snapshot tercatat per tanggal.',
-                        'sub_steps' => [
-                            'Klik Ubah pada kelompok KPM yang jumlah penerimanya berubah, perbarui angka rinciannya, lalu simpan.',
-                            'Klik ikon Riwayat pada baris KPM untuk melihat perubahan jumlah porsi dari tanggal ke tanggal.',
-                        ],
-                        'fields' => ['Riwayat Snapshot KPM', 'Tanggal Efektif'],
-                    ],
-                    [
-                        'title' => 'Memantau Rekap Distribusi & Mengajukan Pembayaran Insentif',
-                        'detail' => 'Gunakan sub-menu Rekap Distribusi dan Pembayaran Insentif untuk memverifikasi realisasi pengiriman porsi.',
-                        'sub_steps' => [
-                            'Buka Data Master -> Penerima Manfaat -> Rekap Distribusi dan pilih periode untuk melihat total porsi terkirim per kelompok.',
-                            'Buka Data Master -> Penerima Manfaat -> Pembayaran Insentif untuk memeriksa perhitungan insentif sasaran/kader lalu klik "Ya, Ajukan Pembayaran".',
-                        ],
-                        'fields' => ['Rekap Distribusi', 'Pembayaran Insentif', 'Ya, Ajukan Pembayaran'],
-                    ],
-                ],
-                'rules' => [
-                    'Jumlah Porsi Kecil, Porsi Besar, dan daftar Alergi pada Daftar KPM langsung tersinkron ke form Work Order / Rancang Menu serta Label Kemasan.',
-                    'Riwayat perubahan KPM menjaga konsistensi jumlah porsi pada Work Order tanggal sebelumnya.',
-                ],
-                'outputs' => 'Master KPM + timeline snapshot historis, kalkulasi porsi sasaran otomatis, rekap distribusi, dan ajuan insentif.',
-            ],
-            [
-                'number' => 4,
-                'slug' => 'panduan-data-master-supplier-dan-rekanan',
-                'code' => 'SYS-04',
-                'title' => 'Panduan Data Master Supplier (Identitas Legal, NIB, NPWP & Rekening)',
-                'short_title' => 'Data Master Supplier & Kelengkapan Legalitas',
-                'category' => 'Panduan Data Master',
-                'menu_path' => 'Data Master -> Supplier',
-                'description' => 'Tata cara mengisi data Supplier dengan lengkap: identitas usaha, validasi nomor HP & kode pos, NIB, Nama Sesuai NIB, NPWP, Data Rekening Bank, dan snapshot riwayat.',
-                'target_route' => 'supplier.index',
-                'target_label' => 'Buka Daftar Supplier',
-                'quick_links' => [
-                    ['label' => 'Daftar Supplier', 'route' => 'supplier.index'],
-                ],
-                'role_access' => 'Administrator, Staf Keuangan, Member',
-                'prerequisites' => [
-                    'Memiliki data legalitas dan rekening supplier: NIB, Nama Sesuai NIB, NPWP, Nama Bank, Nomor Rekening, dan Nama Pemilik Rekening.',
-                ],
-                'overview' => 'Menu Data Master -> Supplier menyimpan daftar seluruh rekanan penyedia bahan baku pangan (KDMP, Koperasi, BUMDes, UMKM) dan vendor barang operasional SPPG.',
-                'steps' => [
-                    [
-                        'title' => 'Membuka Modal Tambah Supplier & Mengisi Profil Usaha',
-                        'detail' => 'Masukkan identitas dasar dan kontak rekanan penyedia barang/bahan baku.',
-                        'sub_steps' => [
-                            'Buka Data Master -> Supplier dan klik tombol "Tambah Supplier Baru" (atau "Tambah Supplier Pertama").',
-                            'Isi Nama Supplier, Kategori/Jenis (Bahan Baku atau Operasional), serta No. Telp / WhatsApp setelah kode +62 (dimulai angka 8, hanya angka).',
-                            'Lengkapi wilayah (Provinsi, Kabupaten/Kota, Kecamatan, Desa/Kelurahan), alamat lengkap, dan Kode Pos (hanya angka).',
-                        ],
-                        'fields' => ['Tambah Supplier Baru', 'Nama & Kategori Supplier', 'No. Telp / WhatsApp (+62)', 'Alamat & Kode Pos (Angka)'],
-                    ],
-                    [
-                        'title' => 'Mengisi Field Wajib Legalitas (NIB, Nama Sesuai NIB, NPWP)',
-                        'detail' => 'Setiap supplier wajib dilengkapi nomor legalitas usaha resmi.',
-                        'sub_steps' => [
-                            'Ketik NIB (Nomor Induk Berusaha) dengan karakter angka saja.',
-                            'Isi Nama Sesuai NIB persis sesuai dokumen perizinan.',
-                            'Ketik NPWP supplier dengan karakter angka saja.',
-                        ],
-                        'fields' => ['NIB (Wajib Angka)', 'Nama Sesuai NIB (Wajib)', 'NPWP (Wajib Angka)'],
-                    ],
-                    [
-                        'title' => 'Mengisi Data Rekening Bank Supplier & Menyimpan',
-                        'detail' => 'Lengkapi informasi rekening pembayaran rekanan agar siap dipakai pada pengajuan/verifikasi PO.',
-                        'sub_steps' => [
-                            'Pilih Nama Bank dari dropdown daftar bank resmi.',
-                            'Masukkan Nomor Rekening dengan angka saja.',
-                            'Ketik Nama Pemilik Rekening sesuai buku tabungan/rekening koran.',
-                            'Klik Simpan untuk mendaftarkan supplier dan membentuk snapshot awal.',
-                        ],
-                        'fields' => ['Bank (Dropdown)', 'Nomor Rekening (Wajib Angka)', 'Nama Pemilik Rekening (Wajib)'],
-                    ],
-                    [
-                        'title' => 'Mengelola Status Aktif & Riwayat Perubahan Supplier',
-                        'detail' => 'Pantau perubahan data rekening atau kontak supplier secara historis tanpa kehilangan catatan transaksi lama.',
-                        'sub_steps' => [
-                            'Gunakan tombol status untuk mengaktifkan atau menonaktifkan sementara seorang supplier.',
-                            'Klik tombol "Riwayat" pada baris supplier untuk melihat seluruh snapshot perubahan sebelumnya.',
-                        ],
-                        'fields' => ['Status Aktif/Nonaktif', 'Tombol Riwayat'],
-                    ],
-                ],
-                'rules' => [
-                    'Kolom No. Telp, Kode Pos, NIB, NPWP, dan Nomor Rekening divalidasi ketat hanya menerima angka.',
-                    'NIB, Nama Sesuai NIB, NPWP, Bank, Nomor Rekening, dan Nama Pemilik Rekening wajib diisi.',
-                ],
-                'outputs' => 'Daftar Supplier valid yang muncul otomatis pada Verifikasi PO Keuangan dan form Penerimaan.',
-            ],
-            [
-                'number' => 5,
-                'slug' => 'panduan-manajemen-periode-operasional',
-                'code' => 'SYS-05',
-                'title' => 'Panduan Manajemen Periode Operasional SPPG',
-                'short_title' => 'Manajemen Periode Operasional',
-                'category' => 'Panduan Data Master',
-                'menu_path' => 'Data Master -> Periode',
-                'description' => 'Cara mengecek periode aktif lewat 5 tab filter, membuat periode baru sebelum H-1/H-0 berakhir, dan memahami keterkaitannya dengan filter & laporan mingguan.',
-                'target_route' => 'periode.index',
-                'target_label' => 'Buka Menu Periode',
-                'quick_links' => [
-                    ['label' => 'Menu Periode', 'route' => 'periode.index'],
-                ],
-                'role_access' => 'Administrator, Kepala SPPG, Staf Keuangan, Member',
-                'prerequisites' => [
-                    'Mengetahui nomor urut periode dan tanggal mulai hingga tanggal selesai operasional SPPG.',
-                ],
-                'overview' => 'Menu Data Master -> Periode mengatur periode operasional SPPG (biasanya siklus 14 hari). Periode menjadi dasar filter waktu di modul Gizi, Penerimaan, Keuangan, Residu, dan Laporan Mingguan.',
-                'steps' => [
-                    [
-                        'title' => 'Memantau & Memfilter Daftar Periode',
-                        'detail' => 'Gunakan 5 filter tab yang tersedia untuk memeriksa status seluruh periode pada unit SPPG Anda.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Data Master -> Periode.',
-                            'Klik tab filter: "Semua Periode", "Aktif Berjalan", "Penyesuaian", "Tampil di List", atau "Sembunyi di List".',
-                            'Periksa rentang Tanggal Mulai dan Tanggal Selesai periode yang sedang berjalan.',
-                        ],
-                        'fields' => ['Semua Periode / Aktif Berjalan', 'Penyesuaian', 'Tampil di List / Sembunyi di List'],
-                    ],
-                    [
-                        'title' => 'Menambahkan Periode Baru & Penyesuaian Periode Lampau',
-                        'detail' => 'Buat periode baru sebelum periode berjalan berakhir, atau atur penyesuaian awal bila SPPG pernah berjalan sebelum menggunakan aplikasi.',
-                        'sub_steps' => [
-                            'Klik tombol "Tambah Periode [Nomor]" (atau klik tombol Buat Periode Baru pada modal pengingat saat web dibuka).',
-                            'Masukkan Nomor Periode berikutnya, pilih Tanggal Mulai dan Tanggal Selesai, lalu atur opsi Penyesuaian atau Tampil di List kemudian simpan.',
-                            'Jika perlu mencatat periode lampau sebelum operasional di aplikasi, klik tombol "Penyesuaian Periode" -> lengkapi rentang tanggal -> klik "Simpan & Terapkan Penyesuaian".',
-                        ],
-                        'fields' => ['Tambah Periode', 'Penyesuaian Periode', 'Simpan & Terapkan Penyesuaian'],
-                    ],
-                ],
-                'rules' => [
-                    'Modal pengingat awal web muncul otomatis jika periode aktif tersisa <= 1 hari (H-1 / H-0 / lewat) dan periode berikutnya belum dibuat.',
-                    'Nama file PDF Laporan Mingguan otomatis mengikuti Nomor Periode serta rentang tanggal periode terkait.',
-                ],
-                'outputs' => 'Daftar periode terstruktur yang dipakai di seluruh filter PeriodDateFilterBar dan Laporan Mingguan.',
-            ],
-            [
-                'number' => 6,
-                'slug' => 'panduan-kas-bank-rekening-va-dan-saldo-awal',
-                'code' => 'SYS-06',
-                'title' => 'Panduan Kas & Bank (Rekening Virtual Account & Saldo Awal)',
-                'short_title' => 'Kas & Bank (Rekening VA & Saldo Awal)',
-                'category' => 'Panduan Data Master',
-                'menu_path' => 'Data Master -> Kas & Bank',
-                'description' => 'Panduan lengkap pengisian Rekening Virtual Account (VA) wajib SPPG (Jenis Bank, KCP, Nama Rekening, Nomor VA angka) serta pencatatan Saldo Awal Bank dan Petty Cash.',
-                'target_route' => 'kas-bank.index',
-                'target_label' => 'Buka Kas & Bank',
-                'quick_links' => [
-                    ['label' => 'Kas & Bank', 'route' => 'kas-bank.index'],
-                ],
-                'role_access' => 'Administrator, Staf Keuangan, Member',
-                'prerequisites' => [
-                    'Menyiapkan informasi Jenis Bank, Kantor Cabang (KCP), Nama Rekening atas nama SPPG, dan Nomor Virtual Account (VA).',
-                ],
-                'overview' => 'Menu Data Master -> Kas & Bank adalah satu menu tunggal untuk mengatur Rekening Bank (VA) resmi SPPG dan Saldo Awal pembukuan. Jika rekening VA wajib belum diisi, muncul badge "Wajib" di Sidebar serta kartu peringatan di modal awal web.',
-                'steps' => [
-                    [
-                        'title' => 'Mengisi Rekening Virtual Account (VA) SPPG (1 Rekening Per SPPG)',
-                        'detail' => 'Lengkapi 1 rekening Virtual Account resmi SPPG sebagai syarat wajib kelengkapan data master.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Data Master -> Kas & Bank.',
-                            'Klik tombol "Tambah Rekening Bank" (atau "Isi Rekening Bank Sekarang").',
-                            'Pilih "Jenis Bank" dari daftar bank (seragam dengan daftar bank pada menu Supplier).',
-                            'Isi "Kantor Cabang (KCP)" serta ketik "Nama Rekening (Atas Nama)" sesuai rekening resmi SPPG (kolom ini defaultnya kosong).',
-                            'Masukkan "Nomor Virtual Account (VA)" hanya berupa angka (contoh format: 9881234567890001), lalu klik "Tambah Rekening".',
-                            'Setelah rekening tersimpan, tombol tambah berubah menjadi "Ubah Rekening Bank" / tombol "Edit" dan "Hapus" pada kartu rekening (1 SPPG hanya memiliki 1 rekening).',
-                        ],
-                        'fields' => ['Jenis Bank (Wajib)', 'Kantor Cabang / KCP (Wajib)', 'Nama Rekening / Atas Nama (Wajib)', 'Nomor Virtual Account / VA (Wajib Angka)'],
-                    ],
-                    [
-                        'title' => 'Mengelola & Memperbarui Saldo Awal Kas dan Bank',
-                        'detail' => 'Catat saldo awal pembukaan kas dan bank pada tab/bagian Saldo Awal sebagai dasar saldo permulaan pembukuan Keuangan.',
-                        'sub_steps' => [
-                            'Buka bagian/tab "Saldo Awal" di halaman Kas & Bank, isi Tanggal Saldo Awal, Nominal Saldo Awal (Rp), dan Keterangan lalu klik "Tetapkan Saldo Awal" -> konfirmasi "Ya, Tetapkan Saldo Awal".',
-                            'Bila saldo awal sudah ditetapkan dan perlu dikoreksi, klik "Ubah Saldo Awal" -> perbarui angka -> klik "Simpan Perubahan" (atau gunakan opsi Tarik / Reset bila perlu mengatur ulang).',
-                            'Saldo awal langsung terhitung pada modul Keuangan (Transaksi, BKU, BP Bank, dan BP Petty Cash).',
-                        ],
-                        'fields' => ['Saldo Awal', 'Tetapkan Saldo Awal', 'Ubah Saldo Awal', 'Tarik / Reset Saldo Awal'],
-                    ],
-                ],
-                'rules' => [
-                    'Setiap unit SPPG hanya dapat mengisi 1 Rekening Bank (Virtual Account) resmi; gunakan Edit atau Hapus bila ingin mengganti data rekening.',
-                    'Seluruh kolom pengisian Rekening Bank (Jenis Bank, KCP, Nama Rekening, dan Nomor VA) wajib diisi.',
-                    'Nomor rekening konvensional telah dihapus; hanya menggunakan Nomor Virtual Account (VA) berisi angka.',
-                    'Badge peringatan "Wajib" di menu Kas & Bank otomatis hilang setelah rekening VA aktif tersimpan.',
-                ],
-                'outputs' => 'Rekening VA SPPG aktif (tanpa peringatan Wajib) dan posisi Saldo Awal kas/bank tercatat untuk pembukuan.',
-            ],
-            [
-                'number' => 7,
-                'slug' => 'panduan-penerimaan-bahan-baku-dan-barang-operasional',
-                'code' => 'SYS-07',
-                'title' => 'Panduan Penerimaan Bahan Baku & Barang Operasional (+ Tautan Publik)',
-                'short_title' => 'Penerimaan Bahan/Barang, Foto & Ekspor PDF',
-                'category' => 'Panduan Operasional & Gizi',
-                'menu_path' => 'Operasional -> Penerimaan',
-                'description' => 'Langkah detail mencatat penerimaan multi-item, mengunggah foto dokumentasi per barang (1-10 foto), mengaitkan WO, memakai link publik HP, dan unduh PDF A4 Landscape.',
-                'target_route' => 'penerimaan.index',
-                'target_label' => 'Buka Menu Penerimaan',
-                'quick_links' => [
-                    ['label' => 'Menu Penerimaan', 'route' => 'penerimaan.index'],
-                ],
-                'role_access' => 'Administrator, Petugas Penerimaan, Staf Gizi, Staf Keuangan, Member',
-                'prerequisites' => [
-                    'Data Supplier disarankan sudah terisi pada Data Master agar mudah dipilih.',
-                ],
-                'overview' => 'Menu Operasional -> Penerimaan menampilkan data kedatangan bahan baku dan barang operasional (default filter Hari Ini dalam zona waktu WITA). Mendukung penginputan banyak item sekaligus, foto dokumentasi langsung pada setiap item, form smartphone publik, serta laporan PDF harian.',
-                'steps' => [
-                    [
-                        'title' => 'Membuka Form & Mengisi Data Penerima, Waktu (WITA) & Work Order',
-                        'detail' => 'Mulai pencatatan setiap kali ada pengiriman barang dari pemasok ke gudang/dapur SPPG.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Operasional -> Penerimaan lalu klik tombol Catat Penerimaan Baru.',
-                            'Tentukan Hari/Tanggal dan Waktu Terima (otomatis mengacu zona waktu WITA).',
-                            'Pilih Supplier pengirim dari dropdown dan isi nama Petugas Penerima.',
-                            'Jika penerimaan ini terkait pengadaan Work Order tanggal tertentu, pilih Work Order pada dropdown kaitkan WO.',
-                        ],
-                        'fields' => ['Tanggal & Waktu Terima (WITA)', 'Supplier (Dropdown)', 'Petugas Penerima', 'Kaitkan Work Order (Opsional)'],
-                    ],
-                    [
-                        'title' => 'Mengisi Multi-Item Barang, Satuan Manual/List & Kondisi + Foto Per Item',
-                        'detail' => 'Setiap pengisian mendukung lebih dari 1 item sekaligus dengan bukti foto terpasang di masing-masing item.',
-                        'sub_steps' => [
-                            'Isi Nama Bahan/Barang, pilih Kategori (Bahan Baku atau Operasional), dan masukkan Jumlah serta Satuan (pilih dari daftar satuan seperti di Rancang Menu atau ketik satuan manual jika tidak tersedia).',
-                            'Pilih Kondisi Barang dari dropdown: Sesuai, Tidak Sesuai, Kurang, Sebagian Rusak, atau Semua Rusak.',
-                            'Pada bagian foto di dalam kartu barang tersebut, ambil foto langsung lewat kamera atau pilih dari galeri (wajib minimal 1 foto, maksimal 10 foto per barang; dikompresi otomatis).',
-                            'Klik "Tambah Barang" / "Tambah Barang Lainnya" untuk menambah baris item kedua dan seterusnya, lalu klik Simpan.',
-                        ],
-                        'fields' => ['Kategori (Bahan Baku / Operasional)', 'Jumlah & Satuan (Dropdown / Manual)', 'Kondisi Barang (5 Pilihan)', 'Foto Per Barang (1-10 Foto)', 'Tambah Barang Lainnya'],
-                    ],
-                    [
-                        'title' => 'Menangani Peringatan Tutup Modal, Lihat Detail & Edit Foto',
-                        'detail' => 'Form dilengkapi pengaman pengisian serta pemisahan tegas antara tampilan baca dan edit foto.',
-                        'sub_steps' => [
-                            'Bila modal atau tab tidak sengaja tersilang saat ada isian belum disimpan, modal peringatan akan menahan agar Anda dapat memilih Lanjut Mengisi atau Keluar.',
-                            'Pada daftar tersimpan, klik tombol Lihat untuk meninjau detail barang dan preview foto (hanya lihat).',
-                            'Untuk menambah atau menghapus foto dokumentasi sesudah disimpan, buka tombol Edit pada item terkait.',
-                        ],
-                        'fields' => ['Modal Peringatan Tutup Tidak Sengaja', 'Lihat (Read-Only)', 'Edit (Tambah/Hapus Foto)'],
-                    ],
-                    [
-                        'title' => 'Membagikan Tautan Publik Form Lapor Penerimaan (/lapor-penerimaan)',
-                        'detail' => 'Permudah petugas penerima barang menginput langsung lewat HP tanpa perlu login dashboard.',
-                        'sub_steps' => [
-                            'Klik "Salin Link" pada panel Tautan Publik di halaman Penerimaan dan kirimkan ke petugas penerima.',
-                            'Petugas membuka link tersebut di HP, mengisi item + foto langsung (1-10 foto), lalu kirim.',
-                            'Di bagian bawah form publik, Riwayat Penerimaan tersembunyi secara default; klik tombol tampilkan riwayat untuk melihat data sekaligus foto dokumentasinya.',
-                        ],
-                        'fields' => ['Salin Link Lapor Penerimaan', 'Opsi Tampilkan/Sembunyikan Riwayat Publik'],
-                    ],
-                    [
-                        'title' => 'Mengunduh Laporan PDF Harian (A4 Landscape)',
-                        'detail' => 'Ekspor dokumen laporan penerimaan resmi per tanggal tunggal siap tanda tangan.',
-                        'sub_steps' => [
-                            'Filter rentang/periode hanya untuk melihat daftar di tabel. Untuk unduh PDF, pilih tanggal tunggal pada kolom tanggal.',
-                            'Klik tombol "Unduh PDF (A4)".',
-                            'Sistem menghasilkan file bernama Laporan Penerimaan Pengadaan DD-MM-YYYY.pdf (A4 Landscape) berisi kop BGN & Yayasan, kolom Hari/Tanggal & Waktu WITA di tiap baris, foto besar mengisi tabel, kesimpulan di akhir, dan TTD Pengawas Keuangan, Pengawas Gizi, Koordinator Lapangan, dan Kepala SPPG.',
-                        ],
-                        'fields' => ['Unduh PDF (A4)', 'Format File: Laporan Penerimaan Pengadaan DD-MM-YYYY.pdf'],
-                    ],
-                ],
-                'rules' => [
-                    'Minimal 1 foto dan maksimal 10 foto dokumentasi pada setiap baris item penerimaan.',
-                    'Unduh PDF hanya berlaku untuk 1 tanggal tunggal (tidak menggabungkan rentang beberapa hari dalam satu file).',
-                ],
-                'outputs' => 'Arsip pengadaan penerimaan lengkap dengan foto per item, tautan lapor lapangan HP, dan PDF A4 Landscape WITA.',
-            ],
-            [
-                'number' => 8,
-                'slug' => 'panduan-gizi-database-pangan-analisa-pm-resep-kalender',
-                'code' => 'SYS-08',
-                'title' => 'Panduan Modul Gizi: Database Pangan, Analisa PM, Resep & Kalender Menu',
-                'short_title' => 'Database Pangan, Analisa PM, Resep & Kalender Menu',
-                'category' => 'Panduan Operasional & Gizi',
-                'menu_path' => 'Operasional -> Gizi',
-                'description' => 'Panduan bertahap menelusuri komposisi zat gizi di Database Pangan, menghitung target kecukupan gizi di Analisa PM, menyimpan Resep Makanan, dan memantau Kalender Menu.',
-                'target_route' => 'gizi.database-pangan',
-                'target_label' => 'Buka Database Pangan',
-                'quick_links' => [
-                    ['label' => 'Database Pangan', 'route' => 'gizi.database-pangan'],
-                    ['label' => 'Analisa PM', 'route' => 'gizi.analisa-pm'],
-                    ['label' => 'Kalender Menu', 'route' => 'gizi.kalender-menu'],
-                    ['label' => 'Resep Makanan', 'route' => 'gizi.resep-makanan'],
-                ],
-                'role_access' => 'Administrator, Staf Gizi, Kepala SPPG, Member',
-                'prerequisites' => [
-                    'Daftar KPM pada Data Master sudah terisi agar Analisa PM menghitung target AKG secara akurat.',
-                ],
-                'overview' => 'Sub-menu pendukung di dalam menu Gizi membantu ahli gizi menyiapkan referensi komposisi bahan pangan, memetakan target kecukupan gizi tiap sasaran, mendokumentasikan resep standar, dan memantau kalender siklus menu.',
-                'steps' => [
-                    [
-                        'title' => 'Menelusuri Nilai Gizi di Database Pangan',
-                        'detail' => 'Gunakan tabel pangan terintegrasi untuk mengecek kandungan gizi per 100 gram bahan makanan.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Operasional -> Gizi -> Database Pangan.',
-                            'Pilih sumber dataset yang diinginkan: TKPI 2020, NutriSurvey (.fta seperti indo.fta), CSV, atau pencarian online FatSecret.',
-                            'Ketik nama bahan pangan di kotak pencarian untuk melihat angka Energi (kkal), Protein, Lemak, Karbohidrat, dan Serat.',
-                        ],
-                        'fields' => ['Dataset TKPI / NutriSurvey .fta / FatSecret', 'Pencarian Bahan Pangan'],
-                    ],
-                    [
-                        'title' => 'Memeriksa Target Gizi Sasaran pada Analisa PM',
-                        'detail' => 'Lihat kebutuhan angka kecukupan gizi harian berdasarkan rincian kelompok KPM aktif.',
-                        'sub_steps' => [
-                            'Buka Gizi -> Analisa PM.',
-                            'Periksa total Penerima Manfaat yang dibagi menjadi kelompok Porsi Kecil dan Porsi Besar.',
-                            'Cocokkan acuan standar AKG tiap jenjang agar komposisi menu harian memenuhi target.',
-                        ],
-                        'fields' => ['Ringkasan Porsi Kecil vs Porsi Besar', 'Rujukan Standar AKG'],
-                    ],
-                    [
-                        'title' => 'Menyusun & Mengelola Koleksi Resep Makanan',
-                        'detail' => 'Simpan resep sub-menu atau satu paket menu lengkap agar bisa langsung dimuat saat merancang menu harian.',
-                        'sub_steps' => [
-                            'Buka Gizi -> Resep Makanan.',
-                            'Filter berdasarkan tipe ("Sub-Menu" atau "Paket Lengkap") dan kategori resep.',
-                            'Buat atau sunting resep baru, lalu gunakan tombol terapkan untuk memasukkannya ke form Rancang Menu.',
-                        ],
-                        'fields' => ['Filter Tipe (Sub-Menu / Paket Menu)', 'Tambah / Edit / Terapkan Resep'],
-                    ],
-                    [
-                        'title' => 'Memantau Siklus Jadwal pada Kalender Menu',
-                        'detail' => 'Pantau kesiapan menu sepanjang periode pada tampilan kalender.',
-                        'sub_steps' => [
-                            'Buka Gizi -> Kalender Menu dan pilih Periode yang ingin dipantau.',
-                            'Tinjau status Work Order dan nama menu pada setiap sel tanggal kalender.',
-                            'Klik item tanggal jika ingin langsung membuka atau menyunting Work Order di Rancang Menu.',
-                        ],
-                        'fields' => ['Filter Periode Kalender', 'Status Menu Per Tanggal'],
-                    ],
-                ],
-                'rules' => [
-                    'Setiap tanggal distribusi hanya boleh memiliki 1 Work Order menu.',
-                    'Resep juga bisa disimpan langsung dari Langkah 2 saat menyusun bahan pangan di Rancang Menu.',
-                ],
-                'outputs' => 'Referensi gizi bahan akurat, acuan AKG sasaran, pustaka resep siap pakai ulang, dan visualisasi Kalender Menu.',
-            ],
-            [
-                'number' => 9,
-                'slug' => 'panduan-rancang-menu-otomatis-manual-dan-work-order',
-                'code' => 'SYS-09',
-                'title' => 'Panduan Rancang Menu (Otomatis & Manual), Daftar Menu & Work Order',
-                'short_title' => 'Rancang Menu Otomatis/Manual & Work Order',
-                'category' => 'Panduan Operasional & Gizi',
-                'menu_path' => 'Operasional -> Gizi -> Rancang Menu (Otomatis / Manual)',
-                'description' => 'Langkah terurut menyusun Work Order produksi harian: Rancang Menu Otomatis (4 langkah lengkap hingga ajukan PO ke Keuangan) maupun Mode Manual serta Daftar Menu.',
-                'target_route' => 'gizi.rancang-menu-otomatis',
-                'target_label' => 'Buka Rancang Menu Otomatis',
-                'quick_links' => [
-                    ['label' => 'Daftar Menu', 'route' => 'gizi.daftar-menu'],
-                    ['label' => 'Rancang Menu Otomatis', 'route' => 'gizi.rancang-menu-otomatis'],
-                    ['label' => 'Rancang Menu Manual', 'route' => 'gizi.rancang-menu-manual'],
-                    ['label' => 'Buat Work Order', 'route' => 'work-order.buat'],
-                    ['label' => 'Daftar Work Order', 'route' => 'work-order.daftar'],
-                ],
-                'role_access' => 'Administrator, Staf Gizi, Kepala SPPG, Member',
-                'prerequisites' => [
-                    'Periode operasional dan Daftar KPM aktif sudah terisi.',
-                    'Survei Harga Pasar di modul Keuangan disarankan terisi untuk perhitungan estimasi biaya bahan.',
-                ],
-                'overview' => 'Menu Gizi -> Rancang Menu merupakan inti perencanaan produksi harian SPPG. Mode Otomatis membimbing Anda dalam 4 tab terurut (Perencanaan Produksi, Formula Makanan, Catatan Kerja Tim, Review & Pengajuan), sedangkan Mode Manual menyediakan 2 tab mandiri (Perencanaan Produksi & Formula Makanan). Seluruh WO tersimpan juga terpantau pada menu Daftar Work Order dan Daftar Menu.',
-                'steps' => [
-                    [
-                        'title' => 'Memilih Mode Otomatis vs Manual & Menentukan Tanggal WO',
-                        'detail' => 'Buka Rancang Menu (atau klik tombol Buat Work Order di Sidebar bawah) lalu tentukan tanggal produksi.',
-                        'sub_steps' => [
-                            'Pilih Gizi -> Rancang Menu -> Otomatis untuk kalkulasi gramasi bahan & pengajuan PO terintegrasi, atau pilih Manual untuk pengisian formula AKG mandiri.',
-                            'Pilih Work Order Draft yang ingin dilanjutkan, atau pilih Tanggal Distribusi baru yang belum memiliki WO (aturan mutlak: 1 tanggal hanya 1 WO).',
-                            'Untuk melihat atau membuka kembali WO yang sudah ada, Anda juga dapat memakai Sidebar -> Daftar Work Order atau Gizi -> Daftar Menu.',
-                        ],
-                        'fields' => ['Mode Otomatis / Manual', 'Tanggal Distribusi (Unik 1 WO/Hari)', 'Daftar Work Order'],
-                    ],
-                    [
-                        'title' => 'Langkah 1 (Perencanaan Produksi): Identitas Menu, Alergi, KPM, Tambahan & Jadwal',
-                        'detail' => 'Lengkapi perencanaan produksi pada tab "Perencanaan Produksi".',
-                        'sub_steps' => [
-                            'Ketik Nama Menu Aktif serta daftar Sub Menu (nasi, lauk hewani, lauk nabati, sayur, buah) dan tambahkan Sub Menu Alergi untuk KPM yang memiliki pantangan.',
-                            'Periksa daftar kelompok KPM penerima pada tanggal tersebut (aktifkan/nonaktifkan bila ada sekolah libur).',
-                            'Isi seluruh kolom Porsi Tambahan (Uji Organoleptik, Sampel, dan Buffer Produksi — wajib diisi angka, masukkan 0 jika tidak ada).',
-                            'Sesuaikan jam Jadwal Operasional (Persiapan, Pengolahan Sesi 1/2, Pemorsian, Distribusi, Pengambilan & Pencucian Ompreng), lalu klik "Simpan Draft" atau lanjut ke langkah berikutnya.',
-                        ],
-                        'fields' => ['Tab Perencanaan Produksi', 'Nama Menu & Sub Menu Alergi', 'Checklist KPM Penerima', 'Porsi Tambahan (Organoleptik, Sampel, Buffer)', 'Simpan Draft'],
-                    ],
-                    [
-                        'title' => 'Langkah 2 (Formula Makanan): Menyusun Bahan Pangan & Memeriksa Kecukupan AKG',
-                        'detail' => 'Rancang kebutuhan bahan pangan per porsi atau isi nilai gizi secara mandiri pada tab "Formula Makanan".',
-                        'sub_steps' => [
-                            'Pada Mode Otomatis (tab "Formula Makanan"): tambahkan bahan makanan per sub-menu dari Database Pangan atau klik tombol Muat Resep untuk mengambil dari Koleksi Resep, lalu simpan sementara via "Simpan Draft Formula".',
-                            'Periksa kalkulasi otomatis kebutuhan berat (Kg/gram) serta bandingkan kecukupan gizinya terhadap standar AKG Porsi Kecil & Porsi Besar.',
-                            'Pada Mode Manual: klik "Lanjut ke Formula Makanan" dan input rincian nilai AKG Porsi Kecil, Porsi Besar, dan Alergi secara langsung.',
-                        ],
-                        'fields' => ['Tab Formula Makanan', 'Muat Resep Tersimpan', 'Simpan Draft Formula', 'Kalkulasi Gramasi & AKG'],
-                    ],
-                    [
-                        'title' => 'Langkah 3 (Catatan Kerja Tim): Melengkapi Instruksi Dapur',
-                        'detail' => 'Tambahkan instruksi teknis pengolahan untuk tim dapur pada Mode Otomatis sebelum pengajuan PO.',
-                        'sub_steps' => [
-                            'Masuk ke tab "Catatan Kerja Tim" (Langkah 3) pada Mode Otomatis.',
-                            'Isi catatan teknik pemasakan, pembagian sesi, atau instruksi pengemasan bagi juru masak.',
-                            'Klik "Simpan Draft Catatan Tim" bila ingin menyimpan sementara, lalu lanjut ke Langkah 4 ("Review & Pengajuan").',
-                        ],
-                        'fields' => ['Tab Catatan Kerja Tim', 'Simpan Draft Catatan Tim'],
-                    ],
-                    [
-                        'title' => 'Langkah 4 (Review & Pengajuan): Simpan Draft, Ajukan ke Keuangan & Kembali ke Laporan Harian',
-                        'detail' => 'Finalisasi Work Order pada tab "Review & Pengajuan" (Mode Otomatis) atau simpan langsung pada Mode Manual.',
-                        'sub_steps' => [
-                            'Di tab "Review & Pengajuan" Mode Otomatis, klik "Simpan sebagai Draft" (status Draft) atau klik "Ajukan ke Keuangan" untuk menerbitkan PO belanja bahan.',
-                            'Di Mode Manual, klik tombol "Simpan Work Order" pada bagian bawah tab Formula Makanan.',
-                            'Jika Anda masuk dari halaman Laporan Harian ("Edit via Rancang Menu"), setelah menyimpan akhir sistem otomatis mengembalikan Anda ke Laporan Harian tanggal terkait (tersedia pula tombol "Kembali ke Laporan Harian" di bagian atas).',
-                        ],
-                        'fields' => ['Tab Review & Pengajuan', 'Simpan sebagai Draft', 'Ajukan ke Keuangan', 'Simpan Work Order (Manual)', 'Kembali ke Laporan Harian'],
-                    ],
-                ],
-                'rules' => [
-                    'Semua field Porsi Tambahan (Uji Organoleptik, Sampel, Buffer) wajib terisi angka (isi 0 jika nihil).',
-                    'Sistem menahan perpindahan halaman/tombol Back dengan modal konfirmasi bila terdapat perubahan yang belum disimpan.',
-                ],
-                'outputs' => 'Work Order harian berstatus Draft atau Diajukan ke Keuangan (PO), daftar rincian belanja bahan, dan sumber data Laporan Harian & Label.',
-            ],
-            [
-                'number' => 10,
-                'slug' => 'panduan-keuangan-persetujuan-penyesuaian-rab-survei-harga',
-                'code' => 'SYS-10',
-                'title' => 'Panduan Keuangan: Persetujuan PO, Penyesuaian, RAB & Survei Harga',
-                'short_title' => 'Persetujuan PO, Penyesuaian, RAB & Survei Harga',
-                'category' => 'Panduan Keuangan & Pengadaan',
-                'menu_path' => 'Operasional -> Keuangan -> Persetujuan / Penyesuaian / RAB',
-                'description' => 'Panduan terarah memverifikasi PO pengadaan dari tim Gizi, menetapkan supplier dan harga aktual, mencatat Penyesuaian, menyusun RAB, dan memperbarui Survei Harga Pasar.',
-                'target_route' => 'keuangan.persetujuan',
-                'target_label' => 'Buka Persetujuan Keuangan',
-                'quick_links' => [
-                    ['label' => 'Persetujuan (Verifikasi PO)', 'route' => 'keuangan.persetujuan'],
-                    ['label' => 'Penyesuaian', 'route' => 'keuangan.penyesuaian'],
-                    ['label' => 'RAB', 'route' => 'keuangan.rab'],
-                    ['label' => 'Survei Harga Pasar', 'route' => 'keuangan.survei-harga-pasar'],
-                ],
-                'role_access' => 'Administrator, Kepala SPPG, Staf Keuangan, Member',
-                'prerequisites' => [
-                    'Rekening VA pada Kas & Bank dan Daftar Supplier sudah terdaftar.',
-                    'Work Order / PO sudah diajukan oleh tim Gizi.',
-                ],
-                'overview' => 'Kelompok fitur perencanaan & verifikasi di modul Keuangan menangani persetujuan belanja bahan pangan (PO), penyesuaian saldo/anggaran, penyusunan Rencana Anggaran Biaya (RAB), serta pengelolaan daftar Survei Harga Pasar.',
-                'steps' => [
-                    [
-                        'title' => 'Memeriksa & Memverifikasi Purchase Order (Menu Persetujuan)',
-                        'detail' => 'Tinjau seluruh PO yang diajukan dari Rancang Menu Gizi dan tentukan pemasoknya.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Operasional -> Keuangan -> Persetujuan.',
-                            'Pilih PO harian yang berstatus menunggu verifikasi untuk melihat daftar kebutuhan bahan baku (qty Kg/satuan dan harga master).',
-                            'Tentukan Supplier rekanan untuk setiap item bahan dari daftar Data Master Supplier dan sesuaikan Harga Aktual bila berbeda dari harga estimasi.',
-                            'Klik Verifikasi / Setujui PO agar pengadaan resmi tervalidasi.',
-                        ],
-                        'fields' => ['Daftar PO Masuk', 'Dropdown Supplier per Item', 'Harga Aktual', 'Verifikasi PO'],
-                    ],
-                    [
-                        'title' => 'Mencatat Penyesuaian Saldo atau Anggaran',
-                        'detail' => 'Gunakan menu Penyesuaian apabila ada selisih pembukuan atau koreksi nominal periode.',
-                        'sub_steps' => [
-                            'Buka Keuangan -> Penyesuaian.',
-                            'Klik Tambah Penyesuaian, isi tanggal, jenis penyesuaian, nominal, dan keterangannya lalu simpan.',
-                        ],
-                        'fields' => ['Tambah / Edit Penyesuaian', 'Nominal & Keterangan'],
-                    ],
-                    [
-                        'title' => 'Menyusun Rencana Anggaran Biaya (RAB)',
-                        'detail' => 'Kelola rincian pos anggaran operasional SPPG sesuai alokasi periode.',
-                        'sub_steps' => [
-                            'Buka Keuangan -> RAB.',
-                            'Pilih periode yang akan disusun, tambahkan item rincian RAB per kategori (Bahan Baku, Operasional, Fasilitas/Insentif), lalu simpan.',
-                        ],
-                        'fields' => ['Tab RAB', 'Tambah Item RAB'],
-                    ],
-                    [
-                        'title' => 'Memperbarui Survei Harga Pasar Lokal',
-                        'detail' => 'Jaga kesesuaian harga bahan baku di pasar lokal agar perhitungan biaya tim Gizi tetap akurat.',
-                        'sub_steps' => [
-                            'Buka URL /keuangan/survei-harga-pasar.',
-                            'Tambahkan atau perbarui harga satuan per Kg/Liter komoditas pangan sesuai hasil survei pasar terbaru.',
-                        ],
-                        'fields' => ['Nama Bahan / Komoditas', 'Harga Pasar Terbaru'],
-                    ],
-                ],
-                'rules' => [
-                    'Hanya supplier aktif pada Data Master Supplier yang disarankan ditautkan saat verifikasi PO.',
-                    'Harga di Survei Harga Pasar langsung menjadi acuan harga master pada Rancang Menu Gizi.',
-                ],
-                'outputs' => 'PO pengadaan terverifikasi beserta supplier terpilih, log penyesuaian kas, RAB periode, dan database harga pasar terkini.',
-            ],
-            [
-                'number' => 11,
-                'slug' => 'panduan-keuangan-pembelanjaan-transaksi-dan-pembukuan',
-                'code' => 'SYS-11',
-                'title' => 'Panduan Keuangan: Pembelanjaan, Transaksi, BKU, LPA, SPTJ, BAPSD & Stok',
-                'short_title' => 'Pembelanjaan, Transaksi & Pembukuan Keuangan',
-                'category' => 'Panduan Keuangan & Pengadaan',
-                'menu_path' => 'Operasional -> Keuangan -> Pembelanjaan / Transaksi',
-                'description' => 'Panduan langkah demi langkah mencatat Pembelanjaan (Bahan Baku, Operasional, Insentif Fasilitas), Transaksi harian/batch, serta melihat buku BKU, BP Bank/Petty Cash, LPA, SPTJ, BAPSD & Stok.',
-                'target_route' => 'keuangan.transaksi',
-                'target_label' => 'Buka Transaksi Keuangan',
-                'quick_links' => [
-                    ['label' => 'Pembelanjaan Bahan Baku', 'route' => 'keuangan.bp-bahan-baku'],
-                    ['label' => 'Pembelanjaan Operasional', 'route' => 'keuangan.bp-operasional'],
-                    ['label' => 'Pembelanjaan Insentif Fasilitas', 'route' => 'keuangan.bp-fasilitas'],
-                    ['label' => 'Transaksi', 'route' => 'keuangan.transaksi'],
-                    ['label' => 'BKU', 'route' => 'keuangan.bku'],
-                    ['label' => 'LPA', 'route' => 'keuangan.lpa'],
-                ],
-                'role_access' => 'Administrator, Kepala SPPG, Staf Keuangan, Member',
-                'prerequisites' => [
-                    'Rekening VA dan Saldo Awal pada Data Master -> Kas & Bank sudah terisi.',
-                ],
-                'overview' => 'Sub-menu Pembelanjaan dan Transaksi mencatat seluruh arus kas masuk/keluar aktual SPPG yang secara otomatis menyusun Buku Kas Umum (BKU), Buku Pembantu (Bank, Petty Cash, Bahan Baku, Operasional, Insentif Fasilitas), hingga dokumen pertanggungjawaban LPA, SPTJ, BAPSD, dan Stok.',
-                'steps' => [
-                    [
-                        'title' => 'Mengelola Buku Pembantu Pembelanjaan (3 Pos Kategori)',
-                        'detail' => 'Pantau dan catat pengeluaran pembelanjaan berdasarkan 3 kelompok pos belanja SPPG.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Keuangan -> Pembelanjaan.',
-                            'Pilih sub-menu "Bahan Baku" untuk belanja bahan pangan produksi.',
-                            'Pilih sub-menu "Operasional" untuk pengeluaran listrik, air, gas, kemasan, ATK, atau kebersihan.',
-                            'Pilih sub-menu "Insentif Fasilitas" untuk biaya sewa/insentif fasilitas operasional SPPG.',
-                        ],
-                        'fields' => ['Bahan Baku', 'Operasional', 'Insentif Fasilitas'],
-                    ],
-                    [
-                        'title' => 'Mencatat Transaksi Kas & Bank (Satuan atau Batch)',
-                        'detail' => 'Masukkan mutasi uang masuk dan keluar harian lengkap dengan bukti lampiran transaksi.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Keuangan -> Transaksi.',
-                            'Klik Tambah Transaksi untuk input satuan, atau pilih mode Input Batch untuk memasukkan banyak baris pengeluaran sekaligus.',
-                            'Pilih akun/kategori pos, isi tanggal, nominal, keterangan, dan unggah foto bukti kwitansi bila ada.',
-                            'Gunakan kontrol status untuk memperbarui status verifikasi/persetujuan transaksi.',
-                        ],
-                        'fields' => ['Tambah Transaksi', 'Input Batch', 'Bukti Kwitansi', 'Status Transaksi'],
-                    ],
-                    [
-                        'title' => 'Membuka Buku Pembukuan & Mengekspor Laporan Pertanggungjawaban',
-                        'detail' => 'Tinjau seluruh buku pembukuan dan cetak dokumen pertanggungjawaban resmi SPPG.',
-                        'sub_steps' => [
-                            'Akses tab pembukuan pada modul Keuangan: BKU, BP Bank, BP Petty Cash, Stok Bahan, serta Laporan Harian/Periodik.',
-                            'Buka LPA (Laporan Pertanggungjawaban Anggaran), SPTJ (Surat Pernyataan Tanggung Jawab), dan BAPSD untuk memeriksa ringkasan final periode.',
-                            'Gunakan tombol ekspor (PDF/Excel/Word) untuk mengunduh laporan berkop resmi.',
-                        ],
-                        'fields' => ['BKU / BP Bank / BP Petty Cash', 'LPA / SPTJ / BAPSD', 'Stok Bahan', 'Ekspor Dokumen'],
-                    ],
-                ],
-                'rules' => [
-                    'Pastikan slot logo kop surat kiri dan kanan pada Aset Digital sudah terisi sebelum mengekspor dokumen pertanggungjawaban.',
-                    'Apabila slot logo wajib masih kosong, muncul modal konfirmasi di tengah layar untuk melengkapi logo dulu atau lanjut ekspor tanpa logo.',
-                ],
-                'outputs' => 'Buku Kas Umum (BKU), Buku Pembantu lengkap, pantauan stok bahan, dan arsip dokumen LPA, SPTJ, dan BAPSD.',
-            ],
-            [
-                'number' => 12,
-                'slug' => 'panduan-laporan-harian-mingguan-dan-audit-foto',
-                'code' => 'SYS-12',
-                'title' => 'Panduan Laporan Harian, Audit Kelengkapan Foto & Laporan Mingguan PDF',
-                'short_title' => 'Laporan Harian, Audit Foto & Laporan Mingguan',
-                'category' => 'Panduan Pelaporan, Label & Keamanan',
-                'menu_path' => 'Operasional -> Laporan',
-                'description' => 'Langkah detail mengecek panel peringatan 4 foto Laporan Harian, mengedit redaksi melalui Rancang Menu dan kembali otomatis ke tanggal terkait, serta unduh PDF Laporan Mingguan.',
-                'target_route' => 'laporan.laporan-harian',
-                'target_label' => 'Buka Laporan Harian',
-                'quick_links' => [
-                    ['label' => 'Laporan Harian', 'route' => 'laporan.laporan-harian'],
-                    ['label' => 'Laporan Mingguan', 'route' => 'laporan.laporan-mingguan'],
-                ],
-                'role_access' => 'Semua Pengguna Operasional',
-                'prerequisites' => [
-                    'Work Order / Rancang Menu pada tanggal atau periode yang dilaporkan sudah dibuat.',
-                ],
-                'overview' => 'Menu Operasional -> Laporan terbagi menjadi Laporan Harian (Lintas Sektor) dan Laporan Mingguan. Sistem secara otomatis menghitung kelengkapan dokumentasi foto harian (wajib 4 foto per tanggal pada periode aktif) dan menandai badge jumlah tanggal yang kurang pada Sidebar.',
-                'steps' => [
-                    [
-                        'title' => 'Memeriksa & Menindaklanjuti Peringatan Dokumentasi Foto',
-                        'detail' => 'Identifikasi tanggal mana saja yang belum memiliki 4 foto dokumentasi kegiatan SPPG.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Operasional -> Laporan -> Laporan Harian.',
-                            'Lihat banner "Perhatian: Terdapat X Tanggal Dokumentasi Belum Terpenuhi" di bagian atas (default menampilkan periode aktif sampai hari ini; tersedia tombol untuk menampilkan seluruh periode lampau).',
-                            'Klik langsung pil tanggal bertanda "0/4 Kosong" atau "Kurang" pada banner peringatan untuk melompat ke tanggal tersebut.',
-                        ],
-                        'fields' => ['Banner Peringatan Dokumentasi', 'Toggle Periode Aktif / Semua Periode', 'Pil Tanggal Lompat Cepat'],
-                    ],
-                    [
-                        'title' => 'Mengunggah & Melengkapi 4 Foto Dokumentasi Harian',
-                        'detail' => 'Lengkapi foto dokumentasi kegiatan harian agar audit kelengkapan menjadi 4/4 terpenuhi.',
-                        'sub_steps' => [
-                            'Gulir ke panel Dokumentasi Foto pada tanggal terpilih.',
-                            'Unggah foto kegiatan dapur/distribusi (sistem mendukung kompresi otomatis untuk memperkecil ukuran berkas).',
-                            'Pastikan seluruh 4 slot foto terisi sehingga badge peringatan pada tanggal tersebut hilang.',
-                        ],
-                        'fields' => ['Panel Dokumentasi Foto (4 Foto)', 'Kompresi Foto Otomatis'],
-                    ],
-                    [
-                        'title' => 'Menyalin Narasi & Mengedit Data Menu Melalui Rancang Menu',
-                        'detail' => 'Redaksi laporan harian diambil langsung dari Work Order agar selalu seragam dengan data Gizi.',
-                        'sub_steps' => [
-                            'Pilih tampilan tab "Narasi" atau "Visual" sesuai kebutuhan laporan.',
-                            'Klik "Salin Narasi" (untuk langsung ditempel ke WhatsApp/grup lintas sektor) atau "Unduh File .txt", serta klik "Salin Foto" jika ingin menyalin foto.',
-                            'Jika ada bagian menu, porsi, atau jam yang perlu diperbaiki, klik tombol "Edit via Rancang Menu". Setelah selesai menyimpan perubahan di Rancang Menu, sistem otomatis membawa Anda kembali ke Laporan Harian pada tanggal tersebut.',
-                        ],
-                        'fields' => ['Tab Narasi / Visual', 'Salin Narasi & Unduh .txt', 'Edit via Rancang Menu'],
-                    ],
-                    [
-                        'title' => 'Menyusun & Mengunduh Laporan Mingguan PDF',
-                        'detail' => 'Cetak rekap laporan mingguan lengkap satu periode ke dalam satu file PDF.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Operasional -> Laporan -> Laporan Mingguan dan pilih periode yang diinginkan.',
-                            'Tinjau dan lengkapi isi pada 4 tab: Ringkasan, Kendala, Naskah, dan Preview.',
-                            'Klik tombol "Download PDF" / "Unduh PDF". File akan terunduh dengan format nama resmi: Laporan Mingguan Periode [Nomor] ([Tanggal Mulai] - [Tanggal Selesai]).pdf.',
-                        ],
-                        'fields' => ['4 Tab Laporan Mingguan', 'Download PDF / Unduh PDF'],
-                    ],
-                ],
-                'rules' => [
-                    'Badge peringatan merah pada menu Laporan di Sidebar dan modal pengingat awal web hanya menghitung tanggal belum lengkap pada periode aktif berjalan sampai hari ini.',
-                    'Redaksi teks Laporan Harian tidak dapat diedit bebas di tempat melainkan disunting via Work Order di Rancang Menu.',
-                ],
-                'outputs' => 'Narasi laporan lintas sektor siap kirim, arsip 4 foto dokumentasi per hari, dan file PDF Laporan Mingguan per periode.',
-            ],
-            [
-                'number' => 13,
-                'slug' => 'panduan-pembuatan-dan-cetak-label-kemasan',
-                'code' => 'SYS-13',
-                'title' => 'Panduan Generator & Cetak Label Kemasan Paket Makanan',
-                'short_title' => 'Generator & Cetak Label Kemasan (90x60 mm)',
-                'category' => 'Panduan Pelaporan, Label & Keamanan',
-                'menu_path' => 'Operasional -> Label',
-                'description' => 'Panduan step-by-step memilih Work Order, beralih tab Normal/Alergi/Tambahan, membuka opsi tampil/sembunyi blok label, hingga mencetak stiker ukuran 90x60 mm.',
-                'target_route' => 'label.index',
-                'target_label' => 'Buka Menu Label',
-                'quick_links' => [
-                    ['label' => 'Menu Label', 'route' => 'label.index'],
-                ],
-                'role_access' => 'Administrator, Staf Gizi, Member',
-                'prerequisites' => [
-                    'Work Order pada tanggal distribusi sudah dibuat dan slot logo label pada Aset Digital disarankan sudah diisi.',
-                ],
-                'overview' => 'Menu Operasional -> Label menyusun dan mencetak stiker label kemasan paket makanan ukuran stiker standar 90mm x 60mm yang memuat nama menu, tanggal, sasaran penerima, kontak pengaduan, dan peringatan alergen.',
-                'steps' => [
-                    [
-                        'title' => 'Memilih Sumber Data Work Order & Template Desain',
-                        'detail' => 'Tentukan jadwal produksi Work Order dan desain template label yang akan dicetak.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Operasional -> Label.',
-                            'Pilih Work Order / tanggal distribusi pada panel sumber data (atau gunakan isian manual bila perlu).',
-                            'Pilih Template 01 atau Template 02 sesuai format stiker label yang digunakan SPPG Anda.',
-                        ],
-                        'fields' => ['Pilihan Work Order', 'Template 01 / Template 02'],
-                    ],
-                    [
-                        'title' => 'Mengatur Bagian Opsional (Tampilkan / Sembunyikan)',
-                        'detail' => 'Secara default, 6 panel pengaturan lanjutan disembunyikan agar tampilan ringkas. Buka hanya bagian yang perlu disesuaikan.',
-                        'sub_steps' => [
-                            'Klik tombol Tampilkan pada bagian yang dibutuhkan: "Area Perekat Label", "Kontak Pengaduan", atau "Kustomisasi Warna Bagian".',
-                            'Untuk mengatur target distribusi stiker, buka panel "Sasaran Alergen", "Sasaran Kelompok PM", atau "Cadangan Label (Antisipasi Kerusakan)" guna menambah jumlah cadangan stiker.',
-                        ],
-                        'fields' => ['Area Perekat Label', 'Kontak Pengaduan', 'Kustomisasi Warna Bagian', 'Sasaran Alergen', 'Sasaran Kelompok PM', 'Cadangan Label'],
-                    ],
-                    [
-                        'title' => 'Memilih Tab Kategori Porsi & Mencetak Label (90x60 mm)',
-                        'detail' => 'Pratinjau dan cetak label berdasarkan kelompok porsi Normal, Alergi, maupun Tambahan.',
-                        'sub_steps' => [
-                            'Pada panel pratinjau kanan, pilih tab "Normal", "Alergi", atau "Tambahan" (Organoleptik, Sampel, Buffer).',
-                            'Periksa kelengkapan teks serta logo pada pratinjau kartu 90mm x 60mm.',
-                            'Klik Cetak / Download PDF Label (jika logo label di Aset Digital masih kosong, konfirmasi apakah ingin melengkapi logo dulu atau lanjut tanpa logo).',
-                        ],
-                        'fields' => ['Tab Normal / Alergi / Tambahan', 'Pratinjau 90x60 mm', 'Cetak Label'],
-                    ],
-                ],
-                'rules' => [
-                    'Ukuran cetak halaman dikunci tepat 90mm x 60mm per kartu stiker tanpa margin tambahan.',
-                    'Blok Kontak Pengaduan, Warna Bagian, Alergen, Kelompok PM, Area Perekat, dan Cadangan Label dapat ditampilkan/disembunyikan kapan saja.',
-                ],
-                'outputs' => 'Kartu label kemasan box makanan siap cetak untuk seluruh porsi Normal, Alergi, dan Tambahan.',
-            ],
-            [
-                'number' => 14,
-                'slug' => 'panduan-pencatatan-residu-dan-limbah',
-                'code' => 'SYS-14',
-                'title' => 'Panduan Pencatatan Residu & Limbah Operasional (+ AI Assistant)',
-                'short_title' => 'Residu & Limbah Operasional (+ AI & Excel)',
-                'category' => 'Panduan Pelaporan, Label & Keamanan',
-                'menu_path' => 'Operasional -> Residu',
-                'description' => 'Panduan mencatat limbah harian (Kg/L), menggunakan AI Assistant Residu untuk parsing laporan teks otomatis, memfilter periode, hapus massal, dan Download Excel (.xlsx).',
-                'target_route' => 'residu.index',
-                'target_label' => 'Buka Menu Residu',
-                'quick_links' => [
-                    ['label' => 'Menu Residu', 'route' => 'residu.index'],
-                ],
-                'role_access' => 'Administrator, Staf Gizi, Member',
-                'prerequisites' => [
-                    'Untuk memakai AI Assistant Residu: API Key AI di menu Layanan harus sudah aktif dan berstatus Terhubung.',
-                ],
-                'overview' => 'Menu Operasional -> Residu mencatat seluruh residu sisa makanan dan limbah pengolahan dapur harian dalam satuan Kilogram (Kg) maupun Liter (L), dilengkapi ringkasan KPI periode aktif vs total database serta bantuan input AI.',
-                'steps' => [
-                    [
-                        'title' => 'Mencatat Limbah Harian Secara Manual',
-                        'detail' => 'Tambahkan catatan limbah dapur satu per satu melalui form standar.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Operasional -> Residu.',
-                            'Klik tombol "Catat Limbah Harian Baru".',
-                            'Isi Tanggal Pencatatan, Jumlah (boleh angka desimal seperti 14.5 dengan batas minimal 0.01), dan pilih Satuan ("Kg" atau "L").',
-                            'Isi Nama Limbah (misal Kulit & Bonggol Sayuran, Minyak Jelantah, Sisa Tulang) beserta rincian penanganannya lalu simpan.',
-                        ],
-                        'fields' => ['Catat Limbah Harian Baru', 'Tanggal Pencatatan', 'Jumlah (min 0.01)', 'Satuan (Kg / L)', 'Nama Limbah'],
-                    ],
-                    [
-                        'title' => 'Menggunakan AI Assistant Residu (Input Otomatis dari Teks)',
-                        'detail' => 'Ubah catatan laporan limbah harian dalam format paragraf atau pesan WhatsApp menjadi data tabel terstruktur.',
-                        'sub_steps' => [
-                            'Klik tombol "AI Assistant Residu" di bagian atas halaman.',
-                            'Tempelkan atau ketik catatan laporan limbah harian pada kotak prompt AI lalu proses parsing.',
-                            'Periksa hasil ekstraksi tanggal, nama limbah, jumlah, dan satuan yang ditampilkan AI.',
-                            'Klik simpan massal untuk memasukkan seluruh item hasil AI ke tabel sekaligus.',
-                        ],
-                        'fields' => ['AI Assistant Residu', 'Pratinjau Hasil Parsing', 'Simpan Massal (Bulk Store)'],
-                    ],
-                    [
-                        'title' => 'Mengelola Daftar, Tampilan HP & Unduh Excel (.xlsx)',
-                        'detail' => 'Tinjau akumulasi data limbah, bersihkan entri ganda, dan ekspor laporan Excel.',
-                        'sub_steps' => [
-                            'Bandingkan angka pada KPI Periode Aktif dan badge Total DB di setiap kartu ringkasan.',
-                            'Di layar HP, gunakan pengalih tampilan "Kartu" vs "Tabel" di atas daftar.',
-                            'Centang beberapa baris bila ingin menghapus sekaligus (Hapus Massal), atau klik tombol Download Excel (.xlsx) untuk mengunduh rekap.',
-                        ],
-                        'fields' => ['KPI Periode Aktif vs Total DB', 'Pengalih Kartu/Tabel HP', 'Hapus Massal', 'Download Excel (.xlsx)'],
-                    ],
-                ],
-                'rules' => [
-                    'Jumlah limbah menerima desimal minimal 0.01 dengan pilihan satuan Kg atau L (Liter).',
-                ],
-                'outputs' => 'Rekam harian limbah & residu operasional serta laporan rekap format Excel (.xlsx).',
-            ],
-            [
-                'number' => 15,
-                'slug' => 'panduan-keamanan-dan-tautan-lapor-publik',
-                'code' => 'SYS-15',
-                'title' => 'Panduan Pengawasan Keamanan, Serah Terima & Tautan Lapor Publik',
-                'short_title' => 'Keamanan, Serah Terima, Izin & Tautan Publik',
-                'category' => 'Panduan Pelaporan, Label & Keamanan',
-                'menu_path' => 'Operasional -> Keamanan',
-                'description' => 'Langkah lengkap mengisi 5 tab Keamanan (Jurnal, Serah Terima, Izin, Kembali Jaga, Riwayat), menggunakan form pos jaga tanpa login (/lapor-keamanan), dan Monitoring Realtime.',
-                'target_route' => 'keamanan.index',
-                'target_label' => 'Buka Menu Keamanan',
-                'quick_links' => [
-                    ['label' => 'Menu Keamanan', 'route' => 'keamanan.index'],
-                ],
-                'role_access' => 'Administrator, Kepala SPPG, Keamanan, Member',
-                'prerequisites' => [
-                    'Daftar Petugas pada Data Master sudah terisi agar petugas jaga dan pemohon izin keluar tersedia di pilihan.',
-                ],
-                'overview' => 'Menu Operasional -> Keamanan memantau kondisi pos jaga SPPG, pergantian shift, pergerakan petugas keluar-masuk area SPPG, kondisi cuaca, dan dilengkapi dua tautan publik smartphone untuk pos satpam.',
-                'steps' => [
-                    [
-                        'title' => 'Mengisi Jurnal Keamanan & Kondisi Cuaca (Tab Jurnal)',
-                        'detail' => 'Catat jam jaga operasional, kondisi keamanan pos, dan cuaca harian SPPG.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Operasional -> Keamanan (otomatis membuka tab Jurnal).',
-                            'Input jam jaga dan pilih kondisi cuaca (Cerah, Panas, Berawan, Berangin, Mendung, Dingin, Hujan, Badai).',
-                            'Catat log pengawasan harian atau pemeriksaan cepat (quick check) lalu simpan.',
-                        ],
-                        'fields' => ['Tab Jurnal', 'Jam Jaga', 'Pilihan Kondisi Cuaca'],
-                    ],
-                    [
-                        'title' => 'Mencatat Serah Terima Shift, Izin Keluar & Kembali Jaga',
-                        'detail' => 'Gunakan tab khusus di Keamanan sesuai peristiwa pergerakan petugas di lapangan.',
-                        'sub_steps' => [
-                            'Buka tab "Serah Terima" untuk mencatat perpindahan tugas jaga antar-petugas shift.',
-                            'Buka tab "Izin" saat ada petugas SPPG yang izin keluar area SPPG pada jam kerja.',
-                            'Buka tab "Kembali Jaga" untuk mencatat waktu kepulangan petugas kembali ke dalam area SPPG.',
-                            'Buka tab "Riwayat" untuk memeriksa seluruh arsip kejadian atau klik "Download" untuk mengunduh rekap laporan.',
-                        ],
-                        'fields' => ['Tab Serah Terima', 'Tab Izin', 'Tab Kembali Jaga', 'Tab Riwayat', 'Tombol Download'],
-                    ],
-                    [
-                        'title' => 'Membagikan Tautan Publik Form Pos Jaga & Monitoring Realtime',
-                        'detail' => 'Memungkinkan petugas keamanan menginput laporan dari HP di pos jaga tanpa perlu login.',
-                        'sub_steps' => [
-                            'Klik "Salin Link" pada kartu Tautan Formulir Lapor Keamanan (/lapor-keamanan/{token}) lalu kirimkan ke HP petugas jaga.',
-                            'Petugas pos dapat mengisi Jam Jaga, Izin Keluar, Sedang Di Luar, Kembali Jaga, dan Serah Terima langsung dari tautan tersebut.',
-                            'Klik "Salin Link Monitoring" (/monitoring-keamanan/{token}) untuk memantau status terkini posisi petugas secara realtime.',
-                            'Klik tombol Regenerate Token apabila sewaktu-waktu ingin mengganti tautan dan menonaktifkan tautan lama.',
-                        ],
-                        'fields' => ['Salin Link Form Keamanan', 'Salin Link Monitoring', 'Regenerate Token'],
-                    ],
-                ],
-                'rules' => [
-                    'Setiap token tautan publik terisolasi hanya untuk unit SPPG pemiliknya.',
-                    'Regenerate token otomatis mematikan akses token sebelumnya.',
-                ],
-                'outputs' => 'Log pengawasan pos keamanan, catatan izin/kembali jaga realtime, link pos satpam tanpa login, dan rekap unduhan.',
-            ],
-            [
-                'number' => 16,
-                'slug' => 'panduan-aset-digital-pengguna-backup-dan-layanan',
-                'code' => 'SYS-16',
-                'title' => 'Panduan Aset Digital, Pengguna, Cadangkan & Pulihkan, dan Layanan',
-                'short_title' => 'Aset Digital, Pengguna, Cadangkan & Layanan',
-                'category' => 'Panduan Aset & Administrasi Sistem',
-                'menu_path' => 'Lainnya -> Aset Digital & Admin Panel',
-                'description' => 'Langkah lengkap mengisi 5 slot logo wajib Aset Digital SPPG, mengelola Pengguna (Admin), menjalankan Cadangkan & Pulihkan dengan Validasi Dulu (Admin), dan mengatur Layanan (Superadmin).',
-                'target_route' => 'aset-digital.index',
-                'target_label' => 'Buka Aset Digital',
-                'quick_links' => [
-                    ['label' => 'Aset Digital', 'route' => 'aset-digital.index'],
-                    ['label' => 'Manajemen Pengguna', 'route' => 'admin.pengguna.index'],
-                    ['label' => 'Cadangkan & Pulihkan', 'route' => 'admin.pengaturan.cadangkan-pulihkan.index'],
-                    ['label' => 'Pengaturan Layanan', 'route' => 'admin.pengaturan.layanan.index'],
-                ],
-                'role_access' => 'Semua Pengguna (Aset Digital); Administrator (Pengguna, Cadangkan & Pulihkan); Superadmin (Layanan)',
-                'prerequisites' => [
-                    'Siapkan berkas gambar logo resmi SPPG/Yayasan/BGN (PNG/JPG).',
-                ],
-                'overview' => 'Bagian Lainnya & Admin Panel mengelola aset visual pribadi tiap unit SPPG (Aset Digital) serta panel administrasi sistem (Manajemen Pengguna, Cadangkan & Pulihkan data, dan Pengaturan Layanan teknis).',
-                'steps' => [
-                    [
-                        'title' => 'Mengunggah Berkas Pribadi & Mengisi 5 Slot Logo Wajib di Aset Digital',
-                        'detail' => 'Setiap SPPG mengelola aset gambarnya sendiri secara terpisah dari SPPG lain.',
-                        'sub_steps' => [
-                            'Buka Sidebar -> Aset Digital. Tersedia kategori: Logo, Denah, Struktur, Plang Ruangan, Poster, dan Lainnya.',
-                            'Berkas berlabel "Publik" (bawaan sistem) hanya dapat dilihat & diunduh, sedangkan berkas yang Anda unggah/edit otomatis bersifat Pribadi untuk SPPG Anda.',
-                            'Pada panel Slot Logo Wajib, isi ke-5 slot (Kop Surat Kiri, Kop Surat Kanan, Logo Label Template 1, Logo Label Template 2, dan Logo Tampilan Web) dengan memilih aset atau mengunggah file baru.',
-                            'Jika semua slot wajib sudah terisi, badge peringatan angka di menu Aset Digital otomatis hilang.',
-                        ],
-                        'fields' => ['Kategori Logo/Denah/Struktur/Plang/Poster/Lainnya', '5 Slot Logo Wajib', 'Flag Publik vs Pribadi'],
-                    ],
-                    [
-                        'title' => 'Mengelola Akun Pengguna pada Admin Panel (Khusus Admin)',
-                        'detail' => 'Pantau seluruh akun terdaftar, paket langganan, status pembayaran, dan hak akses peran.',
-                        'sub_steps' => [
-                            'Buka Admin Panel -> Pengguna.',
-                            'Gunakan kotak pencarian dan filter (Role, Paket, Status Pembayaran, Status Onboarding, Verifikasi Email).',
-                            'Klik ikon detail atau edit pada baris pengguna untuk mengubah Role, Paket Langganan, atau memverifikasi email akun.',
-                        ],
-                        'fields' => ['Filter Multi-Kriteria', 'Detail & Edit Role/Status'],
-                    ],
-                    [
-                        'title' => 'Membuat Cadangan & Memulihkan Data (Cadangkan & Pulihkan)',
-                        'detail' => 'Amankan seluruh database dan berkas SPPG secara penuh lewat proses latar belakang.',
-                        'sub_steps' => [
-                            'Buka Admin Panel -> Pengaturan -> Cadangkan & Pulihkan.',
-                            'Untuk mencadangkan: klik tombol "Cadangkan" di kanan atas, pilih lingkup SPPG tertentu (ditampilkan kode ID SPPG) atau "Semua SPPG", lalu klik "Mulai Cadangkan" agar diproses di latar belakang sambil memantau progres dan tab "Riwayat" (Riwayat Cadangan menampilkan jabatan di baris atas & nama pembuat di bawahnya).',
-                            'Untuk memulihkan arsip: klik "Pulihkan" di kanan atas (atau pilih arsip pada Riwayat -> tombol aksi modal), isi/kosongkan password bila perlu, lalu WAJIB klik "1. Validasi Berkas" (atau Uji Validasi) hingga seluruh isi serta daftar SPPG yang terjaring valid, ketik "PULIHKAN", kemudian klik "2. Mulai Pulihkan".',
-                            'Gunakan tab "Penjadwalan" (default Manual) bila ingin mengaktifkan jadwal cadangan otomatis.',
-                        ],
-                        'fields' => ['Tombol Cadangkan -> Mulai Cadangkan', 'Tombol Pulihkan -> 1. Validasi Berkas -> PULIHKAN', 'Tab Riwayat (Cadangan & Pemulihan)', 'Tab Penjadwalan (Default Manual)'],
-                    ],
-                    [
-                        'title' => 'Mengelola Database, Storage, Mail & AI pada Menu Layanan (Khusus Superadmin)',
-                        'detail' => 'Atur konfigurasi infrastruktur aplikasi terpusat tanpa mengedit file server secara manual.',
-                        'sub_steps' => [
-                            'Buka Admin Panel -> Pengaturan -> Layanan.',
-                            'Tab Database: pilih target Database Cloud (Supabase) atau Database Lokal (Server), isi parameter koneksi, lalu klik "Uji Koneksi" sebelum menyimpan.',
-                            'Tab Storage: pilih Penyimpanan Lokal atau Cloudflare R2 (Account ID, Bucket, Access Key, Secret Key) dan klik "Uji Koneksi & I/O R2".',
-                            'Tab Mail: pilih Google Mail (SMTP) atau Simulasi Lokal (Log Driver), atur template HTML email "Verifikasi" maupun "Reset Sandi", dan uji kirim pratinjau ke inbox.',
-                            'Tab AI: pilih AI Provider (misal Google Gemini), masukkan API Key, pilih mode Model Otomatis/Manual, klik "Uji Koneksi Token", lalu simpan.',
-                        ],
-                        'fields' => ['Tab Database', 'Tab Storage (Lokal / R2)', 'Tab Mail & Template HTML', 'Tab AI & API Key'],
-                    ],
-                ],
-                'rules' => [
-                    'Saat mengunduh/mengekspor dokumen namun slot logo wajib di Aset Digital belum diisi, muncul modal konfirmasi di tengah layar (pilih isi dulu atau lanjut unduh tanpa logo).',
-                    'Eksekusi pemulihan di Cadangkan & Pulihkan dikunci ketat sampai langkah "1. Validasi Berkas" / Uji Validasi lulus 100% dan konfirmasi "PULIHKAN" diketik.',
-                ],
-                'outputs' => 'Aset visual SPPG terkelola per unit tanpa peringatan logo, arsip cadangan & pemulihan tervalidasi, serta layanan platform berjalan stabil.',
-            ],
-        ];
-
-        return array_map(function (array $item) {
-            $slug = $item['slug'];
-            return [
-                ...$item,
-                'id' => 'sistem-' . $item['number'],
-                'type' => 'sistem',
-                'type_label' => 'Panduan Sistem',
-                'filename' => $item['code'] . ' - ' . $item['short_title'] . '.pdf',
-                'size_bytes' => 0,
-                'size_formatted' => count($item['steps']) . ' Langkah',
-                'file_url' => route('petunjuk.stream', ['type' => 'sistem', 'filename' => $slug]),
-                'stream_url' => route('petunjuk.stream', ['type' => 'sistem', 'filename' => $slug]),
-                'download_url' => route('petunjuk.download', ['type' => 'sistem', 'filename' => $slug]),
-                'visibility' => 'public',
-                'is_public' => true,
-                'is_readonly' => true,
-            ];
-        }, $raw);
+        return array_values(array_map(
+            fn (array $guide) => self::stripInternalKeys($guide),
+            self::definitions()
+        ));
     }
 
     /**
-     * Cari 1 panduan sistem berdasarkan slug atau filename.
+     * Mengembalikan daftar panduan sistem yang disesuaikan dengan Role, Paket Langganan,
+     * Jabatan, serta izin sub-menu dan tindakan milik pengguna yang sedang masuk.
      *
-     * @return array<string, mixed>|null
+     * @return array<int, array<string, mixed>>
+     */
+    public static function forUser(?User $user): array
+    {
+        if (!$user) {
+            return self::all();
+        }
+
+        $out = [];
+        foreach (self::definitions() as $guide) {
+            $filtered = self::filterGuideForUser($guide, $user);
+            if ($filtered !== null) {
+                $out[] = $filtered;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Cari panduan sistem berdasarkan slug atau id tanpa filter user.
      */
     public static function findBySlug(string $slugOrFilename): ?array
     {
-        $needle = strtolower(preg_replace('/\.pdf$/i', '', trim(basename($slugOrFilename))));
+        $clean = strtolower(trim(str_replace('.html', '', basename($slugOrFilename))));
+
         foreach (self::all() as $guide) {
-            if (
-                strtolower($guide['slug']) === $needle ||
-                strtolower($guide['code']) === $needle ||
-                strtolower($guide['id']) === $needle
-            ) {
+            if (strtolower($guide['slug']) === $clean || strtolower($guide['id']) === $clean) {
                 return $guide;
             }
         }
+
         return null;
+    }
+
+    /**
+     * Cari panduan sistem berdasarkan slug/id sekaligus memverifikasi hak akses user.
+     */
+    public static function findBySlugForUser(string $slugOrFilename, ?User $user): ?array
+    {
+        $clean = strtolower(trim(str_replace('.html', '', basename($slugOrFilename))));
+
+        foreach (self::forUser($user) as $guide) {
+            if (strtolower($guide['slug']) === $clean || strtolower($guide['id']) === $clean) {
+                return $guide;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private static function definitions(): array
+    {
+        return [
+            // =================================================================
+            // BAGIAN 1: UTAMA -> DASHBOARD, PROFIL & PAKET LANGGANAN
+            // =================================================================
+            self::buildGuide(
+                number: 1,
+                code: 'SYS-01',
+                slug: 'panduan-dashboard-profil-dan-paket-langganan',
+                category: 'Panduan Awal & Dashboard',
+                shortTitle: 'Dashboard, Profil & Paket',
+                title: 'Panduan Dashboard, Profil Akun, Keamanan 2FA & Paket Langganan',
+                menuPath: 'Utama -> Dashboard (plus Menu Akun /profil & /paket-langganan)',
+                targetRoute: 'dashboard',
+                targetRequires: ['dashboard', 'view'],
+                targetLabel: 'Buka Dashboard',
+                quickLinks: [
+                    ['label' => 'Dashboard Utama', 'route' => 'dashboard', 'requires' => ['dashboard', 'view']],
+                    ['label' => 'Profil Akun & 2FA', 'route' => 'profile.index'],
+                    ['label' => 'Paket Langganan Unit', 'route' => 'paket-langganan.index'],
+                ],
+                roleAccess: 'Administrator & Member Unit SPPG (tab & fitur disesuaikan oleh Hak Akses)',
+                description: 'Ringkasan operasional unit, 4 kartu keuangan SPPG, modal pengingat kelengkapan wajib, profil akun dengan cek NIK realtime & 2FA, serta status/perpanjangan paket langganan.',
+                overview: 'Halaman Dashboard menyajikan profil operasional Unit SPPG, posisi keuangan hari ini, sebaran sasaran KPM, serta data pimpinan unit. Melalui menu akun di pojok kanan atas, setiap pengguna juga mengelola profil pribadi (/profil), autentikasi 2FA, serta melihat rincian dan masa aktif paket langganan unit (/paket-langganan).',
+                requires: ['dashboard', null],
+                prerequisites: [
+                    'Akun pengguna telah terverifikasi email dan terhubung ke Unit SPPG operasional.',
+                    ['text' => 'Untuk memperbarui profil unit & pin peta SPPG, pastikan memiliki izin Kelola Profil Unit SPPG.', 'requires' => ['dashboard', 'update_unit']],
+                ],
+                steps: [
+                    [
+                        'title' => 'Tinjau Banner Unit SPPG & Modal Kelengkapan Data Unit',
+                        'requires' => ['dashboard', 'view'],
+                        'detail' => 'Saat masuk ke Dashboard, periksa kartu hero unit di bagian atas (Nama Unit SPPG, Kode SPPG, Status Aktif, Foto Unit 4:3, waktu Terdaftar & Diperbaharui WITA). Jika muncul modal "Kelengkapan Data Unit SPPG", tinjau seluruh item wajib lalu klik tombol "Ya, Mengerti" untuk menutupnya.',
+                        'sub_steps' => [
+                            'Item yang dipantau modal peringatan: Kepala SPPG, Pengawas Gizi, Pengawas Keuangan, Supplier Belum Lengkap (NIB/PDF NIB/NPWP/PDF NPWP/Bank/Rekening), Saldo Awal Kas & Bank, dan Titik Peta Unit SPPG.',
+                            'Modal kelengkapan sengaja dikunci agar tidak tertutup jika mengklik area luar sehingga operator tidak melewatkan kekurangan data kritikal.',
+                            'Gunakan tombol pintasan di sebelah kanan item peringatan (misalnya "Lengkapi Supplier") untuk langsung menuju halaman perbaikan.',
+                        ],
+                        'fields' => ['Hero Unit SPPG', 'Modal Kelengkapan Data Unit SPPG', 'Tombol Ya, Mengerti', 'Statistik KPM Porsi Kecil & Besar'],
+                    ],
+                    [
+                        'title' => 'Pantau 4 Kartu Ringkasan Keuangan SPPG & Pencairan Hari Ini',
+                        'requires' => ['dashboard', 'view'],
+                        'detail' => 'Di bawah banner utama tersedia panel "Ringkasan Keuangan SPPG" yang menampilkan posisi kas unit per hari berjalan dalam zona waktu WITA beserta Arus Kas Bersih Hari Ini.',
+                        'sub_steps' => [
+                            'Kartu 1: Saldo Akhir (Kas & Bank) beserta informasi Saldo Awal.',
+                            'Kartu 2: Uang Masuk Hari Ini (penerimaan & transaksi masuk hari berjalan).',
+                            'Kartu 3: Uang Keluar Hari Ini (belanja operasional & pengeluaran hari berjalan).',
+                            'Kartu 4: Transaksi Tertunda (jumlah transaksi yang masih menunggu penyelesaian).',
+                            'Jika akun Anda mendapat hak akses Keuangan, tombol "Penyesuaian", "Transaksi", dan "Lihat Buku Kas Umum & Transaksi Lengkap" dapat langsung diklik.',
+                        ],
+                        'fields' => ['Saldo Akhir (Kas & Bank)', 'Uang Masuk Hari Ini', 'Uang Keluar Hari Ini', 'Transaksi Tertunda', 'Arus Kas Bersih Hari Ini'],
+                    ],
+                    [
+                        'title' => 'Jelajahi 5 Tab Informasi Unit, Pimpinan & Sebaran KPM',
+                        'requires_any' => [
+                            ['dashboard', 'tab_overview'],
+                            ['dashboard', 'tab_profile'],
+                            ['dashboard', 'tab_pengawas_gizi'],
+                            ['dashboard', 'tab_pengawas_keuangan'],
+                            ['dashboard', 'tab_maps'],
+                        ],
+                        'detail' => 'Gunakan bar tab di Dashboard untuk berpindah antar data Unit SPPG, Kepala SPPG, Pengawas Gizi, Pengawas Keuangan, dan Peta & Geospasial.',
+                        'sub_steps' => [
+                            'Tab Data Unit SPPG: alamat unit, status operasional, foto bangunan 4:3, serta profil ringkas unit.',
+                            'Tab Data Kepala SPPG, Data Pengawas Gizi, & Data Pengawas Keuangan: identitas pejabat penanggung jawab yang terhubung langsung dengan Daftar Petugas.',
+                            'Tab Peta & Geospasial: visualisasi koordinat lokasi dapur SPPG terhadap sebaran seluruh titik penerima manfaat (KPM).',
+                        ],
+                        'fields' => ['Tab Data Unit SPPG', 'Tab Data Kepala SPPG', 'Tab Data Pengawas Gizi', 'Tab Data Pengawas Keuangan', 'Tab Peta & Geospasial'],
+                    ],
+                    [
+                        'title' => 'Perbarui Data Unit SPPG, Pin Peta & Foto Unit 4:3',
+                        'requires' => ['dashboard', 'update_unit'],
+                        'detail' => 'Klik "Edit Data Unit" pada tab Data Unit SPPG untuk melengkapi alamat administratif, kode yayasan/SPPG, koordinat latitude/longitude pada peta interaktif, dan mengunggah foto unit rasio 4:3.',
+                        'fields' => ['Nama Unit SPPG', 'Alamat Lengkap & Wilayah', 'Koordinat Peta Unit', 'Foto Unit 4:3'],
+                    ],
+                    [
+                        'title' => 'Lengkapi Profil Pribadi, Cek NIK Realtime & Aktifkan 2FA (/profil)',
+                        'requires' => ['dashboard', 'update_profile'],
+                        'detail' => 'Klik menu nama Anda di pojok kanan atas lalu pilih "Profil & Akun". Di sini Anda memperbarui biodata lengkap, memeriksa keunikan NIK secara realtime langsung pada kolom input, mengganti kata sandi, dan mengaktifkan Autentikasi 2 Langkah (2FA).',
+                        'sub_steps' => [
+                            'Jika akun Anda adalah Role Member atau pejabat SPPG yang terdaftar sebagai Petugas, perubahan data diri di Profil/Dashboard akan otomatis disinkronkan ke Daftar Petugas.',
+                            'Kolom NIK 16 digit memvalidasi langsung ke server apakah NIK sudah digunakan akun/petugas lain sebelum tombol Simpan ditekan.',
+                            'Aktifkan 2FA menggunakan aplikasi Authenticator (Google Authenticator/Authy) lalu simpan Recovery Codes di tempat aman.',
+                        ],
+                        'fields' => ['NIK 16 Digit Realtime', 'NIP & Biodata Lengkap', 'Alamat KTP & Domisili', 'Kata Sandi Baru', 'Two-Factor Authentication (2FA)'],
+                    ],
+                    [
+                        'title' => 'Cek Informasi & Perpanjang Paket Langganan (/paket-langganan)',
+                        'requires' => ['dashboard', 'view'],
+                        'detail' => 'Di halaman Profil maupun menu Paket Langganan (/paket-langganan), Anda dapat memantau paket aktif (Trial, Basic, Standart, atau Pro), daftar fitur yang didapat, tanggal mulai, dan tanggal berakhir dalam WITA.',
+                        'sub_steps' => [
+                            'Akun cabang/Member di bawah satu Unit SPPG otomatis mewarisi status dan paket dari akun induk/root SPPG.',
+                            'Untuk memperpanjang atau naik paket, buka halaman Paket Langganan -> pilih paket -> tinjau estimasi tanggal masa berlaku baru -> unggah bukti transfer sesuai nominal.',
+                            'Pengajuan perpanjangan akan ditinjau Superadmin sebelum masa aktif diperbarui.',
+                        ],
+                        'fields' => ['Nama Paket & Status', 'Masa Berlaku (WITA)', 'Fitur Didapat vs Tidak Didapat', 'Ajukan Perpanjangan Paket'],
+                    ],
+                ],
+                rules: [
+                    'Seluruh format tanggal dan jam sistem diseragamkan menggunakan format Indonesia dan zona waktu WITA.',
+                    'Jika akun Member berada di bawah induk SPPG dengan masa aktif habis, akses akan tertahan hingga akun induk melakukan perpanjangan.',
+                    'NIK dan Email tidak boleh ganda dengan pengguna/petugas aktif lain di sistem.',
+                ],
+                outputs: 'Profil unit, pejabat SPPG, profil akun pribadi (2FA aktif), serta status paket langganan terdokumentasi akurat dan siap digunakan oleh seluruh modul operasional.',
+            ),
+
+            // =================================================================
+            // BAGIAN 2: UTAMA -> DATA MASTER
+            // =================================================================
+            self::buildGuide(
+                number: 2,
+                code: 'SYS-02',
+                slug: 'panduan-data-master-petugas',
+                category: 'Panduan Data Master',
+                shortTitle: 'Data Master: Petugas',
+                title: 'Panduan Data Master: Manajemen Petugas, Akun Member & Excel',
+                menuPath: 'Utama -> Data Master -> Petugas',
+                targetRoute: 'petugas.index',
+                targetLabel: 'Buka Data Petugas',
+                quickLinks: [
+                    ['label' => 'Data Petugas', 'route' => 'petugas.index'],
+                ],
+                roleAccess: 'Administrator & Member berizin Data Master -> Petugas',
+                description: 'Pengelolaan database relawan & staf SPPG, pemisahan tabel Petugas Aktif vs Nonaktif, pembuatan akun login Member, snapshot historis per tanggal, serta Export/Import Excel 2 tahap.',
+                overview: 'Menu Data Master -> Petugas menyimpan seluruh profil personel dapur SPPG beserta jabatan, jadwal shift, gaji harian BGN & iuran BPJS TK, serta rekening BNI. Mulai versi terbaru, petugas Nonaktif ditampilkan pada tabel terpisah di bawah tabel Petugas Aktif.',
+                requires: ['data_master', 'menu_petugas'],
+                prerequisites: [
+                    'Siapkan KTP (NIK 16 digit unik), email aktif berformat valid, jabatan sesuai 14 jabatan standar SPPG, jam shift, nominal gaji harian/BPJS TK, dan nomor rekening BNI.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Tambah atau Perbarui Data Petugas SPPG',
+                        'requires' => ['data_master', 'create'],
+                        'detail' => 'Klik "+ Tambah Petugas" (atau ikon Edit pada baris petugas). Isikan identitas lengkap, NIK (dicek keunikannya secara realtime), email valid, pilihan Jabatan kanonik, Tanggal Lahir (umur dihitung otomatis), Jadwal Shift, Gaji Harian BGN, BPJS TK, Nomor Rekening BNI, serta Status Aktif/Nonaktif.',
+                        'sub_steps' => [
+                            'Gunakan tombol salin "Alamat Domisili = Alamat KTP" bila tempat tinggal sama.',
+                            'Kolom Total Harian dihitung otomatis dari Gaji Harian BGN dan komponen BPJS TK.',
+                        ],
+                        'fields' => ['NIK 16 Digit (Cek Realtime)', 'Email Aktif', 'Jabatan (14 Pilihan Baku)', 'Jam Shift', 'Gaji Harian & BPJS TK', 'No. Rekening BNI', 'Status Aktif/Nonaktif'],
+                    ],
+                    [
+                        'title' => 'Kelola Tabel Terpisah Petugas Aktif & Nonaktif serta Snapshot Tanggal',
+                        'detail' => 'Gunakan filter pencarian/jabatan serta pemilih tanggal "Lihat Data per Tanggal" (Snapshot Historis) untuk meninjau komposisi petugas yang berlaku pada tanggal tertentu. Petugas berstatus Nonaktif otomatis terpisah ke tabel khusus "Petugas Nonaktif".',
+                        'sub_steps' => [
+                            'Pemisahan tabel Aktif & Nonaktif memastikan tim aktif mudah dipantau tanpa tercampur data petugas yang sudah berhenti.',
+                            'Riwayat snapshot berguna untuk melacak perubahan gaji atau status petugas pada periode lampau.',
+                        ],
+                        'fields' => ['Tabel Petugas Aktif', 'Tabel Petugas Nonaktif', 'Filter Jabatan', 'Lihat Data per Tanggal (Snapshot)'],
+                    ],
+                    [
+                        'title' => 'Buat & Kirim Ulang Akun Login Member untuk Petugas',
+                        'requires' => ['data_master', 'create_account'],
+                        'detail' => 'Pada baris petugas yang memiliki email valid dan belum memiliki akun login (atau perlu kirim ulang tautan atur sandi), klik menu aksi -> "Buat Akun Login" / "Kirim Ulang Aktivasi".',
+                        'sub_steps' => [
+                            'Akun baru berstatus Role Member dengan Jabatan sesuai data petugas tersebut dan otomatis mewarisi Paket Langganan dari induk SPPG.',
+                            'Email berisi tautan setup password akan dikirim agar petugas dapat login ke SIPEGE.',
+                        ],
+                        'fields' => ['Tombol Buat Akun Member', 'Kirim Ulang Setup Password', 'Sinkronisasi Jabatan Otomatis'],
+                    ],
+                    [
+                        'title' => 'Export Excel, Unduh Template & Import 2 Tahap (Validasi Dulu -> Import)',
+                        'requires_any' => [['data_master', 'export'], ['data_master', 'import']],
+                        'detail' => 'Gunakan tombol "Export" untuk mengunduh file "Data Petugas {Nama SPPG} {DD-MM-YYYY}.xlsx" atau tombol "Import" untuk mengunduh "Template Import Petugas SIPEGE.xlsx" lalu melakukan proses validasi dan unggah massal.',
+                        'sub_steps' => [
+                            'Template Excel mengunci kolom Jabatan, Jenis Kelamin, Agama, Pendidikan, Status Perkawinan, dan Status dengan Dropdown resmi serta memvalidasi format Email langsung di sel Excel.',
+                            'Kolom Umur dan Total Harian di Excel otomatis terisi menggunakan rumus Excel begitu Tanggal Lahir / Gaji diisi.',
+                            'Tahap 1: Pilih file, Mode Sinkronisasi (Upsert / Tambah Baru Saja / Perbarui Saja), Tanggal Berlaku Efektif & Catatan Riwayat, lalu klik "Validasi File Excel". Sistem memeriksa baris error sebelum data disentuh.',
+                            'Tahap 2: Setelah hasil validasi dinyatakan aman (atau setelah baris salah diperbaiki), klik "Proses Import Excel".',
+                        ],
+                        'fields' => ['Data Petugas {Nama SPPG} {DD-MM-YYYY}.xlsx', 'Template Import Petugas SIPEGE.xlsx', 'Validasi Email & Dropdown Excel', 'Validasi Dulu -> Import'],
+                    ],
+                ],
+                rules: [
+                    'NIK dan Email petugas wajib unik dan format email harus valid (validasi aktif di form, Excel, dan server).',
+                    'Jabatan menentukan izin akses modul bila petugas dibuatkan akun Member.',
+                    'Untuk melihat Rekap Kehadiran, Rekap Bonus, dan Pembayaran Gaji, gunakan menu Laporan -> Laporan Petugas.',
+                ],
+                outputs: 'Database Petugas Aktif & Nonaktif terpisah rapi, akun Member tersinkron jabatan/paket, serta berkas Excel Export/Import tervalidasi.',
+            ),
+
+            self::buildGuide(
+                number: 3,
+                code: 'SYS-03',
+                slug: 'panduan-data-master-kategori-dan-daftar-kpm',
+                category: 'Panduan Data Master',
+                shortTitle: 'Kategori & Daftar KPM',
+                title: 'Panduan Data Master: Kategori KPM & Daftar KPM (Export/Import 3-Sheet)',
+                menuPath: 'Utama -> Data Master -> Kategori KPM & Daftar KPM',
+                targetRoute: 'penerima-manfaat.daftar-kpm',
+                targetRequires: ['data_master', 'menu_daftar_kpm'],
+                targetLabel: 'Buka Daftar KPM',
+                quickLinks: [
+                    ['label' => 'Kategori KPM', 'route' => 'penerima-manfaat.kategori-kpm.index', 'requires' => ['data_master', 'menu_kategori_kpm']],
+                    ['label' => 'Daftar KPM', 'route' => 'penerima-manfaat.daftar-kpm', 'requires' => ['data_master', 'menu_daftar_kpm']],
+                ],
+                roleAccess: 'Administrator & Member berizin Data Master -> Kategori KPM / Daftar KPM',
+                description: 'Pengaturan kategori pagu porsi BGN (Rp 8.000 & Rp 10.000), pendataan lembaga/sasaran KPM, sub-kategori L/P & alergi, pin koordinat GPS, serta Export/Import Excel 3-Sheet tanpa JSON.',
+                overview: 'Menu Kategori KPM dan Daftar KPM menjadi dasar perhitungan total porsi harian, pagu anggaran di Gizi/Keuangan, distribusi pengemudi, hingga sebaran peta di Dashboard. Kedua menu dilengkapi Export & Template Import Excel dengan rumus hitung otomatis serta validasi 2 tahap.',
+                requiresAny: [['data_master', 'menu_kategori_kpm'], ['data_master', 'menu_daftar_kpm']],
+                prerequisites: [
+                    ['text' => 'Pastikan Kategori KPM beserta Pagu per Porsi sudah sesuai standar BGN sebelum mendaftarkan sasaran di Daftar KPM.', 'requires' => ['data_master', 'menu_kategori_kpm']],
+                    ['text' => 'Siapkan data nama sekolah/posyandu, jumlah penerima per sub-kategori (Laki-laki & Perempuan), catatan alergi, kontak PIC, koordinat GPS, dan rekening insentif (jika ada).', 'requires' => ['data_master', 'menu_daftar_kpm']],
+                ],
+                steps: [
+                    [
+                        'title' => 'Kelola Kategori KPM & Pagu Standar BGN',
+                        'requires' => ['data_master', 'menu_kategori_kpm'],
+                        'detail' => 'Buka Data Master -> Kategori KPM. Kartu statistik interaktif di atas dapat diklik untuk menyaring "Semua", "Porsi Kecil (Rp 8.000)", atau "Porsi Besar (Rp 10.000)". Klik "+ Tambah Kategori" untuk menambah kategori baru atau "Reset ke Default" untuk mengembalikan daftar baku BGN.',
+                        'fields' => ['Nama Kategori KPM', 'Pagu per Porsi (Rp)', 'Tipe Porsi (Kecil/Besar)', 'Deskripsi Sasaran', 'Status Aktif', 'Tombol Reset ke Default'],
+                    ],
+                    [
+                        'title' => 'Export & Import Excel Kategori KPM (Validasi 2 Tahap)',
+                        'requires_all' => [['data_master', 'menu_kategori_kpm']],
+                        'requires_any' => [['data_master', 'export'], ['data_master', 'import']],
+                        'detail' => 'Unduh data melalui "Export Excel" ("Data Kategori KPM {Nama SPPG} {DD-MM-YYYY}.xlsx") atau unduh "Template Import Kategori KPM SIPEGE.xlsx". Tipe Porsi & Status telah dikunci dropdown dan tervalidasi sebelum import.',
+                        'fields' => ['Data Kategori KPM {Nama SPPG} {DD-MM-YYYY}.xlsx', 'Template Import Kategori KPM SIPEGE.xlsx', 'Validasi File Excel -> Import'],
+                    ],
+                    [
+                        'title' => 'Tambah & Lengkapi Daftar KPM (Identitas, Peta GPS, Sub-Kategori & Alergi)',
+                        'requires' => ['data_master', 'menu_daftar_kpm'],
+                        'detail' => 'Buka Data Master -> Daftar KPM -> "+ Tambah Penerima Manfaat". Isi identitas lembaga/kelompok sasaran, pilih Kategori KPM, atur titik lokasi peta GPS, isi rincian jumlah L/P tiap kelas/sub-kategori, catat daftar alergi spesifik siswa/penerima, serta data PIC & Rekening Insentif.',
+                        'sub_steps' => [
+                            'Total penerima (Laki-laki, Perempuan, dan Total Porsi) dihitung otomatis dari penjumlahan baris Rincian Sub Kategori.',
+                            'Data Alergi disimpan terstruktur (nama penerima/kelas, pemicu alergi, kategori/alternatif) agar muncul otomatis pada Rancang Menu Gizi dan Label Kemasan.',
+                        ],
+                        'fields' => ['Identitas & NPSN/Kode Lembaga', 'Kategori KPM', 'Pin Peta Koordinat GPS', 'Rincian Sub Kategori (L/P)', 'Daftar Alergi', 'Kontak PIC & Rekening Insentif'],
+                    ],
+                    [
+                        'title' => 'Export & Import Excel Daftar KPM (3-Sheet Rapi Tanpa JSON & Rumus Otomatis)',
+                        'requires_all' => [['data_master', 'menu_daftar_kpm']],
+                        'requires_any' => [['data_master', 'export'], ['data_master', 'import']],
+                        'detail' => 'Workbook Daftar KPM disusun menjadi 3 sheet agar mudah diisi pengguna awam tanpa teks mentah JSON sama sekali, lengkap dengan rumus Excel otomatis dan validasi 2 tahap.',
+                        'sub_steps' => [
+                            'Sheet 1 ("Daftar KPM"): data utama lembaga, Kategori (dropdown), Jenis Porsi (VLOOKUP otomatis dari sheet Referensi), Harga Porsi, Total L/P/Jumlah (SUMIF otomatis dari Sheet 2), Jumlah Alergi (COUNTIF otomatis dari Sheet 3), Status GPS, dan validasi format Email PIC.',
+                            'Sheet 2 ("Rincian Sub Kategori"): isi per kelas/kelompok (Nama KPM dengan dropdown merujuk Sheet 1, Sub Kategori, Jumlah L, Jumlah P, Total Baris otomatis =L+P).',
+                            'Sheet 3 ("Rincian Alergi"): isi daftar individu alergi (Nama KPM dropdown, Nama Penerima/Kelas, Jenis Alergi, Alternatif Menu/Catatan).',
+                            'Unggah pada modal Import Excel -> klik "Validasi File Excel" untuk memeriksa duplikasi/referensi sheet -> klik "Proses Import Excel".',
+                        ],
+                        'fields' => ['Sheet 1 Daftar KPM', 'Sheet 2 Rincian Sub Kategori', 'Sheet 3 Rincian Alergi', 'Rumus Otomatis VLOOKUP/SUMIF/COUNTIF', 'Validasi 2 Tahap'],
+                    ],
+                ],
+                rules: [
+                    'Pastikan Nama KPM pada Sheet 2 & Sheet 3 sama persis dengan dropdown Nama KPM dari Sheet 1 agar rincian & alergi tertaut utuh.',
+                    'Untuk melihat Rekap Distribusi dan Pembayaran Insentif KPM, buka menu Laporan -> Laporan PM.',
+                ],
+                outputs: 'Master Kategori KPM & Daftar KPM utuh (termasuk rincian L/P, alergi, dan pin koordinat) yang terhubung ke Gizi, Label Kemasan, Dashboard Peta, dan Laporan PM.',
+            ),
+
+            self::buildGuide(
+                number: 4,
+                code: 'SYS-04',
+                slug: 'panduan-data-master-supplier',
+                category: 'Panduan Data Master',
+                shortTitle: 'Data Master: Supplier',
+                title: 'Panduan Data Master: Supplier & Kelengkapan Berkas Legalitas',
+                menuPath: 'Utama -> Data Master -> Supplier',
+                targetRoute: 'supplier.index',
+                targetLabel: 'Buka Data Supplier',
+                quickLinks: [
+                    ['label' => 'Data Supplier', 'route' => 'supplier.index'],
+                ],
+                roleAccess: 'Administrator & Member berizin Data Master -> Supplier',
+                description: 'Pengelolaan database pemasok, pemantauan 8 komponen legalitas wajib (NIB, PDF NIB, NPWP, PDF NPWP, Rekening), filter Belum Lengkap, snapshot tanggal, dan Export/Import Excel Pakem.',
+                overview: 'Menu Data Master -> Supplier mencatat identitas pemasok bahan baku maupun operasional beserta berkas legalitas dan rekening pembayaran. Kelengkapan data supplier dipantau langsung oleh sistem peringatan Dashboard.',
+                requires: ['data_master', 'menu_supplier'],
+                prerequisites: [
+                    'Siapkan data identitas supplier (Nama Usaha, Kategori, Alamat, PIC, Telepon, Email), Nomor & file PDF NIB, Nomor & file PDF NPWP, serta Bank & Nomor Rekening.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Tambah / Ubah Data Supplier & Unggah PDF NIB/NPWP',
+                        'requires' => ['data_master', 'create'],
+                        'detail' => 'Klik "+ Tambah Supplier" atau tombol Edit. Isikan identitas supplier, lalu unggah file PDF NIB dan PDF NPWP (sistem mendukung pratinjau langsung serta menjaga ukuran berkas agar efisien).',
+                        'sub_steps' => [
+                            'Pastikan 8 komponen wajib terpenuhi agar tidak masuk hitungan Belum Lengkap: NIB, PDF NIB, Nama Sesuai NIB, NPWP, PDF NPWP, Nama Bank, No. Rekening, dan Pemilik Rekening.',
+                        ],
+                        'fields' => ['Nama & Kategori Supplier', 'NIB & PDF NIB', 'Nama Sesuai NIB', 'NPWP & PDF NPWP', 'Bank, No. Rekening & Pemilik Rekening'],
+                    ],
+                    [
+                        'title' => 'Gunakan Filter Belum Lengkap & Snapshot Tanggal',
+                        'detail' => 'Klik tab/filter "Belum Lengkap" untuk segera melacak supplier yang berkas NIB/NPWP atau rekeningnya masih kosong, atau pilih "Lihat Data per Tanggal" untuk memantau riwayat data.',
+                        'fields' => ['Filter Belum Lengkap', 'Badge Jumlah Belum Lengkap di Sidebar', 'Snapshot per Tanggal'],
+                    ],
+                    [
+                        'title' => 'Export & Import Excel Pakem Supplier (2 Tahap Validasi)',
+                        'requires_any' => [['data_master', 'export'], ['data_master', 'import']],
+                        'detail' => 'Gunakan Export ("Data Supplier {Nama SPPG} {DD-MM-YYYY}.xlsx") atau Template ("Template Import Supplier SIPEGE.xlsx") berisi 21 kolom terstruktur lengkap dengan dropdown kategori/bank/status, validasi format Email, serta Status Kelengkapan otomatis.',
+                        'sub_steps' => [
+                            'Saat Import Excel, lakukan tahap "Validasi File Excel" terlebih dahulu untuk melihat laporan baris valid/error sebelum mengeksekusi import ke database.',
+                        ],
+                        'fields' => ['Data Supplier {Nama SPPG} {DD-MM-YYYY}.xlsx', 'Template Import Supplier SIPEGE.xlsx', 'Validasi 2 Tahap'],
+                    ],
+                ],
+                rules: [
+                    'Supplier dengan 8 komponen wajib yang belum lengkap akan muncul di notifikasi Dashboard dan badge angka pada Sidebar Data Master.',
+                    'Berkas PDF NIB/NPWP tetap diunggah per unit secara terisolasi melalui antarmuka web (Excel menyimpan metadata teks & nomor legalitas).',
+                ],
+                outputs: 'Daftar Supplier lengkap dengan status legalitas tervalidasi siap dipilih di RAB, Pembelanjaan, dan Pembayaran Keuangan.',
+            ),
+
+            self::buildGuide(
+                number: 5,
+                code: 'SYS-05',
+                slug: 'panduan-data-master-periode',
+                category: 'Panduan Data Master',
+                shortTitle: 'Data Master: Periode',
+                title: 'Panduan Data Master: Periode Operasional & Penyesuaian',
+                menuPath: 'Utama -> Data Master -> Periode',
+                targetRoute: 'periode.index',
+                targetLabel: 'Buka Data Periode',
+                quickLinks: [
+                    ['label' => 'Daftar Periode', 'route' => 'periode.index'],
+                ],
+                roleAccess: 'Administrator & Member berizin Data Master -> Periode',
+                description: 'Pengaturan siklus periode operasional SPPG, 5 tab filter status, penyesuaian jadwal, visibilitas list modul, dan Export/Import Excel dengan Status & Durasi otomatis.',
+                overview: 'Periode menjadi pengikat waktu operasional pada perencanaan Gizi (Work Order), pembukuan Keuangan, hingga Laporan. Anda dapat memisahkan periode yang ditampilkan atau disembunyikan pada dropdown seluruh modul.',
+                requires: ['data_master', 'menu_periode'],
+                prerequisites: [
+                    'Tentukan nama periode/tahap, tanggal mulai, dan tanggal selesai dalam format tanggal yang konsisten.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Buat Periode Operasional & Gunakan 5 Tab Status',
+                        'requires' => ['data_master', 'create'],
+                        'detail' => 'Klik "+ Tambah Periode", masukkan Nama Periode, Tanggal Mulai, Tanggal Selesai, dan pilih apakah ditampilkan di list modul lain. Gunakan 5 tab di halaman ("Semua", "Aktif Berjalan", "Akan Datang", "Selesai", "Ditampilkan") untuk navigasi cepat.',
+                        'fields' => ['Nama Periode', 'Tanggal Mulai', 'Tanggal Selesai', 'Toggle Tampil di List', '5 Tab Status'],
+                    ],
+                    [
+                        'title' => 'Lakukan Penyesuaian & Toggle Visibilitas Periode',
+                        'requires' => ['data_master', 'update'],
+                        'detail' => 'Klik tombol "Penyesuaian Periode" atau ikon toggle "Tampil di List" pada baris periode jika ingin memindahkan rentang tanggal aktif atau menyembunyikan periode lama dari pilihan dropdown transaksi.',
+                        'fields' => ['Penyesuaian Periode', 'Toggle Tampil di List'],
+                    ],
+                    [
+                        'title' => 'Export & Import Excel Periode (Rumus Status & Durasi Otomatis)',
+                        'requires_any' => [['data_master', 'export'], ['data_master', 'import']],
+                        'detail' => 'Unduh "Data Periode {Nama SPPG} {DD-MM-YYYY}.xlsx" atau "Template Import Periode SIPEGE.xlsx". Di dalam Excel, kolom Durasi (Hari) dan Status Otomatis (Aktif Berjalan / Akan Datang / Selesai) otomatis terhitung memakai rumus tanggal Excel. Lakukan Validasi Dulu sebelum Import.',
+                        'fields' => ['Rumus Durasi & Status Otomatis', 'Validasi File Excel -> Import'],
+                    ],
+                ],
+                rules: [
+                    'Tanggal Selesai tidak boleh lebih awal dari Tanggal Mulai.',
+                    'Menyembunyikan periode dari "Tampil di List" tidak menghapus transaksi historis pada periode tersebut.',
+                ],
+                outputs: 'Daftar periode operasional tersinkron rapi ke Gizi, Keuangan, Persuratan, dan Laporan.',
+            ),
+
+            self::buildGuide(
+                number: 6,
+                code: 'SYS-06',
+                slug: 'panduan-data-master-kas-bank',
+                category: 'Panduan Data Master',
+                shortTitle: 'Data Master: Kas & Bank',
+                title: 'Panduan Data Master: Kas & Bank (Rekening VA & Saldo Awal)',
+                menuPath: 'Utama -> Data Master -> Kas & Bank',
+                targetRoute: 'kas-bank.index',
+                targetLabel: 'Buka Kas & Bank',
+                quickLinks: [
+                    ['label' => 'Kas & Bank', 'route' => 'kas-bank.index'],
+                ],
+                roleAccess: 'Administrator & Member berizin Data Master -> Kas & Bank',
+                description: 'Pengelolaan 1 Rekening Virtual Account (VA) Resmi Unit SPPG, pencatatan & penguncian Saldo Awal Kas/Bank, serta Export/Import Excel 2-Sheet.',
+                overview: 'Menu Data Master -> Kas & Bank memastikan hanya 1 Rekening Virtual Account (VA) resmi BGN Unit SPPG yang aktif digunakan dan menjadi patokan Saldo Awal pada kartu Keuangan di Dashboard serta Buku Pembantu Keuangan.',
+                requires: ['data_master', 'menu_kas_bank'],
+                prerequisites: [
+                    'Siapkan nomor Virtual Account (VA) resmi unit SPPG beserta nama bank, cabang, pemilik rekening, dan nominal Saldo Awal resmi.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Daftarkan & Aktifkan 1 Rekening VA Resmi SPPG',
+                        'requires' => ['data_master', 'create'],
+                        'detail' => 'Pada Tab Rekening Bank, klik tambah/edit rekening untuk mengisi Nama Bank, Nomor Rekening / VA, Atas Nama / Unit SPPG, Kantor Cabang, serta menandai sebagai Rekening Utama Aktif.',
+                        'fields' => ['Nama Bank', 'Nomor Rekening / VA', 'Atas Nama', 'Cabang Bank', 'Status Utama (1 VA Aktif)'],
+                    ],
+                    [
+                        'title' => 'Catat & Kunci Saldo Awal Unit',
+                        'requires' => ['data_master', 'update'],
+                        'detail' => 'Buka Tab Saldo Awal untuk menginput nominal Saldo Awal kas/bank unit, tanggal efektif saldo, dan catatan. Kunci saldo awal setelah diverifikasi agar histori pembukuan terlindungi.',
+                        'fields' => ['Nominal Saldo Awal', 'Tanggal Berlaku', 'Rekening Terkait', 'Kunci Saldo Awal'],
+                    ],
+                    [
+                        'title' => 'Export & Import Excel 2-Sheet Kas & Bank',
+                        'requires_any' => [['data_master', 'export'], ['data_master', 'import']],
+                        'detail' => 'Gunakan Export ("Data Kas dan Bank {Nama SPPG} {DD-MM-YYYY}.xlsx") atau Template ("Template Import Kas dan Bank SIPEGE.xlsx") yang memuat 2 sheet terpisah ("Rekening Bank" dan "Saldo Awal"), validasi otomatis kode/nominal, dan mekanisme Validasi Dulu -> Import.',
+                        'fields' => ['Sheet Rekening Bank', 'Sheet Saldo Awal', 'Validasi 2 Tahap'],
+                    ],
+                ],
+                rules: [
+                    'Unit SPPG hanya boleh memiliki maksimal 1 rekening VA resmi aktif utama.',
+                    'Saldo Awal di halaman ini otomatis terbaca oleh Dashboard Ringkasan Keuangan dan Buku Kas Umum.',
+                ],
+                outputs: 'Rekening VA tunggal resmi dan Saldo Awal terkunci menjadi fondasi seluruh transaksi & pembukuan SPPG.',
+            ),
+
+            // =================================================================
+            // BAGIAN 3: OPERASIONAL -> PENERIMAAN & GIZI
+            // =================================================================
+            self::buildGuide(
+                number: 7,
+                code: 'SYS-07',
+                slug: 'panduan-operasional-penerimaan',
+                category: 'Panduan Operasional & Gizi',
+                shortTitle: 'Operasional: Penerimaan',
+                title: 'Panduan Operasional: Penerimaan Bahan Baku, Foto Bukti & Form Mandiri',
+                menuPath: 'Operasional -> Penerimaan',
+                targetRoute: 'penerimaan.index',
+                targetLabel: 'Buka Penerimaan',
+                quickLinks: [
+                    ['label' => 'Daftar Penerimaan', 'route' => 'penerimaan.index'],
+                ],
+                roleAccess: 'Administrator & seluruh Member Unit SPPG (aksi hapus & token dibatasi per jabatan)',
+                description: 'Pencatatan penerimaan barang masuk harian (multi-item), kaitan Work Order, unggah 1-10 foto bukti per item, link mandiri pos penerimaan (/lapor-penerimaan), dan PDF A4 WITA.',
+                overview: 'Modul Operasional -> Penerimaan digunakan untuk mencatat setiap kedatangan bahan baku maupun barang operasional di dapur SPPG, melampirkan dokumentasi foto kondisi barang saat diterima, dan memfasilitasi pelaporan cepat oleh petugas penerima melalui tautan token mandiri.',
+                requires: ['penerimaan', null],
+                prerequisites: [
+                    'Jika penerimaan merujuk belanja harian, pastikan Work Order atau catatan PO sudah tersedia.',
+                    'Gunakan kamera/foto barang dalam kondisi jelas beserta timbangan atau surat jalan supplier.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Catat Penerimaan Barang Baru (Multi-Item)',
+                        'requires' => ['penerimaan', 'create'],
+                        'detail' => 'Klik "+ Catat Penerimaan". Pilih Tanggal Terima, Jam (WITA), Supplier/Sumber, kaitkan ke Work Order bila ada, lalu tambahkan daftar barang yang diterima (nama bahan, qty, satuan, kondisi barang).',
+                        'fields' => ['Tanggal & Jam WITA', 'Work Order Terkait', 'Supplier', 'Daftar Item (Nama, Qty, Satuan, Kondisi)'],
+                    ],
+                    [
+                        'title' => 'Unggah & Kelola 1 s.d. 10 Foto Bukti per Item',
+                        'requires' => ['penerimaan', 'update'],
+                        'detail' => 'Unggah minimal 1 dan maksimal 10 foto bukti pada tiap item penerimaan sebagai validasi kualitas kesegaran/timbangan sebelum barang masuk ke pengolahan atau ruang penyimpanan.',
+                        'fields' => ['Foto Barang (1-10 per Item)', 'Ubah / Ganti Foto Bukti'],
+                    ],
+                    [
+                        'title' => 'Bagikan & Regenerate Tautan Form Mandiri (/lapor-penerimaan)',
+                        'requires' => ['penerimaan', 'manage_token'],
+                        'detail' => 'Klik tombol "Tautan Form Mandiri" untuk menyalin URL publik bertoken (/lapor-penerimaan) agar petugas penerimaan di lapangan bisa melapor langsung dari HP. Gunakan tombol "Regenerate Token" kapan saja untuk menonaktifkan tautan lama.',
+                        'fields' => ['Salin Link Form Mandiri', 'QR Code Form Mandiri', 'Regenerate Token'],
+                    ],
+                    [
+                        'title' => 'Filter Riwayat & Unduh Laporan PDF A4 Landscape WITA',
+                        'requires' => ['penerimaan', 'export'],
+                        'detail' => 'Gunakan filter rentang tanggal atau pencarian nama bahan/supplier, lalu klik "Unduh PDF" untuk mencetak berita acara penerimaan format A4 Landscape lengkap dengan foto bukti dan stempel waktu WITA.',
+                        'fields' => ['Filter Tanggal & Pencarian', 'Export PDF A4 Landscape WITA'],
+                    ],
+                ],
+                rules: [
+                    'Setiap foto bukti dikompresi otomatis saat diunggah agar hemat kuota storage unit SPPG.',
+                    'Menghapus catatan penerimaan dan foto hanya dapat dilakukan oleh jabatan yang memiliki izin Hapus.',
+                ],
+                outputs: 'Log penerimaan harian terverifikasi foto, tautan pelaporan mandiri aman bertoken, dan laporan PDF siap arsip.',
+            ),
+
+            self::buildGuide(
+                number: 8,
+                code: 'SYS-08',
+                slug: 'panduan-gizi-pangan-analisa-kalender-resep',
+                category: 'Panduan Operasional & Gizi',
+                shortTitle: 'Gizi: Pangan, Analisa & Resep',
+                title: 'Panduan Gizi: Database Pangan, Analisa PM, Kalender Menu & Resep',
+                menuPath: 'Operasional -> Gizi',
+                targetRoute: 'gizi.database-pangan',
+                targetRequires: ['gizi', 'menu_database_pangan'],
+                targetLabel: 'Buka Database Pangan',
+                quickLinks: [
+                    ['label' => 'Database Pangan', 'route' => 'gizi.database-pangan', 'requires' => ['gizi', 'menu_database_pangan']],
+                    ['label' => 'Analisa PM', 'route' => 'gizi.analisa-pm', 'requires' => ['gizi', 'menu_analisa_pm']],
+                    ['label' => 'Kalender Menu', 'route' => 'gizi.kalender-menu', 'requires' => ['gizi', 'menu_kalender_menu']],
+                    ['label' => 'Resep Makanan', 'route' => 'gizi.resep-makanan', 'requires' => ['gizi', 'menu_resep']],
+                ],
+                roleAccess: 'Administrator & Member berizin Gizi (umumnya Kepala SPPG & Pengawas Gizi)',
+                description: 'Pencarian kandungan gizi TKPI/NutriSurvey/FatSecret, Analisa Kebutuhan Gizi KPM, Kalender Menu bulanan, dan Master Resep Makanan SPPG.',
+                overview: 'Keempat sub-menu Gizi ini mendukung Pengawas Gizi menyiapkan referensi bahan pangan bergizi seimbang, memetakan kebutuhan kalori sasaran penerima manfaat, menjadwalkan kalender menu, serta membakukan resep masakan.',
+                requiresAny: [
+                    ['gizi', 'menu_database_pangan'],
+                    ['gizi', 'menu_analisa_pm'],
+                    ['gizi', 'menu_kalender_menu'],
+                    ['gizi', 'menu_resep'],
+                ],
+                prerequisites: [
+                    'Kategori KPM dan Daftar KPM (beserta rincian alergi) sudah terisi pada Data Master agar Analisa PM membaca data sasaran aktual.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Telusuri & Simpan Bahan di Database Pangan (TKPI, NutriSurvey, FatSecret)',
+                        'requires' => ['gizi', 'menu_database_pangan'],
+                        'detail' => 'Buka Operasional -> Gizi -> Database Pangan. Cari bahan pangan dari database bawaan TKPI Indonesia, NutriSurvey, maupun pencarian langsung FatSecret API (jika diaktifkan), lalu simpan bahan kustom bila perlu.',
+                        'fields' => ['Database TKPI & NutriSurvey', 'Pencarian FatSecret', 'Nilai Energi, Protein, Lemak, Karbohidrat'],
+                    ],
+                    [
+                        'title' => 'Tinjau Analisa PM & Kebutuhan Zat Gizi per Kelompok Porsi',
+                        'requires' => ['gizi', 'menu_analisa_pm'],
+                        'detail' => 'Buka Operasional -> Gizi -> Analisa PM untuk melihat rekap jumlah sasaran penerima manfaat per kategori (PAUD/SD Bawah vs SD Atas/SMP/SMA/Khusus), target AKG energi/makronutrien, serta daftar alergi KPM.',
+                        'fields' => ['Rekap Sasaran KPM Aktif', 'Target Gizi per Porsi Kecil & Besar', 'Ringkasan Alergi Sasaran'],
+                    ],
+                    [
+                        'title' => 'Pantau Jadwal Siklus Menu di Kalender Menu',
+                        'requires' => ['gizi', 'menu_kalender_menu'],
+                        'detail' => 'Buka Operasional -> Gizi -> Kalender Menu untuk melihat tampilan kalender harian/bulanan menu yang sudah dijadwalkan dari Work Order beserta status pengerjaan & pengajuannya.',
+                        'fields' => ['Tampilan Kalender Bulanan/Harian', 'Status Work Order per Tanggal'],
+                    ],
+                    [
+                        'title' => 'Kelola Standar Master Resep Makanan SPPG',
+                        'requires' => ['gizi', 'menu_resep'],
+                        'detail' => 'Buka Operasional -> Gizi -> Resep Makanan untuk membuat, mengubah, atau menduplikasi resep standar lengkap dengan daftar bahan, gramasi per porsi, nilai gizi otomatis, serta catatan cara pengolahan untuk tim Chef.',
+                        'fields' => ['Nama & Kategori Hidangan', 'Komposisi Bahan & Gramasi', 'Estimasi Gizi & Instruksi Masak'],
+                    ],
+                ],
+                rules: [
+                    'Resep standar yang akurat mempercepat penyusunan Work Order Otomatis maupun Manual tanpa menghitung ulang gramasi.',
+                ],
+                outputs: 'Referensi bahan pangan akurat, analisa target gizi KPM, jadwal kalender menu, dan bank resep standar SPPG.',
+            ),
+
+            self::buildGuide(
+                number: 9,
+                code: 'SYS-09',
+                slug: 'panduan-gizi-rancang-dan-daftar-menu',
+                category: 'Panduan Operasional & Gizi',
+                shortTitle: 'Gizi: Rancang & Daftar Menu',
+                title: 'Panduan Gizi: Rancang Menu (Otomatis & Manual) & Daftar Menu (Work Order)',
+                menuPath: 'Operasional -> Gizi -> Rancang Menu & Daftar Menu',
+                targetRoute: 'gizi.daftar-menu',
+                targetRequires: ['gizi', 'menu_daftar_menu'],
+                targetLabel: 'Buka Daftar Menu',
+                quickLinks: [
+                    ['label' => 'Rancang Menu: Otomatis', 'route' => 'gizi.rancang-menu-otomatis', 'requires' => ['gizi', 'menu_rancang_otomatis']],
+                    ['label' => 'Rancang Menu: Manual', 'route' => 'gizi.rancang-menu-manual', 'requires' => ['gizi', 'menu_rancang_manual']],
+                    ['label' => 'Daftar Menu (Work Order)', 'route' => 'gizi.daftar-menu', 'requires' => ['gizi', 'menu_daftar_menu']],
+                ],
+                roleAccess: 'Administrator & Member berizin Gizi (Pengajuan ke Keuangan mengikuti Paket & Hak Akses)',
+                description: 'Pembuatan Work Order menu harian otomatis (dengan bantuan standar porsi/resep & AI) maupun editor manual terperinci, pengelolaan Daftar Menu, cetak WO, dan pengajuan ke Keuangan.',
+                overview: 'Rancang Menu dan Daftar Menu (Work Order) adalah jantung perencanaan produksi SPPG: menghubungkan sasaran Daftar KPM, gramasi bahan baku per porsi kecil & besar, kebutuhan belanja, instruksi dapur, hingga alur pengajuan PO ke modul Keuangan.',
+                requiresAny: [
+                    ['gizi', 'menu_rancang_otomatis'],
+                    ['gizi', 'menu_rancang_manual'],
+                    ['gizi', 'menu_daftar_menu'],
+                ],
+                prerequisites: [
+                    'Data Master Periode (aktif & tampil di list), Kategori KPM, dan Daftar KPM sudah siap.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Buat Work Order Melalui Rancang Menu -> Otomatis',
+                        'requires' => ['gizi', 'menu_rancang_otomatis'],
+                        'detail' => 'Buka Operasional -> Gizi -> Rancang Menu -> Otomatis (atau klik tombol cepat "Buat Work Order" di kiri bawah Sidebar). Pilih Periode, Tanggal Pelaksanaan, rentang sasaran KPM, dan susunan hidangan otomatis atau generate menu sesuai pagu & komposisi resep.',
+                        'fields' => ['Pilih Periode & Tanggal', 'Sasaran KPM Otomatis', 'Generator Komposisi Hidangan', 'Simpan Work Order'],
+                    ],
+                    [
+                        'title' => 'Susun atau Edit Terperinci di Rancang Menu -> Manual',
+                        'requires' => ['gizi', 'menu_rancang_manual'],
+                        'detail' => 'Buka Operasional -> Gizi -> Rancang Menu -> Manual (atau klik "Edit Manual" pada Work Order yang sudah ada) untuk mengatur setiap detail menu: nama hidangan, rincian bahan baku, gramasi Porsi Kecil vs Porsi Besar, catatan alergi, estimasi biaya, dan jadwal masak.',
+                        'fields' => ['Editor Detail Hidangan', 'Gramasi Porsi Kecil vs Besar', 'Daftar Kebutuhan Bahan Total', 'Catatan Alergi Khusus'],
+                    ],
+                    [
+                        'title' => 'Kelola Status, Detail & Cetak Dokumen di Daftar Menu (Work Order)',
+                        'requires' => ['gizi', 'menu_daftar_menu'],
+                        'detail' => 'Buka Operasional -> Gizi -> Daftar Menu untuk melihat seluruh Work Order. Anda dapat membuka pop-up detail WO, memantau kecukupan gizi & rincian bahan, memperbarui status pengerjaan, menduplikasi WO untuk tanggal lain, atau mencetak/mengunduh PDF Work Order.',
+                        'fields' => ['Daftar Work Order', 'Detail WO & Analisa Gizi', 'Ubah Status / Status Massal', 'Cetak PDF Work Order'],
+                    ],
+                    [
+                        'title' => 'Ajukan Work Order ke Modul Keuangan (Proses PO & RAB)',
+                        'requires' => ['gizi', 'submit_finance'],
+                        'detail' => 'Setelah Work Order dinyatakan final oleh Pengawas Gizi, klik tombol "Ajukan ke Keuangan" pada Daftar Menu agar daftar kebutuhan bahan dan estimasi biaya otomatis masuk ke antrean Persetujuan Keuangan.',
+                        'fields' => ['Tombol Ajukan ke Keuangan', 'Status Pengajuan Keuangan'],
+                    ],
+                ],
+                rules: [
+                    ['text' => 'Fitur pengajuan Work Order ke Keuangan hanya tersedia pada paket dan hak akses yang mengaktifkan modul Keuangan (Standart ke atas).', 'requires' => ['gizi', 'submit_finance']],
+                    'Pastikan perubahan jumlah KPM atau alergi di Daftar KPM telah disinkronkan sebelum mengunci Work Order final.',
+                ],
+                outputs: 'Work Order harian lengkap dengan rekap bahan baku, panduan masak dapur, serta pengajuan terstruktur ke tim Keuangan.',
+            ),
+
+            // =================================================================
+            // BAGIAN 4: OPERASIONAL -> KEUANGAN
+            // =================================================================
+            self::buildGuide(
+                number: 10,
+                code: 'SYS-10',
+                slug: 'panduan-keuangan-persetujuan-penyesuaian-rab',
+                category: 'Panduan Keuangan & Pengadaan',
+                shortTitle: 'Keuangan: Persetujuan & RAB',
+                title: 'Panduan Keuangan: Persetujuan, Penyesuaian & RAB (+ Survei Harga)',
+                menuPath: 'Operasional -> Keuangan',
+                targetRoute: 'keuangan.persetujuan',
+                targetRequires: ['keuangan', 'menu_persetujuan'],
+                targetLabel: 'Buka Persetujuan Keuangan',
+                quickLinks: [
+                    ['label' => 'Persetujuan & PO', 'route' => 'keuangan.persetujuan', 'requires' => ['keuangan', 'menu_persetujuan']],
+                    ['label' => 'Penyesuaian Saldo', 'route' => 'keuangan.penyesuaian', 'requires' => ['keuangan', 'menu_penyesuaian']],
+                    ['label' => 'RAB', 'route' => 'keuangan.rab', 'requires' => ['keuangan', 'menu_rab']],
+                    ['label' => 'Survei Harga Pasar', 'route' => 'keuangan.survei-harga-pasar', 'requires' => ['keuangan', 'menu_rab']],
+                ],
+                roleAccess: 'Administrator & Member berizin Keuangan (umumnya Kepala SPPG & Pengawas Keuangan; Paket Standart ke atas)',
+                description: 'Alur verifikasi & persetujuan pengajuan PO dari Gizi maupun Gaji/Insentif, penyesuaian saldo awal/kas, penyusunan RAB periode, serta Survei Harga Pasar pembanding.',
+                overview: 'Bagian perencanaan & otorisasi Keuangan menangani seluruh usulan belanja sebelum eksekusi pembayaran: memverifikasi Purchase Order (PO) dari Work Order Gizi, meninjau pengajuan Gaji Petugas/Insentif KPM, mencatat penyesuaian kas, serta menyusun RAB dan Survei Harga Pasar.',
+                requiresAny: [
+                    ['keuangan', 'menu_persetujuan'],
+                    ['keuangan', 'menu_penyesuaian'],
+                    ['keuangan', 'menu_rab'],
+                ],
+                prerequisites: [
+                    'Rekening VA dan Saldo Awal pada Data Master -> Kas & Bank telah terisi.',
+                    'Untuk Verifikasi PO, pastikan Work Order sudah diajukan dari menu Gizi -> Daftar Menu atau Gaji/Insentif sudah diajukan dari Laporan.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Verifikasi & Setujui Pengajuan pada Menu Persetujuan',
+                        'requires' => ['keuangan', 'menu_persetujuan'],
+                        'detail' => 'Buka Operasional -> Keuangan -> Persetujuan. Tinjau tab Verifikasi PO & Daftar PO dari Work Order Gizi maupun antrean persetujuan pengeluaran lainnya, periksa kesesuaian item, supplier, dan harga satuan.',
+                        'sub_steps' => [
+                            'Gunakan tombol Setujui / Verifikasi (sesuai izin Approve) untuk menerbitkan PO resmi agar siap dibelanjakan dan dibayarkan.',
+                            'PO yang ditolak/dikembalikan harus disertai catatan revisi yang jelas.',
+                        ],
+                        'fields' => ['Tab Verifikasi PO', 'Daftar PO', 'Rincian Item & Supplier', 'Setujui / Tolak PO'],
+                    ],
+                    [
+                        'title' => 'Catat Penyesuaian Kas, Koreksi & Saldo Awal',
+                        'requires' => ['keuangan', 'menu_penyesuaian'],
+                        'detail' => 'Buka Operasional -> Keuangan -> Penyesuaian (bisa juga diakses lewat pintasan tombol "Penyesuaian" di Dashboard). Gunakan menu ini untuk penyesuaian posisi kas awal periode, koreksi selisih kas/bank, maupun rekonsiliasi saldo.',
+                        'fields' => ['Nominal Penyesuaian', 'Jenis Penyesuaian (Kas/Bank)', 'Keterangan & Periode'],
+                    ],
+                    [
+                        'title' => 'Susun Rencana Anggaran Belanja (RAB)',
+                        'requires' => ['keuangan', 'menu_rab'],
+                        'detail' => 'Buka Operasional -> Keuangan -> RAB untuk menyusun rencana anggaran periode berjalan (kebutuhan bahan baku, operasional, insentif fasilitas, dan gaji relawan) dibandingkan terhadap pagu sasaran KPM.',
+                        'fields' => ['Periode RAB', 'Pagu Anggaran', 'Rincian Komponen Biaya', 'Cetak Dokumen RAB'],
+                    ],
+                    [
+                        'title' => 'Dokumentasikan Survei Harga Pasar & Dokumen Pendukung Keuangan',
+                        'requires' => ['keuangan', 'menu_rab'],
+                        'detail' => 'Melalui sub-halaman Survei Harga Pasar (keuangan.survei-harga-pasar) dan tab dokumen pendukung di area RAB/Keuangan, catat hasil survei harga pembanding dari minimal 3 supplier/pasar serta siapkan dokumen LPA, SPTJ, dan BAPSD sesuai format SPPG.',
+                        'fields' => ['Survei Harga Pembanding', 'LPA', 'SPTJ', 'BAPSD'],
+                    ],
+                ],
+                rules: [
+                    'Menu Keuangan tersedia mulai paket Standart ke atas (serta Trial) sesuai pengaturan Paket Langganan & Hak Akses.',
+                    'Setiap persetujuan PO dan penyesuaian otomatis memengaruhi pelacakan realisasi dan saldo kas unit.',
+                ],
+                outputs: 'PO terverifikasi, posisi penyesuaian kas sinkron, dokumen RAB & Survei Harga Pasar tersusun rapi.',
+            ),
+
+            self::buildGuide(
+                number: 11,
+                code: 'SYS-11',
+                slug: 'panduan-keuangan-pembelanjaan-transaksi-pembukuan',
+                category: 'Panduan Keuangan & Pengadaan',
+                shortTitle: 'Pembelanjaan & Pembukuan',
+                title: 'Panduan Keuangan: Pembelanjaan, Transaksi & Pembukuan Lengkap',
+                menuPath: 'Operasional -> Keuangan -> Pembelanjaan & Transaksi',
+                targetRoute: 'keuangan.transaksi',
+                targetRequires: ['keuangan', 'menu_transaksi'],
+                targetLabel: 'Buka Transaksi Keuangan',
+                quickLinks: [
+                    ['label' => 'Belanja Bahan Baku', 'route' => 'keuangan.pembelanjaan.bahan-baku', 'requires' => ['keuangan', 'menu_pembelanjaan_bahan_baku']],
+                    ['label' => 'Belanja Operasional', 'route' => 'keuangan.pembelanjaan.operasional', 'requires' => ['keuangan', 'menu_pembelanjaan_operasional']],
+                    ['label' => 'Belanja Insentif Fasilitas', 'route' => 'keuangan.pembelanjaan.insentif-fasilitas', 'requires' => ['keuangan', 'menu_pembelanjaan_fasilitas']],
+                    ['label' => 'Transaksi', 'route' => 'keuangan.transaksi', 'requires' => ['keuangan', 'menu_transaksi']],
+                    ['label' => 'Buku Kas Umum (BKU)', 'route' => 'keuangan.bku', 'requires' => ['keuangan', 'menu_transaksi']],
+                    ['label' => 'BP Bank', 'route' => 'keuangan.bp-bank', 'requires' => ['keuangan', 'menu_transaksi']],
+                    ['label' => 'BP Petty Cash', 'route' => 'keuangan.bp-petty-cash', 'requires' => ['keuangan', 'menu_transaksi']],
+                    ['label' => 'Stok Bahan', 'route' => 'keuangan.stok', 'requires' => ['keuangan', 'menu_transaksi']],
+                ],
+                roleAccess: 'Administrator & Member berizin Keuangan (Paket Standart ke atas)',
+                description: 'Eksekusi Pembelanjaan Bahan Baku, Operasional, & Insentif Fasilitas, pencatatan Transaksi & kwitansi, serta seluruh buku pembukuan (BKU, BP Bank, BP Petty Cash, Stok, LPA, SPTJ, BAPSD).',
+                overview: 'Setelah anggaran dan PO disetujui, tim Keuangan mencatat realisasi pembelanjaan per pos anggaran, menerbitkan transaksi pembayaran beserta kwitansi, dan mengunduh buku pembukuan resmi BGN yang tersinkronisasi ke Kartu Ringkasan Keuangan Dashboard.',
+                requiresAny: [
+                    ['keuangan', 'menu_pembelanjaan_bahan_baku'],
+                    ['keuangan', 'menu_pembelanjaan_operasional'],
+                    ['keuangan', 'menu_pembelanjaan_fasilitas'],
+                    ['keuangan', 'menu_transaksi'],
+                ],
+                prerequisites: [
+                    'Pastikan PO/RAB terkait sudah diverifikasi (jika berbasis PO) dan data Supplier beserta rekening sudah lengkap.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Catat Pembelanjaan Bahan Baku',
+                        'requires' => ['keuangan', 'menu_pembelanjaan_bahan_baku'],
+                        'detail' => 'Buka Operasional -> Keuangan -> Pembelanjaan -> Bahan Baku untuk mencatat realisasi pembelian bahan makanan harian ke supplier berdasarkan PO/Work Order beserta nota belanja dan harga riil.',
+                        'fields' => ['Supplier Bahan Baku', 'Item & Qty Belanja', 'Nominal & Bukti Nota'],
+                    ],
+                    [
+                        'title' => 'Catat Pembelanjaan Operasional (Gas, Listrik, BBM, Perlengkapan)',
+                        'requires' => ['keuangan', 'menu_pembelanjaan_operasional'],
+                        'detail' => 'Buka Operasional -> Keuangan -> Pembelanjaan -> Operasional untuk merekam pengeluaran biaya operasional dapur (LPG, air, listrik, ATK, bahan kebersihan, BBM armada distribusi).',
+                        'fields' => ['Pos Biaya Operasional', 'Nominal', 'Tanggal & Bukti Pembayaran'],
+                    ],
+                    [
+                        'title' => 'Catat Pembelanjaan Insentif Fasilitas & Sewa',
+                        'requires' => ['keuangan', 'menu_pembelanjaan_fasilitas'],
+                        'detail' => 'Buka Operasional -> Keuangan -> Pembelanjaan -> Insentif Fasilitas untuk mencatat pembayaran sewa gedung/dapur, insentif fasilitas, maupun perlengkapan sarana SPPG.',
+                        'fields' => ['Komponen Insentif Fasilitas', 'Penerima & Rekening', 'Nominal Pembayaran'],
+                    ],
+                    [
+                        'title' => 'Kelola Transaksi Kas/Bank, Kwitansi & Buku Pembantu (BKU, BP Bank, Petty Cash, Stok)',
+                        'requires' => ['keuangan', 'menu_transaksi'],
+                        'detail' => 'Buka Operasional -> Keuangan -> Transaksi untuk melihat seluruh arus uang masuk/keluar, mencetak kwitansi transaksi, memantau BKU (Buku Kas Umum), BP Bank, BP Petty Cash, Stok Bahan, serta laporan pertanggungjawaban (LPA, SPTJ, BAPSD).',
+                        'sub_steps' => [
+                            'Gunakan tombol Cetak / PDF pada masing-masing tab buku pembantu untuk keperluan laporan audit berkala.',
+                            'Semua transaksi masuk dan keluar pada hari berjalan otomatis diperbarui pada 4 Kartu Ringkasan Keuangan di Dashboard.',
+                        ],
+                        'fields' => ['Transaksi Masuk/Keluar', 'Kwitansi Transaksi', 'BKU & BP Bank & BP Petty Cash', 'Stok Bahan', 'LPA, SPTJ & BAPSD'],
+                    ],
+                ],
+                rules: [
+                    'Pastikan setiap transaksi pengeluaran memiliki tanggal, kategori pos anggaran, dan bukti/keterangan agar neraca BKU selalu seimbang.',
+                ],
+                outputs: 'Catatan pembelanjaan tertib per kategori, kwitansi resmi, dan pembukuan BKU/BP/LPA/SPTJ/BAPSD siap diaudit.',
+            ),
+
+            // =================================================================
+            // BAGIAN 5: OPERASIONAL -> LABEL KEMASAN & KEAMANAN
+            // =================================================================
+            self::buildGuide(
+                number: 12,
+                code: 'SYS-12',
+                slug: 'panduan-operasional-label-kemasan',
+                category: 'Panduan Operasional & Gizi',
+                shortTitle: 'Label Kemasan',
+                title: 'Panduan Operasional: Label Kemasan Makanan 90x60 mm',
+                menuPath: 'Operasional -> Label Kemasan',
+                targetRoute: 'label.index',
+                targetRequires: ['label', 'menu_buat'],
+                targetLabel: 'Buka Label Kemasan',
+                quickLinks: [
+                    ['label' => 'Buat Label Kemasan', 'route' => 'label.buat', 'requires' => ['label', 'menu_buat']],
+                    ['label' => 'Daftar Label Kemasan', 'route' => 'label.daftar', 'requires' => ['label', 'menu_daftar']],
+                ],
+                roleAccess: 'Administrator & seluruh Member Unit SPPG (aksi cetak/buat menyesuaikan Hak Akses)',
+                description: 'Pembuatan dan pencetakan label kemasan makanan penerima manfaat ukuran 90x60 mm (termasuk informasi alergi, jam produksi, dan batas konsumsi).',
+                overview: 'Menu Operasional -> Label Kemasan menyediakan generator label kemasan otomatis berukuran presisi 90 x 60 mm dengan template standar SIPEGE yang memuat nama KPM/sekolah, komposisi menu, peringatan alergi, tanggal & waktu baik dikonsumsi (WITA), serta riwayat label.',
+                requiresAny: [['label', 'menu_buat'], ['label', 'menu_daftar']],
+                prerequisites: [
+                    'Daftar KPM (termasuk rincian alergi) dan menu/Work Order harian sudah tersedia.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Rancang Label Kemasan Baru',
+                        'requires' => ['label', 'menu_buat'],
+                        'detail' => 'Buka Operasional -> Label Kemasan. Pilih Work Order/menu harian, tentukan Daftar KPM sasaran, verifikasi peringatan alergen khusus, tanggal/jam produksi & batas layak konsumsi (WITA), serta pilih template label.',
+                        'fields' => ['Work Order / Menu Harian', 'Sasaran KPM', 'Tag Alergi', 'Waktu Baik Dikonsumsi (WITA)', 'Template Label 90x60 mm'],
+                    ],
+                    [
+                        'title' => 'Generate & Cetak PDF Label Kemasan',
+                        'requires' => ['label', 'create'],
+                        'detail' => 'Klik tombol "Cetak / Unduh PDF Label" untuk menghasilkan berkas siap tempel ke ompreng/kemasan makanan sebelum keberangkatan armada distribusi.',
+                        'fields' => ['Pratinjau Kartu Label', 'Tombol Unduh PDF'],
+                    ],
+                    [
+                        'title' => 'Kelola Arsip di Daftar Label Kemasan',
+                        'requires' => ['label', 'menu_daftar'],
+                        'detail' => 'Gunakan halaman/tab Daftar Label Kemasan untuk menelusuri riwayat label yang pernah diterbitkan, mencetak ulang label tanggal sebelumnya, atau memeriksa jumlah porsi tercetak.',
+                        'fields' => ['Riwayat Label Tercetak', 'Pencarian & Cetak Ulang'],
+                    ],
+                ],
+                rules: [
+                    'Periksa ulang informasi alergi penerima manfaat sebelum menempelkan label pada paket ompreng khusus.',
+                ],
+                outputs: 'File PDF Label Kemasan standar 90x60 mm siap cetak & tempel di lini pemorsian.',
+            ),
+
+            self::buildGuide(
+                number: 13,
+                code: 'SYS-13',
+                slug: 'panduan-operasional-keamanan',
+                category: 'Panduan Operasional & Gizi',
+                shortTitle: 'Operasional: Keamanan',
+                title: 'Panduan Operasional: Keamanan Pos Jaga, Patroli, Serah Terima & Izin',
+                menuPath: 'Operasional -> Keamanan',
+                targetRoute: 'keamanan.index',
+                targetLabel: 'Buka Keamanan',
+                quickLinks: [
+                    ['label' => 'Dashboard Keamanan', 'route' => 'keamanan.index'],
+                ],
+                roleAccess: 'Administrator & Member berizin Keamanan (umumnya Paket Pro/Trial; seluruh jabatan atau petugas jaga)',
+                description: 'Pengelolaan 5 tab keamanan pos jaga (Jurnal Patroli & Cuaca, Serah Terima Shift, Izin Keluar, Kembali Jaga, Riwayat), peta, foto live kamera, Tautan Form Mandiri, & QR Monitoring.',
+                overview: 'Modul Operasional -> Keamanan mengontrol pengawasan pos jaga 24 jam SPPG secara digital mulai dari jurnal patroli & kondisi cuaca, checklist serah terima pergantian shift, perizinan keluar/kembali staf & tamu, hingga akses tautan mandiri di pos jaga.',
+                requires: ['keamanan', null],
+                prerequisites: [
+                    'Pastikan daftar petugas berjaga telah terdata di Data Master -> Petugas.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Catat Jurnal Mutasi & Patroli Pos Jaga',
+                        'requires' => ['keamanan', 'tab_jurnal'],
+                        'detail' => 'Buka Tab Jurnal Mutasi & Patroli untuk mencatat pemeriksaan keliling area dapur/gudang, kondisi cuaca (Cerah, Berawan, Hujan, Badai, dll.), foto langsung pos jaga, dan checklist kelengkapan keamanan.',
+                        'fields' => ['Tab Jurnal Mutasi & Patroli', 'Kondisi Cuaca', 'Checklist Pos & Foto', 'Titik Lokasi Peta'],
+                    ],
+                    [
+                        'title' => 'Lakukan Serah Terima Pergantian Shift',
+                        'requires' => ['keamanan', 'tab_serah_terima'],
+                        'detail' => 'Pada Tab Serah Terima Shift, petugas jaga lama dan petugas jaga baru mencatat kondisi inventaris pos, kunci area, situasi terkini, dan bukti serah terima pergantian jaga.',
+                        'fields' => ['Petugas Menyerahkan & Menerima', 'Inventaris & Situasi Shift', 'Bukti Serah Terima'],
+                    ],
+                    [
+                        'title' => 'Catat Izin Keluar & Konfirmasi Kembali Jaga',
+                        'requires_any' => [['keamanan', 'tab_izin'], ['keamanan', 'tab_kembali_jaga']],
+                        'detail' => 'Gunakan Tab Izin Keluar untuk mendata personel/pengemudi atau tamu yang keluar-masuk area SPPG beserta jam & keperluan, lalu catat kepulangan melalui Tab Kembali Jaga.',
+                        'fields' => ['Nama & Keperluan Izin', 'Jam Keluar & Kembali (WITA)', 'Tab Kembali Jaga'],
+                    ],
+                    [
+                        'title' => 'Tinjau Riwayat & Export Data Keamanan',
+                        'requires' => ['keamanan', 'tab_riwayat'],
+                        'detail' => 'Buka Tab Riwayat Laporan Keamanan untuk melihat rekap historis seluruh aktivitas jaga dan gunakan tombol Export/Cetak PDF bila diperlukan laporan pengawasan.',
+                        'fields' => ['Tab Riwayat Laporan', 'Filter Tanggal', 'Export & Cetak Laporan'],
+                    ],
+                    [
+                        'title' => 'Kelola Tautan Form Mandiri Pos Jaga & Layar Monitoring QR',
+                        'requires' => ['keamanan', 'manage_token'],
+                        'detail' => 'Salin Tautan Form Mandiri atau QR Code Monitoring untuk dipasang di perangkat pos jaga. Jika pergantian petugas/kebocoran tautan terjadi, klik "Regenerate Token" untuk mengganti kunci akses publik dengan cepat.',
+                        'fields' => ['Tautan Form Mandiri Keamanan', 'Monitoring Pos Jaga', 'QR Code', 'Regenerate Token'],
+                    ],
+                ],
+                rules: [
+                    'Modul Keamanan tersedia sesuai paket langganan (Pro / Trial) dan pengaturan Hak Akses.',
+                    'Gunakan fitur Regenerate Token segera apabila link publik lama tidak lagi digunakan di pos jaga.',
+                ],
+                outputs: 'Log keamanan pos jaga 24 jam tertelusur lengkap (patroli, cuaca, izin, serah terima) beserta link/QR monitoring.',
+            ),
+
+            // =================================================================
+            // BAGIAN 6: LAPORAN (UMUM, PETUGAS, PM, RESIDU)
+            // =================================================================
+            self::buildGuide(
+                number: 14,
+                code: 'SYS-14',
+                slug: 'panduan-laporan-umum',
+                category: 'Panduan Pelaporan',
+                shortTitle: 'Laporan Umum',
+                title: 'Panduan Laporan: Laporan Umum (Harian Lintas Sektor & Mingguan)',
+                menuPath: 'Laporan -> Laporan Umum -> Harian & Mingguan',
+                targetRoute: 'laporan.laporan-harian',
+                targetRequires: ['laporan', 'menu_harian'],
+                targetLabel: 'Buka Laporan Harian',
+                quickLinks: [
+                    ['label' => 'Laporan Harian', 'route' => 'laporan.laporan-harian', 'requires' => ['laporan', 'menu_harian']],
+                    ['label' => 'Laporan Mingguan', 'route' => 'laporan.laporan-mingguan', 'requires' => ['laporan', 'menu_mingguan']],
+                ],
+                roleAccess: 'Administrator & seluruh Member Unit SPPG (aksi cetak/hapus disesuaikan Hak Akses)',
+                description: 'Penyusunan & ekspor Laporan Harian Lintas Sektor (porsi distribusi, dokumentasi foto kegiatan, desain menu harian) serta Laporan Mingguan terpadu SPPG.',
+                overview: 'Menu Laporan -> Laporan Umum menyajikan rekap operasional lintas sektor harian dan rangkuman kegiatan mingguan unit SPPG lengkap dengan foto dokumentasi lapangan, statistik distribusi porsi KPM, dan dokumen cetak standar BGN.',
+                requiresAny: [['laporan', 'menu_harian'], ['laporan', 'menu_mingguan']],
+                prerequisites: [
+                    'Data KPM, Work Order/Daftar Menu, dan dokumentasi foto kegiatan harian telah disiapkan.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Susun & Ekspor Laporan Harian Lintas Sektor',
+                        'requires' => ['laporan', 'menu_harian'],
+                        'detail' => 'Buka Laporan -> Laporan Umum -> Harian. Pilih tanggal laporan, atur desain tampilan menu harian, unggah foto dokumentasi pengolahan/pemorsian/distribusi, dan verifikasi total porsi kecil vs besar lintas sektor.',
+                        'fields' => ['Tanggal Laporan', 'Rekap Porsi Lintas Sektor', 'Desain Menu Harian', 'Dokumentasi Kegiatan'],
+                    ],
+                    [
+                        'title' => 'Tinjau & Cetak Laporan Mingguan SPPG',
+                        'requires' => ['laporan', 'menu_mingguan'],
+                        'detail' => 'Buka Laporan -> Laporan Umum -> Mingguan. Pilih rentang tanggal/minggu operasional untuk menggabungkan rekap porsi, ringkasan menu, dan foto dokumentasi mingguan lalu ekspor PDF.',
+                        'fields' => ['Rentang Tanggal Mingguan', 'Ringkasan Kegiatan Mingguan', 'Export PDF Laporan Mingguan'],
+                    ],
+                    [
+                        'title' => 'Simpan Dokumentasi & Cetak / Unduh Laporan',
+                        'requires_any' => [['laporan', 'create'], ['laporan', 'print']],
+                        'detail' => 'Gunakan tombol Simpan Desain/Unggah Dokumentasi untuk merekam lampiran visual, kemudian klik "Cetak / Export PDF" untuk menghasilkan laporan resmi lengkap dengan kop unit SPPG (jika sudah diatur di Aset Digital).',
+                        'fields' => ['Simpan Dokumentasi', 'Cetak / Export PDF'],
+                    ],
+                ],
+                rules: [
+                    'Pastikan foto dokumentasi yang diunggah jelas dan sesuai tanggal laporan.',
+                ],
+                outputs: 'Laporan Harian Lintas Sektor dan Laporan Mingguan resmi SPPG siap serah ke koordinator wilayah/BGN.',
+            ),
+
+            self::buildGuide(
+                number: 15,
+                code: 'SYS-15',
+                slug: 'panduan-laporan-petugas',
+                category: 'Panduan Pelaporan',
+                shortTitle: 'Laporan Petugas',
+                title: 'Panduan Laporan: Laporan Petugas (Kehadiran, Bonus & Gaji BNI)',
+                menuPath: 'Laporan -> Laporan Petugas',
+                targetRoute: 'petugas.rekap-kehadiran',
+                targetRequires: ['laporan_petugas', 'menu_rekap_kehadiran'],
+                targetLabel: 'Buka Rekap Kehadiran',
+                quickLinks: [
+                    ['label' => 'Rekap Kehadiran', 'route' => 'petugas.rekap-kehadiran', 'requires' => ['laporan_petugas', 'menu_rekap_kehadiran']],
+                    ['label' => 'Rekap Bonus', 'route' => 'petugas.rekap-bonus', 'requires' => ['laporan_petugas', 'menu_rekap_bonus']],
+                    ['label' => 'Pembayaran Gaji', 'route' => 'petugas.pembayaran-gaji', 'requires' => ['laporan_petugas', 'menu_pembayaran_gaji']],
+                ],
+                roleAccess: 'Administrator & Member berizin Laporan Petugas (Paket Standart ke atas)',
+                description: 'Pencatatan matriks presensi harian petugas, penghitungan rekap bonus, rekap gaji & ekspor BNI Direct CSV/XLS serta pengajuan pembayaran gaji ke Keuangan.',
+                overview: 'Modul Laporan -> Laporan Petugas mengelola seluruh siklus kehadiran hingga penggajian relawan SPPG: mencatat absensi harian per periode, menghitung bonus petugas, menerbitkan berkas transfer massal BNI CSV/XLS & daftar relawan harian, dan mengajukan pembayaran ke modul Keuangan.',
+                requiresAny: [
+                    ['laporan_petugas', 'menu_rekap_kehadiran'],
+                    ['laporan_petugas', 'menu_rekap_bonus'],
+                    ['laporan_petugas', 'menu_pembayaran_gaji'],
+                ],
+                prerequisites: [
+                    'Data Petugas (jabatan, gaji harian BGN, BPJS TK, nomor rekening BNI) dan Periode aktif sudah tercatat di Data Master.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Isi Matriks Presensi di Rekap Kehadiran',
+                        'requires' => ['laporan_petugas', 'menu_rekap_kehadiran'],
+                        'detail' => 'Buka Laporan -> Laporan Petugas -> Rekap Kehadiran. Pilih Periode operasional lalu tandai kehadiran harian setiap petugas (Hadir / Izin / Sakit / Alpa) dan simpan presensi.',
+                        'fields' => ['Pilih Periode', 'Matriks Presensi Harian', 'Simpan Presensi'],
+                    ],
+                    [
+                        'title' => 'Kelola Tambahan / Insentif di Rekap Bonus',
+                        'requires' => ['laporan_petugas', 'menu_rekap_bonus'],
+                        'detail' => 'Buka Laporan -> Laporan Petugas -> Rekap Bonus untuk meninjau atau menyesuaikan nominal bonus kinerja/lembur petugas sesuai kebijakan unit SPPG pada periode berjalan.',
+                        'fields' => ['Rekap Bonus Petugas', 'Filter Periode & Jabatan'],
+                    ],
+                    [
+                        'title' => 'Tinjau Nominal & Kwitansi di Pembayaran Gaji',
+                        'requires' => ['laporan_petugas', 'menu_pembayaran_gaji'],
+                        'detail' => 'Buka Laporan -> Laporan Petugas -> Pembayaran Gaji. Sistem mengkalkulasi total hari kerja, gaji harian BGN, potongan/komponen BPJS TK, bonus, dan total bersih per petugas beserta pratinjau kwitansi gaji.',
+                        'fields' => ['Total Hari Kerja', 'Gaji Harian & BPJS TK', 'Rekening BNI Petugas', 'Kwitansi Gaji'],
+                    ],
+                    [
+                        'title' => 'Export BNI CSV/XLS & Ajukan Pembayaran ke Keuangan',
+                        'requires_any' => [['laporan_petugas', 'export'], ['laporan_petugas', 'submit_payment']],
+                        'detail' => 'Gunakan tombol Export untuk mengunduh format payroll BNI Direct CSV/XLS dan Daftar Relawan Harian, lalu klik "Ajukan Pembayaran Gaji ke Keuangan" bila tersedia agar masuk ke antrean Persetujuan Keuangan.',
+                        'fields' => ['Export BNI CSV/XLS', 'Download Relawan Harian', 'Ajukan ke Keuangan'],
+                    ],
+                ],
+                rules: [
+                    'Laporan Petugas tersedia mulai paket Standart ke atas (dan Trial) bagi Kepala SPPG, Pengawas Keuangan, & Admin.',
+                    'Pastikan nomor rekening BNI setiap petugas sudah benar sebelum mengekspor berkas CSV/XLS payroll.',
+                ],
+                outputs: 'Rekap kehadiran sah, perhitungan bonus & gaji terperinci, file payroll BNI siap bayar, dan pengajuan tercatat di Keuangan.',
+            ),
+
+            self::buildGuide(
+                number: 16,
+                code: 'SYS-16',
+                slug: 'panduan-laporan-pm',
+                category: 'Panduan Pelaporan',
+                shortTitle: 'Laporan PM',
+                title: 'Panduan Laporan: Laporan PM (Rekap Distribusi & Pembayaran Insentif)',
+                menuPath: 'Laporan -> Laporan PM',
+                targetRoute: 'penerima-manfaat.rekap-distribusi',
+                targetRequires: ['laporan_pm', 'menu_rekap_distribusi'],
+                targetLabel: 'Buka Rekap Distribusi',
+                quickLinks: [
+                    ['label' => 'Rekap Distribusi', 'route' => 'penerima-manfaat.rekap-distribusi', 'requires' => ['laporan_pm', 'menu_rekap_distribusi']],
+                    ['label' => 'Pembayaran Insentif', 'route' => 'penerima-manfaat.pembayaran-insentif', 'requires' => ['laporan_pm', 'menu_pembayaran_insentif']],
+                ],
+                roleAccess: 'Administrator & Member berizin Laporan PM (Paket Standart ke atas)',
+                description: 'Pencatatan matriks distribusi harian porsi per lembaga KPM, perhitungan pembayaran insentif KPM, ekspor CSV/XLS, kwitansi, dan pengajuan ke Keuangan.',
+                overview: 'Modul Laporan -> Laporan PM mencatat realisasi pengiriman makanan ke masing-masing lembaga KPM setiap hari dalam satu periode, kemudian otomatis menghitung besaran insentif/kontribusi KPM beserta pembuatan berkas pembayaran & pengajuan ke Keuangan.',
+                requiresAny: [
+                    ['laporan_pm', 'menu_rekap_distribusi'],
+                    ['laporan_pm', 'menu_pembayaran_insentif'],
+                ],
+                prerequisites: [
+                    'Daftar KPM (beserta nomor rekening insentif) dan Periode aktif sudah tercatat di Data Master.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Catat Matriks Realisasi Harian di Rekap Distribusi',
+                        'requires' => ['laporan_pm', 'menu_rekap_distribusi'],
+                        'detail' => 'Buka Laporan -> Laporan PM -> Rekap Distribusi. Pilih Periode operasional, lihat matriks distribusi per tanggal & lembaga KPM, isi atau sesuaikan jumlah porsi tersalurkan serta tinjau detail Work Order terkait, lalu simpan.',
+                        'fields' => ['Matriks Distribusi KPM per Tanggal', 'Detail Work Order Harian', 'Export Rekap Distribusi'],
+                    ],
+                    [
+                        'title' => 'Hitung Aturan & Tinjau Pembayaran Insentif KPM',
+                        'requires' => ['laporan_pm', 'menu_pembayaran_insentif'],
+                        'detail' => 'Buka Laporan -> Laporan PM -> Pembayaran Insentif. Sistem menghitung hak insentif berdasarkan realisasi distribusi & aturan nominal insentif yang ditetapkan, lengkap dengan pratinjau penerima & kwitansi insentif.',
+                        'fields' => ['Aturan Tarif Insentif', 'Total Porsi Terealisasi', 'Rekening Penerima KPM', 'Kwitansi Insentif'],
+                    ],
+                    [
+                        'title' => 'Export Berkas Pembayaran & Ajukan Insentif ke Keuangan',
+                        'requires_any' => [['laporan_pm', 'export'], ['laporan_pm', 'submit_payment']],
+                        'detail' => 'Gunakan tombol Export CSV Insentif / Daftar Relawan Harian untuk kebutuhan administrasi transfer, serta tombol "Ajukan Pembayaran Insentif ke Keuangan" agar diteruskan ke modul Keuangan.',
+                        'fields' => ['Generate CSV Insentif', 'Download Daftar Harian', 'Ajukan ke Keuangan'],
+                    ],
+                ],
+                rules: [
+                    'Laporan PM tersedia mulai paket Standart ke atas (dan Trial).',
+                    'Realisasi jumlah distribusi KPM sangat memengaruhi akurasi perhitungan nominal insentif.',
+                ],
+                outputs: 'Matriks Rekap Distribusi akurat, rincian pembayaran & kwitansi insentif KPM, CSV pembayaran, serta pengajuan resmi ke Keuangan.',
+            ),
+
+            self::buildGuide(
+                number: 17,
+                code: 'SYS-17',
+                slug: 'panduan-laporan-residu',
+                category: 'Panduan Pelaporan',
+                shortTitle: 'Laporan Residu',
+                title: 'Panduan Laporan: Pencatatan Limbah Residu & Asisten AI Parser',
+                menuPath: 'Laporan -> Laporan Residu',
+                targetRoute: 'residu.index',
+                targetLabel: 'Buka Laporan Residu',
+                quickLinks: [
+                    ['label' => 'Laporan Residu', 'route' => 'residu.index'],
+                ],
+                roleAccess: 'Administrator & Member berizin Laporan Residu (Paket Pro / Trial)',
+                description: 'Pencatatan limbah & sisa makanan (food waste / sisa pengolahan), input cepat satuan maupun massal, dan ekstraksi catatan teks bebas menggunakan Asisten AI Residu.',
+                overview: 'Menu Laporan -> Laporan Residu mendokumentasikan sisa bahan/limbah pengolahan maupun sisa makanan kembali dari KPM setiap hari untuk evaluasi efisiensi porsi, pengendalian limbah, serta laporan lingkungan operasional SPPG.',
+                requires: ['residu', null],
+                prerequisites: [
+                    'Siapkan estimasi berat/volume limbah (kg/gram/porsi), kategori jenis limbah, sumber (persiapan/pengolahan/ompreng kembali), dan cara penanganannya.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Catat Limbah Residu Secara Manual / Input Massal',
+                        'requires' => ['residu', 'create'],
+                        'detail' => 'Buka Laporan -> Laporan Residu -> "+ Tambah Residu". Isi Tanggal, Nama Item/Limbah, Jumlah & Satuan, Jenis Limbah, Sumber Limbah, serta metode Penanganan (kompos/pakan/buang terpilah).',
+                        'fields' => ['Tanggal & Jenis Limbah', 'Jumlah & Satuan', 'Sumber Limbah', 'Metode Penanganan'],
+                    ],
+                    [
+                        'title' => 'Gunakan Asisten AI Residu untuk Ekstraksi Catatan Cepat',
+                        'requires' => ['residu', 'ai_parse'],
+                        'detail' => 'Klik tombol "Asisten AI Residu", lalu tempelkan laporan teks mentah dari grup WhatsApp/catatan lapangan dapur. AI akan mengekstrak item, angka berat, satuan, sumber, dan kategori secara otomatis untuk ditinjau sebelum disimpan massal.',
+                        'fields' => ['Modal Asisten AI Residu', 'Input Teks Laporan Lapangan', 'Pratinjau & Simpan Massal'],
+                    ],
+                    [
+                        'title' => 'Filter, Ubah atau Hapus Massal Catatan Residu',
+                        'requires_any' => [['residu', 'update'], ['residu', 'delete']],
+                        'detail' => 'Gunakan filter periode/tanggal & jenis limbah untuk meninjau tren pemborosan porsi, perbarui catatan yang keliru, atau hapus massal catatan duplikat (sesuai izin Hapus).',
+                        'fields' => ['Filter Tanggal & Pencarian', 'Edit Baris Residu', 'Hapus Satuan / Massal'],
+                    ],
+                ],
+                rules: [
+                    'Menu Laporan Residu termasuk dalam fitur Paket Pro (serta Trial) dan mengikuti Hak Akses Jabatan.',
+                ],
+                outputs: 'Rekaman limbah harian terstruktur yang membantu pengawas mengevaluasi efisiensi gramasi menu & menekan sisa makanan.',
+            ),
+
+            // =================================================================
+            // BAGIAN 7: ARSIP & LAINNYA
+            // =================================================================
+            self::buildGuide(
+                number: 18,
+                code: 'SYS-18',
+                slug: 'panduan-arsip-aset-digital',
+                category: 'Panduan Arsip & Lainnya',
+                shortTitle: 'Aset Digital & Kop',
+                title: 'Panduan Arsip: Aset Digital, 5 Slot Logo & Kop Dokumen Resmi',
+                menuPath: 'Arsip -> Aset Digital',
+                targetRoute: 'aset-digital.index',
+                targetLabel: 'Buka Aset Digital',
+                quickLinks: [
+                    ['label' => 'Galeri Aset Digital', 'route' => 'aset-digital.index', 'requires' => ['aset_digital', 'view']],
+                    ['label' => 'Slot Logo Unit', 'route' => 'aset-digital.logo', 'requires' => ['aset_digital', 'view']],
+                    ['label' => 'Kop Dokumen Resmi', 'route' => 'aset-digital.kop-dokumen', 'requires' => ['aset_digital', 'kop_dokumen']],
+                ],
+                roleAccess: 'Administrator & Member berizin Aset Digital (Kepala SPPG & Admin; Paket Standart ke atas)',
+                description: 'Pengelolaan galeri visual unit (Logo, Denah, Struktur, Plang Ruangan, Poster, Lainnya), 5 Slot Logo utama, kompresi media, serta konfigurasi Kop Dokumen & template surat resmi.',
+                overview: 'Menu Arsip -> Aset Digital menyimpan seluruh aset grafis resmi Unit SPPG dalam penyimpanan terisolasi per unit (termasuk pengelolaan 5 slot logo dan Kop Dokumen yang dipakai otomatis saat mencetak Surat dan Laporan PDF).',
+                requires: ['aset_digital', null],
+                prerequisites: [
+                    'Siapkan berkas visual unit berkualitas baik (PNG transparan/JPG untuk logo/denah/poster).',
+                ],
+                steps: [
+                    [
+                        'title' => 'Unggah & Kelompokkan Media di Galeri Aset (6 Kategori)',
+                        'requires' => ['aset_digital', 'create'],
+                        'detail' => 'Buka Arsip -> Aset Digital -> pilih tab kategori (Logo, Denah, Struktur, Plang Ruangan, Poster, atau Lainnya). Klik "+ Unggah Aset", atur judul & visibilitas, lalu unggah file. Sistem otomatis mengompresi aset agar ringan dan cepat dimuat.',
+                        'fields' => ['Kategori: Logo/Denah/Struktur/Plang/Poster/Lainnya', 'Judul & Keterangan', 'Ganti Kompresi Asset'],
+                    ],
+                    [
+                        'title' => 'Atur 5 Slot Logo Utama Unit SPPG',
+                        'requires' => ['aset_digital', 'view'],
+                        'detail' => 'Buka sub-tab "Logo" pada Aset Digital untuk menetapkan 5 Slot Logo utama unit (Logo BGN, Logo SPPG/Yayasan, Mitra, dll.) yang dapat dipasangkan ke template dokumen & tampilan unit.',
+                        'fields' => ['5 Slot Logo Unit', 'Simpan / Reset Slot Logo'],
+                    ],
+                    [
+                        'title' => 'Konfigurasikan Kop Dokumen Resmi & Unduh Template Kop',
+                        'requires' => ['aset_digital', 'kop_dokumen'],
+                        'detail' => 'Buka tab "Kop Dokumen". Atur nama instansi/yayasan, nama SPPG, alamat resmi kop, logo kiri/kanan kop, ukuran font & garis pembatas. Kop yang disimpan otomatis digunakan pada cetak Surat dan dokumen unit.',
+                        'fields' => ['Logo Kiri & Kanan Kop', 'Teks Baris 1-4 Kop Surat', 'Simpan Konfigurasi & Unduh Template Kop'],
+                    ],
+                ],
+                rules: [
+                    'Aset Digital tersedia mulai paket Standart ke atas (dan Trial).',
+                    'Seluruh aset terisolasi per Unit SPPG menggunakan jalur tenant dan tidak dapat diakses unit lain.',
+                ],
+                outputs: 'Galeri visual SPPG terorganisir, slot logo baku siap pakai, dan Kop Dokumen resmi aktif untuk seluruh cetakan PDF/Surat.',
+            ),
+
+            self::buildGuide(
+                number: 19,
+                code: 'SYS-19',
+                slug: 'panduan-arsip-surat',
+                category: 'Panduan Arsip & Lainnya',
+                shortTitle: 'Arsip: Surat',
+                title: 'Panduan Arsip: Pengelolaan Surat Masuk/Keluar, Klasifikasi & Disposisi',
+                menuPath: 'Arsip -> Surat',
+                targetRoute: 'persuratan.index',
+                targetLabel: 'Buka Arsip Surat',
+                quickLinks: [
+                    ['label' => 'Daftar & Agenda Surat', 'route' => 'persuratan.index'],
+                ],
+                roleAccess: 'Administrator & Member berizin Surat (Kepala SPPG & Admin; Paket Pro / Trial)',
+                description: 'Pencatatan Surat Masuk, Surat Keluar, dan Tindak Lanjut, generator nomor surat otomatis, Klasifikasi Surat kustom, Disposisi Pimpinan, cetak Surat PDF berkop, dan Buku Agenda.',
+                overview: 'Modul Arsip -> Surat mendigitalkan tata persuratan resmi Unit SPPG: mencatat surat masuk & keluar per tahun/periode, penomoran otomatis memakai format klasifikasi unit, pencetakan PDF menggunakan Kop Dokumen dari Aset Digital, disposisi pimpinan ke petugas, serta ekspor Buku Agenda PDF.',
+                requires: ['persuratan', null],
+                prerequisites: [
+                    'Lengkapi Kop Dokumen di menu Arsip -> Aset Digital terlebih dahulu agar hasil cetak surat PDF menampilkan kop resmi SPPG.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Tinjau Tab Surat & Saring Buku Agenda (Masuk, Keluar, Tindak Lanjut)',
+                        'requires' => ['persuratan', 'view'],
+                        'detail' => 'Buka Arsip -> Surat. Gunakan filter Tahun, Bulan, Periode, Status, serta tab Semua / Surat Masuk / Surat Keluar / Tindak Lanjut. Klik "Cetak Buku Agenda PDF" untuk mengunduh rekap agenda persuratan.',
+                        'fields' => ['Filter Tahun, Bulan & Periode', 'Status Surat', 'Lampiran Berkas', 'Cetak Surat & Buku Agenda PDF'],
+                    ],
+                    [
+                        'title' => 'Buat / Catat Surat dengan Penomoran Otomatis',
+                        'requires' => ['persuratan', 'create'],
+                        'detail' => 'Klik "+ Buat / Catat Surat". Pilih Jenis (Surat Masuk atau Surat Keluar), pilih Klasifikasi Surat agar sistem membentuk Nomor Surat otomatis sesuai pola SPPG, isi perihal, tujuan/pengirim, isi ringkas, dan unggah file lampiran bila ada.',
+                        'fields' => ['Jenis Masuk/Keluar', 'Klasifikasi & Nomor Otomatis', 'Perihal & Isi Surat', 'Lampiran PDF/Gambar'],
+                    ],
+                    [
+                        'title' => 'Kelola Disposisi Pimpinan & Ubah Status Cepat',
+                        'requires' => ['persuratan', 'disposisi'],
+                        'detail' => 'Buka detail surat lalu masuk ke panel Disposisi Pimpinan untuk menunjuk pejabat/petugas penerima disposisi, instruksi tindak lanjut, tenggat waktu, serta mencatat status penyelesaian.',
+                        'fields' => ['Tujuan Disposisi (User/Petugas)', 'Instruksi Pimpinan', 'Status Tindak Lanjut'],
+                    ],
+                    [
+                        'title' => 'Atur Format & Kode Klasifikasi Surat Unit',
+                        'requires' => ['persuratan', 'klasifikasi'],
+                        'detail' => 'Buka tab "Klasifikasi" untuk menambah atau mengubah kode klasifikasi (contoh: UND, SK, SP) beserta template format nomor ({NO}/SPPG-{KODE_UNIT}/{KLASIFIKASI}/{BULAN_ROMAWI}/{TAHUN}).',
+                        'fields' => ['Tab Klasifikasi', 'Kode & Nama Klasifikasi', 'Template Format Nomor Otomatis'],
+                    ],
+                ],
+                rules: [
+                    'Menu Surat termasuk dalam fitur Paket Pro (dan Trial) dengan izin khusus Kepala SPPG & Admin.',
+                ],
+                outputs: 'Arsip surat masuk/keluar terdokumentasi rapi dengan nomor sistematis, riwayat disposisi, PDF surat berkop resmi, dan Buku Agenda.',
+            ),
+
+            self::buildGuide(
+                number: 20,
+                code: 'SYS-20',
+                slug: 'panduan-lainnya-cadangkan-pulihkan',
+                category: 'Panduan Arsip & Lainnya',
+                shortTitle: 'Cadangkan & Pulihkan',
+                title: 'Panduan Lainnya: Cadangkan (Backup) & Pulihkan (Restore) Data SPPG',
+                menuPath: 'Lainnya -> Cadangkan & Pulihkan',
+                targetRoute: 'cadangkan-pulihkan.index',
+                targetLabel: 'Buka Cadangkan & Pulihkan',
+                quickLinks: [
+                    ['label' => 'Cadangkan & Pulihkan', 'route' => 'cadangkan-pulihkan.index'],
+                ],
+                roleAccess: 'Administrator & Member berizin Cadangkan & Pulihkan (Kepala SPPG & Admin; Paket Standart ke atas)',
+                description: 'Pembuatan arsip backup terisolasi per Unit SPPG (database + media berkas), unduh langsung file ZIP, pratinjau isi tabel/berkas sebelum restore, dan restore dengan progres bar persentase live.',
+                overview: 'Menu Lainnya -> Cadangkan & Pulihkan melindungi kesinambungan data operasional Unit SPPG Anda. Administrator unit dapat membuat cadangan berkala, memeriksa rincian tabel dan media di dalam arsip lewat modal Pratinjau, mengunduh arsip ZIP langsung, serta melakukan pemulihan data dengan pelacakan progres langkah demi langkah.',
+                requires: ['cadangkan_pulihkan', null],
+                prerequisites: [
+                    'Pastikan tidak ada proses import massal atau transaksi besar yang sedang berjalan saat mengeksekusi Restore.',
+                    'Simpan arsip cadangan penting secara berkala sebelum melakukan perubahan data besar.',
+                ],
+                steps: [
+                    [
+                        'title' => 'Pantau Ringkasan Penyimpanan & Riwayat Cadangan Unit',
+                        'requires' => ['cadangkan_pulihkan', 'view'],
+                        'detail' => 'Buka Lainnya -> Cadangkan & Pulihkan. Halaman menampilkan penggunaan kuota penyimpanan cadangan unit, daftar arsip cadangan yang tersedia beserta ukuran file, pembuat (nama & jabatan), dan waktu pembuatan (WITA).',
+                        'fields' => ['Ringkasan Storage Unit', 'Daftar Riwayat Backup', 'Pelaksana & Waktu (WITA)'],
+                    ],
+                    [
+                        'title' => 'Buat Cadangan Baru (Backup ZIP Terisolasi Unit SPPG)',
+                        'requires' => ['cadangkan_pulihkan', 'create'],
+                        'detail' => 'Klik tombol "Buat Cadangan Baru" untuk mengemas seluruh tabel operasional milik Unit SPPG Anda beserta aset foto/dokumen terkait ke dalam arsip ZIP terkompresi. Gunakan tombol "Unduh" pada riwayat untuk langsung mengunduh berkas tanpa menunggu di halaman.',
+                        'fields' => ['Tombol Buat Cadangan Baru', 'Arsip DB + Media Terisolasi Unit', 'Unduh Langsung Berkas ZIP'],
+                    ],
+                    [
+                        'title' => 'Pratinjau Isi Tabel & File di Dalam Arsip Backup',
+                        'requires' => ['cadangkan_pulihkan', 'preview'],
+                        'detail' => 'Sebelum memulihkan data, klik ikon "Pratinjau" (Preview) pada salah satu arsip untuk memeriksa daftar tabel database, jumlah baris rekaman, dan berkas media yang tersimpan di dalam arsip tersebut.',
+                        'fields' => ['Modal Pratinjau Arsip', 'Daftar Tabel & Jumlah Baris', 'Daftar File Media'],
+                    ],
+                    [
+                        'title' => 'Pulihkan (Restore) dari Riwayat atau Unggah File Cadangan',
+                        'requires' => ['cadangkan_pulihkan', 'restore'],
+                        'detail' => 'Klik "Pulihkan" pada riwayat arsip atau gunakan "Unggah & Pulihkan File (.zip)" untuk mengunggah arsip dari perangkat Anda. Selama proses berlangsung, sistem menampilkan Progress Bar persentase dan status tahap yang sedang berjalan.',
+                        'sub_steps' => [
+                            'Validasi integritas berkas ZIP & kecocokan tenant dijalankan otomatis sebelum database unit ditimpa.',
+                            'Tombol lain tetap responsif dan hanya proses pemulihan aktif yang menampilkan indikator kemajuan agar pengguna tidak bingung.',
+                        ],
+                        'fields' => ['Pulihkan dari Riwayat', 'Unggah File Restore (.zip)', 'Progress Bar & Persentase Live'],
+                    ],
+                    [
+                        'title' => 'Hapus Arsip Cadangan Lama untuk Menghemat Storage',
+                        'requires' => ['cadangkan_pulihkan', 'delete'],
+                        'detail' => 'Jika kapasitas penyimpanan unit mulai penuh, hapus arsip cadangan lama yang sudah diunduh secara aman ke komputer/penyimpanan eksternal melalui tombol Hapus.',
+                        'fields' => ['Tombol Hapus Arsip'],
+                    ],
+                ],
+                rules: [
+                    'Cadangkan & Pulihkan tersedia mulai paket Standart ke atas (serta Trial).',
+                    'Satu Unit SPPG hanya dapat mem-backup, mempratinjau, mengunduh, dan me-restore data milik unitnya sendiri (terisolasi ketat).',
+                ],
+                outputs: 'Arsip cadangan berkala aman (ZIP lengkap dengan database & media unit) serta kemampuan pemulihan cepat dan transparan.',
+            ),
+        ];
+    }
+
+    /**
+     * Filter satu panduan sistem berdasarkan izin lengkap User (Role + Paket + Jabatan + Action).
+     *
+     * @param  array<string, mixed>  $guide
+     * @return array<string, mixed>|null
+     */
+    private static function filterGuideForUser(array $guide, User $user): ?array
+    {
+        if (!self::passesPermissionSpec($user, $guide)) {
+            return null;
+        }
+
+        // Filter quick_links yang diizinkan
+        $allowedQuickLinks = [];
+        foreach ($guide['quick_links'] ?? [] as $ql) {
+            if (self::passesPermissionSpec($user, $ql)) {
+                $allowedQuickLinks[] = [
+                    'label' => $ql['label'],
+                    'route' => $ql['route'],
+                ];
+            }
+        }
+
+        // Tentukan target_route utama yang valid untuk user
+        $targetRoute = $guide['target_route'] ?? null;
+        $targetLabel = $guide['target_label'] ?? null;
+        if (!empty($guide['target_requires'])) {
+            [$mod, $act] = $guide['target_requires'];
+            if (!HakAksesService::can($user, $mod, $act)) {
+                if (!empty($allowedQuickLinks)) {
+                    $targetRoute = $allowedQuickLinks[0]['route'];
+                    $targetLabel = 'Buka ' . $allowedQuickLinks[0]['label'];
+                } else {
+                    $targetRoute = null;
+                    $targetLabel = null;
+                }
+            }
+        } elseif ($targetRoute && empty($allowedQuickLinks) === false) {
+            // Biarkan apa adanya jika target utama sudah sama dengan salah satu module yang lolos
+        }
+
+        // Filter steps berdasarkan sub-menu / action yang didapat user
+        $allowedSteps = [];
+        foreach ($guide['steps'] ?? [] as $step) {
+            if (!self::passesPermissionSpec($user, $step)) {
+                continue;
+            }
+            $cleanStep = $step;
+            unset($cleanStep['requires'], $cleanStep['requires_all'], $cleanStep['requires_any']);
+            $allowedSteps[] = $cleanStep;
+        }
+
+        if (empty($allowedSteps)) {
+            return null;
+        }
+
+        $filterStringItems = static function (array $items) use ($user): array {
+            $result = [];
+            foreach ($items as $item) {
+                if (is_array($item)) {
+                    if (!self::passesPermissionSpec($user, $item)) {
+                        continue;
+                    }
+                    $text = trim((string) ($item['text'] ?? ''));
+                    if ($text !== '') {
+                        $result[] = $text;
+                    }
+                } else {
+                    $text = trim((string) $item);
+                    if ($text !== '') {
+                        $result[] = $text;
+                    }
+                }
+            }
+            return $result;
+        };
+
+        $clean = self::stripInternalKeys($guide);
+        $stepCount = count($allowedSteps);
+        $clean['target_route'] = $targetRoute;
+        $clean['target_label'] = $targetLabel;
+        $clean['quick_links'] = $allowedQuickLinks;
+        $clean['steps'] = $allowedSteps;
+        $clean['size_bytes'] = max(1024, $stepCount * 2048);
+        $clean['size_formatted'] = $stepCount . ' Langkah';
+        $clean['prerequisites'] = $filterStringItems($guide['prerequisites'] ?? []);
+        $clean['rules'] = $filterStringItems($guide['rules'] ?? []);
+
+        return $clean;
+    }
+
+    /**
+     * Evaluasi specification izin ('requires', 'requires_all', 'requires_any') memakai HakAksesService.
+     *
+     * @param  array<string, mixed>  $spec
+     */
+    private static function passesPermissionSpec(User $user, array $spec): bool
+    {
+        if (!empty($spec['requires']) && is_array($spec['requires'])) {
+            [$mod, $act] = $spec['requires'];
+            if (!HakAksesService::can($user, (string) $mod, $act !== null ? (string) $act : null)) {
+                return false;
+            }
+        }
+
+        if (!empty($spec['requires_all']) && is_array($spec['requires_all'])) {
+            foreach ($spec['requires_all'] as $pair) {
+                [$mod, $act] = $pair;
+                if (!HakAksesService::can($user, (string) $mod, $act !== null ? (string) $act : null)) {
+                    return false;
+                }
+            }
+        }
+
+        if (!empty($spec['requires_any']) && is_array($spec['requires_any'])) {
+            $anyPassed = false;
+            foreach ($spec['requires_any'] as $pair) {
+                [$mod, $act] = $pair;
+                if (HakAksesService::can($user, (string) $mod, $act !== null ? (string) $act : null)) {
+                    $anyPassed = true;
+                    break;
+                }
+            }
+            if (!$anyPassed) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Buang kunci metadata izin internal sebelum dikirim ke view/PDF/Inertia.
+     *
+     * @param  array<string, mixed>  $guide
+     * @return array<string, mixed>
+     */
+    private static function stripInternalKeys(array $guide): array
+    {
+        unset($guide['requires'], $guide['requires_all'], $guide['requires_any'], $guide['target_requires']);
+
+        if (!empty($guide['quick_links']) && is_array($guide['quick_links'])) {
+            $guide['quick_links'] = array_values(array_map(fn ($ql) => [
+                'label' => $ql['label'],
+                'route' => $ql['route'],
+            ], $guide['quick_links']));
+        }
+
+        if (!empty($guide['steps']) && is_array($guide['steps'])) {
+            $guide['steps'] = array_values(array_map(function ($step) {
+                unset($step['requires'], $step['requires_all'], $step['requires_any']);
+                return $step;
+            }, $guide['steps']));
+        }
+
+        foreach (['prerequisites', 'rules'] as $listKey) {
+            if (!empty($guide[$listKey]) && is_array($guide[$listKey])) {
+                $guide[$listKey] = array_values(array_map(
+                    fn ($item) => is_array($item) ? (string) ($item['text'] ?? '') : (string) $item,
+                    $guide[$listKey]
+                ));
+            }
+        }
+
+        return $guide;
+    }
+
+    /**
+     * Helper konstruksi item panduan sistem standar agar seragam dengan struktur Petunjuk.
+     *
+     * @param  array<int, array<string, mixed>>  $quickLinks
+     * @param  array<int, mixed>  $prerequisites
+     * @param  array<int, array<string, mixed>>  $steps
+     * @param  array<int, mixed>  $rules
+     * @param  array{0:string,1:?string}|null  $requires
+     * @param  array<int, array{0:string,1:?string}>  $requiresAny
+     * @param  array<int, array{0:string,1:?string}>  $requiresAll
+     * @param  array{0:string,1:?string}|null  $targetRequires
+     * @return array<string, mixed>
+     */
+    private static function buildGuide(
+        int $number,
+        string $code,
+        string $slug,
+        string $category,
+        string $shortTitle,
+        string $title,
+        string $menuPath,
+        string $targetRoute,
+        string $targetLabel,
+        array $quickLinks,
+        string $roleAccess,
+        string $description,
+        string $overview,
+        array $prerequisites,
+        array $steps,
+        array $rules,
+        string $outputs,
+        ?array $requires = null,
+        array $requiresAny = [],
+        array $requiresAll = [],
+        ?array $targetRequires = null
+    ): array {
+        $stepCount = count($steps);
+
+        return [
+            'id' => 'sistem-' . $slug,
+            'type' => 'sistem',
+            'type_label' => 'Sistem SIPEGE',
+            'number' => $number,
+            'code' => $code,
+            'slug' => $slug,
+            'title' => $title,
+            'short_title' => $shortTitle,
+            'category' => $category,
+            'menu_path' => $menuPath,
+            'target_route' => $targetRoute,
+            'target_requires' => $targetRequires,
+            'target_label' => $targetLabel,
+            'quick_links' => $quickLinks,
+            'role_access' => $roleAccess,
+            'description' => $description,
+            'overview' => $overview,
+            'prerequisites' => $prerequisites,
+            'steps' => $steps,
+            'rules' => $rules,
+            'outputs' => $outputs,
+            'requires' => $requires,
+            'requires_any' => $requiresAny,
+            'requires_all' => $requiresAll,
+            'filename' => $slug . '.html',
+            'size_bytes' => max(1024, $stepCount * 2048),
+            'size_formatted' => $stepCount . ' Langkah',
+            'stream_url' => route('petunjuk.stream', ['type' => 'sistem', 'filename' => $slug]),
+            'download_url' => route('petunjuk.download', ['type' => 'sistem', 'filename' => $slug]),
+        ];
     }
 }

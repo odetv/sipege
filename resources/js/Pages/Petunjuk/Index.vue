@@ -223,11 +223,11 @@ const categoryColors = {
         bg: "bg-amber-50 text-amber-800 border-amber-200",
         dot: "bg-amber-500",
     },
-    "Panduan Pelaporan, Label & Keamanan": {
+    "Panduan Pelaporan": {
         bg: "bg-rose-50 text-rose-700 border-rose-200",
         dot: "bg-rose-500",
     },
-    "Panduan Aset & Administrasi Sistem": {
+    "Panduan Arsip & Lainnya": {
         bg: "bg-indigo-50 text-indigo-700 border-indigo-200",
         dot: "bg-indigo-500",
     },
@@ -1173,6 +1173,7 @@ async function downloadSystemGuidePdf(doc) {
                                 </button>
 
                                 <a
+                                    v-if="can('petunjuk', 'export')"
                                     :href="activeDoc.stream_url"
                                     target="_blank"
                                     rel="noopener noreferrer"
@@ -1183,7 +1184,7 @@ async function downloadSystemGuidePdf(doc) {
                                 </a>
 
                                 <button
-                                    v-if="activeDoc.type === 'sistem'"
+                                    v-if="activeDoc.type === 'sistem' && can('petunjuk', 'export')"
                                     type="button"
                                     @click="downloadSystemGuidePdf(activeDoc)"
                                     :disabled="isDownloadingPdf"
@@ -1194,7 +1195,7 @@ async function downloadSystemGuidePdf(doc) {
                                     <span>{{ isDownloadingPdf ? 'Menyiapkan...' : 'Unduh PDF' }}</span>
                                 </button>
                                 <a
-                                    v-else
+                                    v-else-if="can('petunjuk', 'export')"
                                     :href="activeDoc.download_url"
                                     class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-primary text-white text-[11px] sm:text-xs font-bold rounded-xl shadow-xs hover:bg-primary/90 transition-all"
                                     title="Unduh Dokumen PDF"

@@ -196,6 +196,7 @@ Route::middleware(['auth'])->group(function () {
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/profil', [ProfileController::class, 'index'])->name('profile.index');
     Route::put('/profil', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profil/cek-nik', [ProfileController::class, 'checkNikAvailability'])->middleware('throttle:30,1')->name('profile.check-nik');
 });
 
 Route::middleware(['auth', 'verified', 'subscription.active'])->group(function () {
@@ -210,6 +211,9 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/daftar-kpm', [KelompokPenerimaManfaatController::class, 'index'])->middleware('module:data_master,menu_daftar_kpm')->name('penerima-manfaat.daftar-kpm');
         Route::get('/kategori-kpm', [KategoriKpmController::class, 'index'])->middleware('module:data_master,menu_kategori_kpm')->name('penerima-manfaat.kategori-kpm.index');
         Route::prefix('kategori-kpm')->name('penerima-manfaat.kategori-kpm.')->group(function () {
+            Route::get('/template-excel', [KategoriKpmController::class, 'downloadTemplate'])->middleware('module:data_master,menu_kategori_kpm+export')->name('template-excel');
+            Route::get('/export-excel', [KategoriKpmController::class, 'exportExcel'])->middleware('module:data_master,menu_kategori_kpm+export')->name('export-excel');
+            Route::post('/import-excel', [KategoriKpmController::class, 'importExcel'])->middleware('module:data_master,menu_kategori_kpm+import')->name('import-excel');
             Route::post('/', [KategoriKpmController::class, 'store'])->middleware('module:data_master,menu_kategori_kpm+create')->name('store');
             Route::put('/{id}', [KategoriKpmController::class, 'update'])->middleware('module:data_master,menu_kategori_kpm+update')->name('update');
             Route::delete('/{id}', [KategoriKpmController::class, 'destroy'])->middleware('module:data_master,menu_kategori_kpm+delete')->name('destroy');

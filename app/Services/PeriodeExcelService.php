@@ -8,6 +8,7 @@ use App\Support\MasterExcelHelper;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 class PeriodeExcelService
@@ -83,14 +84,33 @@ class PeriodeExcelService
             }
         }
 
-        MasterExcelHelper::styleDataRange($sheet, count(self::COLUMNS), $isTemplate ? 50 : max(2, $rowIndex - 1));
+        $maxStyledRow = $isTemplate ? 60 : max(30, $rowIndex + 25);
+        MasterExcelHelper::styleDataRange($sheet, count(self::COLUMNS), $maxStyledRow);
+
+        for ($r = 2; $r <= $maxStyledRow; $r++) {
+            $sheet->setCellValue("A{$r}", "=IF(COUNTA(B{$r})=0,\"\",ROW()-1)");
+            $sheet->setCellValue(
+                "G{$r}",
+                "=IF(OR(C{$r}=\"\",D{$r}=\"\"),\"\",IFERROR(IF(TODAY()<IF(ISNUMBER(C{$r}),C{$r},DATEVALUE(C{$r})),\"Akan Datang\",IF(TODAY()>IF(ISNUMBER(D{$r}),D{$r},DATEVALUE(D{$r})),\"Selesai\",\"Aktif\")),\"\"))"
+            );
+            $sheet->setCellValue(
+                "H{$r}",
+                "=IF(OR(C{$r}=\"\",D{$r}=\"\"),\"\",IFERROR(IF(ISNUMBER(D{$r}),D{$r},DATEVALUE(D{$r}))-IF(ISNUMBER(C{$r}),C{$r},DATEVALUE(C{$r}))+1,\"\"))"
+            );
+        }
+
+        MasterExcelHelper::applyWholeMinValidation($sheet, 'B', 2, $maxStyledRow, 1, false, DataValidation::STYLE_STOP, 'Nomor Periode Wajib', 'Isi Nomor Periode dengan angka bulat >= 1.');
+        MasterExcelHelper::applyListValidation($sheet, 'E', 2, $maxStyledRow, '"' . implode(',', MasterExcelHelper::VALID_YA_TIDAK) . '"', false, DataValidation::STYLE_STOP, 'Periode Penyesuaian', 'Pilih Ya atau Tidak dari dropdown.');
+        MasterExcelHelper::applyListValidation($sheet, 'F', 2, $maxStyledRow, '"' . implode(',', MasterExcelHelper::VALID_YA_TIDAK) . '"', false, DataValidation::STYLE_STOP, 'Tampilkan Di List', 'Pilih Ya atau Tidak dari dropdown.');
+        MasterExcelHelper::protectSheetAndUnlockInput($sheet, count(self::COLUMNS), 2, $maxStyledRow, ['A', 'G', 'H']);
 
         $unitLabel = $unitSppg ? "{$unitSppg->nama} ({$unitSppg->id_sppg})" : 'Unit SPPG';
         MasterExcelHelper::buildGuideSheet($spreadsheet, "Panduan Import & Export Data Periode - {$unitLabel}", [
+            ['Header & Dropdown Terkunci', 'Baris judul (baris 1), kolom No, Status Otomatis, dan Durasi (Hari) dikunci. Periode Penyesuaian dan Tampilkan Di List wajib dipilih dari dropdown (Ya/Tidak).'],
             ['Kolom Wajib', 'Nomor Periode (angka bulat >= 1), Tanggal Mulai (YYYY-MM-DD), dan Tanggal Selesai (YYYY-MM-DD).'],
-            ['Periode Penyesuaian', 'Isi "Ya" jika periode termasuk penyesuaian lampau, atau "Tidak" untuk periode berjalan normal.'],
-            ['Tampilkan Di List', 'Isi "Ya" agar periode muncul pada filter dropdown modul keuangan/gizi, atau "Tidak" untuk menyembunyikan.'],
-            ['Status & Durasi', 'Kolom Status Otomatis dan Durasi (Hari) dihitung sistem saat export dan diabaikan saat import.'],
+            ['Periode Penyesuaian', 'Pilih "Ya" jika periode termasuk penyesuaian lampau, atau "Tidak" untuk periode berjalan normal.'],
+            ['Tampilkan Di List', 'Pilih "Ya" agar periode muncul pada filter dropdown modul keuangan/gizi, atau "Tidak" untuk menyembunyikan.'],
+            ['Status & Durasi Otomatis', 'Kolom No, Status Otomatis (Aktif/Selesai/Akan Datang), dan Durasi (Hari) langsung terhitung otomatis di Excel begitu Tanggal Mulai & Tanggal Selesai diisi.'],
         ]);
 
         $spreadsheet->setActiveSheetIndex(0);
@@ -101,7 +121,7 @@ class PeriodeExcelService
     /**
      * @return array{created: int, updated: int, skipped: int, total: int}
      */
-    public function importFromPath(string $filePath, int $unitSppgId, string $mode = 'upsert'): array
+    public function importFromPath(string $filePath, int $unitSppgId, string $mode = 'upsert', bool $dryRun = false): array
     {
         $spreadsheet = MasterExcelHelper::loadReadOnly($filePath);
         $sheet = $spreadsheet->getSheetByName('Daftar Periode') ?: $spreadsheet->getSheet(0);
@@ -111,49 +131,79 @@ class PeriodeExcelService
             throw new \InvalidArgumentException('Tidak ada baris data periode yang dapat diimpor dari file Excel.');
         }
 
+        $existingNumbers = Periode::where('unit_sppg_id', $unitSppgId)
+            ->pluck('id', 'nomor_periode')
+            ->all();
+
+        $errors = [];
+        $prepared = [];
         $created = 0;
         $updated = 0;
         $skipped = 0;
+        $seenNumbers = [];
 
-        DB::transaction(function () use ($rows, $unitSppgId, $mode, &$created, &$updated, &$skipped) {
-            foreach ($rows as $row) {
-                $rowNum = (int) ($row['_row_number'] ?? 0);
-                $nomor = MasterExcelHelper::parseIntValue($row['nomor_periode'] ?? null, 0);
-                $mulai = MasterExcelHelper::parseDateValue($row['tanggal_mulai'] ?? null);
-                $selesai = MasterExcelHelper::parseDateValue($row['tanggal_selesai'] ?? null);
+        foreach ($rows as $row) {
+            $rowNum = (int) ($row['_row_number'] ?? 0);
+            $nomor = MasterExcelHelper::parseIntValue($row['nomor_periode'] ?? null, 0);
+            $mulai = MasterExcelHelper::parseDateValue($row['tanggal_mulai'] ?? null);
+            $selesai = MasterExcelHelper::parseDateValue($row['tanggal_selesai'] ?? null);
 
-                if ($nomor < 1 || !$mulai || !$selesai) {
-                    throw new \InvalidArgumentException("Baris {$rowNum}: Nomor Periode, Tanggal Mulai, dan Tanggal Selesai wajib diisi dengan format valid.");
+            if ($nomor < 1 || !$mulai || !$selesai) {
+                $errors[] = "Baris {$rowNum}: Nomor Periode (>= 1), Tanggal Mulai, dan Tanggal Selesai wajib diisi dengan format valid (YYYY-MM-DD).";
+                continue;
+            }
+
+            if (Carbon::parse($selesai)->lt(Carbon::parse($mulai))) {
+                $errors[] = "Baris {$rowNum}: Tanggal Selesai ({$selesai}) tidak boleh lebih awal dari Tanggal Mulai ({$mulai}).";
+                continue;
+            }
+
+            $isExisting = isset($existingNumbers[$nomor]) || isset($seenNumbers[$nomor]);
+            if ($isExisting) {
+                if ($mode === 'create_only') {
+                    $skipped++;
+                    continue;
                 }
+                $updated++;
+            } else {
+                $seenNumbers[$nomor] = true;
+                $created++;
+            }
 
-                if (Carbon::parse($selesai)->lt(Carbon::parse($mulai))) {
-                    throw new \InvalidArgumentException("Baris {$rowNum}: Tanggal Selesai tidak boleh lebih awal dari Tanggal Mulai.");
-                }
+            $prepared[] = [
+                'unit_sppg_id' => $unitSppgId,
+                'nomor_periode' => $nomor,
+                'tanggal_mulai' => $mulai,
+                'tanggal_selesai' => $selesai,
+                'is_penyesuaian' => MasterExcelHelper::parseBooleanLabel($row['is_penyesuaian'] ?? 'Tidak', false),
+                'tampilkan_di_list' => MasterExcelHelper::parseBooleanLabel($row['tampilkan_di_list'] ?? 'Ya', true),
+                'keterangan' => ($ket = trim((string) ($row['keterangan'] ?? ''))) !== '' ? $ket : null,
+            ];
+        }
 
-                $payload = [
-                    'unit_sppg_id' => $unitSppgId,
-                    'nomor_periode' => $nomor,
-                    'tanggal_mulai' => $mulai,
-                    'tanggal_selesai' => $selesai,
-                    'is_penyesuaian' => MasterExcelHelper::parseBooleanLabel($row['is_penyesuaian'] ?? 'Tidak', false),
-                    'tampilkan_di_list' => MasterExcelHelper::parseBooleanLabel($row['tampilkan_di_list'] ?? 'Ya', true),
-                    'keterangan' => ($ket = trim((string) ($row['keterangan'] ?? ''))) !== '' ? $ket : null,
-                ];
+        if (!empty($errors)) {
+            throw new \InvalidArgumentException(MasterExcelHelper::formatValidationErrors($errors));
+        }
 
+        if ($dryRun) {
+            return [
+                'created' => $created,
+                'updated' => $updated,
+                'skipped' => $skipped,
+                'total' => count($rows),
+            ];
+        }
+
+        DB::transaction(function () use ($prepared, $unitSppgId) {
+            foreach ($prepared as $payload) {
                 $existing = Periode::where('unit_sppg_id', $unitSppgId)
-                    ->where('nomor_periode', $nomor)
+                    ->where('nomor_periode', $payload['nomor_periode'])
                     ->first();
 
                 if ($existing) {
-                    if ($mode === 'create_only') {
-                        $skipped++;
-                        continue;
-                    }
                     $existing->update($payload);
-                    $updated++;
                 } else {
                     Periode::create($payload);
-                    $created++;
                 }
             }
         });

@@ -298,7 +298,8 @@ class SupplierExcelService
         ?int $userId = null,
         ?string $effectiveDate = null,
         string $mode = 'upsert',
-        ?string $alasan = null
+        ?string $alasan = null,
+        bool $dryRun = false
     ): array {
         $reader = IOFactory::createReaderForFile($filePath);
         if (method_exists($reader, 'setReadDataOnly')) {
@@ -428,6 +429,40 @@ class SupplierExcelService
             $preview = array_slice($validationErrors, 0, 5);
             $extra = count($validationErrors) > 5 ? ' (+' . (count($validationErrors) - 5) . ' kesalahan lainnya)' : '';
             throw new \InvalidArgumentException('Data Excel belum valid sehingga import dibatalkan: ' . implode(' | ', $preview) . $extra);
+        }
+
+        if ($dryRun) {
+            $existingList = Supplier::where('unit_sppg_id', $unitId)->get();
+            $simCreated = 0;
+            $simUpdated = 0;
+            $simSkipped = $skipped;
+            $seenNames = [];
+
+            foreach ($parsedRows as $row) {
+                $normName = strtolower(trim(preg_replace('/\s+/', ' ', $row['nama_usaha'])));
+                $existing = $this->findMatchingSupplier($existingList, $row['nama_usaha'], $row['nib']);
+                $isMatch = $existing !== null || isset($seenNames[$normName]);
+
+                if ($isMatch && $mode === 'create_only') {
+                    $simSkipped++;
+                    continue;
+                }
+                if ($isMatch) {
+                    $simUpdated++;
+                } else {
+                    $seenNames[$normName] = true;
+                    $simCreated++;
+                }
+            }
+
+            return [
+                'created' => $simCreated,
+                'updated' => $simUpdated,
+                'skipped' => $simSkipped,
+                'total' => count($parsedRows),
+                'total_processed' => $simCreated + $simUpdated,
+                'details' => [],
+            ];
         }
 
         $effective = MasterHistoryService::normalizeDate($effectiveDate);

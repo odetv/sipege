@@ -41,7 +41,7 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
 
     private function makeTenant(string $role = User::ROLE_ADMINISTRATOR): array
     {
-        $user = User::factory()->create([
+        $user = $this->userFactory()->create([
             'status_onboarding' => 'selesai',
             'paket_langganan' => User::PAKET_PRO,
             'tgl_pembayaran' => now()->subDay(),
@@ -83,7 +83,7 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
     {
         [$adminA, $unitA] = $this->createTenantStaffSeed();
 
-        $gizi = User::factory()->create(['unit_sppg_id' => $unitA->id]);
+        $gizi = $this->userFactory()->create(['unit_sppg_id' => $unitA->id]);
         $gizi->forceFill([
             'role' => User::ROLE_MEMBER,
             'jabatan' => Petugas::JABATAN_PENGAWAS_GIZI,
@@ -91,7 +91,7 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
             'status_pembayaran' => 'lunas',
         ])->save();
 
-        $keuangan = User::factory()->create(['unit_sppg_id' => $unitA->id]);
+        $keuangan = $this->userFactory()->create(['unit_sppg_id' => $unitA->id]);
         $keuangan->forceFill([
             'role' => User::ROLE_MEMBER,
             'jabatan' => Petugas::JABATAN_PENGAWAS_KEUANGAN,
@@ -99,7 +99,7 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
             'status_pembayaran' => 'lunas',
         ])->save();
 
-        $keamanan = User::factory()->create(['unit_sppg_id' => $unitA->id]);
+        $keamanan = $this->userFactory()->create(['unit_sppg_id' => $unitA->id]);
         $keamanan->forceFill([
             'role' => User::ROLE_MEMBER,
             'jabatan' => Petugas::JABATAN_KEAMANAN,
@@ -373,7 +373,7 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
     public function test_backup_task_status_rejects_null_unit_for_non_superadmin(): void
     {
         [$adminA, $unitA] = $this->makeTenant();
-        $orphanTaskUser = User::factory()->create(['unit_sppg_id' => null, 'status_onboarding' => 'selesai', 'paket_langganan' => User::PAKET_PRO, 'tgl_berakhir_langganan' => now()->addMonth()]);
+        $orphanTaskUser = $this->userFactory()->create(['unit_sppg_id' => null, 'status_onboarding' => 'selesai', 'paket_langganan' => User::PAKET_PRO, 'tgl_berakhir_langganan' => now()->addMonth()]);
         $orphanTaskUser->forceFill(['role' => User::ROLE_ADMINISTRATOR, 'is_active' => true, 'status_pembayaran' => 'lunas'])->save();
         // Give orphan admin an owned unit only? No, test BackupTaskService::listRecentTasks directly when unitId is null!
         $taskService = app(BackupTaskService::class);
@@ -499,7 +499,7 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
         $this->assertStringContainsString('sandbox', (string) $streamResp->headers->get('Content-Security-Policy'));
 
         // Secret letter file streaming denied to unassigned user
-        $stafGizi = User::factory()->create(['unit_sppg_id' => $unit->id]);
+        $stafGizi = $this->userFactory()->create(['unit_sppg_id' => $unit->id]);
         $stafGizi->forceFill([
             'role' => User::ROLE_MEMBER,
             'jabatan' => Petugas::JABATAN_PENGAWAS_GIZI,

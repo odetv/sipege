@@ -19,6 +19,7 @@ import {
     Loader2,
     Copy,
     AlertCircle,
+    CheckCircle2,
     UserCheck,
 } from "lucide-vue-next";
 
@@ -31,6 +32,10 @@ import {
     formatKabupatenName,
 } from "@/Services/wilayah";
 import { formatTanggalIndo, formatTanggalWaktuIndo } from "@/lib/utils";
+import { useToast } from "@/Services/toast";
+import { useNikChecker } from "@/Services/useNikChecker";
+
+const toast = useToast();
 
 const props = defineProps({
     user: {
@@ -73,6 +78,11 @@ const props = defineProps({
 
 const selectedAssignUserId = ref(props.user?.id ? String(props.user.id) : "");
 const assigningUser = ref(false);
+const profileCardTopRef = ref(null);
+
+function scrollToProfileTop() {
+    profileCardTopRef.value?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
 function syncProfileFormFromUser(u) {
     formProfile.nik = u?.nik || "";
@@ -162,6 +172,24 @@ const selectedDomDistId = ref("");
 const domRegencies = ref([]);
 const domDistricts = ref([]);
 const domVillages = ref([]);
+
+const {
+    nikCheckStatus,
+    nikCheckMessage,
+    checkNikRealtime,
+    resetNikCheck,
+} = useNikChecker({
+    getIgnoreUserId: () => props.user?.id || null,
+    onDuplicate: (msg) => {
+        profileClientErrors.value = {
+            ...profileClientErrors.value,
+            nik: msg,
+        };
+    },
+    onAvailable: () => {
+        clearProfileError("nik");
+    },
+});
 
 // Form
 const formProfile = useForm({
@@ -306,6 +334,7 @@ async function loadProvinces() {
 async function startEditProfile() {
     isEditingProfile.value = true;
     profileClientErrors.value = {};
+    resetNikCheck();
     formProfile.clearErrors();
     formProfile.reset();
     formProfile.nik = props.user.nik || "";
@@ -343,6 +372,21 @@ async function startEditProfile() {
         ? Number(props.user.longitude_domisili)
         : null;
     formProfile.telepon = props.user.telepon || "";
+
+    // Reset cascade wilayah sebelum pre-match agar tidak membawa sisa user sebelumnya
+    selectedKtpProvId.value = "";
+    selectedKtpRegId.value = "";
+    selectedKtpDistId.value = "";
+    ktpRegencies.value = [];
+    ktpDistricts.value = [];
+    ktpVillages.value = [];
+
+    selectedDomProvId.value = "";
+    selectedDomRegId.value = "";
+    selectedDomDistId.value = "";
+    domRegencies.value = [];
+    domDistricts.value = [];
+    domVillages.value = [];
 
     // Sync rawPhone without 62
     let p = props.user.telepon || "";
@@ -457,113 +501,44 @@ async function startEditProfile() {
 function cancelEditProfile() {
     isEditingProfile.value = false;
     profileClientErrors.value = {};
+    resetNikCheck();
     formProfile.clearErrors();
 }
 
 function validateProfileForm() {
     const errs = {};
 
-    if (!formProfile.nik) {
-        errs.nik = "NIK wajib diisi.";
-    } else if (!/^\d{16}$/.test(formProfile.nik)) {
-        errs.nik = "NIK harus berupa 16 digit angka.";
+    if (formProfile.nik) {
+        if (!/^\d{16}$/.test(formProfile.nik)) {
+            errs.nik = "NIK harus berupa 16 digit angka.";
+        } else if (nikCheckStatus.value === "taken") {
+            errs.nik = nikCheckMessage.value || "NIK ini sudah terdaftar pada akun lain.";
+        }
+    }
+
+    if (formProfile.nip && !/^\d+$/.test(String(formProfile.nip))) {
+        errs.nip = "NIP hanya boleh berisi angka.";
     }
 
     if (!formProfile.nama || !formProfile.nama.trim()) {
         errs.nama = "Nama lengkap wajib diisi.";
     }
 
-    if (!formProfile.agama) {
-        errs.agama = "Pilih salah satu agama.";
-    }
-
-    if (!formProfile.jenis_kelamin) {
-        errs.jenis_kelamin = "Pilih jenis kelamin (L/P).";
-    }
-
-    if (!formProfile.tempat_lahir || !formProfile.tempat_lahir.trim()) {
-        errs.tempat_lahir = "Tempat lahir wajib diisi.";
-    }
-
-    if (!formProfile.tanggal_lahir) {
-        errs.tanggal_lahir = "Tanggal lahir wajib diisi.";
-    }
-
-    if (!formProfile.jenjang_pendidikan) {
-        errs.jenjang_pendidikan = "Pilih jenjang pendidikan.";
-    }
-
-    if (
-        !formProfile.bidang_pendidikan ||
-        !formProfile.bidang_pendidikan.trim()
-    ) {
-        errs.bidang_pendidikan = "Bidang pendidikan / jurusan wajib diisi.";
-    }
-
-    if (!formProfile.status_kawin) {
-        errs.status_kawin = "Pilih status perkawinan.";
-    }
-
-    if (!formProfile.provinsi_ktp) {
-        errs.provinsi_ktp = "Pilih provinsi sesuai KTP.";
-    }
-    if (!formProfile.kabupaten_ktp) {
-        errs.kabupaten_ktp = "Pilih kabupaten/kota sesuai KTP.";
-    }
-    if (!formProfile.kecamatan_ktp) {
-        errs.kecamatan_ktp = "Pilih kecamatan sesuai KTP.";
-    }
-    if (!formProfile.desa_kelurahan_ktp) {
-        errs.desa_kelurahan_ktp = "Pilih desa/kelurahan sesuai KTP.";
-    }
-    if (!formProfile.kode_pos_ktp) {
-        errs.kode_pos_ktp = "Kode pos KTP wajib diisi.";
-    } else if (!/^\d{5}$/.test(formProfile.kode_pos_ktp)) {
+    if (formProfile.kode_pos_ktp && !/^\d{5}$/.test(formProfile.kode_pos_ktp)) {
         errs.kode_pos_ktp = "Kode pos KTP harus berupa 5 digit angka.";
     }
-    if (
-        !formProfile.alamat_lengkap_ktp ||
-        !formProfile.alamat_lengkap_ktp.trim()
-    ) {
-        errs.alamat_lengkap_ktp = "Alamat lengkap sesuai KTP wajib diisi.";
+
+    if (formProfile.kode_pos_domisili && !/^\d{5}$/.test(formProfile.kode_pos_domisili)) {
+        errs.kode_pos_domisili = "Kode pos domisili harus berupa 5 digit angka.";
     }
 
-    if (!formProfile.provinsi_domisili) {
-        errs.provinsi_domisili = "Pilih provinsi domisili.";
-    }
-    if (!formProfile.kabupaten_domisili) {
-        errs.kabupaten_domisili = "Pilih kabupaten/kota domisili.";
-    }
-    if (!formProfile.kecamatan_domisili) {
-        errs.kecamatan_domisili = "Pilih kecamatan domisili.";
-    }
-    if (!formProfile.desa_kelurahan_domisili) {
-        errs.desa_kelurahan_domisili = "Pilih desa/kelurahan domisili.";
-    }
-    if (!formProfile.kode_pos_domisili) {
-        errs.kode_pos_domisili = "Kode pos domisili wajib diisi.";
-    } else if (!/^\d{5}$/.test(formProfile.kode_pos_domisili)) {
-        errs.kode_pos_domisili =
-            "Kode pos domisili harus berupa 5 digit angka.";
-    }
-    if (
-        !formProfile.alamat_lengkap_domisili ||
-        !formProfile.alamat_lengkap_domisili.trim()
-    ) {
-        errs.alamat_lengkap_domisili = "Alamat lengkap domisili wajib diisi.";
+    const hasLat = formProfile.latitude_domisili !== null && formProfile.latitude_domisili !== "";
+    const hasLng = formProfile.longitude_domisili !== null && formProfile.longitude_domisili !== "";
+    if (hasLat !== hasLng) {
+        errs.latitude_domisili = "Koordinat latitude dan longitude domisili harus berpasangan lengkap.";
     }
 
-    if (
-        formProfile.latitude_domisili === null ||
-        formProfile.longitude_domisili === null
-    ) {
-        errs.latitude_domisili =
-            "Titik koordinat domisili wajib ditentukan pada peta.";
-    }
-
-    if (!formProfile.telepon) {
-        errs.telepon = "Nomor telepon wajib diisi.";
-    } else if (!/^62\d{8,15}$/.test(formProfile.telepon)) {
+    if (formProfile.telepon && !/^62\d{8,15}$/.test(formProfile.telepon)) {
         errs.telepon = "Nomor telepon minimal 8-15 digit angka setelah +62.";
     }
 
@@ -573,6 +548,9 @@ function validateProfileForm() {
 
 function submitEditProfile() {
     if (!validateProfileForm()) {
+        const firstMsg = Object.values(profileClientErrors.value)[0] || "Periksa kembali kolom yang masih belum sesuai.";
+        toast.error(firstMsg);
+        scrollToProfileTop();
         return;
     }
 
@@ -581,6 +559,12 @@ function submitEditProfile() {
         onSuccess: () => {
             isEditingProfile.value = false;
             profileClientErrors.value = {};
+            syncProfileFormFromUser(props.user);
+        },
+        onError: (errors) => {
+            const firstServerErr = Object.values(errors || {})[0] || "Gagal menyimpan perubahan data pengguna. Periksa kembali isian formulir.";
+            toast.error(String(firstServerErr));
+            scrollToProfileTop();
         },
     });
 }
@@ -588,7 +572,7 @@ function submitEditProfile() {
 // KTP Handlers
 async function onKtpProvChange() {
     const prov = provincesList.value.find(
-        (p) => p.id === selectedKtpProvId.value,
+        (p) => String(p.id) === String(selectedKtpProvId.value),
     );
     formProfile.provinsi_ktp = prov ? formatWilayahName(prov.name) : "";
     selectedKtpRegId.value = "";
@@ -609,7 +593,7 @@ async function onKtpProvChange() {
 }
 
 async function onKtpRegChange() {
-    const reg = ktpRegencies.value.find((r) => r.id === selectedKtpRegId.value);
+    const reg = ktpRegencies.value.find((r) => String(r.id) === String(selectedKtpRegId.value));
     formProfile.kabupaten_ktp = reg ? formatKabupatenName(reg.name) : "";
     selectedKtpDistId.value = "";
     ktpDistricts.value = [];
@@ -627,7 +611,7 @@ async function onKtpRegChange() {
 
 async function onKtpDistChange() {
     const dist = ktpDistricts.value.find(
-        (d) => d.id === selectedKtpDistId.value,
+        (d) => String(d.id) === String(selectedKtpDistId.value),
     );
     formProfile.kecamatan_ktp = dist ? formatWilayahName(dist.name) : "";
     ktpVillages.value = [];
@@ -644,7 +628,7 @@ async function onKtpDistChange() {
 // Domisili Handlers
 async function onDomProvChange() {
     const prov = provincesList.value.find(
-        (p) => p.id === selectedDomProvId.value,
+        (p) => String(p.id) === String(selectedDomProvId.value),
     );
     formProfile.provinsi_domisili = prov ? formatWilayahName(prov.name) : "";
     selectedDomRegId.value = "";
@@ -665,7 +649,7 @@ async function onDomProvChange() {
 }
 
 async function onDomRegChange() {
-    const reg = domRegencies.value.find((r) => r.id === selectedDomRegId.value);
+    const reg = domRegencies.value.find((r) => String(r.id) === String(selectedDomRegId.value));
     formProfile.kabupaten_domisili = reg ? formatKabupatenName(reg.name) : "";
     selectedDomDistId.value = "";
     domDistricts.value = [];
@@ -683,7 +667,7 @@ async function onDomRegChange() {
 
 async function onDomDistChange() {
     const dist = domDistricts.value.find(
-        (d) => d.id === selectedDomDistId.value,
+        (d) => String(d.id) === String(selectedDomDistId.value),
     );
     formProfile.kecamatan_domisili = dist ? formatWilayahName(dist.name) : "";
     domVillages.value = [];
@@ -781,7 +765,7 @@ async function copyKtpToDomisili() {
             </p>
         </Card>
 
-        <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div v-else ref="profileCardTopRef" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Detail Lengkap Biodata Kepala SPPG (col-span-2) -->
         <Card
             className="lg:col-span-2 bg-white border-slate-200 flex flex-col justify-between"
@@ -904,7 +888,7 @@ async function copyKtpToDomisili() {
                             >
                             <span
                                 class="text-sm font-semibold text-slate-900"
-                                >+{{ user.telepon || "-" }}</span
+                                >{{ user.telepon ? `+${user.telepon}` : "-" }}</span
                             >
                         </div>
 
@@ -1037,10 +1021,28 @@ async function copyKtpToDomisili() {
 
                     <!-- Edit View Profile -->
                     <div v-else class="space-y-5">
+                        <div
+                            v-if="Object.keys(profileClientErrors).length > 0 || Object.keys(formProfile.errors || {}).length > 0"
+                            class="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-1"
+                        >
+                            <p class="font-bold flex items-center gap-1.5">
+                                <AlertCircle class="h-4 w-4 shrink-0 text-rose-600" />
+                                <span>Perubahan belum dapat disimpan karena ada kolom yang belum sesuai:</span>
+                            </p>
+                            <ul class="list-disc pl-5 space-y-0.5">
+                                <li
+                                    v-for="(msg, fieldKey) in { ...profileClientErrors, ...formProfile.errors }"
+                                    :key="fieldKey"
+                                >
+                                    {{ msg }}
+                                </li>
+                            </ul>
+                        </div>
+
                         <!-- NIK & NIP -->
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div class="space-y-1.5">
-                                <Label for="edit_nik" :required="true"
+                                <Label for="edit_nik"
                                     >NIK (Nomor Induk Kependudukan)</Label
                                 >
                                 <Input
@@ -1048,24 +1050,42 @@ async function copyKtpToDomisili() {
                                     v-model="formProfile.nik"
                                     maxlength="16"
                                     placeholder="16 digit angka NIK KTP"
-                                    required
                                     @input="
                                         formProfile.nik = formProfile.nik
                                             .replace(/\D/g, '')
                                             .slice(0, 16);
                                         clearProfileError('nik');
+                                        checkNikRealtime(formProfile.nik);
                                     "
                                     :className="
                                         getProfileError('nik')
                                             ? 'border-destructive'
-                                            : ''
+                                            : (nikCheckStatus === 'available'
+                                                ? 'border-emerald-500 focus-visible:ring-emerald-500'
+                                                : '')
                                     "
                                 />
-                                <p class="text-[11px] text-slate-500">
-                                    Tepat 16 digit angka ({{
-                                        formProfile.nik.length
-                                    }}/16)
-                                </p>
+                                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                    <span class="text-slate-500">
+                                        Tepat 16 digit angka ({{
+                                            formProfile.nik.length
+                                        }}/16)
+                                    </span>
+                                    <span
+                                        v-if="nikCheckStatus === 'checking'"
+                                        class="inline-flex items-center gap-1 text-blue-600 font-medium"
+                                    >
+                                        <Loader2 class="h-3 w-3 animate-spin" />
+                                        <span>{{ nikCheckMessage }}</span>
+                                    </span>
+                                    <span
+                                        v-else-if="nikCheckStatus === 'available' && !getProfileError('nik')"
+                                        class="inline-flex items-center gap-1 text-emerald-700 font-medium"
+                                    >
+                                        <CheckCircle2 class="h-3.5 w-3.5 shrink-0" />
+                                        <span>{{ nikCheckMessage }}</span>
+                                    </span>
+                                </div>
                                 <p
                                     v-if="getProfileError('nik')"
                                     class="text-xs text-destructive font-medium flex items-center gap-1"
@@ -1155,13 +1175,12 @@ async function copyKtpToDomisili() {
                         <!-- Agama & Jenis Kelamin -->
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div class="space-y-1.5">
-                                <Label for="edit_agama" :required="true"
+                                <Label for="edit_agama"
                                     >Agama</Label
                                 >
                                 <Select
                                     id="edit_agama"
                                     v-model="formProfile.agama"
-                                    required
                                     @update:modelValue="
                                         clearProfileError('agama')
                                     "
@@ -1192,13 +1211,11 @@ async function copyKtpToDomisili() {
                             <div class="space-y-1.5">
                                 <Label
                                     for="edit_jenis_kelamin"
-                                    :required="true"
                                     >Jenis Kelamin</Label
                                 >
                                 <Select
                                     id="edit_jenis_kelamin"
                                     v-model="formProfile.jenis_kelamin"
-                                    required
                                     @update:modelValue="
                                         clearProfileError('jenis_kelamin')
                                     "
@@ -1220,14 +1237,12 @@ async function copyKtpToDomisili() {
                             <div class="space-y-1.5">
                                 <Label
                                     for="edit_tempat_lahir"
-                                    :required="true"
                                     >Tempat Lahir</Label
                                 >
                                 <Input
                                     id="edit_tempat_lahir"
                                     v-model="formProfile.tempat_lahir"
                                     placeholder="Contoh: Buleleng"
-                                    required
                                     @input="
                                         formProfile.tempat_lahir =
                                             formProfile.tempat_lahir.replace(
@@ -1259,14 +1274,12 @@ async function copyKtpToDomisili() {
                             <div class="space-y-1.5">
                                 <Label
                                     for="edit_tanggal_lahir"
-                                    :required="true"
                                     >Tanggal Lahir</Label
                                 >
                                 <Input
                                     id="edit_tanggal_lahir"
                                     type="date"
                                     v-model="formProfile.tanggal_lahir"
-                                    required
                                     @input="
                                         clearProfileError('tanggal_lahir')
                                     "
@@ -1283,13 +1296,12 @@ async function copyKtpToDomisili() {
                             </div>
 
                             <div class="space-y-1.5">
-                                <Label for="edit_jenjang" :required="true"
+                                <Label for="edit_jenjang"
                                     >Jenjang Pendidikan</Label
                                 >
                                 <Select
                                     id="edit_jenjang"
                                     v-model="formProfile.jenjang_pendidikan"
-                                    required
                                     @update:modelValue="
                                         clearProfileError(
                                             'jenjang_pendidikan',
@@ -1337,14 +1349,12 @@ async function copyKtpToDomisili() {
                             <div class="space-y-1.5">
                                 <Label
                                     for="edit_bidang_pendidikan"
-                                    :required="true"
                                     >Bidang Pendidikan / Jurusan</Label
                                 >
                                 <Input
                                     id="edit_bidang_pendidikan"
                                     v-model="formProfile.bidang_pendidikan"
                                     placeholder="Contoh: Teknik Informatika / Manajemen"
-                                    required
                                     @input="
                                         clearProfileError(
                                             'bidang_pendidikan',
@@ -1374,13 +1384,11 @@ async function copyKtpToDomisili() {
                             <div class="space-y-1.5 sm:col-span-2">
                                 <Label
                                     for="edit_status_kawin"
-                                    :required="true"
                                     >Status Perkawinan</Label
                                 >
                                 <Select
                                     id="edit_status_kawin"
                                     v-model="formProfile.status_kawin"
-                                    required
                                     @update:modelValue="
                                         clearProfileError('status_kawin')
                                     "
@@ -1407,7 +1415,7 @@ async function copyKtpToDomisili() {
                         <!-- Kontak & Akun (Dengan format Telepon Kunci +62 dan Email Readonly) -->
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div class="space-y-1.5 sm:col-span-2">
-                                <Label for="edit_telepon" :required="true"
+                                <Label for="edit_telepon"
                                     >Nomor Telepon / WhatsApp</Label
                                 >
                                 <div class="flex rounded-md shadow-sm">
@@ -1420,7 +1428,6 @@ async function copyKtpToDomisili() {
                                         id="edit_telepon"
                                         v-model="rawPhone"
                                         placeholder="Contoh: 85239182736 (tanpa 0 di depan)"
-                                        required
                                         :className="
                                             'rounded-l-none ' +
                                             (getProfileError('telepon')
@@ -1478,7 +1485,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5">
                                     <Label
                                         for="edit_ktp_prov"
-                                        :required="true"
                                         class="flex items-center gap-1.5"
                                     >
                                         <span>Provinsi KTP</span>
@@ -1528,7 +1534,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5">
                                     <Label
                                         for="edit_ktp_reg"
-                                        :required="true"
                                         class="flex items-center justify-between"
                                     >
                                         <span>Kabupaten / Kota KTP</span>
@@ -1582,7 +1587,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5">
                                     <Label
                                         for="edit_ktp_dist"
-                                        :required="true"
                                         class="flex items-center justify-between"
                                     >
                                         <span>Kecamatan KTP</span>
@@ -1634,7 +1638,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5">
                                     <Label
                                         for="edit_ktp_vill"
-                                        :required="true"
                                         class="flex items-center justify-between"
                                     >
                                         <span>Desa / Kelurahan KTP</span>
@@ -1698,7 +1701,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5 sm:col-span-2">
                                     <Label
                                         for="edit_ktp_kode_pos"
-                                        :required="true"
                                         >Kode Pos KTP (5 Digit)</Label
                                     >
                                     <Input
@@ -1740,7 +1742,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5 sm:col-span-2">
                                     <Label
                                         for="edit_ktp_alamat_lengkap"
-                                        :required="true"
                                         >Alamat Lengkap Sesuai KTP</Label
                                     >
                                     <textarea
@@ -1816,7 +1817,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5">
                                     <Label
                                         for="edit_dom_prov"
-                                        :required="true"
                                         class="flex items-center gap-1.5"
                                     >
                                         <span>Provinsi Domisili</span>
@@ -1870,7 +1870,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5">
                                     <Label
                                         for="edit_dom_reg"
-                                        :required="true"
                                         class="flex items-center justify-between"
                                     >
                                         <span
@@ -1930,7 +1929,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5">
                                     <Label
                                         for="edit_dom_dist"
-                                        :required="true"
                                         class="flex items-center justify-between"
                                     >
                                         <span>Kecamatan Domisili</span>
@@ -1986,7 +1984,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5">
                                     <Label
                                         for="edit_dom_vill"
-                                        :required="true"
                                         class="flex items-center justify-between"
                                     >
                                         <span
@@ -2052,7 +2049,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5 sm:col-span-2">
                                     <Label
                                         for="edit_dom_kode_pos"
-                                        :required="true"
                                         >Kode Pos Domisili (5 Digit)</Label
                                     >
                                     <Input
@@ -2096,7 +2092,6 @@ async function copyKtpToDomisili() {
                                 <div class="space-y-1.5 sm:col-span-2">
                                     <Label
                                         for="edit_dom_alamat_lengkap"
-                                        :required="true"
                                         >Alamat Lengkap Domisili</Label
                                     >
                                     <textarea
@@ -2140,6 +2135,34 @@ async function copyKtpToDomisili() {
                                     </p>
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="pt-4 border-t border-slate-200 flex items-center justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                @click="cancelEditProfile"
+                                :disabled="formProfile.processing"
+                                className="flex items-center gap-1.5 text-slate-600 cursor-pointer"
+                            >
+                                <X class="h-3.5 w-3.5" />
+                                <span>Batal</span>
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                @click="submitEditProfile"
+                                :disabled="formProfile.processing"
+                                className="flex items-center gap-1.5 bg-primary text-white cursor-pointer"
+                            >
+                                <Loader2
+                                    v-if="formProfile.processing"
+                                    class="h-3.5 w-3.5 animate-spin"
+                                />
+                                <Save v-else class="h-3.5 w-3.5" />
+                                <span>Simpan Perubahan</span>
+                            </Button>
                         </div>
                     </div>
                 </CardContent>

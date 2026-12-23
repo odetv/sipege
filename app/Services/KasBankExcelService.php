@@ -8,6 +8,7 @@ use App\Models\UnitSppg;
 use App\Support\MasterExcelHelper;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 class KasBankExcelService
@@ -113,13 +114,47 @@ class KasBankExcelService
             }
         }
 
-        MasterExcelHelper::styleDataRange($rekSheet, count(self::REKENING_COLUMNS), $isTemplate ? 30 : max(2, $rekRow - 1));
-        MasterExcelHelper::styleDataRange($saldoSheet, count(self::SALDO_AWAL_COLUMNS), 2);
+        $maxRekRow = $isTemplate ? 35 : max(20, $rekRow + 15);
+        $maxSaldoRow = 10;
+
+        MasterExcelHelper::styleDataRange($rekSheet, count(self::REKENING_COLUMNS), $maxRekRow);
+        MasterExcelHelper::styleDataRange($saldoSheet, count(self::SALDO_AWAL_COLUMNS), $maxSaldoRow);
+
+        for ($r = 2; $r <= $maxRekRow; $r++) {
+            $rekSheet->setCellValue("A{$r}", "=IF(COUNTA(D{$r})=0,\"\",ROW()-1)");
+        }
+
+        MasterExcelHelper::buildHiddenReferenceSheet($spreadsheet, [
+            ['header' => 'Jenis Bank', 'items' => MasterExcelHelper::VALID_BANKS_WITH_OTHER, 'width' => 22],
+        ]);
+
+        MasterExcelHelper::applyListValidation(
+            $rekSheet,
+            'B',
+            2,
+            $maxRekRow,
+            MasterExcelHelper::sheetRangeFormula('_Referensi', 'A', 2, count(MasterExcelHelper::VALID_BANKS_WITH_OTHER) + 1),
+            false,
+            DataValidation::STYLE_STOP,
+            'Jenis Bank Wajib dari Dropdown',
+            'Pilih Jenis Bank dari dropdown (pilih "Lainnya" lalu isi Nama Bank Lainnya jika tidak ada di daftar).'
+        );
+        MasterExcelHelper::applyTextLengthValidation($rekSheet, 'D', 2, $maxRekRow, 2, 255, false, DataValidation::STYLE_STOP, 'Nama Rekening Wajib', 'Isi nama pemilik / rekening minimal 2 karakter.');
+        MasterExcelHelper::applyTextLengthValidation($rekSheet, 'E', 2, $maxRekRow, 5, 50, true, DataValidation::STYLE_STOP, 'Nomor Rekening', 'Isi 5-50 digit/karakter nomor rekening.');
+        MasterExcelHelper::applyTextLengthValidation($rekSheet, 'F', 2, $maxRekRow, 5, 50, true, DataValidation::STYLE_STOP, 'Nomor Virtual Account', 'Isi 5-50 digit/karakter nomor Virtual Account (VA).');
+        MasterExcelHelper::applyListValidation($rekSheet, 'H', 2, $maxRekRow, '"' . implode(',', MasterExcelHelper::VALID_YA_TIDAK) . '"', false, DataValidation::STYLE_STOP, 'Rekening Utama', 'Pilih Ya atau Tidak dari dropdown.');
+        MasterExcelHelper::applyListValidation($rekSheet, 'I', 2, $maxRekRow, '"' . implode(',', MasterExcelHelper::VALID_STATUS_AKTIF) . '"', false, DataValidation::STYLE_STOP, 'Status Rekening', 'Pilih Aktif atau Nonaktif dari dropdown.');
+        MasterExcelHelper::protectSheetAndUnlockInput($rekSheet, count(self::REKENING_COLUMNS), 2, $maxRekRow, ['A']);
+
+        MasterExcelHelper::applyWholeMinValidation($saldoSheet, 'B', 2, $maxSaldoRow, 0, true, DataValidation::STYLE_STOP, 'Nominal Saldo Awal', 'Isi nominal saldo awal angka >= 0.');
+        MasterExcelHelper::applyListValidation($saldoSheet, 'C', 2, $maxSaldoRow, '"' . implode(',', MasterExcelHelper::VALID_YA_TIDAK) . '"', false, DataValidation::STYLE_STOP, 'Status Kunci Saldo Awal', 'Pilih Ya atau Tidak dari dropdown.');
+        MasterExcelHelper::protectSheetAndUnlockInput($saldoSheet, count(self::SALDO_AWAL_COLUMNS), 2, $maxSaldoRow, []);
 
         $unitLabel = $unitSppg ? "{$unitSppg->nama} ({$unitSppg->id_sppg})" : 'Unit SPPG';
         MasterExcelHelper::buildGuideSheet($spreadsheet, "Panduan Import & Export Kas & Bank - {$unitLabel}", [
-            ['Sheet 1 (Rekening Bank)', 'Berisi daftar rekening operasional & Virtual Account (VA). Jenis Bank, Nama Pemilik/Rekening, dan Nomor Rekening wajib diisi.'],
-            ['Sheet 2 (Saldo Awal)', 'Opsional: isi 1 baris Tanggal Saldo Awal (YYYY-MM-DD) & Nominal Saldo Awal (Rp) untuk menyimpan atau memperbarui saldo awal SPPG.'],
+            ['Header & Dropdown Terkunci', 'Baris judul dan kolom No dikunci. Jenis Bank, Rekening Utama (Ya/Tidak), Status (Aktif/Nonaktif), dan Status Kunci Saldo Awal wajib dipilih dari dropdown.'],
+            ['Sheet 1 (Rekening Bank)', 'Berisi daftar rekening operasional & Virtual Account (VA). Jenis Bank, Nama Pemilik/Rekening, serta Nomor Rekening/VA wajib diisi.'],
+            ['Sheet 2 (Saldo Awal)', 'Opsional: isi baris Tanggal Saldo Awal (YYYY-MM-DD) & Nominal Saldo Awal (Rp) untuk menyimpan atau memperbarui saldo awal SPPG.'],
             ['Rekening Utama', 'Hanya 1 rekening yang dapat berstatus Rekening Utama ("Ya") per Unit SPPG. Jika ditandai "Ya", sistem otomatis menyesuaikan flag utama.'],
         ]);
 
@@ -129,9 +164,9 @@ class KasBankExcelService
     }
 
     /**
-     * @return array{rekening_created: int, rekening_updated: int, saldo_updated: bool}
+     * @return array{rekening_created: int, rekening_updated: int, saldo_updated: bool, created: int, updated: int, skipped: int, total: int}
      */
-    public function importFromPath(string $filePath, int $unitSppgId, int $userId, string $mode = 'upsert'): array
+    public function importFromPath(string $filePath, int $unitSppgId, int $userId, string $mode = 'upsert', bool $dryRun = false): array
     {
         $spreadsheet = MasterExcelHelper::loadReadOnly($filePath);
 
@@ -140,7 +175,6 @@ class KasBankExcelService
         try {
             $rekRows = MasterExcelHelper::parseSheetRows($rekSheet, self::REKENING_HEADER_MAP);
         } catch (\InvalidArgumentException $e) {
-            // Izinkan file hanya berisi Saldo Awal jika Sheet Saldo Awal ada
             if (!$spreadsheet->getSheetByName('Saldo Awal')) {
                 throw $e;
             }
@@ -159,77 +193,136 @@ class KasBankExcelService
             throw new \InvalidArgumentException('Tidak ada data Rekening Bank atau Saldo Awal yang ditemukan untuk diimpor.');
         }
 
+        $existingByNoRek = RekeningBank::where('unit_sppg_id', $unitSppgId)
+            ->pluck('id', 'nomor_rekening')
+            ->all();
+
+        $errors = [];
+        $preparedRek = [];
         $rekCreated = 0;
         $rekUpdated = 0;
-        $saldoUpdated = false;
+        $skipped = 0;
+        $seenNoRek = [];
+        $currentCount = count($existingByNoRek);
 
-        DB::transaction(function () use ($rekRows, $saldoRows, $unitSppgId, $userId, $mode, &$rekCreated, &$rekUpdated, &$saldoUpdated) {
-            foreach ($rekRows as $row) {
-                $rowNum = (int) ($row['_row_number'] ?? 0);
-                $jenisBank = trim((string) ($row['jenis_bank'] ?? ''));
-                $namaRek = trim((string) ($row['nama_rekening'] ?? ''));
-                $noRek = trim((string) ($row['nomor_rekening'] ?? ''));
+        foreach ($rekRows as $row) {
+            $rowNum = (int) ($row['_row_number'] ?? 0);
+            $jenisBankRaw = trim((string) ($row['jenis_bank'] ?? ''));
+            $namaRek = trim((string) ($row['nama_rekening'] ?? ''));
+            $va = trim((string) ($row['nomor_virtual_account'] ?? ''));
+            $noRek = trim((string) ($row['nomor_rekening'] ?? '')) ?: $va;
 
-                if ($jenisBank === '' || $namaRek === '' || $noRek === '') {
-                    throw new \InvalidArgumentException("Sheet Rekening Bank baris {$rowNum}: Jenis Bank, Nama Pemilik/Rekening, dan Nomor Rekening wajib diisi.");
+            if ($jenisBankRaw === '' || $namaRek === '' || $noRek === '') {
+                $errors[] = "Sheet Rekening Bank baris {$rowNum}: Jenis Bank, Nama Pemilik/Rekening, dan Nomor Rekening/VA wajib diisi.";
+                continue;
+            }
+
+            $matchedBank = $jenisBankRaw;
+            foreach (MasterExcelHelper::VALID_BANKS_WITH_OTHER as $opt) {
+                if (strcasecmp($jenisBankRaw, $opt) === 0) {
+                    $matchedBank = $opt;
+                    break;
                 }
+            }
+            if ($matchedBank === 'Lainnya' && trim((string) ($row['nama_bank_lainnya'] ?? '')) === '') {
+                $errors[] = "Sheet Rekening Bank baris {$rowNum}: Nama Bank Lainnya wajib diisi saat Jenis Bank dipilih 'Lainnya'.";
+                continue;
+            }
 
-                $isUtama = MasterExcelHelper::parseBooleanLabel($row['is_utama'] ?? 'Tidak', false);
-                if ($isUtama) {
+            $isExisting = isset($existingByNoRek[$noRek]) || isset($seenNoRek[$noRek]);
+            if ($isExisting && $mode === 'create_only') {
+                $skipped++;
+                continue;
+            }
+
+            if ($isExisting) {
+                $rekUpdated++;
+            } else {
+                $seenNoRek[$noRek] = true;
+                $rekCreated++;
+            }
+
+            $isUtama = MasterExcelHelper::parseBooleanLabel($row['is_utama'] ?? 'Tidak', false);
+            $preparedRek[] = [
+                'unit_sppg_id' => $unitSppgId,
+                'user_id' => $userId,
+                'jenis_bank' => $matchedBank,
+                'nama_bank_lainnya' => ($bl = trim((string) ($row['nama_bank_lainnya'] ?? ''))) !== '' ? $bl : null,
+                'nama_rekening' => $namaRek,
+                'nomor_rekening' => $noRek,
+                'nomor_virtual_account' => $va !== '' ? $va : null,
+                'kantor_cabang' => ($kc = trim((string) ($row['kantor_cabang'] ?? ''))) !== '' ? $kc : null,
+                'is_utama' => $isUtama,
+                'status_aktif' => MasterExcelHelper::parseBooleanLabel($row['status_aktif'] ?? 'Aktif', true),
+                'keterangan' => ($ket = trim((string) ($row['keterangan'] ?? ''))) !== '' ? $ket : null,
+            ];
+        }
+
+        $preparedSaldo = null;
+        if (!empty($saldoRows)) {
+            $firstSaldo = $saldoRows[0];
+            $tglParsed = MasterExcelHelper::parseDateValue($firstSaldo['tanggal'] ?? null);
+            $nominal = MasterExcelHelper::parseFloatValue($firstSaldo['nominal'] ?? 0);
+            if (($firstSaldo['tanggal'] ?? '') !== '' && !$tglParsed) {
+                $errors[] = 'Sheet Saldo Awal baris 2: Format Tanggal Saldo Awal tidak valid (gunakan YYYY-MM-DD).';
+            } elseif ($nominal < 0) {
+                $errors[] = 'Sheet Saldo Awal baris 2: Nominal Saldo Awal tidak boleh negatif.';
+            } else {
+                $preparedSaldo = [
+                    'user_id' => $userId,
+                    'tanggal' => $tglParsed ?: now()->toDateString(),
+                    'nominal' => $nominal,
+                    'is_locked' => MasterExcelHelper::parseBooleanLabel($firstSaldo['is_locked'] ?? 'Ya', true),
+                    'keterangan' => ($k = trim((string) ($firstSaldo['keterangan'] ?? ''))) !== '' ? $k : null,
+                ];
+            }
+        }
+
+        if (!empty($errors)) {
+            throw new \InvalidArgumentException(MasterExcelHelper::formatValidationErrors($errors));
+        }
+
+        $saldoUpdated = $preparedSaldo !== null;
+
+        if ($dryRun) {
+            return [
+                'rekening_created' => $rekCreated,
+                'rekening_updated' => $rekUpdated,
+                'saldo_updated' => $saldoUpdated,
+                'created' => $rekCreated,
+                'updated' => $rekUpdated + ($saldoUpdated ? 1 : 0),
+                'skipped' => $skipped,
+                'total' => count($rekRows) + ($saldoUpdated ? 1 : 0),
+            ];
+        }
+
+        DB::transaction(function () use ($preparedRek, $preparedSaldo, $unitSppgId, $currentCount) {
+            $count = $currentCount;
+            foreach ($preparedRek as $payload) {
+                if ($payload['is_utama']) {
                     RekeningBank::where('unit_sppg_id', $unitSppgId)->update(['is_utama' => false]);
                 }
 
-                $payload = [
-                    'unit_sppg_id' => $unitSppgId,
-                    'user_id' => $userId,
-                    'jenis_bank' => $jenisBank,
-                    'nama_bank_lainnya' => ($bl = trim((string) ($row['nama_bank_lainnya'] ?? ''))) !== '' ? $bl : null,
-                    'nama_rekening' => $namaRek,
-                    'nomor_rekening' => $noRek,
-                    'nomor_virtual_account' => ($va = trim((string) ($row['nomor_virtual_account'] ?? ''))) !== '' ? $va : null,
-                    'kantor_cabang' => ($kc = trim((string) ($row['kantor_cabang'] ?? ''))) !== '' ? $kc : null,
-                    'is_utama' => $isUtama,
-                    'status_aktif' => MasterExcelHelper::parseBooleanLabel($row['status_aktif'] ?? 'Aktif', true),
-                    'keterangan' => ($ket = trim((string) ($row['keterangan'] ?? ''))) !== '' ? $ket : null,
-                ];
-
                 $existing = RekeningBank::where('unit_sppg_id', $unitSppgId)
-                    ->where('nomor_rekening', $noRek)
+                    ->where('nomor_rekening', $payload['nomor_rekening'])
                     ->first();
 
                 if ($existing) {
-                    if ($mode === 'create_only') {
-                        continue;
-                    }
                     $existing->update($payload);
-                    $rekUpdated++;
                 } else {
-                    if (RekeningBank::where('unit_sppg_id', $unitSppgId)->count() === 0) {
+                    if ($count === 0) {
                         $payload['is_utama'] = true;
                     }
                     RekeningBank::create($payload);
-                    $rekCreated++;
+                    $count++;
                 }
             }
 
-            if (!empty($saldoRows)) {
-                $firstSaldo = $saldoRows[0];
-                $tgl = MasterExcelHelper::parseDateValue($firstSaldo['tanggal'] ?? null, now()->toDateString());
-                $nominal = max(0.0, MasterExcelHelper::parseFloatValue($firstSaldo['nominal'] ?? 0));
-                $isLocked = MasterExcelHelper::parseBooleanLabel($firstSaldo['is_locked'] ?? 'Ya', true);
-                $ket = ($k = trim((string) ($firstSaldo['keterangan'] ?? ''))) !== '' ? $k : null;
-
+            if ($preparedSaldo !== null) {
                 KeuanganSaldoAwal::updateOrCreate(
                     ['unit_sppg_id' => $unitSppgId],
-                    [
-                        'user_id' => $userId,
-                        'tanggal' => $tgl,
-                        'nominal' => $nominal,
-                        'is_locked' => $isLocked,
-                        'keterangan' => $ket,
-                    ]
+                    $preparedSaldo
                 );
-                $saldoUpdated = true;
             }
         });
 
@@ -237,6 +330,10 @@ class KasBankExcelService
             'rekening_created' => $rekCreated,
             'rekening_updated' => $rekUpdated,
             'saldo_updated' => $saldoUpdated,
+            'created' => $rekCreated,
+            'updated' => $rekUpdated + ($saldoUpdated ? 1 : 0),
+            'skipped' => $skipped,
+            'total' => count($rekRows) + ($saldoUpdated ? 1 : 0),
         ];
     }
 }

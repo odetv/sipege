@@ -627,7 +627,7 @@ const isImportKpmOpen = ref(false);
                         <a
                             v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.export ?? true)"
                             :href="route('penerima-manfaat.export-excel', asOfDate ? { tanggal: asOfDate } : {})"
-                            class="inline-flex items-center justify-center gap-1.5 h-10 px-3 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-colors"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-colors"
                         >
                             <Download class="h-3.5 w-3.5 text-emerald-600" />
                             <span>Export Excel</span>
@@ -636,7 +636,7 @@ const isImportKpmOpen = ref(false);
                             v-if="!asOfDate && ($page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.import ?? true))"
                             type="button"
                             @click="isImportKpmOpen = true"
-                            class="inline-flex items-center justify-center gap-1.5 h-10 px-3 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 shadow-2xs transition-colors cursor-pointer"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 shadow-2xs transition-colors cursor-pointer"
                         >
                             <Upload class="h-3.5 w-3.5" />
                             <span>Import Excel</span>
@@ -644,9 +644,9 @@ const isImportKpmOpen = ref(false);
                         <Link
                             v-if="!asOfDate"
                             :href="route('penerima-manfaat.create')"
-                            class="inline-flex items-center justify-center gap-2 h-10 px-4 flex-1 sm:flex-none text-xs font-semibold rounded-lg bg-primary hover:bg-primary/90 text-white shadow-xs transition-colors cursor-pointer"
+                            class="inline-flex items-center justify-center gap-2 px-3.5 py-2 flex-1 sm:flex-none text-xs font-semibold rounded-lg bg-primary hover:bg-primary/90 text-white shadow-xs transition-colors cursor-pointer"
                         >
-                            <Plus class="h-4 w-4 stroke-[3]" />
+                            <Plus class="h-4 w-4" />
                             <span>Tambah Kelompok</span>
                         </Link>
                     </div>
@@ -712,14 +712,14 @@ const isImportKpmOpen = ref(false);
         <DataMasterExcelModal
             :show="isImportKpmOpen"
             title="Import &amp; Sinkronisasi Daftar KPM"
-            subtitle="Mendukung profil KPM (30 kolom lengkap) beserta Sheet Rincian Sub Kategori &amp; porsi."
+            subtitle="Mendukung 3 sheet terstruktur: Daftar KPM, Rincian Sub Kategori, dan Rincian Alergi (tanpa JSON) dengan dropdown terkunci."
             :template-url="route('penerima-manfaat.template-excel')"
             :import-url="route('penerima-manfaat.import-excel')"
             :supports-history="true"
             :notes="[
-                'Sheet 1 (Daftar KPM) berisi identitas satuan, kontak Kepala/PIC, wilayah, koordinat GPS &amp; alergi.',
-                'Sheet 2 (Rincian Sub Kategori) opsional; jika diisi akan otomatis menghitung ulang total penerima &amp; porsi.',
-                'Kunci Upsert berdasarkan Nama Kelompok / Satuan.'
+                'Sheet 1 (Daftar KPM) berisi identitas satuan, kontak Kepala &amp; PIC, wilayah, GPS, rekening bank, serta dropdown Kategori/Kepemilikan/Provinsi terkunci.',
+                'Sheet 2 (Rincian Sub Kategori) menampung data L/P tiap kelas &amp; batas makan dengan dropdown Nama Kelompok langsung dari Sheet 1.',
+                'Sheet 3 (Rincian Alergi) mencatat rincian alergi/pantangan per jenis secara rapi tanpa teks mentah/JSON; ringkasan &amp; total dihitung ulang otomatis saat impor.'
             ]"
             @close="isImportKpmOpen = false"
         />

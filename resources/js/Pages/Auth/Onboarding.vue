@@ -25,12 +25,14 @@ import {
     formatNamaLengkap,
 } from "@/Services/wilayah";
 import { formatTanggalIndo } from "@/lib/utils";
+import { useNikChecker } from "@/Services/useNikChecker";
 import {
     Building2,
     User,
     MapPin,
     FileText,
     CheckCircle,
+    CheckCircle2,
     ArrowRight,
     ArrowLeft,
     Phone,
@@ -134,6 +136,23 @@ function clearFieldError(fieldName) {
         form.clearErrors(fieldName);
     }
 }
+
+const {
+    nikCheckStatus,
+    nikCheckMessage,
+    checkNikRealtime,
+} = useNikChecker({
+    getIgnoreUserId: () => props.user?.id || null,
+    onDuplicate: (msg) => {
+        clientErrors.value = {
+            ...clientErrors.value,
+            nik: msg,
+        };
+    },
+    onAvailable: () => {
+        clearFieldError("nik");
+    },
+});
 
 // Refresh maps on step change
 function triggerMapRefresh() {
@@ -483,6 +502,8 @@ function validateStep1() {
         errors.nik = "NIK wajib diisi.";
     } else if (!/^\d{16}$/.test(form.nik)) {
         errors.nik = "NIK harus berupa 16 digit angka.";
+    } else if (nikCheckStatus.value === "taken") {
+        errors.nik = nikCheckMessage.value || "NIK ini sudah terdaftar pada akun lain.";
     }
 
     if (!form.nama || !form.nama.trim()) {
@@ -929,20 +950,39 @@ function submit() {
                                         :className="
                                             getFieldError('nik')
                                                 ? 'border-destructive focus-visible:ring-destructive'
-                                                : ''
+                                                : (nikCheckStatus === 'available'
+                                                    ? 'border-emerald-500 focus-visible:ring-emerald-500'
+                                                    : '')
                                         "
                                         @input="
                                             form.nik = form.nik
                                                 .replace(/\D/g, '')
                                                 .slice(0, 16);
                                             clearFieldError('nik');
+                                            checkNikRealtime(form.nik);
                                         "
                                     />
-                                    <p class="text-[11px] text-slate-500">
-                                        Tepat 16 digit angka ({{
-                                            form.nik.length
-                                        }}/16)
-                                    </p>
+                                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                        <span class="text-slate-500">
+                                            Tepat 16 digit angka ({{
+                                                form.nik.length
+                                            }}/16)
+                                        </span>
+                                        <span
+                                            v-if="nikCheckStatus === 'checking'"
+                                            class="inline-flex items-center gap-1 text-blue-600 font-medium"
+                                        >
+                                            <Loader2 class="h-3 w-3 animate-spin" />
+                                            <span>{{ nikCheckMessage }}</span>
+                                        </span>
+                                        <span
+                                            v-else-if="nikCheckStatus === 'available' && !getFieldError('nik')"
+                                            class="inline-flex items-center gap-1 text-emerald-700 font-medium"
+                                        >
+                                            <CheckCircle2 class="h-3.5 w-3.5 shrink-0" />
+                                            <span>{{ nikCheckMessage }}</span>
+                                        </span>
+                                    </div>
                                     <p
                                         v-if="getFieldError('nik')"
                                         class="text-xs text-destructive font-medium flex items-center gap-1"

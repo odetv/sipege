@@ -2120,7 +2120,7 @@ class PetugasController extends Controller
                     'catatan_pembayaran' => "Akun staf {$jabatanLabel} unit SPPG dibuat oleh pengelola unit",
                 ];
 
-                if (Schema::hasColumn('users', 'jabatan')) {
+                if (\App\Support\SchemaCache::hasColumn('users', 'jabatan')) {
                     $payload['jabatan'] = $jabatanLabel;
                 }
 
@@ -2426,7 +2426,7 @@ class PetugasController extends Controller
 
         return MasterExcelHelper::streamSpreadsheet(
             $excelService->buildTemplateSpreadsheet($unitSppg),
-            'Template_Import_Petugas_SIPEGE.xlsx'
+            MasterExcelHelper::templateFileName('Petugas')
         );
     }
 
@@ -2449,47 +2449,41 @@ class PetugasController extends Controller
                 ->get();
         }
 
-        $slug = Str::slug($unitSppg->nama ?: 'sppg', '_');
-        $dateSuffix = Carbon::now('Asia/Makassar')->format('Y-m-d');
-
         return MasterExcelHelper::streamSpreadsheet(
             $excelService->buildExportSpreadsheet($petugasList, $unitSppg),
-            "Data_Petugas_{$slug}_{$dateSuffix}.xlsx"
+            MasterExcelHelper::exportFileName('Petugas', $unitSppg, $asOfDate)
         );
     }
 
-    public function importExcel(Request $request, PetugasExcelService $excelService): RedirectResponse
+    public function importExcel(Request $request, PetugasExcelService $excelService): \Symfony\Component\HttpFoundation\Response
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
         if (!$unitSppg) {
-            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+            return $request->boolean('validate_only') || $request->expectsJson()
+                ? response()->json(['valid' => false, 'message' => 'Unit SPPG tidak ditemukan.'], 422)
+                : back()->with('error', 'Unit SPPG tidak ditemukan.');
         }
 
-        $validated = $request->validate([
-            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
-            'mode' => ['nullable', 'string', 'in:upsert,create_only'],
-            'berlaku_mulai' => ['nullable', 'date'],
-            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
-        ]);
+        return MasterExcelHelper::handleExcelImportRequest(
+            $request,
+            function (array $validated, bool $dryRun) use ($excelService, $unitSppg, $user) {
+                $res = $excelService->importFromPath(
+                    $validated['file']->getRealPath(),
+                    $unitSppg->id,
+                    $user->id,
+                    $validated['berlaku_mulai'] ?? null,
+                    (string) ($validated['mode'] ?? 'upsert'),
+                    $validated['alasan_perubahan'] ?? null,
+                    $dryRun
+                );
+                if (!$dryRun) {
+                    $this->reorderPetugasByStatus($unitSppg->id);
+                }
 
-        try {
-            $res = $excelService->importFromPath(
-                $request->file('file')->getRealPath(),
-                $unitSppg->id,
-                $user->id,
-                $validated['berlaku_mulai'] ?? null,
-                $validated['mode'] ?? 'upsert',
-                $validated['alasan_perubahan'] ?? null
-            );
-            $this->reorderPetugasByStatus($unitSppg->id);
-        } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
-        }
-
-        return back()->with(
-            'success',
-            "Import Data Petugas selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
+                return $res;
+            },
+            fn (array $res) => "Import Data Petugas selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
         );
     }
 }

@@ -3,11 +3,18 @@
 namespace App\Services;
 
 use App\Models\PengaturanLayanan;
+use App\Support\SchemaCache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 
 class MailConfigService
 {
+    private static ?string $appliedSignature = null;
+
+    public static function resetRuntimeCache(): void
+    {
+        self::$appliedSignature = null;
+    }
     /**
      * Default template pesan email (Verifikasi & Reset Password)
      */
@@ -53,9 +60,15 @@ class MailConfigService
     /**
      * Terapkan konfigurasi mail dari database ke sistem Laravel runtime
      */
-    public static function applyConfig(): void
+    public static function applyConfig(bool $forceRefresh = false): void
     {
+        $sig = SchemaCache::connectionSignature();
+        if (!$forceRefresh && self::$appliedSignature === $sig) {
+            return;
+        }
+
         try {
+            self::$appliedSignature = $sig;
             $pengaturan = PengaturanLayanan::getKategori('mail');
             if (!$pengaturan || !($pengaturan->is_active ?? true)) {
                 Config::set('mail.default', 'log');
@@ -137,7 +150,7 @@ class MailConfigService
     public static function recordSentEmail(string $driver = 'smtp', int $count = 1): void
     {
         try {
-            if (!\Illuminate\Support\Facades\Schema::hasTable('pengaturan_layanans')) {
+            if (!SchemaCache::hasTable('pengaturan_layanans')) {
                 return;
             }
 

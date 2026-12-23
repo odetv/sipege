@@ -13,7 +13,8 @@ import Button from "@/Components/ui/Button.vue";
 import Input from "@/Components/ui/Input.vue";
 import Label from "@/Components/ui/Label.vue";
 import { useToast } from "@/Services/toast";
-import { ArrowLeft, KeyRound, Eye, EyeOff, Loader2, Save, ShieldCheck, AlertCircle, Copy, Check, RefreshCw, ShieldAlert, CreditCard, Calendar, Clock, X } from "lucide-vue-next";
+import { formatTanggalWaktuIndo } from "@/lib/utils";
+import { ArrowLeft, KeyRound, Eye, EyeOff, Loader2, Save, ShieldCheck, AlertCircle, Copy, Check, RefreshCw, ShieldAlert, CreditCard, Calendar, Clock, X, User as UserIcon } from "lucide-vue-next";
 
 const props = defineProps({
     user: {
@@ -91,6 +92,33 @@ const domisiliFullAddress = computed(() => {
     }
     return wilayah;
 });
+
+// Form Identitas Superadmin (Nama Lengkap, Email, dan konfirmasi kata sandi bila email diganti)
+const showSuperadminEmailPass = ref(false);
+const superadminProfileForm = useForm({
+    nama: props.user?.nama || "",
+    email: props.user?.email || "",
+    current_password: "",
+});
+
+const isSuperAdminEmailChanged = computed(() => {
+    const draft = String(superadminProfileForm.email || "").trim().toLowerCase();
+    const current = String(props.user?.email || "").trim().toLowerCase();
+    return draft !== "" && draft !== current;
+});
+
+function submitSuperadminProfile() {
+    superadminProfileForm.put(route("profile.update", undefined, false), {
+        preserveScroll: true,
+        onSuccess: () => {
+            superadminProfileForm.current_password = "";
+        },
+        onError: (errors) => {
+            const firstErr = Object.values(errors || {})[0] || "Gagal memperbarui profil Superadmin.";
+            toast.error(String(firstErr));
+        },
+    });
+}
 
 // Form Ubah Kata Sandi
 const showCurrentPass = ref(false);
@@ -237,7 +265,7 @@ function formatSisaHari(days) {
 
     <AppLayout
         title="Profil Saya"
-        :subtitle="isSuperAdmin ? 'Kelola biodata lengkap dan kata sandi akun Superadmin Platform' : 'Perbarui biodata lengkap Anda (otomatis tersinkron ke Dashboard dan Daftar Petugas unit)'"
+        :subtitle="isSuperAdmin ? 'Kelola identitas dasar (nama lengkap, email, dan kata sandi) akun Superadmin Platform' : 'Perbarui biodata lengkap Anda (otomatis tersinkron ke Dashboard dan Daftar Petugas unit)'"
         :user="user"
         :unit-sppg="unitSppg"
     >
@@ -259,11 +287,11 @@ function formatSisaHari(days) {
                         </span>
                     </div>
                     <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight truncate">
-                        Pengaturan Profil Lengkap
+                        {{ isSuperAdmin ? "Identitas &amp; Keamanan Akun Superadmin" : "Pengaturan Profil Lengkap" }}
                     </h1>
                     <p class="text-xs text-slate-600">
                         <template v-if="isSuperAdmin">
-                            Sesuaikan identitas, kontak, pendidikan, dan alamat domisili akun Superadmin Platform.
+                            Akun Superadmin Platform menggunakan identitas ringkas berupa Nama Lengkap, Email, dan Kata Sandi (+ 2FA).
                         </template>
                         <template v-else>
                             Perubahan profil pada akun ini otomatis memperbarui data Anda di Dashboard{{ unitSppg ? ` dan Daftar Petugas (${unitSppg.nama})` : '' }}.
@@ -468,36 +496,155 @@ function formatSisaHari(days) {
                 </CardContent>
             </Card>
 
-            <!-- Form Profil Lengkap (Identitas, KTP, Domisili & Peta Koordinat) -->
-            <DashboardProfileTab
-                :user="user"
-                :full-name="fullName"
-                :user-initials="userInitials"
-                :domisili-full-address="domisiliFullAddress"
-                :role-label="roleLabel"
-                :submit-url="route('profile.update', undefined, false)"
-            />
+            <!-- Grid Utama Profil / Keamanan -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                <!-- Form Profil Lengkap (Non-Superadmin: full 2 kolom karena sudah punya grid internal kanan-kiri) -->
+                <div v-if="!isSuperAdmin" class="lg:col-span-2">
+                    <DashboardProfileTab
+                        :user="user"
+                        :full-name="fullName"
+                        :user-initials="userInitials"
+                        :domisili-full-address="domisiliFullAddress"
+                        :role-label="roleLabel"
+                        :submit-url="route('profile.update', undefined, false)"
+                    />
+                </div>
 
-            <!-- Pengaturan Kata Sandi Akun -->
-            <Card className="w-full bg-white border-slate-200">
-                <CardHeader className="border-b border-slate-100 pb-4">
-                    <div class="flex items-center gap-3">
-                        <div class="h-10 w-10 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
-                            <KeyRound class="h-5 w-5" aria-hidden="true" />
-                        </div>
-                        <div>
-                            <CardTitle className="text-base font-bold text-slate-900">
-                                Keamanan &amp; Kata Sandi
-                            </CardTitle>
-                            <CardDescription class="text-xs mt-0.5">
-                                Perbarui kata sandi akun Anda secara berkala menggunakan kombinasi yang kuat.
-                            </CardDescription>
-                        </div>
+                <!-- Identitas Ringkas Khusus Superadmin (Kolom Kiri) -->
+                <Card v-else className="w-full h-full bg-white border-slate-200 flex flex-col justify-between">
+                    <div>
+                        <CardHeader className="border-b border-slate-100 pb-4">
+                            <div class="flex items-center gap-3.5">
+                                <div class="h-12 w-12 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-base font-extrabold shrink-0">
+                                    {{ userInitials }}
+                                </div>
+                                <div class="min-w-0">
+                                    <CardTitle className="text-base font-bold text-slate-900 truncate">
+                                        {{ user.nama }}
+                                    </CardTitle>
+                                    <CardDescription class="text-xs mt-0.5">
+                                        Superadmin Platform &bull; Identitas Akun Utama
+                                    </CardDescription>
+                                </div>
+                            </div>
+                        </CardHeader>
+
+                        <CardContent className="p-6">
+                            <form @submit.prevent="submitSuperadminProfile" class="space-y-4">
+                                <div class="space-y-1.5">
+                                    <Label for="superadmin_nama" :required="true">Nama Lengkap</Label>
+                                    <Input
+                                        id="superadmin_nama"
+                                        v-model="superadminProfileForm.nama"
+                                        required
+                                        placeholder="Masukkan nama lengkap Superadmin"
+                                        :className="superadminProfileForm.errors.nama ? 'border-destructive' : ''"
+                                    />
+                                    <p v-if="superadminProfileForm.errors.nama" class="text-xs text-destructive font-medium flex items-center gap-1">
+                                        <AlertCircle class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        {{ superadminProfileForm.errors.nama }}
+                                    </p>
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <Label for="superadmin_email" :required="true">Email Akun</Label>
+                                    <Input
+                                        id="superadmin_email"
+                                        type="email"
+                                        v-model="superadminProfileForm.email"
+                                        required
+                                        autocomplete="email"
+                                        placeholder="nama@domain.com"
+                                        :className="superadminProfileForm.errors.email ? 'border-destructive' : ''"
+                                    />
+                                    <p v-if="superadminProfileForm.errors.email" class="text-xs text-destructive font-medium flex items-center gap-1">
+                                        <AlertCircle class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        {{ superadminProfileForm.errors.email }}
+                                    </p>
+                                    <p v-else class="text-[11px] text-slate-500">
+                                        Digunakan untuk login Superadmin. Pastikan alamat email baru aktif.
+                                    </p>
+                                </div>
+
+                                <div v-if="isSuperAdminEmailChanged" class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+                                    <Label for="superadmin_confirm_password" :required="true">Konfirmasi Kata Sandi Saat Ini</Label>
+                                    <div class="relative">
+                                        <Input
+                                            id="superadmin_confirm_password"
+                                            v-model="superadminProfileForm.current_password"
+                                            :type="showSuperadminEmailPass ? 'text' : 'password'"
+                                            autocomplete="current-password"
+                                            required
+                                            placeholder="Masukkan kata sandi login saat ini"
+                                            :className="'pr-11 bg-white ' + (superadminProfileForm.errors.current_password ? 'border-destructive' : '')"
+                                        />
+                                        <button
+                                            type="button"
+                                            @click="showSuperadminEmailPass = !showSuperadminEmailPass"
+                                            :aria-label="showSuperadminEmailPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+                                            class="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-slate-600 hover:text-slate-900 cursor-pointer"
+                                        >
+                                            <EyeOff v-if="showSuperadminEmailPass" class="h-4 w-4" aria-hidden="true" />
+                                            <Eye v-else class="h-4 w-4" aria-hidden="true" />
+                                        </button>
+                                    </div>
+                                    <p v-if="superadminProfileForm.errors.current_password" class="text-xs text-destructive font-medium flex items-center gap-1">
+                                        <AlertCircle class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        {{ superadminProfileForm.errors.current_password }}
+                                    </p>
+                                    <p v-else class="text-[11px] text-amber-900">
+                                        Diperlukan untuk mengonfirmasi penggantian email login Superadmin.
+                                    </p>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+                                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                                        <span class="text-[11px] font-medium text-slate-500 block mb-0.5">Terdaftar Pada</span>
+                                        <span class="font-semibold text-slate-900">{{ formatTanggalWaktuIndo(user.created_at) }}</span>
+                                    </div>
+                                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                                        <span class="text-[11px] font-medium text-slate-500 block mb-0.5">Terakhir Diperbarui</span>
+                                        <span class="font-semibold text-slate-900">{{ formatTanggalWaktuIndo(user.updated_at || user.created_at) }}</span>
+                                    </div>
+                                </div>
+
+                                <div class="pt-2">
+                                    <Button
+                                        type="submit"
+                                        :disabled="superadminProfileForm.processing"
+                                        className="min-h-[40px] px-5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                                    >
+                                        <Loader2 v-if="superadminProfileForm.processing" class="h-3.5 w-3.5 animate-spin mr-1.5" aria-hidden="true" />
+                                        <Save v-else class="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                                        <span>Simpan Identitas Superadmin</span>
+                                    </Button>
+                                </div>
+                            </form>
+                        </CardContent>
                     </div>
-                </CardHeader>
+                </Card>
 
-                <CardContent className="p-6">
-                    <form @submit.prevent="submitPassword" class="max-w-2xl space-y-4">
+                <!-- Pengaturan Kata Sandi Akun (Kanan untuk Superadmin, Kiri untuk Non-Superadmin) -->
+                <Card className="w-full h-full bg-white border-slate-200 flex flex-col justify-between">
+                    <div>
+                        <CardHeader className="border-b border-slate-100 pb-4">
+                            <div class="flex items-center gap-3">
+                                <div class="h-10 w-10 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                                    <KeyRound class="h-5 w-5" aria-hidden="true" />
+                                </div>
+                                <div>
+                                    <CardTitle className="text-base font-bold text-slate-900">
+                                        Keamanan &amp; Kata Sandi
+                                    </CardTitle>
+                                    <CardDescription class="text-xs mt-0.5">
+                                        Perbarui kata sandi akun Anda secara berkala menggunakan kombinasi yang kuat.
+                                    </CardDescription>
+                                </div>
+                            </div>
+                        </CardHeader>
+
+                        <CardContent className="p-6">
+                            <form @submit.prevent="submitPassword" class="space-y-4">
                         <div class="space-y-1.5">
                             <Label for="current_password" :required="true">Kata Sandi Saat Ini</Label>
                             <div class="relative">
@@ -593,10 +740,11 @@ function formatSisaHari(days) {
                         </div>
                     </form>
                 </CardContent>
+                    </div>
             </Card>
 
             <!-- Kartu Keamanan Autentikasi Dua Faktor (2FA / TOTP) -->
-            <Card className="border-slate-200 shadow-2xs">
+            <Card :className="(isSuperAdmin ? 'lg:col-span-2 ' : '') + 'w-full h-full bg-white border-slate-200 shadow-2xs'">
                 <CardHeader className="border-b border-slate-100 pb-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center gap-2.5">
@@ -626,8 +774,9 @@ function formatSisaHari(days) {
                     </div>
                 </CardHeader>
 
-                <CardContent className="pt-5 space-y-4 text-xs">
-                    <div class="max-w-xl space-y-3">
+                <CardContent className="p-6 text-xs">
+                    <div :class="isSuperAdmin ? 'grid grid-cols-1 lg:grid-cols-2 gap-6 items-start' : 'space-y-4'">
+                        <div class="space-y-3">
                         <div class="space-y-1.5">
                             <Label for="twofa_current_password" :required="true">Konfirmasi Kata Sandi Akun</Label>
                             <div class="relative">
@@ -673,6 +822,30 @@ function formatSisaHari(days) {
                             </Button>
                         </div>
 
+                        <div v-if="is2faEnabled" class="flex flex-wrap items-center gap-2.5 pt-1">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                @click="regenerateTwoFactorRecovery"
+                                :disabled="twoFactorBusy || !twoFactorPassword"
+                                className="min-h-[38px] px-3.5 text-xs font-semibold cursor-pointer"
+                            >
+                                <RefreshCw class="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+                                <span>Buat Ulang Kode Pemulihan</span>
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                @click="disableTwoFactor"
+                                :disabled="twoFactorBusy || !twoFactorPassword"
+                                className="min-h-[38px] px-3.5 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 cursor-pointer"
+                            >
+                                <span>Nonaktifkan 2FA</span>
+                            </Button>
+                        </div>
+                        </div>
+
+                        <div class="space-y-3">
                         <div v-if="!is2faEnabled && twoFactorSetup" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                             <div>
                                 <p class="font-bold text-slate-900">1. Masukkan Secret Key ke Aplikasi Authenticator</p>
@@ -719,28 +892,6 @@ function formatSisaHari(days) {
                             </div>
                         </div>
 
-                        <div v-if="is2faEnabled" class="flex flex-wrap items-center gap-2.5 pt-1">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                @click="regenerateTwoFactorRecovery"
-                                :disabled="twoFactorBusy || !twoFactorPassword"
-                                className="min-h-[38px] px-3.5 text-xs font-semibold cursor-pointer"
-                            >
-                                <RefreshCw class="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-                                <span>Buat Ulang Kode Pemulihan</span>
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                @click="disableTwoFactor"
-                                :disabled="twoFactorBusy || !twoFactorPassword"
-                                className="min-h-[38px] px-3.5 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 cursor-pointer"
-                            >
-                                <span>Nonaktifkan 2FA</span>
-                            </Button>
-                        </div>
-
                         <div v-if="twoFactorRecoveryCodes.length > 0" class="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
                             <p class="font-bold text-amber-950">
                                 Simpan Kode Pemulihan Darurat (hanya ditampilkan sekali):
@@ -751,9 +902,22 @@ function formatSisaHari(days) {
                                 </div>
                             </div>
                         </div>
+
+                        <div v-else-if="isSuperAdmin && !twoFactorSetup" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-slate-600">
+                            <p class="font-bold text-slate-900">
+                                {{ is2faEnabled ? "Verifikasi Dua Langkah Aktif" : "Perlindungan Tambahan untuk Akun Superadmin" }}
+                            </p>
+                            <p class="leading-relaxed">
+                                {{ is2faEnabled
+                                    ? "Setiap proses login memerlukan kode OTP 6 digit dari aplikasi Authenticator Anda. Gunakan tombol Buat Ulang Kode Pemulihan jika membutuhkan cadangan baru."
+                                    : "Disarankan mengaktifkan 2FA menggunakan aplikasi Authenticator (Google Authenticator, Authy, atau 1Password) untuk melindungi kendali penuh platform." }}
+                            </p>
+                        </div>
+                        </div>
                     </div>
                 </CardContent>
             </Card>
+            </div>
         </div>
     </AppLayout>
 </template>

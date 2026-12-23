@@ -1,9 +1,10 @@
-import {
-    LOGO_BGN_BASE64,
-    LOGO_BGN_RAW_BASE64,
-    LOGO_YAYASAN_BASE64,
-    LOGO_YAYASAN_RAW_BASE64,
-} from "@/Services/logoBase64Helper";
+let _base64ModulePromise = null;
+async function loadFallbackBase64Helper() {
+    if (!_base64ModulePromise) {
+        _base64ModulePromise = import("@/Services/logoBase64Helper");
+    }
+    return _base64ModulePromise;
+}
 
 const STORAGE_KEY_LOGOS = "sipege_resolved_logos_v1";
 
@@ -21,22 +22,6 @@ export const SLOT_DEFAULT_LABELS = {
     label_template_1: "Logo Label Kemasan (Template 1)",
     label_template_2: "Logo Label Kemasan (Template 2)",
     web_logo: "Logo Tampilan Web (Sidebar & Footer)",
-};
-
-const FALLBACK_DATA_URLS = {
-    kop_kiri: LOGO_BGN_BASE64,
-    kop_kanan: LOGO_YAYASAN_BASE64,
-    label_template_1: LOGO_BGN_BASE64,
-    label_template_2: LOGO_BGN_BASE64,
-    web_logo: LOGO_BGN_BASE64,
-};
-
-const FALLBACK_RAW_BASE64 = {
-    kop_kiri: LOGO_BGN_RAW_BASE64,
-    kop_kanan: LOGO_YAYASAN_RAW_BASE64,
-    label_template_1: LOGO_BGN_RAW_BASE64,
-    label_template_2: LOGO_BGN_RAW_BASE64,
-    web_logo: LOGO_BGN_RAW_BASE64,
 };
 
 const _resolvedDataCache = new Map();
@@ -337,8 +322,8 @@ async function fetchUrlAsPngOrJpegDataUrl(url) {
  */
 export async function resolveLogoForExport(slot, options = {}) {
     const {
-        fallbackDataUrl = FALLBACK_DATA_URLS[slot] || LOGO_BGN_BASE64,
-        fallbackRawBase64 = FALLBACK_RAW_BASE64[slot] || LOGO_BGN_RAW_BASE64,
+        fallbackDataUrl = null,
+        fallbackRawBase64 = null,
         defaultPublicUrl = DEFAULT_PUBLIC_SLOT_URLS[slot] || "/images/logo/BGN_LOGO_MAIN.png",
         enforceRequired = true,
         docTitle = "Dokumen",
@@ -374,8 +359,11 @@ export async function resolveLogoForExport(slot, options = {}) {
         }
     }
 
-    const finalDataUrl = fallbackDataUrl || LOGO_BGN_BASE64;
-    const finalRaw = fallbackRawBase64 || stripDataUrlPrefix(finalDataUrl);
+    const { LOGO_BGN_BASE64, LOGO_BGN_RAW_BASE64, LOGO_YAYASAN_BASE64, LOGO_YAYASAN_RAW_BASE64 } =
+        await loadFallbackBase64Helper();
+    const isKanan = slot === "kop_kanan";
+    const finalDataUrl = fallbackDataUrl || (isKanan ? LOGO_YAYASAN_BASE64 : LOGO_BGN_BASE64);
+    const finalRaw = fallbackRawBase64 || (isKanan ? LOGO_YAYASAN_RAW_BASE64 : LOGO_BGN_RAW_BASE64) || stripDataUrlPrefix(finalDataUrl);
     return {
         dataUrl: finalDataUrl,
         rawBase64: finalRaw,
@@ -393,15 +381,11 @@ export async function resolveKopLogosForExport(kopConfig = null, docTitle = "Dok
     const [kiri, kanan] = await Promise.all([
         resolveLogoForExport("kop_kiri", {
             explicitUrl: kopConfig?.logo_kiri_url || null,
-            fallbackDataUrl: LOGO_BGN_BASE64,
-            fallbackRawBase64: LOGO_BGN_RAW_BASE64,
             defaultPublicUrl: DEFAULT_PUBLIC_SLOT_URLS.kop_kiri,
             enforceRequired: false,
         }),
         resolveLogoForExport("kop_kanan", {
             explicitUrl: kopConfig?.logo_kanan_url || null,
-            fallbackDataUrl: LOGO_YAYASAN_BASE64,
-            fallbackRawBase64: LOGO_YAYASAN_RAW_BASE64,
             defaultPublicUrl: DEFAULT_PUBLIC_SLOT_URLS.kop_kanan,
             enforceRequired: false,
         }),

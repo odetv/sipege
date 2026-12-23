@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\PengaturanLayanan;
 use App\Models\UnitSppg;
 use App\Models\User;
+use App\Support\SchemaCache;
 use App\Support\WitaDateFormatter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -131,7 +132,7 @@ class PaketLanggananService
         $defaults = self::getDefaults();
 
         try {
-            if (!Schema::hasTable('pengaturan_layanans')) {
+            if (!SchemaCache::hasTable('pengaturan_layanans')) {
                 return $defaults;
             }
 

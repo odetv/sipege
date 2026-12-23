@@ -3,21 +3,29 @@
 namespace App\Services;
 
 use App\Models\PengaturanLayanan;
+use App\Support\SchemaCache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class StorageConfigService
 {
     private static ?array $resolvedMeta = null;
+    private static ?string $resolvedSignature = null;
+
+    public static function resetRuntimeCache(): void
+    {
+        self::$resolvedMeta = null;
+        self::$resolvedSignature = null;
+    }
 
     /**
      * Terapkan konfigurasi storage (Lokal atau Cloudflare R2) dari database ke runtime Laravel.
      */
     public static function applyConfig(bool $forceRefresh = false): void
     {
-        if (!$forceRefresh && self::$resolvedMeta !== null) {
+        $sig = SchemaCache::connectionSignature();
+        if (!$forceRefresh && self::$resolvedMeta !== null && self::$resolvedSignature === $sig) {
             return;
         }
 
@@ -28,12 +36,9 @@ class StorageConfigService
             'public_domain' => null,
             'bucket' => null,
         ];
+        self::$resolvedSignature = $sig;
 
         try {
-            if (!Schema::hasTable('pengaturan_layanans')) {
-                return;
-            }
-
             $pengaturan = PengaturanLayanan::getKategori('storage');
             if (!$pengaturan || !$pengaturan->is_active) {
                 return;

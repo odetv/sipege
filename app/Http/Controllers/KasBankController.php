@@ -240,7 +240,7 @@ class KasBankController extends Controller
 
         return MasterExcelHelper::streamSpreadsheet(
             $excelService->buildTemplateSpreadsheet($unitSppg),
-            'Template_Import_Kas_Bank_SIPEGE.xlsx'
+            MasterExcelHelper::templateFileName('Kas & Bank')
         );
     }
 
@@ -257,42 +257,32 @@ class KasBankController extends Controller
             ->get();
         $saldoAwal = KeuanganSaldoAwal::where('unit_sppg_id', $unitSppg->id)->first();
 
-        $slug = Str::slug($unitSppg->nama ?: 'sppg', '_');
-        $dateSuffix = Carbon::now('Asia/Makassar')->format('Y-m-d');
-
         return MasterExcelHelper::streamSpreadsheet(
             $excelService->buildExportSpreadsheet($rekeningList, $saldoAwal, $unitSppg),
-            "Data_Kas_Bank_{$slug}_{$dateSuffix}.xlsx"
+            MasterExcelHelper::exportFileName('Kas & Bank', $unitSppg)
         );
     }
 
-    public function importExcel(Request $request, KasBankExcelService $excelService): RedirectResponse
+    public function importExcel(Request $request, KasBankExcelService $excelService): \Symfony\Component\HttpFoundation\Response
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
         if (!$unitSppg) {
-            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+            return $request->boolean('validate_only') || $request->expectsJson()
+                ? response()->json(['valid' => false, 'message' => 'Unit SPPG tidak ditemukan.'], 422)
+                : back()->with('error', 'Unit SPPG tidak ditemukan.');
         }
 
-        $validated = $request->validate([
-            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
-            'mode' => ['nullable', 'string', 'in:upsert,create_only'],
-        ]);
-
-        try {
-            $res = $excelService->importFromPath(
-                $request->file('file')->getRealPath(),
+        return MasterExcelHelper::handleExcelImportRequest(
+            $request,
+            fn (array $validated, bool $dryRun) => $excelService->importFromPath(
+                $validated['file']->getRealPath(),
                 $unitSppg->id,
                 $user->id,
-                $validated['mode'] ?? 'upsert'
-            );
-        } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
-        }
-
-        return back()->with(
-            'success',
-            "Import Kas & Bank selesai: {$res['rekening_created']} rekening ditambahkan, {$res['rekening_updated']} rekening diperbarui" . ($res['saldo_updated'] ? ', saldo awal disinkronkan.' : '.')
+                (string) ($validated['mode'] ?? 'upsert'),
+                $dryRun
+            ),
+            fn (array $res) => "Import Kas & Bank selesai: {$res['rekening_created']} rekening ditambahkan, {$res['rekening_updated']} rekening diperbarui" . (!empty($res['saldo_updated']) ? ', saldo awal disinkronkan.' : '.')
         );
     }
 }

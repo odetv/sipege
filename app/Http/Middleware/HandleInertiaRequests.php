@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\SchemaCache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
@@ -13,7 +14,7 @@ class HandleInertiaRequests extends Middleware
         if (!$unitId) {
             return;
         }
-        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'lh_warn', 'supplier_warn', 'persuratan_warn'];
+        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'periode_alert_v2', 'lh_warn', 'supplier_warn', 'persuratan_warn'];
         $targets = $bucket ? [$bucket] : $all;
         foreach ($targets as $b) {
             Cache::forget("inertia_v1_{$b}_{$unitId}");
@@ -62,8 +63,7 @@ class HandleInertiaRequests extends Middleware
         $unitSppg = null;
         if ($user && !$skipUnitContext) {
             try {
-                if (\Illuminate\Support\Facades\Schema::hasTable('unit_sppg')) {
-                    $user->loadMissing('unitSppg.settingKopDokumen');
+                if (SchemaCache::hasTable('unit_sppg')) {
                     $unitSppg = $user->getCachedUnitSppg();
                 }
             } catch (\Throwable) {
@@ -86,7 +86,7 @@ class HandleInertiaRequests extends Middleware
                 };
 
                 try {
-                    if (\Illuminate\Support\Facades\Schema::hasTable('petugas')) {
+                    if (SchemaCache::hasTable('petugas')) {
                         $jabatan = Cache::remember("inertia_v1_jabatan_{$user->id}", 300, function () use ($user, $unitId, $roleFallbackJabatan) {
                             $petugasQuery = \App\Models\Petugas::query();
                             if ($unitId) {
@@ -187,7 +187,7 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 try {
-                    if (!\Illuminate\Support\Facades\Schema::hasTable('rekening_banks')) {
+                    if (!SchemaCache::hasTable('rekening_banks')) {
                         return [
                             'has_rekening' => true,
                             'missing_rekening' => false,
@@ -227,7 +227,7 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 try {
-                    if (!\Illuminate\Support\Facades\Schema::hasTable('periodes')) {
+                    if (!SchemaCache::hasTable('periodes')) {
                         return [];
                     }
 
@@ -254,7 +254,11 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 try {
-                    return Cache::remember("inertia_v1_periode_alert_{$unitId}", 120, fn () => $this->getPeriodeExpirationAlert($unitId));
+                    $cached = Cache::remember("inertia_v1_periode_alert_v2_{$unitId}", 120, function () use ($unitId) {
+                        return $this->getPeriodeExpirationAlert($unitId) ?? ['_empty' => true];
+                    });
+
+                    return (!is_array($cached) || !empty($cached['_empty'])) ? null : $cached;
                 } catch (\Throwable) {
                     return null;
                 }
@@ -278,7 +282,7 @@ class HandleInertiaRequests extends Middleware
      */
     protected function getPersuratanWarning(?int $unitId = null): ?array
     {
-        if (!$unitId || !\Illuminate\Support\Facades\Schema::hasTable('surats')) {
+        if (!$unitId || !SchemaCache::hasTable('surats')) {
             return null;
         }
 
@@ -339,7 +343,7 @@ class HandleInertiaRequests extends Middleware
         }
 
         try {
-            if (!\Illuminate\Support\Facades\Schema::hasTable('suppliers')) {
+            if (!SchemaCache::hasTable('suppliers')) {
                 return null;
             }
 
@@ -390,7 +394,7 @@ class HandleInertiaRequests extends Middleware
         }
 
         try {
-            if (!\Illuminate\Support\Facades\Schema::hasTable('periodes') || !\Illuminate\Support\Facades\Schema::hasTable('work_orders')) {
+            if (!SchemaCache::hasTable('periodes') || !SchemaCache::hasTable('work_orders')) {
                 return null;
             }
 

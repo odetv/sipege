@@ -62,20 +62,43 @@ const props = defineProps({
 const page = usePage();
 const { can, firstAllowedTab } = usePermissions();
 const isSuperAdmin = computed(() => Boolean(page.props.auth?.isSuperAdmin));
-const activeTab = ref(
-    firstAllowedTab(
-        "dashboard",
-        [
-            { action: "tab_overview", tab: "overview" },
-            { action: "tab_profile", tab: "profile" },
-            { action: "tab_pengawas_gizi", tab: "pengawas_gizi" },
-            { action: "tab_pengawas_keuangan", tab: "pengawas_keuangan" },
-            { action: "tab_maps", tab: "maps" },
-        ],
-        "overview",
-    ),
-);
+const dashboardTabConfigs = [
+    { action: "tab_overview", tab: "overview" },
+    { action: "tab_profile", tab: "profile" },
+    { action: "tab_pengawas_gizi", tab: "pengawas_gizi" },
+    { action: "tab_pengawas_keuangan", tab: "pengawas_keuangan" },
+    { action: "tab_maps", tab: "maps" },
+];
+
+function resolveInitialDashboardTab() {
+    if (typeof window !== "undefined") {
+        const requestedTab = new URLSearchParams(window.location.search).get("tab");
+        if (requestedTab) {
+            const matched = dashboardTabConfigs.find((t) => t.tab === requestedTab);
+            if (matched && can("dashboard", matched.action)) {
+                return matched.tab;
+            }
+        }
+    }
+    return firstAllowedTab("dashboard", dashboardTabConfigs, "overview");
+}
+
+const activeTab = ref(resolveInitialDashboardTab());
 const mapTabRef = ref(null);
+
+watch(
+    () => page.url,
+    () => {
+        if (typeof window === "undefined") return;
+        const requestedTab = new URLSearchParams(window.location.search).get("tab");
+        if (requestedTab) {
+            const matched = dashboardTabConfigs.find((t) => t.tab === requestedTab);
+            if (matched && can("dashboard", matched.action) && activeTab.value !== matched.tab) {
+                activeTab.value = matched.tab;
+            }
+        }
+    },
+);
 
 // State interaktif Dashboard Platform
 const unitSearch = ref("");

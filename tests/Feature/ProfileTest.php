@@ -15,7 +15,7 @@ class ProfileTest extends TestCase
 
     public function test_dashboard_is_displayed_for_completed_user(): void
     {
-        $user = User::factory()->withUnit()->create();
+        $user = $this->userFactory()->withUnit()->create();
 
         $response = $this
             ->actingAs($user)
@@ -26,7 +26,7 @@ class ProfileTest extends TestCase
 
     public function test_user_profile_can_be_updated_without_changing_email_or_role(): void
     {
-        $user = User::factory()->withUnit()->create();
+        $user = $this->userFactory()->withUnit()->create();
         $originalEmail = $user->email;
 
         $response = $this
@@ -65,7 +65,7 @@ class ProfileTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('dashboard'));
+            ->assertRedirect(route('dashboard', ['tab' => 'profile']));
 
         $user->refresh();
 
@@ -77,7 +77,7 @@ class ProfileTest extends TestCase
 
     public function test_profile_displays_subscription_details_for_non_superadmin_and_hides_for_superadmin(): void
     {
-        $admin = User::factory()->withUnit()->create([
+        $admin = $this->userFactory()->withUnit()->create([
             'paket_langganan' => User::PAKET_PRO,
             'siklus_langganan' => User::SIKLUS_TAHUNAN,
             'nominal_langganan' => 3500000,
@@ -106,7 +106,7 @@ class ProfileTest extends TestCase
         $this->assertSame('/paket-langganan/perpanjang', $adminProps['subscription']['extend_url']);
         $this->assertSame(360, $adminProps['subscription']['sisa_hari']);
 
-        $superAdmin = User::factory()->superadmin()->create();
+        $superAdmin = $this->userFactory()->superadmin()->create();
         $superResponse = $this->actingAs($superAdmin)->get(route('profile.index'));
         $superResponse->assertOk();
         $superProps = $superResponse->viewData('page')['props'];
@@ -117,7 +117,7 @@ class ProfileTest extends TestCase
 
     public function test_profile_subscription_inherits_unit_owner_when_staff_dates_are_null(): void
     {
-        $owner = User::factory()->withUnit()->create([
+        $owner = $this->userFactory()->withUnit()->create([
             'nama' => 'Pemilik SPPG Utama',
             'gelar_depan' => null,
             'gelar_belakang' => null,
@@ -133,7 +133,7 @@ class ProfileTest extends TestCase
             'email_verified_at' => now(),
         ])->save();
 
-        $staff = User::factory()->create([
+        $staff = $this->userFactory()->create([
             'unit_sppg_id' => $owner->unit_sppg_id,
             'status_onboarding' => 'selesai',
             'paket_langganan' => User::PAKET_BASIC,
@@ -161,7 +161,7 @@ class ProfileTest extends TestCase
     public function test_paket_langganan_shows_validity_previews_and_renewal_stacks_active_expiry(): void
     {
         $currentExpiry = now()->addDays(15)->startOfSecond();
-        $user = User::factory()->withUnit()->create([
+        $user = $this->userFactory()->withUnit()->create([
             'paket_langganan' => User::PAKET_BASIC,
             'siklus_langganan' => User::SIKLUS_BULANAN,
             'nominal_langganan' => 100000,
@@ -185,7 +185,7 @@ class ProfileTest extends TestCase
             ->assertRedirect(route('paket-langganan.perpanjang'));
 
         // Guest user cannot access renewal endpoint and redirects cleanly to /paket-langganan
-        $guestUser = User::factory()->create();
+        $guestUser = $this->userFactory()->create();
         $guestUser->forceFill(['role' => User::ROLE_GUEST, 'status_pembayaran' => 'belum_bayar'])->save();
         $this->actingAs($guestUser)
             ->get(route('paket-langganan.perpanjang'))
@@ -233,7 +233,7 @@ class ProfileTest extends TestCase
             'status_pembayaran' => 'menunggu_pembayaran',
         ])->save();
 
-        $superAdmin = User::factory()->superadmin()->create();
+        $superAdmin = $this->userFactory()->superadmin()->create();
         $this->actingAs($superAdmin)
             ->post(route('admin.pengguna.approve-subscription', $user->id))
             ->assertRedirect()
@@ -253,7 +253,7 @@ class ProfileTest extends TestCase
         $startAt = now()->subDays(10)->startOfSecond();
         $currentExpiry = now()->addDays(355)->startOfSecond();
 
-        $owner = User::factory()->withUnit()->create([
+        $owner = $this->userFactory()->withUnit()->create([
             'paket_langganan' => User::PAKET_PRO,
             'siklus_langganan' => User::SIKLUS_TAHUNAN,
             'nominal_langganan' => 3500000,
@@ -317,7 +317,7 @@ class ProfileTest extends TestCase
         $this->assertTrue($owner->isSubscriptionActive());
 
         // 3. Superadmin rejects renewal -> active Pro subscription stays 'lunas' and keeps original expiry
-        $superAdmin = User::factory()->superadmin()->create();
+        $superAdmin = $this->userFactory()->superadmin()->create();
         $this->actingAs($superAdmin)
             ->post(route('admin.pengguna.reject-subscription', $owner->id), ['alasan_penolakan' => 'Bukti buram'])
             ->assertRedirect()
@@ -351,7 +351,7 @@ class ProfileTest extends TestCase
 
     public function test_child_users_follow_parent_root_subscription_status_and_deactivation(): void
     {
-        $owner = User::factory()->withUnit()->create([
+        $owner = $this->userFactory()->withUnit()->create([
             'nama' => 'Kepala Induk Unit',
             'gelar_depan' => null,
             'gelar_belakang' => null,
@@ -369,7 +369,7 @@ class ProfileTest extends TestCase
         ])->save();
 
         // Child deliberately seeded with mismatched/stale dates & package to verify dynamic inheritance
-        $child = User::factory()->member('Pengawas Keuangan')->create([
+        $child = $this->userFactory()->member('Pengawas Keuangan')->create([
             'unit_sppg_id' => $owner->unit_sppg_id,
             'paket_langganan' => User::PAKET_BASIC,
             'siklus_langganan' => User::SIKLUS_BULANAN,
@@ -403,7 +403,7 @@ class ProfileTest extends TestCase
         // When parent has a pending renewal, child shows parent's status in Pengguna table but does NOT duplicate pendingUsers queue
         $owner->forceFill(['status_pembayaran' => 'menunggu_pembayaran'])->save();
 
-        $superAdmin = User::factory()->superadmin()->create();
+        $superAdmin = $this->userFactory()->superadmin()->create();
         $penggunaRes = $this->actingAs($superAdmin)->get(route('admin.pengguna.index'));
         $penggunaRes->assertOk();
         $penggunaRes->assertInertia(fn ($page) => $page
@@ -455,10 +455,10 @@ class ProfileTest extends TestCase
 
     public function test_approve_subscription_supports_role_selection_and_role_defaults(): void
     {
-        $superAdmin = User::factory()->superadmin()->create();
+        $superAdmin = $this->userFactory()->superadmin()->create();
 
         // 1. Guest with no role defaults to member if role is omitted, or uses selected role (administrator)
-        $guestA = User::factory()->guest()->create([
+        $guestA = $this->userFactory()->guest()->create([
             'paket_langganan' => User::PAKET_FREE,
             'siklus_langganan' => User::SIKLUS_TRIAL_3_HARI,
             'status_pembayaran' => 'menunggu_pembayaran',
@@ -468,7 +468,7 @@ class ProfileTest extends TestCase
             ->assertSessionHas('success');
         $this->assertSame(User::ROLE_MEMBER, $guestA->fresh()->role);
 
-        $guestB = User::factory()->guest()->create([
+        $guestB = $this->userFactory()->guest()->create([
             'paket_langganan' => User::PAKET_FREE,
             'siklus_langganan' => User::SIKLUS_TRIAL_3_HARI,
             'status_pembayaran' => 'menunggu_pembayaran',
@@ -481,7 +481,7 @@ class ProfileTest extends TestCase
         $this->assertSame(User::ROLE_ADMINISTRATOR, $guestB->fresh()->role);
 
         // 2. Reject superadmin role escalation via approveSubscription
-        $guestC = User::factory()->guest()->create([
+        $guestC = $this->userFactory()->guest()->create([
             'paket_langganan' => User::PAKET_FREE,
             'siklus_langganan' => User::SIKLUS_TRIAL_3_HARI,
             'status_pembayaran' => 'menunggu_pembayaran',
@@ -567,8 +567,8 @@ class ProfileTest extends TestCase
 
     public function test_admin_pengguna_index_orders_and_indents_unit_hierarchy_highest_to_lowest(): void
     {
-        $superAdmin = User::factory()->superadmin()->create();
-        $owner = User::factory()->withUnit()->create([
+        $superAdmin = $this->userFactory()->superadmin()->create();
+        $owner = $this->userFactory()->withUnit()->create([
             'nama' => 'Kepala Unit',
             'jabatan' => 'Kepala SPPG',
             'created_at' => now()->subDays(5),
@@ -581,7 +581,7 @@ class ProfileTest extends TestCase
         ])->save();
 
         // Create lowest-tier user NEWER than owner to prove hierarchy sort wins over created_at
-        $chef = User::factory()->create([
+        $chef = $this->userFactory()->create([
             'nama' => 'Staf Chef',
             'unit_sppg_id' => $owner->unit_sppg_id,
             'jabatan' => 'Chef',
@@ -589,7 +589,7 @@ class ProfileTest extends TestCase
         ]);
         $chef->forceFill(['role' => User::ROLE_MEMBER, 'status_onboarding' => 'selesai'])->save();
 
-        $koordinator = User::factory()->create([
+        $koordinator = $this->userFactory()->create([
             'nama' => 'Staf Koordinator',
             'unit_sppg_id' => $owner->unit_sppg_id,
             'jabatan' => 'Koordinator Lapangan',
@@ -597,7 +597,7 @@ class ProfileTest extends TestCase
         ]);
         $koordinator->forceFill(['role' => User::ROLE_MEMBER, 'status_onboarding' => 'selesai'])->save();
 
-        $pengawas = User::factory()->create([
+        $pengawas = $this->userFactory()->create([
             'nama' => 'Staf Pengawas',
             'unit_sppg_id' => $owner->unit_sppg_id,
             'jabatan' => 'Pengawas Keuangan',
@@ -633,8 +633,8 @@ class ProfileTest extends TestCase
     {
         \Illuminate\Support\Facades\Notification::fake();
 
-        $superAdmin = User::factory()->superadmin()->create();
-        $owner = User::factory()->withUnit()->create([
+        $superAdmin = $this->userFactory()->superadmin()->create();
+        $owner = $this->userFactory()->withUnit()->create([
             'nama' => 'Owner SPPG',
             'jabatan' => 'Kepala SPPG',
             'tgl_pembayaran' => now()->subDays(10),
@@ -735,5 +735,136 @@ class ProfileTest extends TestCase
             \App\Support\WitaDateFormatter::dateTime($owner->tgl_diperpanjang_at),
             $ownerRow['tgl_diperpanjang']
         );
+    }
+
+    public function test_dashboard_user_profile_allows_partial_update_and_preserves_format_validation(): void
+    {
+        $owner = $this->userFactory()->withUnit()->create([
+            'role' => User::ROLE_ADMINISTRATOR,
+            'jabatan' => \App\Models\Petugas::JABATAN_KEPALA_SPPG,
+            'nik' => null,
+            'nip' => null,
+            'agama' => null,
+            'jenis_kelamin' => null,
+            'tempat_lahir' => null,
+            'tanggal_lahir' => null,
+            'jenjang_pendidikan' => null,
+            'bidang_pendidikan' => null,
+            'status_kawin' => null,
+            'provinsi_ktp' => null,
+            'kabupaten_ktp' => null,
+            'kecamatan_ktp' => null,
+            'desa_kelurahan_ktp' => null,
+            'kode_pos_ktp' => null,
+            'alamat_lengkap_ktp' => null,
+            'provinsi_domisili' => null,
+            'kabupaten_domisili' => null,
+            'kecamatan_domisili' => null,
+            'desa_kelurahan_domisili' => null,
+            'kode_pos_domisili' => null,
+            'alamat_lengkap_domisili' => null,
+            'latitude_domisili' => null,
+            'longitude_domisili' => null,
+            'telepon' => null,
+        ]);
+
+        // Valid partial update (e.g., without filling KTP/Domisili/Map coordinates yet)
+        $response = $this->actingAs($owner)
+            ->put(route('dashboard.user.update'), [
+                'nama' => 'Kepala Unit Parsial',
+                'nik' => '5108052607020004',
+                'nip' => '',
+                'agama' => 'Hindu',
+                'jenis_kelamin' => 'L',
+                'tempat_lahir' => 'Mataram',
+                'tanggal_lahir' => '2002-07-26',
+                'telepon' => '6285739683673',
+                'latitude_domisili' => '',
+                'longitude_domisili' => '',
+            ]);
+
+        $response
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('dashboard', ['tab' => 'profile']))
+            ->assertSessionHas('success');
+
+        $owner->refresh();
+        $this->assertSame('Kepala Unit Parsial', $owner->nama);
+        $this->assertSame('5108052607020004', $owner->nik);
+        $this->assertNull($owner->nip);
+        $this->assertSame('6285739683673', $owner->telepon);
+        $this->assertDatabaseHas('petugas', [
+            'unit_sppg_id' => $owner->unit_sppg_id,
+            'email' => $owner->email,
+            'nik' => '5108052607020004',
+            'no_telp' => '6285739683673',
+        ]);
+
+        // Invalid format when provided must still fail validation
+        $invalid = $this->actingAs($owner)
+            ->from(route('dashboard'))
+            ->put(route('dashboard.user.update'), [
+                'nama' => 'Kepala Unit Parsial',
+                'nik' => '12345',
+                'telepon' => '0812345',
+                'kode_pos_ktp' => '123',
+            ]);
+
+        $invalid->assertSessionHasErrors(['nik', 'telepon', 'kode_pos_ktp']);
+    }
+
+    public function test_realtime_nik_availability_endpoint_respects_privacy_and_idor_controls(): void
+    {
+        $owner = $this->userFactory()->withUnit()->create([
+            'nik' => '5108051122334455',
+        ]);
+        $otherUser = $this->userFactory()->member()->create([
+            'nik' => '5108059988776655',
+            'nama' => 'Pemilik Rahasia',
+            'email' => 'rahasia@sipege.test',
+        ]);
+        $superAdmin = $this->userFactory()->superadmin()->create();
+
+        // Guest blocked
+        $this->postJson(route('profile.check-nik'), ['nik' => '5108059988776655'])
+            ->assertStatus(401);
+
+        // Non-16-digit validation fails
+        $this->actingAs($owner)
+            ->postJson(route('profile.check-nik'), ['nik' => '12345'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['nik']);
+
+        // Own NIK is available
+        $this->actingAs($owner)
+            ->postJson(route('profile.check-nik'), ['nik' => '5108051122334455'])
+            ->assertOk()
+            ->assertJson(['available' => true]);
+
+        // Unregistered NIK is available
+        $this->actingAs($owner)
+            ->postJson(route('profile.check-nik'), ['nik' => '5108050000000001'])
+            ->assertOk()
+            ->assertJson(['available' => true]);
+
+        // Another user's NIK returns available: false even if non-superadmin spoofs ignore_user_id, and leaks no PII
+        $duplicateRes = $this->actingAs($owner)
+            ->postJson(route('profile.check-nik'), [
+                'nik' => '5108059988776655',
+                'ignore_user_id' => $otherUser->id,
+            ]);
+        $duplicateRes->assertOk()
+            ->assertJson(['available' => false]);
+        $this->assertStringNotContainsString('Pemilik Rahasia', $duplicateRes->getContent());
+        $this->assertStringNotContainsString('rahasia@sipege.test', $duplicateRes->getContent());
+
+        // Superadmin can pass ignore_user_id when editing a specific unit account
+        $this->actingAs($superAdmin)
+            ->postJson(route('profile.check-nik'), [
+                'nik' => '5108059988776655',
+                'ignore_user_id' => $otherUser->id,
+            ])
+            ->assertOk()
+            ->assertJson(['available' => true]);
     }
 }

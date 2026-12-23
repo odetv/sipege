@@ -14,9 +14,15 @@ class SuperadminSeeder extends Seeder
      */
     public function run(): void
     {
+        $name = trim((string) env('SUPERADMIN_NAME', ''));
         $email = strtolower(trim((string) env('SUPERADMIN_EMAIL', '')));
         $password = (string) env('SUPERADMIN_PASSWORD', '');
-        $name = trim((string) env('SUPERADMIN_NAME', 'Superadmin SIPEGE')) ?: 'Superadmin SIPEGE';
+
+        if ($name === '') {
+            throw new \RuntimeException(
+                'SUPERADMIN_NAME wajib diisi di .env sebelum menjalankan SuperadminSeeder.'
+            );
+        }
 
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new \RuntimeException(
@@ -30,57 +36,54 @@ class SuperadminSeeder extends Seeder
             );
         }
 
-        $user = User::whereRaw('LOWER(email) = ?', [$email])->first()
-            ?: new User(['email' => $email]);
+        $existingSuperAdmin = User::where('role', User::ROLE_SUPERADMIN)
+            ->orderBy('id')
+            ->first();
+
+        $emailOwner = User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if ($emailOwner && $existingSuperAdmin && (int) $emailOwner->id !== (int) $existingSuperAdmin->id) {
+            if ($emailOwner->isSuperAdmin()) {
+                $user = $emailOwner;
+            } else {
+                throw new \RuntimeException(
+                    "Email {$email} pada SUPERADMIN_EMAIL sudah digunakan oleh akun non-superadmin (ID: {$emailOwner->id})."
+                );
+            }
+        } else {
+            $user = $existingSuperAdmin ?: ($emailOwner ?: new User());
+        }
 
         $user->fill([
             'nama' => $name,
             'email' => $email,
             'password' => Hash::make($password),
-            'paket_langganan' => null,
-            'siklus_langganan' => null,
-            'nominal_langganan' => null,
             'status_onboarding' => 'selesai',
-            'jabatan' => null,
         ]);
 
-        $user->forceFill([
+        $user->forceFill(array_merge(User::superadminClearedAttributes(), [
             'role' => User::ROLE_SUPERADMIN,
-            'unit_sppg_id' => null,
             'is_active' => true,
             'alasan_nonaktif' => null,
             'dinonaktifkan_pada' => null,
             'email_verified_at' => $user->email_verified_at ?? now(),
-            'status_pembayaran' => null,
-            'tgl_pembayaran' => null,
-            'tgl_berakhir_langganan' => null,
             'pending_password_setup' => false,
             'password_setup_token' => null,
             'password_setup_expires_at' => null,
-        ])->save();
+        ]))->save();
 
-        // Bersihkan seluruh akun superadmin lain apabila masih menyimpan unit_sppg_id, jabatan, atau paket langganan sisa versi lama
+        // Bersihkan seluruh akun superadmin lain apabila masih menyimpan biodata SPPG, unit_sppg_id, jabatan, atau paket langganan sisa versi lama
         User::where('role', User::ROLE_SUPERADMIN)
             ->where(function ($q) {
-                $q->whereNotNull('unit_sppg_id')
-                    ->orWhereNotNull('jabatan')
-                    ->orWhereNotNull('paket_langganan')
-                    ->orWhereNotNull('siklus_langganan')
-                    ->orWhereNotNull('nominal_langganan')
-                    ->orWhereNotNull('status_pembayaran')
-                    ->orWhereNotNull('tgl_pembayaran')
-                    ->orWhereNotNull('tgl_berakhir_langganan');
+                foreach (User::SUPERADMIN_NON_IDENTITY_FIELDS as $idx => $field) {
+                    if ($idx === 0) {
+                        $q->whereNotNull($field);
+                    } else {
+                        $q->orWhereNotNull($field);
+                    }
+                }
             })
-            ->update([
-                'unit_sppg_id' => null,
-                'jabatan' => null,
-                'paket_langganan' => null,
-                'siklus_langganan' => null,
-                'nominal_langganan' => null,
-                'status_pembayaran' => null,
-                'tgl_pembayaran' => null,
-                'tgl_berakhir_langganan' => null,
-            ]);
+            ->update(User::superadminClearedAttributes());
 
         if ($this->command) {
             $this->command->info("Superadmin Platform siap: {$email} (unit_sppg_id: null, jabatan: null)");

@@ -43,7 +43,7 @@ class LayananController extends Controller
 
         $allApiConfigs = collect();
         try {
-            if (\Illuminate\Support\Facades\Schema::hasTable('pengaturan_apis')) {
+            if (\App\Support\SchemaCache::hasTable('pengaturan_apis')) {
                 $allApiConfigs = PengaturanApi::all();
             }
         } catch (\Throwable $e) {
@@ -274,7 +274,7 @@ class LayananController extends Controller
         $unitStorageSummary = null;
 
         try {
-            if (\Illuminate\Support\Facades\Schema::hasTable('tenant_files')) {
+            if (\App\Support\SchemaCache::hasTable('tenant_files')) {
                 $r2Stats = TenantFile::query()
                     ->whereIn('disk', $r2Disks)
                     ->selectRaw('COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')

@@ -176,6 +176,7 @@ class PetugasSyncService
         $targetPetugas = $existingUserRow ?: $existingSlot;
         $nik = self::resolveUniqueNik((string) ($user->nik ?? ''), (int) $unit->id, $targetPetugas?->id);
 
+        $alamatDomisili = self::formatDomisiliAddressForPetugas($user);
         $payload = [
             'unit_sppg_id' => $unit->id,
             'nama' => $nama,
@@ -185,7 +186,7 @@ class PetugasSyncService
                 : ($targetPetugas?->jenis_kelamin ?: 'L'),
             'tempat_lahir' => trim((string) ($user->tempat_lahir ?: $targetPetugas?->tempat_lahir ?: $unit->kabupaten ?: 'Indonesia')),
             'tanggal_lahir' => $tanggalLahir,
-            'alamat' => trim((string) ($user->alamat ?: $targetPetugas?->alamat ?: $unit->alamat_lengkap ?: '-')),
+            'alamat' => trim((string) ($alamatDomisili !== '' ? $alamatDomisili : ($targetPetugas?->alamat ?: $unit->alamat_lengkap ?: '-'))),
             'no_telp' => trim((string) ($user->telepon ?: $targetPetugas?->no_telp ?: '-')),
             'email' => trim((string) ($user->email ?: $targetPetugas?->email ?: '-')),
             'jabatan' => $normalizedTarget,

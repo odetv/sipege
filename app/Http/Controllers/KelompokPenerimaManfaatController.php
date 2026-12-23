@@ -2603,7 +2603,7 @@ class KelompokPenerimaManfaatController extends Controller
 
         return MasterExcelHelper::streamSpreadsheet(
             $excelService->buildTemplateSpreadsheet($unitSppg),
-            'Template_Import_KPM_SIPEGE.xlsx'
+            MasterExcelHelper::templateFileName('Daftar KPM')
         );
     }
 
@@ -2625,46 +2625,34 @@ class KelompokPenerimaManfaatController extends Controller
                 ->get();
         }
 
-        $slug = Str::slug($unitSppg->nama ?: 'sppg', '_');
-        $dateSuffix = Carbon::now('Asia/Makassar')->format('Y-m-d');
-
         return MasterExcelHelper::streamSpreadsheet(
             $excelService->buildExportSpreadsheet($kpmList, $unitSppg),
-            "Data_KPM_{$slug}_{$dateSuffix}.xlsx"
+            MasterExcelHelper::exportFileName('Daftar KPM', $unitSppg, $asOfDate)
         );
     }
 
-    public function importExcel(Request $request, KpmExcelService $excelService): RedirectResponse
+    public function importExcel(Request $request, KpmExcelService $excelService): \Symfony\Component\HttpFoundation\Response
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
         if (!$unitSppg) {
-            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+            return $request->boolean('validate_only') || $request->expectsJson()
+                ? response()->json(['valid' => false, 'message' => 'Unit SPPG tidak ditemukan.'], 422)
+                : back()->with('error', 'Unit SPPG tidak ditemukan.');
         }
 
-        $validated = $request->validate([
-            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
-            'mode' => ['nullable', 'string', 'in:upsert,create_only'],
-            'berlaku_mulai' => ['nullable', 'date'],
-            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
-        ]);
-
-        try {
-            $res = $excelService->importFromPath(
-                $request->file('file')->getRealPath(),
+        return MasterExcelHelper::handleExcelImportRequest(
+            $request,
+            fn (array $validated, bool $dryRun) => $excelService->importFromPath(
+                $validated['file']->getRealPath(),
                 $unitSppg->id,
                 $user->id,
                 $validated['berlaku_mulai'] ?? null,
-                $validated['mode'] ?? 'upsert',
-                $validated['alasan_perubahan'] ?? null
-            );
-        } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
-        }
-
-        return back()->with(
-            'success',
-            "Import Data KPM selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
+                (string) ($validated['mode'] ?? 'upsert'),
+                $validated['alasan_perubahan'] ?? null,
+                $dryRun
+            ),
+            fn (array $res) => "Import Data KPM selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
         );
     }
 }

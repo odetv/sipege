@@ -30,6 +30,9 @@ import {
     formatKabupatenName,
 } from "@/Services/wilayah";
 import { formatTanggalIndo, formatTanggalWaktuIndo } from "@/lib/utils";
+import { useToast } from "@/Services/toast";
+
+const toast = useToast();
 
 const props = defineProps({
     unitSppg: {
@@ -323,6 +326,8 @@ watch(
 
 function submitEditUnit() {
     if (!validateUnitForm()) {
+        const firstMsg = Object.values(unitClientErrors.value)[0] || "Periksa kembali isian Unit SPPG yang masih belum valid.";
+        toast.error(firstMsg);
         return;
     }
 
@@ -332,12 +337,16 @@ function submitEditUnit() {
             isEditingUnit.value = false;
             unitClientErrors.value = {};
         },
+        onError: (errors) => {
+            const firstServerErr = Object.values(errors || {})[0] || "Gagal menyimpan perubahan Unit SPPG.";
+            toast.error(String(firstServerErr));
+        },
     });
 }
 
 async function onUnitProvChange() {
     const prov = provincesList.value.find(
-        (p) => p.id === selectedUnitProvId.value,
+        (p) => String(p.id) === String(selectedUnitProvId.value),
     );
     formUnit.provinsi = prov ? formatWilayahName(prov.name) : "";
     selectedUnitRegId.value = "";
@@ -359,7 +368,7 @@ async function onUnitProvChange() {
 
 async function onUnitRegChange() {
     const reg = unitRegencies.value.find(
-        (r) => r.id === selectedUnitRegId.value,
+        (r) => String(r.id) === String(selectedUnitRegId.value),
     );
     formUnit.kabupaten = reg ? formatKabupatenName(reg.name) : "";
     selectedUnitDistId.value = "";
@@ -378,7 +387,7 @@ async function onUnitRegChange() {
 
 async function onUnitDistChange() {
     const dist = unitDistricts.value.find(
-        (d) => d.id === selectedUnitDistId.value,
+        (d) => String(d.id) === String(selectedUnitDistId.value),
     );
     formUnit.kecamatan = dist ? formatWilayahName(dist.name) : "";
     unitVillages.value = [];

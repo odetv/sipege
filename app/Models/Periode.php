@@ -5,12 +5,25 @@ namespace App\Models;
 use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 class Periode extends Model
 {
     use BelongsToTenant;
 
     protected $table = 'periodes';
+
+    protected static function booted(): void
+    {
+        $flush = static function (self $periode): void {
+            if ($periode->unit_sppg_id) {
+                Cache::forget("periodes_dropdown_v1_{$periode->unit_sppg_id}");
+            }
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
+    }
 
     protected $fillable = [
         'unit_sppg_id',
@@ -48,12 +61,19 @@ class Periode extends Model
             return collect();
         }
 
-        $query = static::untukList()->where('unit_sppg_id', $tenantId);
-        $list = $query->orderBy('nomor_periode', 'asc')->get();
-        if ($list->isEmpty()) {
-            $list = static::where('unit_sppg_id', $tenantId)->orderBy('nomor_periode', 'asc')->get();
-        }
-        return $list;
+        $rows = Cache::remember("periodes_dropdown_v1_{$tenantId}", 300, function () use ($tenantId) {
+            $list = static::untukList()
+                ->where('unit_sppg_id', $tenantId)
+                ->orderBy('nomor_periode', 'asc')
+                ->get();
+            if ($list->isEmpty()) {
+                $list = static::where('unit_sppg_id', $tenantId)->orderBy('nomor_periode', 'asc')->get();
+            }
+
+            return $list->map(fn (self $p) => $p->getAttributes())->values()->all();
+        });
+
+        return static::hydrate(is_array($rows) ? $rows : []);
     }
 
     /**

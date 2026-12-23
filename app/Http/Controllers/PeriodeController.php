@@ -311,7 +311,7 @@ class PeriodeController extends Controller
 
         return MasterExcelHelper::streamSpreadsheet(
             $excelService->buildTemplateSpreadsheet($unitSppg),
-            'Template_Import_Periode_SIPEGE.xlsx'
+            MasterExcelHelper::templateFileName('Periode')
         );
     }
 
@@ -326,40 +326,30 @@ class PeriodeController extends Controller
             ->orderBy('nomor_periode', 'asc')
             ->get();
 
-        $slug = Str::slug($unitSppg->nama ?: 'sppg', '_');
-        $dateSuffix = Carbon::now('Asia/Makassar')->format('Y-m-d');
-
         return MasterExcelHelper::streamSpreadsheet(
             $excelService->buildExportSpreadsheet($periodes, $unitSppg),
-            "Data_Periode_{$slug}_{$dateSuffix}.xlsx"
+            MasterExcelHelper::exportFileName('Periode', $unitSppg)
         );
     }
 
-    public function importExcel(Request $request, PeriodeExcelService $excelService): RedirectResponse
+    public function importExcel(Request $request, PeriodeExcelService $excelService): \Symfony\Component\HttpFoundation\Response
     {
         $unitSppg = $request->user()?->getCachedUnitSppg();
         if (!$unitSppg) {
-            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+            return $request->boolean('validate_only') || $request->expectsJson()
+                ? response()->json(['valid' => false, 'message' => 'Unit SPPG tidak ditemukan.'], 422)
+                : back()->with('error', 'Unit SPPG tidak ditemukan.');
         }
 
-        $validated = $request->validate([
-            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
-            'mode' => ['nullable', 'string', 'in:upsert,create_only'],
-        ]);
-
-        try {
-            $res = $excelService->importFromPath(
-                $request->file('file')->getRealPath(),
+        return MasterExcelHelper::handleExcelImportRequest(
+            $request,
+            fn (array $validated, bool $dryRun) => $excelService->importFromPath(
+                $validated['file']->getRealPath(),
                 $unitSppg->id,
-                $validated['mode'] ?? 'upsert'
-            );
-        } catch (\InvalidArgumentException $e) {
-            return back()->with('error', $e->getMessage());
-        }
-
-        return back()->with(
-            'success',
-            "Import Data Periode selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
+                (string) ($validated['mode'] ?? 'upsert'),
+                $dryRun
+            ),
+            fn (array $res) => "Import Data Periode selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
         );
     }
 }

@@ -1810,7 +1810,37 @@ function formatRp(val) {
                                     Alasan: {{ selectedUser.alasan_nonaktif || "Akun dinonaktifkan sementara oleh Administrator." }}
                                 </p>
                             </div>
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            <div v-if="selectedUser.role === 'superadmin'" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                                <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Nama Lengkap</span>
+                                    <p class="font-bold text-slate-900 text-sm">
+                                        {{ selectedUser.nama }}
+                                    </p>
+                                </div>
+
+                                <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Email Akun</span>
+                                    <p class="font-bold text-slate-900 text-sm">
+                                        {{ selectedUser.email }}
+                                    </p>
+                                </div>
+
+                                <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Peran Platform</span>
+                                    <p class="font-semibold text-slate-900">
+                                        Superadmin (Akses Penuh Platform)
+                                    </p>
+                                </div>
+
+                                <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Terdaftar Pada</span>
+                                    <p class="font-semibold text-slate-900">
+                                        {{ selectedUser.created_at || '-' }}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
                                     <span class="text-[10px] font-bold uppercase text-slate-600">Nama Lengkap & Gelar</span>
                                     <p class="font-bold text-slate-900 text-sm">

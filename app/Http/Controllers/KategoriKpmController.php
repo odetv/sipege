@@ -4,10 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\KategoriKpm;
 use App\Models\UnitSppg;
+use App\Services\KategoriKpmExcelService;
+use App\Support\MasterExcelHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KategoriKpmController extends Controller
 {
@@ -154,5 +158,57 @@ class KategoriKpmController extends Controller
         KategoriKpm::seedDefaults($unitId);
 
         return back()->with('success', 'Kategori KPM berhasil direset ke 11 kategori standar default BGN.');
+    }
+
+    public function downloadTemplate(Request $request, KategoriKpmExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Data Unit SPPG tidak ditemukan.');
+        }
+
+        return MasterExcelHelper::streamSpreadsheet(
+            $excelService->buildTemplateSpreadsheet($unitSppg),
+            MasterExcelHelper::templateFileName('Kategori KPM')
+        );
+    }
+
+    public function exportExcel(Request $request, KategoriKpmExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Data Unit SPPG tidak ditemukan.');
+        }
+
+        $items = KategoriKpm::where('unit_sppg_id', $unitSppg->id)
+            ->orderBy('urutan')
+            ->orderBy('id')
+            ->get();
+
+        return MasterExcelHelper::streamSpreadsheet(
+            $excelService->buildExportSpreadsheet($items, $unitSppg),
+            MasterExcelHelper::exportFileName('Kategori KPM', $unitSppg)
+        );
+    }
+
+    public function importExcel(Request $request, KategoriKpmExcelService $excelService): \Symfony\Component\HttpFoundation\Response
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return $request->boolean('validate_only') || $request->expectsJson()
+                ? response()->json(['valid' => false, 'message' => 'Data Unit SPPG tidak ditemukan.'], 422)
+                : back()->with('error', 'Data Unit SPPG tidak ditemukan.');
+        }
+
+        return MasterExcelHelper::handleExcelImportRequest(
+            $request,
+            fn (array $validated, bool $dryRun) => $excelService->importFromPath(
+                $validated['file']->getRealPath(),
+                $unitSppg->id,
+                (string) ($validated['mode'] ?? 'upsert'),
+                $dryRun
+            ),
+            fn (array $res) => "Import Kategori KPM selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
+        );
     }
 }

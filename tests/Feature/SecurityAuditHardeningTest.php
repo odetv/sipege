@@ -32,7 +32,7 @@ class SecurityAuditHardeningTest extends TestCase
 
     private function makeTenantUser(string $role = User::ROLE_ADMINISTRATOR, ?string $jabatan = null, array $overrides = []): array
     {
-        $user = User::factory()->create(array_merge([
+        $user = $this->userFactory()->create(array_merge([
             'status_onboarding' => 'selesai',
             'paket_langganan' => User::PAKET_PRO,
             'tgl_pembayaran' => now()->subDay(),
@@ -79,8 +79,8 @@ class SecurityAuditHardeningTest extends TestCase
     {
         [$owner, $unit] = $this->makeTenantUser(User::ROLE_ADMINISTRATOR, Petugas::JABATAN_KEPALA_SPPG);
 
-        $keamanan = User::factory()->member(Petugas::JABATAN_KEAMANAN)->create(['unit_sppg_id' => $unit->id]);
-        $gizi = User::factory()->member(Petugas::JABATAN_PENGAWAS_GIZI)->create(['unit_sppg_id' => $unit->id]);
+        $keamanan = $this->userFactory()->member(Petugas::JABATAN_KEAMANAN)->create(['unit_sppg_id' => $unit->id]);
+        $gizi = $this->userFactory()->member(Petugas::JABATAN_PENGAWAS_GIZI)->create(['unit_sppg_id' => $unit->id]);
 
         $residu = ResiduLimbah::create([
             'unit_sppg_id' => $unit->id,
@@ -359,7 +359,7 @@ class SecurityAuditHardeningTest extends TestCase
         // Akun staf nonaktif tidak boleh diaktifkan ulang lewat StaffAccountSetupController
         [$admin, $unit] = $this->makeTenantUser(User::ROLE_ADMINISTRATOR, Petugas::JABATAN_KEPALA_SPPG);
         $plainToken = Str::random(64);
-        $inactiveStaff = User::factory()->member(Petugas::JABATAN_PENGAWAS_GIZI)->create([
+        $inactiveStaff = $this->userFactory()->member(Petugas::JABATAN_PENGAWAS_GIZI)->create([
             'unit_sppg_id' => $unit->id,
             'pending_password_setup' => true,
             'password_setup_token' => hash('sha256', $plainToken),

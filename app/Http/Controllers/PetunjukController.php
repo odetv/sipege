@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\HakAksesService;
 use App\Services\SystemGuideCatalog;
 use App\Services\TenantPathResolver;
 use Illuminate\Http\Request;
@@ -57,12 +58,20 @@ class PetunjukController extends Controller
     /**
      * Stream / Preview dokumen secara inline di browser.
      */
-    public function stream(string $type, string $filename): BinaryFileResponse|HttpResponse
+    public function stream(Request $request, string $type, string $filename): BinaryFileResponse|HttpResponse
     {
         $cleanType = strtolower($type);
+        $user = $request->user();
+
         if ($cleanType === 'sistem') {
-            $guide = SystemGuideCatalog::findBySlug($filename);
+            if (!HakAksesService::can($user, 'petunjuk', 'menu_sistem')) {
+                abort(403, 'Anda tidak memiliki akses ke panduan sistem.');
+            }
+            $guide = SystemGuideCatalog::findBySlugForUser($filename, $user);
             if (!$guide) {
+                if (SystemGuideCatalog::findBySlug($filename)) {
+                    abort(403, 'Anda tidak memiliki akses ke panduan fitur ini.');
+                }
                 abort(404, 'Panduan sistem tidak ditemukan.');
             }
             return response()->view('petunjuk.sistem-guide', ['guide' => $guide]);
@@ -70,6 +79,10 @@ class PetunjukController extends Controller
 
         if (!in_array($cleanType, ['sop', 'juknis', 'pedoman'])) {
             abort(404, 'Kategori petunjuk tidak valid.');
+        }
+
+        if (!HakAksesService::can($user, 'petunjuk', 'menu_' . $cleanType)) {
+            abort(403, 'Anda tidak memiliki akses ke kategori petunjuk ini.');
         }
 
         $cleanFilename = basename($filename);
@@ -90,12 +103,20 @@ class PetunjukController extends Controller
     /**
      * Download dokumen PDF / Panduan Sistem.
      */
-    public function download(string $type, string $filename): BinaryFileResponse|HttpResponse
+    public function download(Request $request, string $type, string $filename): BinaryFileResponse|HttpResponse
     {
         $cleanType = strtolower($type);
+        $user = $request->user();
+
         if ($cleanType === 'sistem') {
-            $guide = SystemGuideCatalog::findBySlug($filename);
+            if (!HakAksesService::can($user, 'petunjuk', 'menu_sistem')) {
+                abort(403, 'Anda tidak memiliki akses ke panduan sistem.');
+            }
+            $guide = SystemGuideCatalog::findBySlugForUser($filename, $user);
             if (!$guide) {
+                if (SystemGuideCatalog::findBySlug($filename)) {
+                    abort(403, 'Anda tidak memiliki akses ke panduan fitur ini.');
+                }
                 abort(404, 'Panduan sistem tidak ditemukan.');
             }
             $html = view('petunjuk.sistem-guide', ['guide' => $guide])->render();
@@ -110,6 +131,10 @@ class PetunjukController extends Controller
             abort(404, 'Kategori petunjuk tidak valid.');
         }
 
+        if (!HakAksesService::can($user, 'petunjuk', 'menu_' . $cleanType)) {
+            abort(403, 'Anda tidak memiliki akses ke kategori petunjuk ini.');
+        }
+
         $cleanFilename = basename($filename);
         $path = TenantPathResolver::systemDocPath($cleanType, $cleanFilename);
 
@@ -121,50 +146,59 @@ class PetunjukController extends Controller
     }
 
     /**
-     * Helper render view ke Inertia dengan seluruh dokumen publik resmi (SOP, Juknis, Pedoman).
+     * Helper render view ke Inertia dengan seluruh dokumen sesuai hak akses user.
      */
     private function renderPetunjukView(string $activeType, Request $request): Response
     {
+        $user = $request->user();
         $allDocuments = [];
 
-        // 1. Scan SOP Documents (Publik)
-        $sopDir = TenantPathResolver::systemDocDir('sop');
-        if ($sopDir && File::exists($sopDir)) {
-            $files = File::files($sopDir);
-            foreach ($files as $file) {
-                if (strtolower($file->getExtension()) !== 'pdf') continue;
-                $filename = $file->getFilename();
-                $allDocuments[] = $this->parseSopMetadata($filename, $file->getSize());
+        // 1. Scan SOP Documents (jika diizinkan)
+        if (HakAksesService::can($user, 'petunjuk', 'menu_sop')) {
+            $sopDir = TenantPathResolver::systemDocDir('sop');
+            if ($sopDir && File::exists($sopDir)) {
+                $files = File::files($sopDir);
+                foreach ($files as $file) {
+                    if (strtolower($file->getExtension()) !== 'pdf') continue;
+                    $filename = $file->getFilename();
+                    $allDocuments[] = $this->parseSopMetadata($filename, $file->getSize());
+                }
             }
         }
 
-        // 2. Scan Juknis Documents (Global BGN)
-        $juknisDir = TenantPathResolver::systemDocDir('juknis');
-        if ($juknisDir && File::exists($juknisDir)) {
-            $files = File::files($juknisDir);
-            $juknisCounter = 1;
-            foreach ($files as $file) {
-                if (strtolower($file->getExtension()) !== 'pdf') continue;
-                $filename = $file->getFilename();
-                $allDocuments[] = $this->parseJuknisMetadata($filename, $file->getSize(), $juknisCounter++);
+        // 2. Scan Juknis Documents (jika diizinkan)
+        if (HakAksesService::can($user, 'petunjuk', 'menu_juknis')) {
+            $juknisDir = TenantPathResolver::systemDocDir('juknis');
+            if ($juknisDir && File::exists($juknisDir)) {
+                $files = File::files($juknisDir);
+                $juknisCounter = 1;
+                foreach ($files as $file) {
+                    if (strtolower($file->getExtension()) !== 'pdf') continue;
+                    $filename = $file->getFilename();
+                    $allDocuments[] = $this->parseJuknisMetadata($filename, $file->getSize(), $juknisCounter++);
+                }
             }
         }
 
-        // 3. Scan Pedoman Documents (Global BGN)
-        $pedomanDir = TenantPathResolver::systemDocDir('pedoman');
-        if ($pedomanDir && File::exists($pedomanDir)) {
-            $files = File::files($pedomanDir);
-            $pedomanCounter = 1;
-            foreach ($files as $file) {
-                if (strtolower($file->getExtension()) !== 'pdf') continue;
-                $filename = $file->getFilename();
-                $allDocuments[] = $this->parsePedomanMetadata($filename, $file->getSize(), $pedomanCounter++);
+        // 3. Scan Pedoman Documents (jika diizinkan)
+        if (HakAksesService::can($user, 'petunjuk', 'menu_pedoman')) {
+            $pedomanDir = TenantPathResolver::systemDocDir('pedoman');
+            if ($pedomanDir && File::exists($pedomanDir)) {
+                $files = File::files($pedomanDir);
+                $pedomanCounter = 1;
+                foreach ($files as $file) {
+                    if (strtolower($file->getExtension()) !== 'pdf') continue;
+                    $filename = $file->getFilename();
+                    $allDocuments[] = $this->parsePedomanMetadata($filename, $file->getSize(), $pedomanCounter++);
+                }
             }
         }
 
-        // 4. Panduan Sistem SIPEGE (Publik Terstruktur)
-        foreach (SystemGuideCatalog::all() as $guide) {
-            $allDocuments[] = $guide;
+        // 4. Panduan Sistem SIPEGE (difilter per Role, Paket Langganan, Jabatan & Aksi)
+        if (HakAksesService::can($user, 'petunjuk', 'menu_sistem')) {
+            foreach (SystemGuideCatalog::forUser($user) as $guide) {
+                $allDocuments[] = $guide;
+            }
         }
 
         // Urutkan dokumen: SOP urut nomor, Juknis, Pedoman, dan Sistem sesuai urutan

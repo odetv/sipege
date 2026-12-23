@@ -336,36 +336,49 @@ class SppgController extends Controller
         }
 
         $validated = $request->validate([
-            'nik' => ['required', 'digits:16', Rule::unique('users', 'nik')->ignore($targetUser->id)],
+            'nik' => ['nullable', 'digits:16', Rule::unique('users', 'nik')->ignore($targetUser->id)],
             'nip' => ['nullable', 'numeric'],
             'nama' => ['required', 'string', 'max:255'],
             'gelar_depan' => ['nullable', 'string', 'max:50'],
             'gelar_belakang' => ['nullable', 'string', 'max:50'],
-            'agama' => ['required', 'string', 'max:50'],
-            'jenis_kelamin' => ['required', 'in:L,P'],
-            'tempat_lahir' => ['required', 'string', 'max:100'],
-            'tanggal_lahir' => ['required', 'date'],
-            'jenjang_pendidikan' => ['required', 'string', 'max:50'],
-            'bidang_pendidikan' => ['required', 'string', 'max:100'],
-            'status_kawin' => ['required', 'in:Belum Menikah,Menikah,Janda,Duda'],
-            'provinsi_ktp' => ['required', 'string', 'max:100'],
-            'kabupaten_ktp' => ['required', 'string', 'max:100'],
-            'kecamatan_ktp' => ['required', 'string', 'max:100'],
-            'desa_kelurahan_ktp' => ['required', 'string', 'max:100'],
-            'kode_pos_ktp' => ['required', 'numeric', 'digits:5'],
-            'alamat_lengkap_ktp' => ['required', 'string'],
-            'provinsi_domisili' => ['required', 'string', 'max:100'],
-            'kabupaten_domisili' => ['required', 'string', 'max:100'],
-            'kecamatan_domisili' => ['required', 'string', 'max:100'],
-            'desa_kelurahan_domisili' => ['required', 'string', 'max:100'],
-            'kode_pos_domisili' => ['required', 'numeric', 'digits:5'],
-            'alamat_lengkap_domisili' => ['required', 'string'],
-            'latitude_domisili' => ['required', 'numeric'],
-            'longitude_domisili' => ['required', 'numeric'],
-            'telepon' => ['required', 'string', 'regex:/^62[0-9]{8,15}$/'],
+            'agama' => ['nullable', 'string', 'max:50'],
+            'jenis_kelamin' => ['nullable', 'in:L,P'],
+            'tempat_lahir' => ['nullable', 'string', 'max:100'],
+            'tanggal_lahir' => ['nullable', 'date'],
+            'jenjang_pendidikan' => ['nullable', 'string', 'max:50'],
+            'bidang_pendidikan' => ['nullable', 'string', 'max:100'],
+            'status_kawin' => ['nullable', 'in:Belum Menikah,Menikah,Janda,Duda'],
+            'provinsi_ktp' => ['nullable', 'string', 'max:100'],
+            'kabupaten_ktp' => ['nullable', 'string', 'max:100'],
+            'kecamatan_ktp' => ['nullable', 'string', 'max:100'],
+            'desa_kelurahan_ktp' => ['nullable', 'string', 'max:100'],
+            'kode_pos_ktp' => ['nullable', 'numeric', 'digits:5'],
+            'alamat_lengkap_ktp' => ['nullable', 'string'],
+            'provinsi_domisili' => ['nullable', 'string', 'max:100'],
+            'kabupaten_domisili' => ['nullable', 'string', 'max:100'],
+            'kecamatan_domisili' => ['nullable', 'string', 'max:100'],
+            'desa_kelurahan_domisili' => ['nullable', 'string', 'max:100'],
+            'kode_pos_domisili' => ['nullable', 'numeric', 'digits:5'],
+            'alamat_lengkap_domisili' => ['nullable', 'string'],
+            'latitude_domisili' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude_domisili' => ['nullable', 'numeric', 'between:-180,180'],
+            'telepon' => ['nullable', 'string', 'regex:/^62[0-9]{8,15}$/'],
+        ], [
+            'nik.digits' => 'NIK harus tepat 16 digit angka.',
+            'nik.unique' => 'NIK ini sudah digunakan oleh pengguna lain.',
+            'nip.numeric' => 'NIP harus berupa angka.',
+            'nama.required' => 'Nama lengkap wajib diisi.',
+            'kode_pos_ktp.digits' => 'Kode pos KTP harus berupa 5 digit angka.',
+            'kode_pos_domisili.digits' => 'Kode pos domisili harus berupa 5 digit angka.',
+            'telepon.regex' => 'Nomor telepon harus diawali 62 dan terdiri dari 10–17 digit angka.',
         ]);
 
         unset($validated['email']);
+        foreach ($validated as $key => $val) {
+            if ($val === '') {
+                $validated[$key] = null;
+            }
+        }
 
         DB::transaction(function () use ($targetUser, $validated, $unitSppg, $request) {
             $targetUser->fill($validated);
@@ -574,6 +587,7 @@ class SppgController extends Controller
         foreach ($userIds as $uid) {
             if ($uid) {
                 Cache::forget("unit_sppg_user_{$uid}");
+                \App\Http\Middleware\HandleInertiaRequests::forgetUserJabatanCache((int) $uid);
             }
         }
         \App\Http\Middleware\HandleInertiaRequests::forgetUnitCache((int) $unitSppg->id);

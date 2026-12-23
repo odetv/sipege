@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\SchemaCache;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 
 class PengaturanLayanan extends Model
@@ -13,7 +15,25 @@ class PengaturanLayanan extends Model
 
     private const SECRET_KEYS = ['password', 'secret_access_key', 'client_secret'];
 
+    /** @var array<string, self|null> */
+    private static array $kategoriMemory = [];
+
     protected $table = 'pengaturan_layanans';
+
+    protected static function booted(): void
+    {
+        static::saved(function (self $model): void {
+            if (!empty($model->kategori)) {
+                self::forgetKategoriCache((string) $model->kategori);
+            }
+        });
+
+        static::deleted(function (self $model): void {
+            if (!empty($model->kategori)) {
+                self::forgetKategoriCache((string) $model->kategori);
+            }
+        });
+    }
 
     protected $hidden = ['konfigurasi'];
 
@@ -78,18 +98,64 @@ class PengaturanLayanan extends Model
     }
 
     /**
-     * Helper cepat untuk mengambil konfigurasi layanan berdasarkan kategori (storage, mail)
+     * Helper cepat & ter-cache untuk mengambil konfigurasi layanan berdasarkan kategori (storage, mail, dll.).
      */
     public static function getKategori(string $kategori): ?self
     {
+        $sig = SchemaCache::connectionSignature();
+        $memKey = "{$sig}:{$kategori}";
+
+        if (array_key_exists($memKey, self::$kategoriMemory)) {
+            return self::$kategoriMemory[$memKey];
+        }
+
         try {
-            if (!\Illuminate\Support\Facades\Schema::hasTable('pengaturan_layanans')) {
-                return null;
+            if (app()->runningUnitTests()) {
+                if (!SchemaCache::hasTable('pengaturan_layanans')) {
+                    return null;
+                }
+                return static::where('kategori', $kategori)->first();
             }
 
-            return static::where('kategori', $kategori)->first();
+            $attributes = Cache::remember("pengaturan_layanan_v1_{$sig}_{$kategori}", 1800, function () use ($kategori) {
+                if (!SchemaCache::hasTable('pengaturan_layanans')) {
+                    return null;
+                }
+
+                $found = static::where('kategori', $kategori)->first();
+
+                return $found ? $found->getAttributes() : null;
+            });
+
+            if (is_array($attributes) && !empty($attributes)) {
+                $hydrated = new static();
+                $hydrated->setRawAttributes($attributes, true);
+                $hydrated->exists = true;
+                self::$kategoriMemory[$memKey] = $hydrated;
+            } else {
+                self::$kategoriMemory[$memKey] = null;
+            }
+
+            return self::$kategoriMemory[$memKey];
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    public static function forgetKategoriCache(?string $kategori = null): void
+    {
+        $sig = SchemaCache::connectionSignature();
+        if ($kategori !== null) {
+            unset(self::$kategoriMemory["{$sig}:{$kategori}"]);
+            Cache::forget("pengaturan_layanan_v1_{$sig}_{$kategori}");
+            return;
+        }
+
+        self::$kategoriMemory = [];
+    }
+
+    public static function flushMemory(): void
+    {
+        self::$kategoriMemory = [];
     }
 }

@@ -19,7 +19,7 @@ class AuthenticationTest extends TestCase
 
     public function test_users_can_authenticate_using_the_login_screen(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userFactory()->create();
 
         $response = $this->post('/login', [
             'email' => $user->email,
@@ -32,7 +32,7 @@ class AuthenticationTest extends TestCase
 
     public function test_users_can_not_authenticate_with_invalid_password(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userFactory()->create();
 
         $this->post('/login', [
             'email' => $user->email,
@@ -44,7 +44,7 @@ class AuthenticationTest extends TestCase
 
     public function test_users_can_logout(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userFactory()->create();
 
         $response = $this->actingAs($user)->post('/logout');
 
@@ -54,7 +54,7 @@ class AuthenticationTest extends TestCase
 
     public function test_cloudflared_https_proxy_preserves_https_scheme_on_ziggy_and_login_redirects(): void
     {
-        $user = User::factory()->withUnit()->create();
+        $user = $this->userFactory()->withUnit()->create();
 
         $proxyServer = [
             'HTTP_HOST' => 'demo-sipege.trycloudflare.com',

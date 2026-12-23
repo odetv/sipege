@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\PengaturanLayanan;
+use App\Models\User;
+use App\Support\SchemaCache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -92,6 +95,12 @@ class DatabaseConfigService
 
             if ($purge && app()->bound('db')) {
                 DB::purge($driver);
+                SchemaCache::flushMemory();
+                PengaturanLayanan::flushMemory();
+                StorageConfigService::resetRuntimeCache();
+                MailConfigService::resetRuntimeCache();
+                HakAksesService::flushMemory();
+                User::flushUnitContextMemory();
             }
         } catch (\Throwable $e) {
             Log::warning('Gagal memuat konfigurasi database dari Pengaturan Layanan: ' . $e->getMessage());

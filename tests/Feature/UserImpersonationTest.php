@@ -14,7 +14,7 @@ class UserImpersonationTest extends TestCase
 
     private function createUserWithUnit(string $role = User::ROLE_MEMBER, array $userOverrides = []): array
     {
-        $user = User::factory()->create(array_merge([
+        $user = $this->userFactory()->create(array_merge([
             'status_onboarding' => 'selesai',
             'paket_langganan' => User::PAKET_PRO,
             'tgl_pembayaran' => now()->subDay(),

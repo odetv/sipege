@@ -22,7 +22,7 @@ class SecurityAuthAndAdminHardeningTest extends TestCase
 
     private function createUserWithUnit(string $role = User::ROLE_ADMINISTRATOR, array $userOverrides = []): array
     {
-        $user = User::factory()->create(array_merge([
+        $user = $this->userFactory()->create(array_merge([
             'status_onboarding' => 'selesai',
             'paket_langganan' => User::PAKET_PRO,
             'tgl_pembayaran' => now()->subDay(),
@@ -96,7 +96,7 @@ class SecurityAuthAndAdminHardeningTest extends TestCase
         [$superAdmin] = $this->createUserWithUnit(User::ROLE_SUPERADMIN);
         $this->assertNull($superAdmin->getCachedUnitSppg());
 
-        $staffA = User::factory()->create(['unit_sppg_id' => $unitA->id]);
+        $staffA = $this->userFactory()->create(['unit_sppg_id' => $unitA->id]);
         $staffA->forceFill([
             'role' => User::ROLE_MEMBER,
             'is_active' => true,
@@ -160,7 +160,7 @@ class SecurityAuthAndAdminHardeningTest extends TestCase
     {
         [$superAdmin] = $this->createUserWithUnit(User::ROLE_SUPERADMIN);
 
-        $guestPaidNoProof = User::factory()->create([
+        $guestPaidNoProof = $this->userFactory()->create([
             'paket_langganan' => User::PAKET_BASIC,
             'siklus_langganan' => User::SIKLUS_BULANAN,
             'bukti_pembayaran' => null,
@@ -201,7 +201,7 @@ class SecurityAuthAndAdminHardeningTest extends TestCase
         $this->assertSame(User::ROLE_MEMBER, $guestPaidNoProof->role);
 
         // Trial already used cannot be re-approved on free package
-        $repeatTrialUser = User::factory()->create([
+        $repeatTrialUser = $this->userFactory()->create([
             'paket_langganan' => User::PAKET_FREE,
             'has_used_trial' => true,
         ]);
@@ -219,7 +219,7 @@ class SecurityAuthAndAdminHardeningTest extends TestCase
 
     public function test_administrator_without_unit_cannot_access_operational_routes_and_cannot_reonboard(): void
     {
-        $orphanAdmin = User::factory()->create([
+        $orphanAdmin = $this->userFactory()->create([
             'unit_sppg_id' => null,
             'status_onboarding' => 'selesai',
             'paket_langganan' => User::PAKET_PRO,
@@ -330,7 +330,7 @@ class SecurityAuthAndAdminHardeningTest extends TestCase
 
     public function test_pending_subscription_user_cannot_switch_package_or_claim_free_while_awaiting_approval(): void
     {
-        $user = User::factory()->create([
+        $user = $this->userFactory()->create([
             'paket_langganan' => User::PAKET_PRO,
             'siklus_langganan' => User::SIKLUS_BULANAN,
         ]);

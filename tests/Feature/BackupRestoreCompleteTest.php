@@ -34,7 +34,7 @@ class BackupRestoreCompleteTest extends TestCase
 
     private function makeUnitWithUser(string $role = User::ROLE_ADMINISTRATOR, string $jabatan = Petugas::JABATAN_KEPALA_SPPG): array
     {
-        $user = User::factory()->create([
+        $user = $this->userFactory()->create([
             'status_onboarding' => 'selesai',
             'paket_langganan' => User::PAKET_PRO,
             'tgl_pembayaran' => now()->subDay(),

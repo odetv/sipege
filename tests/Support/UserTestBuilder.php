@@ -1,32 +1,32 @@
 <?php
 
-namespace Database\Factories;
+namespace Tests\Support;
 
+use App\Models\UnitSppg;
 use App\Models\User;
-use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
- * @extends Factory<User>
+ * Helper khusus pengujian (pengganti UserFactory) agar test tidak bergantung pada database/factories.
  */
-class UserFactory extends Factory
+class UserTestBuilder
 {
-    /**
-     * The current password being used by the factory.
-     */
-    protected static ?string $password;
+    protected static ?string $cachedPassword = null;
 
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
-    public function definition(): array
+    /** @var array<string, mixed> */
+    private array $attributes = [];
+
+    private bool $createUnit = false;
+
+    public function __construct()
     {
-        return [
-            'nik' => fake()->numerify('################'),
-            'nip' => fake()->numerify('##################'),
+        static $counter = 1;
+        $seq = $counter++;
+
+        $this->attributes = [
+            'nik' => str_pad((string) (5108050000000000 + $seq), 16, '0', STR_PAD_LEFT),
+            'nip' => str_pad((string) (199001012025010000 + $seq), 18, '0', STR_PAD_LEFT),
             'nama' => fake()->name(),
             'gelar_depan' => 'Dr.',
             'gelar_belakang' => 'S.T., M.Kom.',
@@ -52,9 +52,9 @@ class UserFactory extends Factory
             'latitude_domisili' => -8.1568224,
             'longitude_domisili' => 115.0972345,
             'telepon' => '6285123456789',
-            'email' => fake()->unique()->safeEmail(),
+            'email' => "user{$seq}_" . Str::lower(Str::random(6)) . '@example.test',
             'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
+            'password' => static::$cachedPassword ??= Hash::make('password'),
             'photo' => null,
             'role' => User::ROLE_ADMINISTRATOR,
             'jabatan' => null,
@@ -69,33 +69,25 @@ class UserFactory extends Factory
         ];
     }
 
-    /**
-     * Akun Superadmin Platform (khusus tanpa Unit SPPG, tanpa jabatan, dan tanpa paket langganan).
-     */
-    public function superadmin(): static
+    public function superadmin(): self
     {
-        return $this->state(fn (array $attributes) => [
-            'role' => User::ROLE_SUPERADMIN,
-            'jabatan' => null,
-            'unit_sppg_id' => null,
-            'status_onboarding' => 'selesai',
-            'status_pembayaran' => null,
-            'paket_langganan' => null,
-            'siklus_langganan' => null,
-            'nominal_langganan' => null,
-            'tgl_pembayaran' => null,
-            'tgl_berakhir_langganan' => null,
-            'is_active' => true,
-            'email_verified_at' => now(),
-        ]);
+        $this->attributes = array_merge(
+            $this->attributes,
+            User::superadminClearedAttributes(),
+            [
+                'role' => User::ROLE_SUPERADMIN,
+                'status_onboarding' => 'selesai',
+                'is_active' => true,
+                'email_verified_at' => now(),
+            ]
+        );
+
+        return $this;
     }
 
-    /**
-     * Akun Member / Staf Unit dengan jabatan spesifik.
-     */
-    public function member(string $jabatan = 'Admin'): static
+    public function member(string $jabatan = 'Admin'): self
     {
-        return $this->state(fn (array $attributes) => [
+        $this->attributes = array_merge($this->attributes, [
             'role' => User::ROLE_MEMBER,
             'jabatan' => $jabatan,
             'status_onboarding' => 'selesai',
@@ -106,14 +98,13 @@ class UserFactory extends Factory
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
+
+        return $this;
     }
 
-    /**
-     * Akun Guest (baru mendaftar, belum memilih/melunasi langganan).
-     */
-    public function guest(): static
+    public function guest(): self
     {
-        return $this->state(fn (array $attributes) => [
+        $this->attributes = array_merge($this->attributes, [
             'role' => User::ROLE_GUEST,
             'jabatan' => null,
             'unit_sppg_id' => null,
@@ -123,35 +114,39 @@ class UserFactory extends Factory
             'tgl_berakhir_langganan' => null,
             'is_active' => true,
         ]);
+
+        return $this;
+    }
+
+    public function unverified(): self
+    {
+        $this->attributes['email_verified_at'] = null;
+
+        return $this;
+    }
+
+    public function withUnit(): self
+    {
+        $this->createUnit = true;
+
+        return $this;
     }
 
     /**
-     * Indicate that the model's email address should be unverified.
+     * @param  array<string, mixed>  $overrides
      */
-    public function unverified(): static
+    public function create(array $overrides = []): User
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
-        ]);
-    }
+        $user = (new User())->forceFill(array_merge($this->attributes, $overrides));
+        $user->save();
 
-    /**
-     * Indicate that the user belongs to a newly created Unit SPPG.
-     * Superadmin tidak pernah dibuatkan atau ditautkan ke Unit SPPG.
-     */
-    public function withUnit(): static
-    {
-        return $this->afterCreating(function (User $user) {
+        if ($this->createUnit) {
             if ($user->isSuperAdmin()) {
                 if ($user->unit_sppg_id !== null) {
                     $user->forceFill(['unit_sppg_id' => null])->save();
                 }
-
-                return;
-            }
-
-            if (!$user->unit_sppg_id) {
-                $unit = \App\Models\UnitSppg::create([
+            } elseif (!$user->unit_sppg_id) {
+                $unit = UnitSppg::create([
                     'user_id' => $user->id,
                     'id_sppg' => strtoupper(Str::random(8)),
                     'kode_sppg' => '51.08.05.' . random_int(1000, 9999),
@@ -171,6 +166,8 @@ class UserFactory extends Factory
                     'jabatan' => ($user->role === User::ROLE_ADMINISTRATOR && empty($user->jabatan)) ? 'Kepala SPPG' : $user->jabatan,
                 ], fn ($v) => $v !== null))->save();
             }
-        });
+        }
+
+        return $user->fresh();
     }
 }

@@ -165,7 +165,7 @@ async function removeUnitPhoto() {
 
 <template>
     <div
-        class="rounded-2xl bg-white border border-slate-200 p-5 sm:p-7 text-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-6"
+        class="rounded-2xl bg-gradient-to-br from-sky-50/90 via-white to-blue-50/75 border border-sky-200/80 shadow-2xs p-5 sm:p-7 text-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-6"
     >
         <div class="flex-1 min-w-0 space-y-4">
             <div class="space-y-1.5">
@@ -178,7 +178,7 @@ async function removeUnitPhoto() {
                     </Badge>
                     <span
                         v-if="unitSppg?.id_sppg"
-                        class="text-xs font-mono font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md"
+                        class="text-xs font-mono font-semibold text-slate-700 bg-white/90 border border-sky-200/80 px-2 py-0.5 rounded-md"
                     >
                         {{ unitSppg.id_sppg }}
                     </span>
@@ -191,7 +191,7 @@ async function removeUnitPhoto() {
             </div>
 
             <div
-                class="flex flex-wrap items-start gap-x-6 gap-y-3 pt-3 border-t border-slate-200"
+                class="flex flex-wrap items-start gap-x-6 gap-y-3 pt-3 border-t border-sky-200/60"
             >
                 <div class="shrink-0">
                     <p class="text-xs text-slate-600 font-medium">

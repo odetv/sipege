@@ -419,36 +419,63 @@ function isPimpinanPengawasPetugas(p) {
         : checkRole(String(p.jabatan));
 }
 
+const aktifPetugas = computed(() =>
+    filteredPetugas.value.filter((p) => p.status !== "Nonaktif"),
+);
+
 const pimpinanPengawasPetugas = computed(() =>
-    filteredPetugas.value.filter((p) => isPimpinanPengawasPetugas(p)),
+    aktifPetugas.value.filter((p) => isPimpinanPengawasPetugas(p)),
 );
 
 const relawanPetugas = computed(() =>
-    filteredPetugas.value.filter((p) => !isPimpinanPengawasPetugas(p)),
+    aktifPetugas.value.filter((p) => !isPimpinanPengawasPetugas(p)),
+);
+
+const nonaktifPetugas = computed(() =>
+    filteredPetugas.value.filter((p) => p.status === "Nonaktif"),
 );
 
 const petugasTableSections = computed(() => {
-    const rawSections = [
+    const activeSections = [
         {
             key: "pimpinan",
             title: "Kepala SPPG & Pengawas",
-            subtitle: "Kepala SPPG, Pengawas Gizi, dan Pengawas Keuangan",
+            subtitle: "Kepala SPPG, Pengawas Gizi, dan Pengawas Keuangan berstatus aktif",
             badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
-            emptyMessage: "Belum ada data Kepala SPPG atau Pengawas.",
+            emptyMessage: "Belum ada data Kepala SPPG atau Pengawas aktif.",
+            isNonaktifSection: false,
             rows: pimpinanPengawasPetugas.value,
         },
         {
             key: "relawan",
             title: "Relawan SPPG",
-            subtitle: "Personil operasional dan pelaksana lapangan SPPG",
+            subtitle: "Personil operasional dan pelaksana lapangan SPPG berstatus aktif",
             badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
-            emptyMessage: "Belum ada data relawan SPPG.",
+            emptyMessage: "Belum ada data relawan SPPG aktif.",
+            isNonaktifSection: false,
             rows: relawanPetugas.value,
         },
     ];
 
+    const nonaktifSection = {
+        key: "nonaktif",
+        title: "Petugas Nonaktif",
+        subtitle: "Personil yang sudah dinonaktifkan atau tidak lagi bertugas aktif pada unit ini",
+        badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+        emptyMessage: "Tidak ada data petugas nonaktif.",
+        isNonaktifSection: true,
+        rows: nonaktifPetugas.value,
+    };
+
+    const rawSections =
+        selectedStatusFilter.value === "Nonaktif"
+            ? [nonaktifSection]
+            : nonaktifPetugas.value.length > 0 && selectedStatusFilter.value !== "Aktif"
+            ? [...activeSections, nonaktifSection]
+            : activeSections;
+
     const sections = rawSections.map((section) => {
-        const aktifCount = section.rows.filter((p) => p.status === "Aktif").length;
+        const aktifCount = section.rows.filter((p) => p.status !== "Nonaktif").length;
         const totalCount = section.rows.length;
         return {
             ...section,
@@ -1528,21 +1555,19 @@ watch(
                             </p>
                         </div>
                         <div class="flex items-center gap-1.5 flex-wrap tabular-nums">
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                            <span
+                                v-if="!section.isNonaktifSection"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold"
+                            >
                                 <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                                <span>Aktif: {{ section.aktifCount }}</span>
-                            </span>
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-600 text-xs font-semibold">
-                                <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
-                                <span>Nonaktif: {{ section.nonaktifCount }}</span>
+                                <span>Aktif: {{ section.aktifCount }} orang</span>
                             </span>
                             <span
-                                :class="[
-                                    'inline-flex items-center px-2.5 py-1 rounded-md border text-xs font-semibold',
-                                    section.badgeClass
-                                ]"
+                                v-else
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-300 bg-white text-slate-700 text-xs font-semibold"
                             >
-                                Total: {{ section.totalCount }} orang
+                                <span class="h-1.5 w-1.5 rounded-full bg-slate-500"></span>
+                                <span>Nonaktif: {{ section.nonaktifCount }} orang</span>
                             </span>
                         </div>
                     </div>
@@ -1567,7 +1592,7 @@ watch(
                                     :class="[
                                         'transition-all duration-150 group',
                                         p.status === 'Nonaktif'
-                                            ? 'bg-slate-50/70 opacity-60 hover:opacity-95 hover:bg-slate-100/60'
+                                            ? 'bg-slate-50/50 hover:bg-slate-100/70'
                                             : 'bg-white hover:bg-slate-50/80'
                                     ]"
                                 >

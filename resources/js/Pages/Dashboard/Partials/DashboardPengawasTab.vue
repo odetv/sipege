@@ -18,6 +18,9 @@ import {
     Loader2,
 } from "lucide-vue-next";
 import { formatTanggalIndo, formatTanggalWaktuIndo } from "@/lib/utils";
+import { useToast } from "@/Services/toast";
+
+const toast = useToast();
 
 const props = defineProps({
     title: {
@@ -128,6 +131,10 @@ function submitEditPetugas() {
         preserveScroll: true,
         onSuccess: () => {
             isEditingPetugas.value = false;
+        },
+        onError: (errors) => {
+            const firstErr = Object.values(errors || {})[0] || "Gagal menyimpan perubahan data Pengawas.";
+            toast.error(String(firstErr));
         },
     });
 }

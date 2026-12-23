@@ -3,8 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Contracts\Auth\MustVerifyEmail;
-use Database\Factories\UserFactory;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,11 +10,15 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use App\Notifications\CustomVerifyEmailNotification;
 use App\Notifications\CustomResetPasswordNotification;
+use App\Support\SchemaCache;
+use Illuminate\Support\Facades\Cache;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
-    /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use Notifiable;
+
+    /** @var array<string, UnitSppg|null> */
+    private static array $unitContextMemory = [];
 
     public const ROLE_GUEST = 'guest';
     public const ROLE_MEMBER = 'member';
@@ -34,6 +36,62 @@ class User extends Authenticatable implements MustVerifyEmail
     public const PAKET_BASIC = 'basic';
     public const PAKET_STANDART = 'standart';
     public const PAKET_PRO = 'pro';
+
+    /**
+     * Kolom biodata operasional SPPG, penugasan unit, dan langganan yang selalu
+     * bernilai null untuk role superadmin (identitas hanya nama, email, password).
+     *
+     * @var list<string>
+     */
+    public const SUPERADMIN_NON_IDENTITY_FIELDS = [
+        'nik',
+        'nip',
+        'gelar_depan',
+        'gelar_belakang',
+        'agama',
+        'jenis_kelamin',
+        'tempat_lahir',
+        'tanggal_lahir',
+        'jenjang_pendidikan',
+        'bidang_pendidikan',
+        'status_kawin',
+        'provinsi_ktp',
+        'kabupaten_ktp',
+        'kecamatan_ktp',
+        'desa_kelurahan_ktp',
+        'kode_pos_ktp',
+        'alamat_lengkap_ktp',
+        'provinsi_domisili',
+        'kabupaten_domisili',
+        'kecamatan_domisili',
+        'desa_kelurahan_domisili',
+        'kode_pos_domisili',
+        'alamat_lengkap_domisili',
+        'latitude_domisili',
+        'longitude_domisili',
+        'telepon',
+        'jabatan',
+        'unit_sppg_id',
+        'paket_langganan',
+        'siklus_langganan',
+        'nominal_langganan',
+        'status_pembayaran',
+        'tgl_pembayaran',
+        'tgl_berakhir_langganan',
+        'tgl_diperpanjang_at',
+        'bukti_pembayaran',
+        'catatan_pembayaran',
+        'pengajuan_langganan_at',
+        'trial_activated_at',
+    ];
+
+    /**
+     * @return array<string, null>
+     */
+    public static function superadminClearedAttributes(): array
+    {
+        return array_fill_keys(self::SUPERADMIN_NON_IDENTITY_FIELDS, null);
+    }
 
     public const SIKLUS_TRIAL_3_HARI = '3_hari';
     public const SIKLUS_BULANAN = 'bulanan';
@@ -439,8 +497,23 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(UnitSppg::class, 'user_id');
     }
 
+    public static function flushUnitContextMemory(): void
+    {
+        self::$unitContextMemory = [];
+    }
+
+    public static function forgetUnitContextCache(?int $unitId): void
+    {
+        if (!$unitId) {
+            return;
+        }
+        $sig = SchemaCache::connectionSignature();
+        unset(self::$unitContextMemory["{$sig}:{$unitId}"]);
+        Cache::forget("unit_sppg_ctx_v2_{$sig}_{$unitId}");
+    }
+
     /**
-     * Get cached unit SPPG to avoid multiple remote DB round trips within request.
+     * Get cached unit SPPG to avoid multiple remote DB round trips within & across requests.
      * Akun Superadmin Platform tidak pernah memiliki atau terikat pada Unit SPPG tertentu.
      */
     public function getCachedUnitSppg(): ?UnitSppg
@@ -456,16 +529,67 @@ class User extends Authenticatable implements MustVerifyEmail
         }
 
         $unit = null;
+        $sig = SchemaCache::connectionSignature();
+
         if ($this->unit_sppg_id) {
-            $unit = UnitSppg::with('settingKopDokumen')->find($this->unit_sppg_id);
+            $unitId = (int) $this->unit_sppg_id;
+            $memKey = "{$sig}:{$unitId}";
+
+            if (array_key_exists($memKey, self::$unitContextMemory)) {
+                $unit = self::$unitContextMemory[$memKey];
+            } else {
+                $payload = Cache::remember("unit_sppg_ctx_v2_{$sig}_{$unitId}", 300, function () use ($unitId) {
+                    $found = UnitSppg::with(['settingKopDokumen', 'user'])->find($unitId);
+                    if (!$found) {
+                        return null;
+                    }
+
+                    return [
+                        'unit' => $found->getAttributes(),
+                        'kop' => $found->settingKopDokumen?->getAttributes(),
+                        'user' => $found->user?->getAttributes(),
+                    ];
+                });
+
+                if (is_array($payload) && !empty($payload['unit'])) {
+                    $unit = new UnitSppg();
+                    $unit->setRawAttributes($payload['unit'], true);
+                    $unit->exists = true;
+
+                    if (!empty($payload['kop']) && is_array($payload['kop'])) {
+                        $kop = new SettingKopDokumen();
+                        $kop->setRawAttributes($payload['kop'], true);
+                        $kop->exists = true;
+                        $unit->setRelation('settingKopDokumen', $kop);
+                    } else {
+                        $unit->setRelation('settingKopDokumen', null);
+                    }
+
+                    if (!empty($payload['user']) && is_array($payload['user'])) {
+                        $owner = new self();
+                        $owner->setRawAttributes($payload['user'], true);
+                        $owner->exists = true;
+                        $unit->setRelation('user', $owner);
+                    } else {
+                        $unit->setRelation('user', null);
+                    }
+
+                    self::$unitContextMemory[$memKey] = $unit;
+                }
+            }
         }
+
         if (!$unit) {
-            $unit = $this->ownedUnitSppg()->with('settingKopDokumen')->first();
+            $unit = $this->ownedUnitSppg()->with(['settingKopDokumen', 'user'])->first();
+            if ($unit) {
+                self::$unitContextMemory["{$sig}:{$unit->id}"] = $unit;
+            }
         }
 
         if ($unit) {
             $this->setRelation('unitSppg', $unit);
         }
+
         return $unit;
     }
 }

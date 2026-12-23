@@ -484,7 +484,7 @@ const isImportKasBankOpen = ref(false);
                     <a
                         v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.export ?? true)"
                         :href="route('kas-bank.export-excel')"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-all shadow-2xs"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors shadow-2xs"
                     >
                         <Download class="h-3.5 w-3.5 text-emerald-600" />
                         <span>Export Excel</span>
@@ -493,7 +493,7 @@ const isImportKasBankOpen = ref(false);
                         v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.import ?? true)"
                         type="button"
                         @click="isImportKasBankOpen = true"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
                     >
                         <Upload class="h-3.5 w-3.5" />
                         <span>Import Excel</span>
@@ -503,7 +503,7 @@ const isImportKasBankOpen = ref(false);
                             v-if="!hasRekening"
                             type="button"
                             @click="openTambahModal"
-                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer"
+                            class="inline-flex items-center justify-center gap-2 px-3.5 py-2 flex-1 sm:flex-none rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold transition-colors shadow-xs cursor-pointer"
                         >
                             <Plus class="h-4 w-4" />
                             <span>Tambah Rekening Bank</span>
@@ -512,9 +512,9 @@ const isImportKasBankOpen = ref(false);
                             v-else-if="primaryRekening"
                             type="button"
                             @click="openEditModal(primaryRekening)"
-                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold transition-all shadow-2xs cursor-pointer"
+                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 flex-1 sm:flex-none rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
                         >
-                            <Edit3 class="h-4 w-4 text-primary" />
+                            <Edit3 class="h-3.5 w-3.5 text-primary" />
                             <span>Ubah Rekening Bank</span>
                         </button>
                     </template>
@@ -523,7 +523,7 @@ const isImportKasBankOpen = ref(false);
                         <button
                             type="button"
                             @click="openEditSaldoAwal"
-                            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
                         >
                             <Edit3 class="h-3.5 w-3.5 text-amber-600" />
                             <span>Ubah Saldo Awal</span>
@@ -531,7 +531,7 @@ const isImportKasBankOpen = ref(false);
                         <button
                             type="button"
                             @click="confirmTarikSaldoAwal"
-                            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
                         >
                             <RotateCcw class="h-3.5 w-3.5 text-rose-600" />
                             <span>Tarik / Reset</span>

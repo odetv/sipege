@@ -39,7 +39,7 @@ class TwoFactorAuthTest extends TestCase
 
     public function test_user_can_enable_verify_and_use_recovery_code_for_two_factor_auth(): void
     {
-        $user = User::factory()->superadmin()->create();
+        $user = $this->userFactory()->superadmin()->create();
 
         $prepare = $this->actingAs($user)->postJson(route('profile.two-factor.prepare'), [
             'current_password' => 'password',
@@ -95,7 +95,7 @@ class TwoFactorAuthTest extends TestCase
 
     public function test_two_factor_prepare_returns_indonesian_validation_message_on_wrong_password(): void
     {
-        $user = User::factory()->withUnit()->create();
+        $user = $this->userFactory()->withUnit()->create();
         $user->forceFill([
             'role' => User::ROLE_MEMBER,
             'status_onboarding' => 'selesai',
