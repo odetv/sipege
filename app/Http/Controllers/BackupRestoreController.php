@@ -68,13 +68,19 @@ class BackupRestoreController extends Controller
                 'is_cloud_active' => StorageConfigService::isCloudActive(),
             ];
 
-            $allUnitsSppg = $this->backupService->listAllSppgUnits($isSuperAdmin ? null : $unitSppg?->id);
+            $allUnitsSppg = $this->backupService->listAllSppgUnits(
+                $isSuperAdmin ? null : ($unitSppg?->id ? [$unitSppg->id] : [])
+            );
+
+            $storageUsage = $isSuperAdmin
+                ? $this->fileService->getGlobalStorageUsageSummary()
+                : $this->fileService->getStorageUsageSummary($unitSppg?->id);
 
             return $memoBackup = [
                 'allUnitsSppg' => $allUnitsSppg,
                 'summary' => $summary,
                 'backupHistory' => $backupHistory,
-                'storageUsage' => $this->fileService->getStorageUsageSummary($unitSppg?->id),
+                'storageUsage' => $storageUsage,
                 'activeTasks' => $this->taskService->listRecentTasks($unitSppg?->id, $isSuperAdmin),
             ];
         };
@@ -99,7 +105,9 @@ class BackupRestoreController extends Controller
         $validated = $request->validate([
             'lingkup' => 'required|string|in:full,database,media',
             'format_kompresi' => 'nullable|string|in:zip,tar_gz',
-            'cakupan_unit' => 'nullable|string|in:unit,platform,semua_sppg',
+            'cakupan_unit' => 'nullable|string|in:unit,platform,semua_sppg,pilihan',
+            'unit_sppg_ids' => 'nullable|array',
+            'unit_sppg_ids.*' => 'integer|min:1',
             'gunakan_enkripsi' => 'nullable|boolean',
             'kata_sandi' => 'nullable|string|max:100',
             'catatan' => 'nullable|string|max:500',
@@ -107,10 +115,10 @@ class BackupRestoreController extends Controller
 
         $encrypt = (bool) ($validated['gunakan_enkripsi'] ?? false);
         $password = (string) ($validated['kata_sandi'] ?? '');
-        if ($encrypt && strlen($password) < 4) {
+        if ($encrypt && strlen($password) < 8) {
             return response()->json([
                 'success' => false,
-                'message' => 'Kata sandi enkripsi minimal 4 karakter.',
+                'message' => 'Kata sandi enkripsi minimal 8 karakter.',
             ], 422);
         }
 
@@ -123,9 +131,43 @@ class BackupRestoreController extends Controller
                 'message' => 'Unit SPPG tidak ditemukan untuk melakukan pencadangan.',
             ], 403);
         }
+
         $requestedScope = $validated['cakupan_unit'] ?? ($unit ? 'unit' : 'semua_sppg');
-        $isFullSystem = $isSuperAdmin && (in_array($requestedScope, ['platform', 'semua_sppg'], true) || !$unit);
-        $jabatan = BackupService::resolveUserJabatan($user, $unit?->id);
+        $targetUnitIds = [];
+        $isFullSystem = false;
+
+        if ($isSuperAdmin) {
+            $allKnownUnitIds = array_column($this->backupService->listAllSppgUnits(), 'id');
+            if (empty($allKnownUnitIds)) {
+                $isFullSystem = true;
+            } elseif ($requestedScope === 'pilihan' || array_key_exists('unit_sppg_ids', $validated)) {
+                $requestedIds = array_values(array_unique(array_filter(
+                    array_map('intval', (array) ($validated['unit_sppg_ids'] ?? [])),
+                    fn ($id) => $id > 0
+                )));
+                $selectedIds = array_values(array_intersect($allKnownUnitIds, $requestedIds));
+
+                if (empty($selectedIds)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Pilih minimal 1 Unit SPPG yang akan dicadangkan.',
+                    ], 422);
+                }
+
+                $allUnitsSelected = empty(array_diff($allKnownUnitIds, $selectedIds));
+                $isFullSystem = $allUnitsSelected;
+                $targetUnitIds = $allUnitsSelected ? [] : $selectedIds;
+            } elseif (in_array($requestedScope, ['platform', 'semua_sppg'], true) || !$unit) {
+                $isFullSystem = true;
+            } else {
+                $targetUnitIds = [$unit->id];
+            }
+        } else {
+            $targetUnitIds = [$unit->id];
+        }
+
+        $taskUnitId = (!$isFullSystem && count($targetUnitIds) === 1) ? $targetUnitIds[0] : null;
+        $jabatan = BackupService::resolveUserJabatan($user, $taskUnitId);
         $namaPelaksana = $user?->nama_lengkap ?? $user?->nama ?? 'Administrator SPPG';
 
         $task = $this->taskService->dispatchTask(
@@ -133,7 +175,8 @@ class BackupRestoreController extends Controller
             [
                 'lingkup' => $validated['lingkup'],
                 'format_kompresi' => $validated['format_kompresi'] ?? 'zip',
-                'unit_sppg_id' => $isFullSystem ? null : $unit?->id,
+                'unit_sppg_id' => $taskUnitId,
+                'unit_sppg_ids' => $targetUnitIds,
                 'is_full_system' => $isFullSystem,
                 'gunakan_enkripsi' => $encrypt,
                 'kata_sandi' => $password,
@@ -142,7 +185,7 @@ class BackupRestoreController extends Controller
                 'dibuat_oleh_jabatan' => $jabatan,
                 'user_id' => $user?->id,
             ],
-            $isFullSystem ? null : $unit?->id,
+            $taskUnitId,
             $isSuperAdmin,
             $user?->id
         );
@@ -194,7 +237,8 @@ class BackupRestoreController extends Controller
         string $archiveSha256,
         ?string $sourceUuid,
         string $originalFilename,
-        ?string $password
+        ?string $password,
+        ?string $stagedPath = null
     ): string {
         $token = Str::uuid()->toString();
         Cache::put("backup_restore_validation:{$token}", [
@@ -204,6 +248,7 @@ class BackupRestoreController extends Controller
             'source_uuid' => $sourceUuid,
             'original_filename' => $originalFilename,
             'password_sha256' => hash('sha256', (string) ($password ?? '')),
+            'staged_path' => $stagedPath,
             'validated_at' => now()->toIso8601String(),
         ], now()->addMinutes(self::VALIDATION_TTL_MINUTES));
 
@@ -258,6 +303,8 @@ class BackupRestoreController extends Controller
             'mode' => 'nullable|string|in:dry_run,direct',
             'password' => 'nullable|string|max:100',
             'validation_token' => 'nullable|string|uuid',
+            'target_unit_ids' => 'nullable|array',
+            'target_unit_ids.*' => 'integer|min:1',
         ]);
 
         $file = TenantFile::where('uuid', $uuid)->where('category', 'backup')->firstOrFail();
@@ -318,6 +365,20 @@ class BackupRestoreController extends Controller
             ], 422);
         }
 
+        $targetRestoreUnitIds = null;
+        if ($isSuperAdmin && array_key_exists('target_unit_ids', $validated)) {
+            $targetRestoreUnitIds = array_values(array_unique(array_filter(
+                array_map('intval', (array) $validated['target_unit_ids']),
+                fn ($id) => $id > 0
+            )));
+            if (empty($targetRestoreUnitIds)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pilih minimal 1 Unit SPPG yang akan dipulihkan.',
+                ], 422);
+            }
+        }
+
         $tokenErr = $this->assertAndConsumeValidationToken(
             $validated['validation_token'],
             $user?->id,
@@ -340,6 +401,7 @@ class BackupRestoreController extends Controller
                 'password' => $validated['password'] ?? null,
                 'requester_unit_id' => $unit?->id,
                 'is_super_admin' => $isSuperAdmin,
+                'target_unit_ids' => $targetRestoreUnitIds,
                 'original_filename' => $file->original_name,
                 'dibuat_oleh' => $namaPelaksana,
                 'dibuat_oleh_jabatan' => $jabatan,
@@ -363,16 +425,19 @@ class BackupRestoreController extends Controller
     public function uploadRestore(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'file' => 'required|file|max:512000',
+            'file' => 'required_without:validation_token|nullable|file|max:512000',
             'mode' => 'nullable|string|in:dry_run,direct',
             'password' => 'nullable|string|max:100',
             'validation_token' => 'nullable|string|uuid',
+            'target_unit_ids' => 'nullable|array',
+            'target_unit_ids.*' => 'integer|min:1',
         ]);
 
         $uploaded = $request->file('file');
-        $originalName = $uploaded->getClientOriginalName();
+        $originalName = $uploaded ? $uploaded->getClientOriginalName() : '';
         $lowerName = strtolower($originalName);
-        if (!str_ends_with($lowerName, '.zip') && !str_ends_with($lowerName, '.tar.gz') && !str_ends_with($lowerName, '.tgz') && !str_ends_with($lowerName, '.tar')) {
+
+        if ($uploaded && !str_ends_with($lowerName, '.zip') && !str_ends_with($lowerName, '.tar.gz') && !str_ends_with($lowerName, '.tgz') && !str_ends_with($lowerName, '.tar')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Format berkas tidak didukung. Gunakan arsip resmi SIPEGE berformat .zip atau .tar.gz.',
@@ -391,6 +456,13 @@ class BackupRestoreController extends Controller
         $mode = $validated['mode'] ?? 'dry_run';
 
         if ($mode === 'dry_run') {
+            if (!$uploaded) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pilih berkas arsip cadangan (.zip atau .tar.gz) terlebih dahulu.',
+                ], 422);
+            }
+
             try {
                 $result = $this->backupService->inspectOrRestoreFromArchive(
                     $uploaded->getRealPath(),
@@ -401,13 +473,21 @@ class BackupRestoreController extends Controller
                     $originalName
                 );
 
+                // Simpan arsip tervalidasi sementara agar Langkah 2 tidak perlu mengunggah ulang berkas besar
+                $stageExt = str_ends_with($lowerName, '.tar.gz') ? 'tar.gz' : ($uploaded->getClientOriginalExtension() ?: 'zip');
+                $stagedName = 'restore_staged_' . Str::uuid()->toString() . '.' . $stageExt;
+                $stageDir = $this->taskService->uploadStageDir();
+                $uploaded->move($stageDir, $stagedName);
+                $stagedPath = $stageDir . DIRECTORY_SEPARATOR . $stagedName;
+
                 $validationToken = $this->issueValidationToken(
                     $user?->id,
                     $unit?->id,
                     (string) ($result['archive_sha256'] ?? ''),
                     null,
                     $originalName,
-                    $validated['password'] ?? null
+                    $validated['password'] ?? null,
+                    $stagedPath
                 );
 
                 return response()->json(array_merge([
@@ -428,24 +508,69 @@ class BackupRestoreController extends Controller
             ], 422);
         }
 
-        $uploadedSha256 = hash_file('sha256', $uploaded->getRealPath()) ?: '';
-        $tokenErr = $this->assertAndConsumeValidationToken(
-            $validated['validation_token'],
-            $user?->id,
-            $uploadedSha256,
-            null,
-            $validated['password'] ?? null,
-            true
-        );
-        if ($tokenErr !== null) {
-            return response()->json(['success' => false, 'message' => $tokenErr], 422);
+        $targetRestoreUnitIds = null;
+        if ($isSuperAdmin && array_key_exists('target_unit_ids', $validated)) {
+            $targetRestoreUnitIds = array_values(array_unique(array_filter(
+                array_map('intval', (array) $validated['target_unit_ids']),
+                fn ($id) => $id > 0
+            )));
+            if (empty($targetRestoreUnitIds)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pilih minimal 1 Unit SPPG yang akan dipulihkan.',
+                ], 422);
+            }
         }
 
-        $stageExt = str_ends_with($lowerName, '.tar.gz') ? 'tar.gz' : ($uploaded->getClientOriginalExtension() ?: 'zip');
-        $stagedName = 'restore_upload_' . Str::uuid()->toString() . '.' . $stageExt;
-        $stageDir = $this->taskService->uploadStageDir();
-        $uploaded->move($stageDir, $stagedName);
-        $stagedPath = $stageDir . DIRECTORY_SEPARATOR . $stagedName;
+        $cachedToken = Cache::get("backup_restore_validation:{$validated['validation_token']}");
+        $stagedFromToken = is_array($cachedToken) ? ($cachedToken['staged_path'] ?? null) : null;
+        $cachedOriginalName = is_array($cachedToken) ? ($cachedToken['original_filename'] ?? null) : null;
+
+        if ($uploaded) {
+            $uploadedSha256 = hash_file('sha256', $uploaded->getRealPath()) ?: '';
+            $tokenErr = $this->assertAndConsumeValidationToken(
+                $validated['validation_token'],
+                $user?->id,
+                $uploadedSha256,
+                null,
+                $validated['password'] ?? null,
+                true
+            );
+            if ($tokenErr !== null) {
+                return response()->json(['success' => false, 'message' => $tokenErr], 422);
+            }
+
+            $stageExt = str_ends_with($lowerName, '.tar.gz') ? 'tar.gz' : ($uploaded->getClientOriginalExtension() ?: 'zip');
+            $stagedName = 'restore_upload_' . Str::uuid()->toString() . '.' . $stageExt;
+            $stageDir = $this->taskService->uploadStageDir();
+            $uploaded->move($stageDir, $stagedName);
+            $stagedPath = $stageDir . DIRECTORY_SEPARATOR . $stagedName;
+
+            if (is_string($stagedFromToken) && $stagedFromToken !== $stagedPath && is_file($stagedFromToken)) {
+                @unlink($stagedFromToken);
+            }
+        } elseif (is_string($stagedFromToken) && is_file($stagedFromToken)) {
+            $stagedSha256 = hash_file('sha256', $stagedFromToken) ?: '';
+            $tokenErr = $this->assertAndConsumeValidationToken(
+                $validated['validation_token'],
+                $user?->id,
+                $stagedSha256,
+                null,
+                $validated['password'] ?? null,
+                true
+            );
+            if ($tokenErr !== null) {
+                return response()->json(['success' => false, 'message' => $tokenErr], 422);
+            }
+
+            $stagedPath = $stagedFromToken;
+            $originalName = $cachedOriginalName ?: basename($stagedFromToken);
+        } else {
+            return response()->json([
+                'success' => false,
+                'message' => 'Berkas arsip tidak ditemukan atau sesi validasi telah kedaluwarsa. Harap unggah dan validasi ulang berkas arsip.',
+            ], 422);
+        }
 
         $jabatan = BackupService::resolveUserJabatan($user, $unit?->id);
         $namaPelaksana = $user?->nama_lengkap ?? $user?->nama ?? 'Administrator SPPG';
@@ -458,6 +583,7 @@ class BackupRestoreController extends Controller
                 'password' => $validated['password'] ?? null,
                 'requester_unit_id' => $unit?->id,
                 'is_super_admin' => $isSuperAdmin,
+                'target_unit_ids' => $targetRestoreUnitIds,
                 'original_filename' => $originalName,
                 'dibuat_oleh' => $namaPelaksana,
                 'dibuat_oleh_jabatan' => $jabatan,
@@ -504,7 +630,7 @@ class BackupRestoreController extends Controller
         $unit = $user?->getCachedUnitSppg();
         $isSuperAdmin = $user?->isSuperAdmin() ?? false;
 
-        if (!$isSuperAdmin && (!$unit || ($task['unit_sppg_id'] ?? null) === null || (int) $task['unit_sppg_id'] !== (int) $unit->id)) {
+        if (!$isSuperAdmin && (!empty($task['is_super_admin']) || !$unit || ($task['unit_sppg_id'] ?? null) === null || (int) $task['unit_sppg_id'] !== (int) $unit->id)) {
             return response()->json(['success' => false, 'message' => 'Akses ditolak.'], 403);
         }
 

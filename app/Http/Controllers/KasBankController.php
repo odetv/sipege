@@ -4,11 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\KeuanganSaldoAwal;
 use App\Models\RekeningBank;
+use App\Services\KasBankExcelService;
+use App\Support\MasterExcelHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KasBankController extends Controller
 {
@@ -224,6 +229,71 @@ class KasBankController extends Controller
     public function saldoAwal(Request $request): Response
     {
         return $this->renderUnifiedKasBank($request, 'saldo-awal');
+    }
+
+    public function downloadTemplate(Request $request, KasBankExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        return MasterExcelHelper::streamSpreadsheet(
+            $excelService->buildTemplateSpreadsheet($unitSppg),
+            'Template_Import_Kas_Bank_SIPEGE.xlsx'
+        );
+    }
+
+    public function exportExcel(Request $request, KasBankExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $rekeningList = RekeningBank::where('unit_sppg_id', $unitSppg->id)
+            ->orderByDesc('is_utama')
+            ->orderByDesc('id')
+            ->get();
+        $saldoAwal = KeuanganSaldoAwal::where('unit_sppg_id', $unitSppg->id)->first();
+
+        $slug = Str::slug($unitSppg->nama ?: 'sppg', '_');
+        $dateSuffix = Carbon::now('Asia/Makassar')->format('Y-m-d');
+
+        return MasterExcelHelper::streamSpreadsheet(
+            $excelService->buildExportSpreadsheet($rekeningList, $saldoAwal, $unitSppg),
+            "Data_Kas_Bank_{$slug}_{$dateSuffix}.xlsx"
+        );
+    }
+
+    public function importExcel(Request $request, KasBankExcelService $excelService): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
+            'mode' => ['nullable', 'string', 'in:upsert,create_only'],
+        ]);
+
+        try {
+            $res = $excelService->importFromPath(
+                $request->file('file')->getRealPath(),
+                $unitSppg->id,
+                $user->id,
+                $validated['mode'] ?? 'upsert'
+            );
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with(
+            'success',
+            "Import Kas & Bank selesai: {$res['rekening_created']} rekening ditambahkan, {$res['rekening_updated']} rekening diperbarui" . ($res['saldo_updated'] ? ', saldo awal disinkronkan.' : '.')
+        );
     }
 }
 

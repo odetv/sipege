@@ -8,6 +8,7 @@ import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
 import CardDescription from "@/Components/ui/CardDescription.vue";
 import CardContent from "@/Components/ui/CardContent.vue";
+import DataMasterExcelModal from "@/Components/DataMasterExcelModal.vue";
 import {
     Users,
     Plus,
@@ -22,6 +23,8 @@ import {
     Baby,
     Heart,
     HeartHandshake,
+    Download,
+    Upload,
 } from "lucide-vue-next";
 
 // Partials
@@ -532,6 +535,7 @@ function executeDelete() {
         },
     );
 }
+const isImportKpmOpen = ref(false);
 </script>
 
 <template>
@@ -619,10 +623,28 @@ function executeDelete() {
                         </CardDescription>
                     </div>
 
-                    <div v-if="!asOfDate" class="shrink-0 w-full sm:w-auto pl-10.5 sm:pl-0">
+                    <div class="shrink-0 w-full sm:w-auto pl-10.5 sm:pl-0 flex items-center gap-2 flex-wrap">
+                        <a
+                            v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.export ?? true)"
+                            :href="route('penerima-manfaat.export-excel', asOfDate ? { tanggal: asOfDate } : {})"
+                            class="inline-flex items-center justify-center gap-1.5 h-10 px-3 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-colors"
+                        >
+                            <Download class="h-3.5 w-3.5 text-emerald-600" />
+                            <span>Export Excel</span>
+                        </a>
+                        <button
+                            v-if="!asOfDate && ($page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.import ?? true))"
+                            type="button"
+                            @click="isImportKpmOpen = true"
+                            class="inline-flex items-center justify-center gap-1.5 h-10 px-3 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 shadow-2xs transition-colors cursor-pointer"
+                        >
+                            <Upload class="h-3.5 w-3.5" />
+                            <span>Import Excel</span>
+                        </button>
                         <Link
+                            v-if="!asOfDate"
                             :href="route('penerima-manfaat.create')"
-                            class="inline-flex items-center justify-center gap-2 h-10 px-4 w-full sm:w-auto text-xs font-semibold rounded-lg bg-primary hover:bg-primary/90 text-white shadow-xs transition-colors cursor-pointer"
+                            class="inline-flex items-center justify-center gap-2 h-10 px-4 flex-1 sm:flex-none text-xs font-semibold rounded-lg bg-primary hover:bg-primary/90 text-white shadow-xs transition-colors cursor-pointer"
                         >
                             <Plus class="h-4 w-4 stroke-[3]" />
                             <span>Tambah Kelompok</span>
@@ -685,6 +707,21 @@ function executeDelete() {
             :subtitle="historyModalTarget?.nama_kelompok || ''"
             :histories="historyModalTarget?.histories || []"
             @close="historyModalTarget = null"
+        />
+
+        <DataMasterExcelModal
+            :show="isImportKpmOpen"
+            title="Import &amp; Sinkronisasi Daftar KPM"
+            subtitle="Mendukung profil KPM (30 kolom lengkap) beserta Sheet Rincian Sub Kategori &amp; porsi."
+            :template-url="route('penerima-manfaat.template-excel')"
+            :import-url="route('penerima-manfaat.import-excel')"
+            :supports-history="true"
+            :notes="[
+                'Sheet 1 (Daftar KPM) berisi identitas satuan, kontak Kepala/PIC, wilayah, koordinat GPS &amp; alergi.',
+                'Sheet 2 (Rincian Sub Kategori) opsional; jika diisi akan otomatis menghitung ulang total penerima &amp; porsi.',
+                'Kunci Upsert berdasarkan Nama Kelompok / Satuan.'
+            ]"
+            @close="isImportKpmOpen = false"
         />
     </AppLayout>
 </template>

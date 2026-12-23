@@ -31,9 +31,23 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
 
-        $request->session()->regenerate();
-
         $user = $request->user();
+        if ($user && method_exists($user, 'hasTwoFactorEnabled') && $user->hasTwoFactorEnabled()) {
+            $remember = $request->boolean('remember');
+            $userId = $user->id;
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            $request->session()->put([
+                'two_factor.login.id' => $userId,
+                'two_factor.login.remember' => $remember,
+                'two_factor.login.expires_at' => time() + 600,
+            ]);
+
+            return redirect(route('two-factor.login', [], false));
+        }
+
+        $request->session()->regenerate();
         if ($user && !$user->isSuperAdmin()) {
             if (!$user->isActiveAccount()) {
                 return redirect()->route('account.deactivated');

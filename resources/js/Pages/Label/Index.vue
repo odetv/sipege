@@ -34,12 +34,12 @@ const props = defineProps({
 
 <template>
     <AppLayout
-        title="Label"
+        title="Label Kemasan"
         subtitle="Generator Resmi & Cetak Label Kemasan Box Makanan SPPG Badan Gizi Nasional"
         :user="user"
         :unit-sppg="unitSppg"
     >
-        <Head title="Label - SIPEGE" />
+        <Head title="Label Kemasan - SIPEGE" />
 
         <Deferred :data="['kelompokList', 'workOrders', 'initialActiveWo', 'periodes']">
             <template #fallback>

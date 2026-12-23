@@ -89,10 +89,12 @@ class SecurityAuthAndAdminHardeningTest extends TestCase
             ->assertStatus(200);
     }
 
-    public function test_tenant_admin_cannot_approve_billing_escalate_roles_or_modify_other_tenants(): void
+    public function test_tenant_admin_cannot_access_pengguna_or_platform_routes(): void
     {
         [$adminA, $unitA] = $this->createUserWithUnit(User::ROLE_ADMINISTRATOR);
         [$adminB, $unitB] = $this->createUserWithUnit(User::ROLE_ADMINISTRATOR);
+        [$superAdmin] = $this->createUserWithUnit(User::ROLE_SUPERADMIN);
+        $this->assertNull($superAdmin->getCachedUnitSppg());
 
         $staffA = User::factory()->create(['unit_sppg_id' => $unitA->id]);
         $staffA->forceFill([
@@ -102,62 +104,56 @@ class SecurityAuthAndAdminHardeningTest extends TestCase
             'email_verified_at' => null,
         ])->save();
 
-        $staffB = User::factory()->create(['unit_sppg_id' => $unitB->id]);
-        $staffB->forceFill([
-            'role' => User::ROLE_MEMBER,
-            'is_active' => true,
-            'status_pembayaran' => 'lunas',
-        ])->save();
-
-        // Tenant admin cannot approve/reject subscriptions or manually verify emails
+        // Pengguna & Pengaturan Platform (Hak Akses, SPPG, Layanan, Paket Langganan) hanya untuk Superadmin
         $this->actingAs($adminA)
-            ->post(route('admin.pengguna.approve-subscription', $staffA->id))
+            ->get(route('admin.pengguna.index'))
+            ->assertRedirect(route('dashboard'));
+
+        $this->actingAs($adminA)
+            ->getJson(route('admin.pengguna.index'))
             ->assertStatus(403);
 
         $this->actingAs($adminA)
-            ->post(route('admin.pengguna.reject-subscription', $staffA->id))
+            ->postJson(route('admin.pengguna.approve-subscription', $staffA->id))
             ->assertStatus(403);
 
         $this->actingAs($adminA)
-            ->post(route('admin.pengguna.verify-email', $staffA->id))
+            ->postJson(route('admin.pengguna.reject-subscription', $staffA->id))
             ->assertStatus(403);
 
-        // Tenant admin cannot escalate role to administrator/superadmin or change billing fields
-        $originalEnd = $staffA->tgl_berakhir_langganan?->toDateString();
+        $this->actingAs($adminA)
+            ->postJson(route('admin.pengguna.verify-email', $staffA->id))
+            ->assertStatus(403);
+
         $this->actingAs($adminA)
             ->putJson(route('admin.pengguna.update-role', $staffA->id), [
-                'role' => 'administrator',
-                'status_pembayaran' => 'lunas',
-                'paket_langganan' => 'pro',
-                'tgl_berakhir_langganan' => now()->addYears(5)->toDateString(),
+                'role' => User::ROLE_MEMBER,
+                'jabatan' => Petugas::JABATAN_PENGAWAS_GIZI,
             ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('role');
+            ->assertStatus(403);
+
+        $this->actingAs($adminA)
+            ->patchJson(route('admin.pengguna.toggle-status', $adminB->id), ['is_active' => false])
+            ->assertStatus(403);
+
+        $this->actingAs($adminA)
+            ->deleteJson(route('admin.pengguna.destroy', $staffA->id))
+            ->assertStatus(403);
 
         $this->assertSame(User::ROLE_MEMBER, $staffA->fresh()->role);
         $this->assertSame('menunggu_pembayaran', $staffA->fresh()->status_pembayaran);
-        $this->assertSame($originalEnd, $staffA->fresh()->tgl_berakhir_langganan?->toDateString());
 
-        // Tenant admin cannot modify user in Tenant B or another administrator
-        $this->actingAs($adminA)
-            ->put(route('admin.pengguna.update-role', $staffB->id), ['role' => 'staf_gizi'])
-            ->assertStatus(403);
-
-        $this->actingAs($adminA)
-            ->patch(route('admin.pengguna.toggle-status', $adminB->id))
-            ->assertStatus(403);
-
-        $this->actingAs($adminA)
-            ->delete(route('admin.pengguna.destroy', $staffB->id))
-            ->assertStatus(403);
-
-        // Tenant admin CAN update allowed staff role in same unit without altering billing
-        $this->actingAs($adminA)
-            ->put(route('admin.pengguna.update-role', $staffA->id), ['role' => 'staf_gizi'])
+        // Superadmin dapat mengakses & memperbarui role dan jabatan staf melalui Pengguna tanpa memiliki SPPG
+        $this->actingAs($superAdmin)
+            ->put(route('admin.pengguna.update-role', $staffA->id), [
+                'role' => User::ROLE_MEMBER,
+                'jabatan' => Petugas::JABATAN_PENGAWAS_GIZI,
+            ])
             ->assertRedirect();
 
-        $this->assertSame(User::ROLE_STAF_GIZI, $staffA->fresh()->role);
-        $this->assertSame('menunggu_pembayaran', $staffA->fresh()->status_pembayaran);
+        $this->assertSame(User::ROLE_MEMBER, $staffA->fresh()->role);
+        $this->assertSame(Petugas::JABATAN_PENGAWAS_GIZI, $staffA->fresh()->jabatan);
+        $this->assertSame('lunas', $staffA->fresh()->status_pembayaran);
     }
 
     public function test_superadmin_subscription_approval_requires_proof_for_paid_plan_and_prevents_double_trial(): void
@@ -282,7 +278,8 @@ class SecurityAuthAndAdminHardeningTest extends TestCase
             ->assertRedirect();
 
         $invitedUser = User::where('email', 'gizi.uji@sipege.test')->firstOrFail();
-        $this->assertSame(User::ROLE_STAF_GIZI, $invitedUser->role);
+        $this->assertSame(User::ROLE_MEMBER, $invitedUser->role);
+        $this->assertSame(Petugas::JABATAN_PENGAWAS_GIZI, $invitedUser->jabatan);
         $this->assertTrue($invitedUser->pending_password_setup);
         $this->assertNotNull($invitedUser->password_setup_token);
         $this->assertNotNull($invitedUser->password_setup_expires_at);

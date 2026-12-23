@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from "vue";
 import { Head, useForm, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import PeriodeCalendarPicker from "@/Components/PeriodeCalendarPicker.vue";
+import DataMasterExcelModal from "@/Components/DataMasterExcelModal.vue";
 import {
     CalendarRange,
     Plus,
@@ -26,6 +27,8 @@ import {
     Check,
     HelpCircle,
     Info,
+    Download,
+    Upload,
 } from "lucide-vue-next";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -34,6 +37,15 @@ const props = defineProps({
     summary:  { type: Object, default: () => ({}) },
     unitSppg: { type: Object, default: null },
 });
+
+const isImportPeriodeOpen = ref(false);
+const periodePage = usePage();
+const canExportPeriode = computed(() =>
+    Boolean(periodePage.props.auth?.isSuperAdmin) || Boolean(periodePage.props.auth?.permissions?.data_master?.actions?.export ?? true)
+);
+const canImportPeriode = computed(() =>
+    Boolean(periodePage.props.auth?.isSuperAdmin) || Boolean(periodePage.props.auth?.permissions?.data_master?.actions?.import ?? true)
+);
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const bulanId = [
@@ -412,6 +424,23 @@ function doDelete() {
                 </p>
             </div>
             <div class="flex items-center gap-2.5 flex-wrap">
+                <a
+                    v-if="canExportPeriode"
+                    :href="route('periode.export-excel')"
+                    class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-3 py-2.5 text-xs sm:text-sm font-semibold shadow-2xs transition-colors"
+                >
+                    <Download class="h-4 w-4 text-emerald-600" />
+                    <span>Export Excel</span>
+                </a>
+                <button
+                    v-if="canImportPeriode"
+                    type="button"
+                    @click="isImportPeriodeOpen = true"
+                    class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-2.5 text-xs sm:text-sm font-semibold shadow-2xs transition-colors cursor-pointer"
+                >
+                    <Upload class="h-4 w-4" />
+                    <span>Import Excel</span>
+                </button>
                 <!-- Tombol Penyesuaian Periode Lampau -->
                 <button
                     type="button"
@@ -1104,5 +1133,18 @@ function doDelete() {
                 </div>
             </div>
         </Teleport>
+
+        <DataMasterExcelModal
+            :show="isImportPeriodeOpen"
+            title="Import &amp; Sinkronisasi Data Periode"
+            subtitle="Unggah daftar periode operasional lengkap (nomor periode, tanggal mulai/selesai, status penyesuaian &amp; visibilitas)."
+            :template-url="route('periode.template-excel')"
+            :import-url="route('periode.import-excel')"
+            :notes="[
+                'Nomor Periode menjadi kunci sinkronisasi (Upsert) pada Unit SPPG ini.',
+                'Format Tanggal Mulai &amp; Selesai wajib YYYY-MM-DD dan Tanggal Selesai >= Tanggal Mulai.'
+            ]"
+            @close="isImportPeriodeOpen = false"
+        />
     </AppLayout>
 </template>

@@ -56,7 +56,7 @@ const submit = () => {
         showTermsModal.value = true;
         return;
     }
-    form.post(route("register"), {
+    form.post(route("register", undefined, false), {
         onFinish: () => form.reset("password", "password_confirmation"),
     });
 };
@@ -76,7 +76,7 @@ onUnmounted(() => document.removeEventListener("keydown", handleEscape));
     <Head title="Daftar" />
 
     <div
-        class="min-h-screen bg-[#f8fafc] flex flex-col justify-center items-center p-4 sm:p-6"
+        class="min-h-screen min-h-[100dvh] w-full overflow-x-clip bg-[#f8fafc] flex flex-col justify-center items-center p-4 sm:p-6"
     >
         <div class="relative w-full max-w-[460px]">
             <div
@@ -119,7 +119,6 @@ onUnmounted(() => document.removeEventListener("keydown", handleEscape));
                                 v-model="form.nama"
                                 type="text"
                                 required
-                                autofocus
                                 autocomplete="name"
                                 placeholder="Nama lengkap sesuai KTP"
                                 class="w-full h-11 pl-10 pr-4 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 placeholder-slate-600 focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 focus:bg-white transition-colors"
@@ -316,7 +315,7 @@ onUnmounted(() => document.removeEventListener("keydown", handleEscape));
                     <p class="text-xs text-slate-600">
                         Sudah memiliki akun?
                         <Link
-                            :href="route('login')"
+                            :href="route('login', undefined, false)"
                             class="font-bold text-blue-700 hover:underline ml-1"
                         >
                             Masuk

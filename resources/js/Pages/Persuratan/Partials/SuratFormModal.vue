@@ -3,6 +3,7 @@ import { ref, computed, watch } from "vue";
 import axios from "axios";
 import { router } from "@inertiajs/vue3";
 import { useToast } from "@/Services/toast";
+import { escapeHtml } from "@/Services/htmlSanitizer";
 import RichSuratEditor from "@/Components/RichSuratEditor.vue";
 import {
     X,
@@ -283,7 +284,7 @@ function insertPetugasToEditor() {
     );
     if (!p) return;
     richEditorRef.value.insertHtmlSnippet(
-        `<p><strong>${p.nama}</strong> (${p.jabatan || "Petugas SPPG"})${p.no_telp ? ` - Telp: ${p.no_telp}` : ""}</p>`,
+        `<p><strong>${escapeHtml(p.nama)}</strong> (${escapeHtml(p.jabatan || "Petugas SPPG")})${p.no_telp ? ` - Telp: ${escapeHtml(p.no_telp)}` : ""}</p>`,
     );
     selectedInsertPetugasId.value = "";
 }

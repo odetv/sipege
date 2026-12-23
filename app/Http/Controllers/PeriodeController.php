@@ -4,11 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Periode;
 use App\Models\UnitSppg;
+use App\Services\PeriodeExcelService;
+use App\Support\MasterExcelHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PeriodeController extends Controller
 {
@@ -111,7 +115,7 @@ class PeriodeController extends Controller
         if ($overlap) {
             return back()->withErrors([
                 'tanggal_mulai' => "Rentang tanggal bertabrakan dengan Periode {$overlap->nomor_periode} (" .
-                    $overlap->tanggal_mulai->format('d/m/Y') . " – " . $overlap->tanggal_selesai->format('d/m/Y') . ").",
+                    \App\Support\WitaDateFormatter::date($overlap->tanggal_mulai) . " – " . \App\Support\WitaDateFormatter::date($overlap->tanggal_selesai) . ").",
             ]);
         }
 
@@ -161,7 +165,7 @@ class PeriodeController extends Controller
         if ($overlap) {
             return back()->withErrors([
                 'tanggal_mulai' => "Rentang tanggal bertabrakan dengan Periode {$overlap->nomor_periode} (" .
-                    $overlap->tanggal_mulai->format('d/m/Y') . " – " . $overlap->tanggal_selesai->format('d/m/Y') . ").",
+                    \App\Support\WitaDateFormatter::date($overlap->tanggal_mulai) . " – " . \App\Support\WitaDateFormatter::date($overlap->tanggal_selesai) . ").",
             ]);
         }
 
@@ -244,7 +248,7 @@ class PeriodeController extends Controller
         if ($overlap) {
             return back()->withErrors([
                 'tanggal_mulai' => "Rentang tanggal bertabrakan dengan Periode {$overlap->nomor_periode} (" .
-                    $overlap->tanggal_mulai->format('d/m/Y') . " – " . $overlap->tanggal_selesai->format('d/m/Y') . ").",
+                    \App\Support\WitaDateFormatter::date($overlap->tanggal_mulai) . " – " . \App\Support\WitaDateFormatter::date($overlap->tanggal_selesai) . ").",
             ]);
         }
 
@@ -276,7 +280,7 @@ class PeriodeController extends Controller
         }
 
         $statusList = $tampilkanDiList ? 'dimunculkan di daftar pilihan periode' : 'disembunyikan dari daftar pilihan periode';
-        return back()->with('success', "Penyesuaian Periode {$nomorPeriode} ({$tglMulai->format('d/m/Y')} – {$tglSelesai->format('d/m/Y')}) berhasil disimpan dan {$statusList}. Periode normal lainnya tetap terjaga normal.");
+        return back()->with('success', "Penyesuaian Periode {$nomorPeriode} (" . \App\Support\WitaDateFormatter::date($tglMulai) . " – " . \App\Support\WitaDateFormatter::date($tglSelesai) . ") berhasil disimpan dan {$statusList}. Periode normal lainnya tetap terjaga normal.");
     }
 
     /**
@@ -296,5 +300,66 @@ class PeriodeController extends Controller
 
         $status = $newStatus ? 'dimunculkan di' : 'disembunyikan dari';
         return back()->with('success', "Periode {$periode->nomor_periode} sekarang {$status} list pilihan periode.");
+    }
+
+    public function downloadTemplate(Request $request, PeriodeExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        return MasterExcelHelper::streamSpreadsheet(
+            $excelService->buildTemplateSpreadsheet($unitSppg),
+            'Template_Import_Periode_SIPEGE.xlsx'
+        );
+    }
+
+    public function exportExcel(Request $request, PeriodeExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $periodes = Periode::where('unit_sppg_id', $unitSppg->id)
+            ->orderBy('nomor_periode', 'asc')
+            ->get();
+
+        $slug = Str::slug($unitSppg->nama ?: 'sppg', '_');
+        $dateSuffix = Carbon::now('Asia/Makassar')->format('Y-m-d');
+
+        return MasterExcelHelper::streamSpreadsheet(
+            $excelService->buildExportSpreadsheet($periodes, $unitSppg),
+            "Data_Periode_{$slug}_{$dateSuffix}.xlsx"
+        );
+    }
+
+    public function importExcel(Request $request, PeriodeExcelService $excelService): RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
+            'mode' => ['nullable', 'string', 'in:upsert,create_only'],
+        ]);
+
+        try {
+            $res = $excelService->importFromPath(
+                $request->file('file')->getRealPath(),
+                $unitSppg->id,
+                $validated['mode'] ?? 'upsert'
+            );
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with(
+            'success',
+            "Import Data Periode selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
+        );
     }
 }

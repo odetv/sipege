@@ -173,13 +173,13 @@ function escapeKopHtml(value) {
 function isSafeLogoSrc(url) {
     if (typeof url !== 'string') return false;
     const trimmed = url.trim();
-    if (!trimmed) return false;
+    if (!trimmed || /[\s"'<>]/.test(trimmed)) return false;
     return (
-        /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(trimmed) ||
+        /^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(trimmed) ||
         trimmed.startsWith('/files/') ||
         trimmed.startsWith('/aset-digital/') ||
         trimmed.startsWith('/images/logo/') ||
-        /^https?:\/\//i.test(trimmed)
+        /^https?:\/\/[^\s"'<>]+$/i.test(trimmed)
     );
 }
 
@@ -218,8 +218,8 @@ export function generateKopHtml(customConfig = null, options = {}) {
 
     const resolvedKiri = getResolvedLogoUrl('kop_kiri');
     const resolvedKanan = getResolvedLogoUrl('kop_kanan');
-    const logoKiriUrl = isSafeLogoSrc(resolvedKiri) ? resolvedKiri : getPlaceholderLogoSvgDataUrl('kop_kiri');
-    const logoKananUrl = isSafeLogoSrc(resolvedKanan) ? resolvedKanan : getPlaceholderLogoSvgDataUrl('kop_kanan');
+    const logoKiriUrl = escapeKopHtml(isSafeLogoSrc(resolvedKiri) ? resolvedKiri : getPlaceholderLogoSvgDataUrl('kop_kiri'));
+    const logoKananUrl = escapeKopHtml(isSafeLogoSrc(resolvedKanan) ? resolvedKanan : getPlaceholderLogoSvgDataUrl('kop_kanan'));
     const layout = config.layout_logo || 'dual';
     const hasRightLogo = layout === 'dual' && Boolean(logoKananUrl);
 

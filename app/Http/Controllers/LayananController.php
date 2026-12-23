@@ -61,7 +61,7 @@ class LayananController extends Controller
                 'model' => $cfg->model,
                 'is_active' => (bool) $cfg->is_active,
                 'status_koneksi' => $cfg->status_koneksi,
-                'last_tested_at' => $cfg->last_tested_at?->format('d/m/Y H:i'),
+                'last_tested_at' => \App\Support\WitaDateFormatter::dateTime($cfg->last_tested_at),
                 'pesan_koneksi' => $cfg->pesan_koneksi,
                 'usage' => AiResiduService::getUsageStatsForProvider($cfg->provider, $cfg),
             ];
@@ -128,8 +128,9 @@ class LayananController extends Controller
                 }
             }
         } catch (\Throwable $e) {
+            Log::warning('Cek metadata koneksi database gagal: ' . $e->getMessage());
             $dbStatus = 'gagal';
-            $dbVersion = 'Error: ' . $e->getMessage();
+            $dbVersion = 'Tidak terhubung';
         }
 
         // Masking username database
@@ -147,14 +148,15 @@ class LayananController extends Controller
         $isCurrentLocal = in_array(strtolower($currentEnvHost), ['127.0.0.1', 'localhost', '::1', 'db']);
 
         $cloudConfig = $savedDbConfig['cloud'] ?? [
-            'driver' => env('DB_CONNECTION', 'pgsql'),
-            'host' => env('DB_HOST', 'aws-0-ap-southeast-1.pooler.supabase.com'),
-            'port' => (int) env('DB_PORT', 6543),
-            'database' => env('DB_DATABASE', 'postgres'),
-            'username' => env('DB_USERNAME', ''),
-            'password' => env('DB_PASSWORD', ''),
-            'sslmode' => env('DB_SSLMODE', 'prefer'),
+            'driver' => $dbDefault,
+            'host' => (string) ($dbConfig['host'] ?? ''),
+            'port' => (int) ($dbConfig['port'] ?? 6543),
+            'database' => (string) ($dbConfig['database'] ?? 'postgres'),
+            'username' => (string) ($dbConfig['username'] ?? ''),
+            'password' => (string) ($dbConfig['password'] ?? ''),
+            'sslmode' => (string) ($dbConfig['sslmode'] ?? 'prefer'),
         ];
+        $cloudConfig['password'] = DatabaseConfigService::decryptSecret((string) ($cloudConfig['password'] ?? ''));
 
         $localConfig = $savedDbConfig['local'] ?? [
             'driver' => 'pgsql',
@@ -165,16 +167,9 @@ class LayananController extends Controller
             'password' => '',
             'sslmode' => 'prefer',
         ];
+        $localConfig['password'] = DatabaseConfigService::decryptSecret((string) ($localConfig['password'] ?? ''));
 
         $activeTarget = $savedDbConfig['active_target'] ?? ($isCurrentLocal ? 'local' : 'cloud');
-
-        if (!file_exists($dbConfigFile)) {
-            @file_put_contents($dbConfigFile, json_encode([
-                'active_target' => $activeTarget,
-                'cloud' => $cloudConfig,
-                'local' => $localConfig,
-            ], JSON_PRETTY_PRINT));
-        }
 
         $driverLabel = $activeTarget === 'cloud'
             ? 'PostgreSQL (Supabase Cloud)'
@@ -325,7 +320,7 @@ class LayananController extends Controller
             ],
             'status_koneksi' => $dbStorage?->status_koneksi ?? 'belum_dites',
             'pesan_koneksi' => $dbStorage?->pesan_koneksi ?? null,
-            'last_tested_at' => $dbStorage?->last_tested_at?->format('d/m/Y H:i'),
+            'last_tested_at' => \App\Support\WitaDateFormatter::dateTime($dbStorage?->last_tested_at),
             // Info lokal
             'default_disk' => config('filesystems.default', 'local'),
             'is_app_writable' => is_writable($storageAppPath),
@@ -400,7 +395,7 @@ class LayananController extends Controller
             ],
             'status_koneksi' => $dbMail?->status_koneksi ?? 'belum_dites',
             'pesan_koneksi' => $dbMail?->pesan_koneksi ?? null,
-            'last_tested_at' => $dbMail?->last_tested_at?->format('d/m/Y H:i'),
+            'last_tested_at' => \App\Support\WitaDateFormatter::dateTime($dbMail?->last_tested_at),
             'templates' => MailConfigService::getTemplates(),
             // Fallback config env
             'queue_connection' => config('queue.default', 'sync'),
@@ -425,7 +420,7 @@ class LayananController extends Controller
             'has_client_secret' => !empty($fsConfig['client_secret']),
             'status_koneksi' => $dbFatsecret?->status_koneksi ?? 'belum_dites',
             'pesan_koneksi' => $dbFatsecret?->pesan_koneksi ?? null,
-            'last_tested_at' => $dbFatsecret?->last_tested_at?->format('d/m/Y H:i'),
+            'last_tested_at' => \App\Support\WitaDateFormatter::dateTime($dbFatsecret?->last_tested_at),
             'local_catalog_count' => $fsCatalogCount,
         ];
 
@@ -468,6 +463,14 @@ class LayananController extends Controller
         $endpoint = trim((string) ($validated['endpoint'] ?? ''));
         if (empty($endpoint) && !empty($accountId)) {
             $endpoint = "https://{$accountId}.r2.cloudflarestorage.com";
+        }
+
+        if ($driver === 'cloud') {
+            try {
+                self::assertSafeNetworkTarget($endpoint, false, true);
+            } catch (\InvalidArgumentException $e) {
+                return back()->withErrors(['endpoint' => $e->getMessage()]);
+            }
         }
 
         $configData = [
@@ -596,7 +599,7 @@ class LayananController extends Controller
                     'status' => 'terhubung',
                     'duration_ms' => $duration,
                     'message' => "Koneksi Cloudflare R2 berhasil! Operasi tulis, baca, dan hapus berkas selesai dalam {$duration} ms.",
-                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                    'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
                 ]);
             } catch (\Throwable $e) {
                 $errMsg = $e->getMessage();
@@ -616,8 +619,8 @@ class LayananController extends Controller
                     'success' => false,
                     'status' => 'gagal',
                     'duration_ms' => 0,
-                    'message' => "Gagal terhubung ke Cloudflare R2: {$errMsg}",
-                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                    'message' => 'Gagal terhubung ke Cloudflare R2. Periksa kredensial, endpoint, dan izin bucket Anda.',
+                    'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
                 ], 500);
             }
         }
@@ -653,15 +656,16 @@ class LayananController extends Controller
                 'status' => 'terhubung',
                 'duration_ms' => $duration,
                 'message' => "Uji operasi baca/tulis disk lokal berhasil dalam {$duration} ms.",
-                'tested_at' => now()->format('d/m/Y H:i:s'),
+                'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
             ]);
         } catch (\Throwable $e) {
+            Log::warning('Test disk lokal error: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'status' => 'gagal',
                 'duration_ms' => 0,
-                'message' => 'Gagal melakukan uji disk lokal: ' . $e->getMessage(),
-                'tested_at' => now()->format('d/m/Y H:i:s'),
+                'message' => 'Gagal melakukan uji baca/tulis disk lokal.',
+                'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
             ], 500);
         }
     }
@@ -696,11 +700,18 @@ class LayananController extends Controller
         $fromAddress = trim((string) ($validated['from_address'] ?? '')) ?: $username;
         $fromName = trim((string) ($validated['from_name'] ?? 'SIPEGE SPPG')) ?: 'SIPEGE SPPG';
 
-        if ($driver === 'smtp' && ($username === '' || $password === '')) {
-            return back()->withErrors([
-                'username' => $username === '' ? 'Alamat email akun SMTP wajib diisi.' : null,
-                'password' => $password === '' ? 'Sandi Aplikasi SMTP wajib diisi.' : null,
-            ]);
+        if ($driver === 'smtp') {
+            try {
+                self::assertSafeNetworkTarget($host, false, false);
+            } catch (\InvalidArgumentException $e) {
+                return back()->withErrors(['host' => $e->getMessage()]);
+            }
+            if ($username === '' || $password === '') {
+                return back()->withErrors([
+                    'username' => $username === '' ? 'Alamat email akun SMTP wajib diisi.' : null,
+                    'password' => $password === '' ? 'Sandi Aplikasi SMTP wajib diisi.' : null,
+                ]);
+            }
         }
 
         $configData = [
@@ -866,7 +877,7 @@ class LayananController extends Controller
                         ->from(new Address($fromAddress, $fromName))
                         ->to(new Address($username))
                         ->subject('Uji Koneksi Layanan Email SIPEGE')
-                        ->text("Halo,\n\nEmail ini dikirim secara otomatis untuk menguji konfigurasi Google SMTP pada sistem SIPEGE.\n\nWaktu verifikasi: " . now()->format('d/m/Y H:i:s') . "\nStatus: Autentikasi SMTP Berhasil Terhubung.\n\nSalam,\nSIPEGE SPPG");
+                        ->text("Halo,\n\nEmail ini dikirim secara otomatis untuk menguji konfigurasi Google SMTP pada sistem SIPEGE.\n\nWaktu verifikasi: " . \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s') . "\nStatus: Autentikasi SMTP Berhasil Terhubung.\n\nSalam,\nSIPEGE SPPG");
 
                     $mailer->send($email);
                     $transport->stop();
@@ -893,7 +904,7 @@ class LayananController extends Controller
                     'status' => 'terhubung',
                     'latency_ms' => $latency,
                     'message' => $msg,
-                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                    'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
                 ]);
             } catch (\Throwable $e) {
                 $errMsg = $e->getMessage();
@@ -913,8 +924,8 @@ class LayananController extends Controller
                     'success' => false,
                     'status' => 'gagal',
                     'latency_ms' => 0,
-                    'message' => "Gagal terhubung ke Google SMTP: {$errMsg}",
-                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                    'message' => 'Gagal terhubung ke server SMTP. Periksa host, port, dan sandi aplikasi Anda.',
+                    'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
                 ], 500);
             }
         }
@@ -938,15 +949,16 @@ class LayananController extends Controller
                 'status' => 'terhubung',
                 'latency_ms' => 0.5,
                 'message' => "Driver email lokal (Log Simulasi) aktif dan siap digunakan untuk pencatatan email.",
-                'tested_at' => now()->format('d/m/Y H:i:s'),
+                'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
             ]);
         } catch (\Throwable $e) {
+            Log::warning('Gagal menguji mailer log: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'status' => 'gagal',
                 'latency_ms' => 0,
-                'message' => 'Gagal menguji mailer log: ' . $e->getMessage(),
-                'tested_at' => now()->format('d/m/Y H:i:s'),
+                'message' => 'Gagal menguji driver email lokal.',
+                'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
             ], 500);
         }
     }
@@ -1086,18 +1098,43 @@ class LayananController extends Controller
         $cloudConfig = $validated['cloud'];
         $localConfig = $validated['local'];
 
+        try {
+            $cloudConfig['host'] = self::sanitizeDsnToken((string) ($cloudConfig['host'] ?? ''), 'cloud.host');
+            $cloudConfig['database'] = self::sanitizeDsnToken((string) ($cloudConfig['database'] ?? ''), 'cloud.database');
+            if ($cloudConfig['driver'] !== 'sqlite') {
+                self::assertSafeNetworkTarget($cloudConfig['host'], false, false);
+            }
+            $localConfig['host'] = self::sanitizeDsnToken((string) ($localConfig['host'] ?? ''), 'local.host');
+            $localConfig['database'] = self::sanitizeDsnToken((string) ($localConfig['database'] ?? ''), 'local.database');
+            if ($localConfig['driver'] !== 'sqlite') {
+                self::assertSafeNetworkTarget($localConfig['host'], true, false);
+            }
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['cloud.host' => $e->getMessage()]);
+        }
+
         $dbConfigFile = storage_path('app/database_config.json');
         $prevDbConfig = file_exists($dbConfigFile) ? (json_decode(file_get_contents($dbConfigFile), true) ?: []) : [];
-        $cloudConfig['password'] = self::resolveIncomingSecret($cloudConfig['password'] ?? '', $prevDbConfig['cloud']['password'] ?? env('DB_PASSWORD', ''));
-        $localConfig['password'] = self::resolveIncomingSecret($localConfig['password'] ?? '', $prevDbConfig['local']['password'] ?? '');
+        $prevCloudPass = DatabaseConfigService::decryptSecret((string) ($prevDbConfig['cloud']['password'] ?? ''));
+        $prevLocalPass = DatabaseConfigService::decryptSecret((string) ($prevDbConfig['local']['password'] ?? ''));
+        $fallbackPass = (string) config('database.connections.' . config('database.default', 'pgsql') . '.password', '');
 
-        // 1. Simpan salinan konfigurasi lokal dan cloud ke storage file JSON
+        $cloudPlainPass = self::resolveIncomingSecret($cloudConfig['password'] ?? '', $prevCloudPass !== '' ? $prevCloudPass : $fallbackPass);
+        $localPlainPass = self::resolveIncomingSecret($localConfig['password'] ?? '', $prevLocalPass);
+
+        $cloudForDb = array_merge($cloudConfig, ['password' => $cloudPlainPass]);
+        $localForDb = array_merge($localConfig, ['password' => $localPlainPass]);
+        $cloudForJson = array_merge($cloudConfig, ['password' => DatabaseConfigService::encryptSecret($cloudPlainPass)]);
+        $localForJson = array_merge($localConfig, ['password' => DatabaseConfigService::encryptSecret($localPlainPass)]);
+
+        // 1. Simpan salinan konfigurasi lokal dan cloud ke storage file JSON dengan password terenkripsi
         @file_put_contents($dbConfigFile, json_encode([
             'active_target' => $activeTarget,
-            'cloud' => $cloudConfig,
-            'local' => $localConfig,
+            'cloud' => $cloudForJson,
+            'local' => $localForJson,
             'updated_at' => now()->toIso8601String(),
         ], JSON_PRETTY_PRINT));
+        @chmod($dbConfigFile, 0600);
 
         // 2. Simpan juga ke PengaturanLayanan jika koneksi database aktif
         try {
@@ -1107,8 +1144,8 @@ class LayananController extends Controller
                     'driver' => $activeTarget,
                     'konfigurasi' => [
                         'active_target' => $activeTarget,
-                        'cloud' => $cloudConfig,
-                        'local' => $localConfig,
+                        'cloud' => $cloudForDb,
+                        'local' => $localForDb,
                     ],
                     'is_active' => true,
                 ]
@@ -1137,17 +1174,37 @@ class LayananController extends Controller
             $dbRecord = PengaturanLayanan::getKategori('database');
             $dbJson = $dbRecord?->konfigurasi ?? null;
         }
+        if (is_array($dbJson)) {
+            foreach (['cloud', 'local'] as $targetKey) {
+                if (isset($dbJson[$targetKey]) && is_array($dbJson[$targetKey])) {
+                    $dbJson[$targetKey]['has_password'] = !empty($dbJson[$targetKey]['password']);
+                    $dbJson[$targetKey]['password'] = '';
+                }
+            }
+        }
 
         $storageRecord = PengaturanLayanan::getKategori('storage');
         $mailRecord = PengaturanLayanan::getKategori('mail');
         $fatsecretRecord = PengaturanLayanan::getKategori('fatsecret');
+
+        $redactConfig = static function (?array $cfg, array $secretKeys): array {
+            $arr = (array) ($cfg ?? []);
+            foreach ($secretKeys as $sk) {
+                if (array_key_exists($sk, $arr)) {
+                    $arr['has_' . $sk] = !empty($arr[$sk]);
+                    $arr[$sk] = '';
+                }
+            }
+            return $arr;
+        };
 
         $aiRecords = PengaturanApi::query()
             ->orderBy('id')
             ->get()
             ->map(fn ($cfg) => [
                 'provider' => $cfg->provider,
-                'api_key' => (string) ($cfg->api_key ?? ''),
+                'api_key' => '',
+                'has_api_key' => !empty($cfg->api_key),
                 'model' => $cfg->model ?: 'auto',
                 'is_active' => (bool) $cfg->is_active,
             ])
@@ -1158,7 +1215,8 @@ class LayananController extends Controller
             'meta' => [
                 'app' => 'SIPEGE',
                 'format' => 'sipege-layanan-config',
-                'version' => 1,
+                'version' => 2,
+                'secrets_redacted' => true,
                 'exported_at' => now()->toIso8601String(),
                 'exported_by' => $request->user()?->email,
             ],
@@ -1166,17 +1224,17 @@ class LayananController extends Controller
             'storage' => $storageRecord ? [
                 'driver' => $storageRecord->driver,
                 'is_active' => (bool) $storageRecord->is_active,
-                'konfigurasi' => (array) ($storageRecord->konfigurasi ?? []),
+                'konfigurasi' => $redactConfig($storageRecord->konfigurasi, ['secret_access_key']),
             ] : null,
             'mail' => $mailRecord ? [
                 'driver' => $mailRecord->driver,
                 'is_active' => (bool) $mailRecord->is_active,
-                'konfigurasi' => (array) ($mailRecord->konfigurasi ?? []),
+                'konfigurasi' => $redactConfig($mailRecord->konfigurasi, ['password']),
             ] : null,
             'fatsecret' => $fatsecretRecord ? [
                 'driver' => $fatsecretRecord->driver ?: 'oauth2',
                 'is_active' => (bool) $fatsecretRecord->is_active,
-                'konfigurasi' => (array) ($fatsecretRecord->konfigurasi ?? []),
+                'konfigurasi' => $redactConfig($fatsecretRecord->konfigurasi, ['client_secret']),
             ] : null,
             'ai' => $aiRecords,
         ];
@@ -1215,16 +1273,23 @@ class LayananController extends Controller
             $cloud = is_array($data['database']['cloud'] ?? null) ? $data['database']['cloud'] : [];
             $local = is_array($data['database']['local'] ?? null) ? $data['database']['local'] : [];
 
-            $sanitizeDbEntry = static function (array $cfg): array {
+            $dbFilePath = storage_path('app/database_config.json');
+            $prevDb = is_file($dbFilePath) ? (json_decode((string) file_get_contents($dbFilePath), true) ?: []) : [];
+
+            $sanitizeDbEntry = static function (array $cfg, bool $allowLoopback, string $prevStoredPass): array {
                 $driver = in_array((string) ($cfg['driver'] ?? 'pgsql'), ['pgsql', 'mysql', 'mariadb', 'sqlite'], true)
                     ? (string) $cfg['driver']
                     : 'pgsql';
                 $host = self::sanitizeDsnToken((string) ($cfg['host'] ?? ''), 'host');
+                if ($driver !== 'sqlite') {
+                    self::assertSafeNetworkTarget($host, $allowLoopback, false);
+                }
                 $port = max(1, min(65535, (int) ($cfg['port'] ?? ($driver === 'pgsql' ? 5432 : 3306))));
                 $database = self::sanitizeDsnToken((string) ($cfg['database'] ?? 'postgres'), 'database');
                 $sslmode = in_array((string) ($cfg['sslmode'] ?? 'prefer'), ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)
                     ? (string) $cfg['sslmode']
                     : 'prefer';
+                $plainPass = self::resolveIncomingSecret($cfg['password'] ?? '', DatabaseConfigService::decryptSecret($prevStoredPass));
 
                 return [
                     'driver' => $driver,
@@ -1232,28 +1297,39 @@ class LayananController extends Controller
                     'port' => $port,
                     'database' => $database,
                     'username' => trim((string) ($cfg['username'] ?? '')),
-                    'password' => (string) ($cfg['password'] ?? ''),
+                    'password' => $plainPass,
                     'sslmode' => $sslmode,
                 ];
             };
 
-            $dbPayload = [
-                'active_target' => ($data['database']['active_target'] ?? '') === 'local' ? 'local' : 'cloud',
-                'cloud' => $sanitizeDbEntry($cloud),
-                'local' => $sanitizeDbEntry($local),
+            try {
+                $cloudEntry = $sanitizeDbEntry($cloud, false, (string) ($prevDb['cloud']['password'] ?? ''));
+                $localEntry = $sanitizeDbEntry($local, true, (string) ($prevDb['local']['password'] ?? ''));
+            } catch (\InvalidArgumentException $e) {
+                return back()->withErrors(['file' => $e->getMessage()]);
+            }
+
+            $cloudJson = array_merge($cloudEntry, ['password' => DatabaseConfigService::encryptSecret($cloudEntry['password'])]);
+            $localJson = array_merge($localEntry, ['password' => DatabaseConfigService::encryptSecret($localEntry['password'])]);
+
+            $activeTargetImported = ($data['database']['active_target'] ?? '') === 'local' ? 'local' : 'cloud';
+            @file_put_contents($dbFilePath, json_encode([
+                'active_target' => $activeTargetImported,
+                'cloud' => $cloudJson,
+                'local' => $localJson,
                 'updated_at' => now()->toIso8601String(),
-            ];
-            @file_put_contents(storage_path('app/database_config.json'), json_encode($dbPayload, JSON_PRETTY_PRINT));
+            ], JSON_PRETTY_PRINT));
+            @chmod($dbFilePath, 0600);
 
             try {
                 PengaturanLayanan::updateOrCreate(
                     ['kategori' => 'database'],
                     [
-                        'driver' => $dbPayload['active_target'],
+                        'driver' => $activeTargetImported,
                         'konfigurasi' => [
-                            'active_target' => $dbPayload['active_target'],
-                            'cloud' => $dbPayload['cloud'],
-                            'local' => $dbPayload['local'],
+                            'active_target' => $activeTargetImported,
+                            'cloud' => $cloudEntry,
+                            'local' => $localEntry,
                         ],
                         'is_active' => true,
                     ]
@@ -1268,11 +1344,21 @@ class LayananController extends Controller
 
         if (!empty($data['storage']) && is_array($data['storage'])) {
             $stDriver = ($data['storage']['driver'] ?? '') === 'cloud' ? 'cloud' : 'local';
+            $existingSt = PengaturanLayanan::getKategori('storage');
+            $stCfg = (array) ($data['storage']['konfigurasi'] ?? []);
+            if ($stDriver === 'cloud' && !empty($stCfg['endpoint'])) {
+                try {
+                    self::assertSafeNetworkTarget((string) $stCfg['endpoint'], false, true);
+                } catch (\InvalidArgumentException $e) {
+                    return back()->withErrors(['file' => $e->getMessage()]);
+                }
+            }
+            $stCfg['secret_access_key'] = self::resolveIncomingSecret($stCfg['secret_access_key'] ?? '', (string) ($existingSt?->konfigurasi['secret_access_key'] ?? ''));
             PengaturanLayanan::updateOrCreate(
                 ['kategori' => 'storage'],
                 [
                     'driver' => $stDriver,
-                    'konfigurasi' => (array) ($data['storage']['konfigurasi'] ?? []),
+                    'konfigurasi' => $stCfg,
                     'is_active' => (bool) ($data['storage']['is_active'] ?? true),
                 ]
             );
@@ -1284,6 +1370,14 @@ class LayananController extends Controller
             $mailDriver = ($data['mail']['driver'] ?? '') === 'smtp' ? 'smtp' : 'log';
             $existingMail = PengaturanLayanan::getKategori('mail');
             $mailConfig = (array) ($data['mail']['konfigurasi'] ?? []);
+            if ($mailDriver === 'smtp' && !empty($mailConfig['host'])) {
+                try {
+                    self::assertSafeNetworkTarget((string) $mailConfig['host'], false, false);
+                } catch (\InvalidArgumentException $e) {
+                    return back()->withErrors(['file' => $e->getMessage()]);
+                }
+            }
+            $mailConfig['password'] = self::resolveIncomingSecret($mailConfig['password'] ?? '', (string) ($existingMail?->konfigurasi['password'] ?? ''));
             if (empty($mailConfig['usage']) && !empty($existingMail?->konfigurasi['usage'])) {
                 $mailConfig['usage'] = $existingMail->konfigurasi['usage'];
             }
@@ -1311,6 +1405,7 @@ class LayananController extends Controller
                 $provider = strtolower(trim((string) $entry['provider']));
                 $existingAi = PengaturanApi::where('provider', $provider)->first();
                 $targetUnitId = $existingAi ? $existingAi->unit_sppg_id : $unitId;
+                $resolvedKey = self::resolveIncomingSecret($entry['api_key'] ?? '', (string) ($existingAi?->api_key ?? ''));
 
                 PengaturanApi::updateOrCreate(
                     [
@@ -1318,7 +1413,7 @@ class LayananController extends Controller
                         'provider' => $provider,
                     ],
                     [
-                        'api_key' => (string) ($entry['api_key'] ?? ''),
+                        'api_key' => $resolvedKey,
                         'model' => trim((string) ($entry['model'] ?? 'auto')) ?: 'auto',
                         'is_active' => (bool) ($entry['is_active'] ?? false),
                     ]
@@ -1333,13 +1428,14 @@ class LayananController extends Controller
 
         if (!empty($data['fatsecret']) && is_array($data['fatsecret'])) {
             $fsConf = (array) ($data['fatsecret']['konfigurasi'] ?? []);
+            $existingFs = PengaturanLayanan::getKategori('fatsecret');
             PengaturanLayanan::updateOrCreate(
                 ['kategori' => 'fatsecret'],
                 [
                     'driver' => trim((string) ($data['fatsecret']['driver'] ?? 'oauth2')) ?: 'oauth2',
                     'konfigurasi' => [
                         'client_id' => trim((string) ($fsConf['client_id'] ?? '')),
-                        'client_secret' => trim((string) ($fsConf['client_secret'] ?? '')),
+                        'client_secret' => self::resolveIncomingSecret($fsConf['client_secret'] ?? '', (string) ($existingFs?->konfigurasi['client_secret'] ?? '')),
                     ],
                     'is_active' => (bool) ($data['fatsecret']['is_active'] ?? true),
                 ]
@@ -1429,7 +1525,7 @@ class LayananController extends Controller
                 'success' => false,
                 'status' => 'gagal',
                 'message' => 'Harap lengkapi Client ID dan Client Secret FatSecret terlebih dahulu.',
-                'tested_at' => now()->format('d/m/Y H:i:s'),
+                'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
             ], 422);
         }
 
@@ -1450,7 +1546,7 @@ class LayananController extends Controller
                     'success' => false,
                     'status' => 'gagal',
                     'message' => $failMsg,
-                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                    'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
                 ], 422);
             }
 
@@ -1490,7 +1586,7 @@ class LayananController extends Controller
                     'status' => 'gagal',
                     'latency_ms' => $latency,
                     'message' => $failMsg,
-                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                    'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
                 ], 422);
             }
 
@@ -1508,10 +1604,11 @@ class LayananController extends Controller
                 'status' => 'terhubung',
                 'latency_ms' => $latency,
                 'message' => $okMsg,
-                'tested_at' => now()->format('d/m/Y H:i:s'),
+                'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
             ]);
         } catch (\Throwable $e) {
-            $errMsg = 'Gagal terhubung ke FatSecret API: ' . $e->getMessage();
+            Log::warning('FatSecret API test error: ' . $e->getMessage());
+            $errMsg = 'Gagal terhubung ke FatSecret API. Periksa Client ID, Client Secret, dan konektivitas server.';
             if ($existing) {
                 $existing->update([
                     'status_koneksi' => 'gagal',
@@ -1524,7 +1621,7 @@ class LayananController extends Controller
                 'success' => false,
                 'status' => 'gagal',
                 'message' => $errMsg,
-                'tested_at' => now()->format('d/m/Y H:i:s'),
+                'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
             ], 500);
         }
     }
@@ -1566,13 +1663,16 @@ class LayananController extends Controller
                     'status' => 'gagal',
                     'latency_ms' => 0,
                     'message' => $e->getMessage(),
-                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                    'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
                 ], 422);
             }
 
             $storedDbPass = $isLocalHost
-                ? ($prevDbConfig['local']['password'] ?? '')
-                : ($prevDbConfig['cloud']['password'] ?? env('DB_PASSWORD', ''));
+                ? DatabaseConfigService::decryptSecret((string) ($prevDbConfig['local']['password'] ?? ''))
+                : DatabaseConfigService::decryptSecret((string) ($prevDbConfig['cloud']['password'] ?? ''));
+            if ($storedDbPass === '' && !$isLocalHost) {
+                $storedDbPass = (string) config('database.connections.' . config('database.default', 'pgsql') . '.password', '');
+            }
             $password = self::resolveIncomingSecret($request->input('password', ''), $storedDbPass);
 
             try {
@@ -1582,6 +1682,7 @@ class LayananController extends Controller
                     $pdo = new \PDO($dsn, $username, $password, [
                         \PDO::ATTR_TIMEOUT => 6,
                         \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
+                        \PDO::ATTR_EMULATE_PREPARES => DatabaseConfigService::shouldEmulatePgsqlPrepares($safeHost, $port),
                     ]);
                     $latency = round((microtime(true) - $start) * 1000, 2);
                     $v = $pdo->query("SELECT version()")->fetchColumn();
@@ -1604,17 +1705,18 @@ class LayananController extends Controller
                     'version' => $v,
                     'tables_count' => (int) $t,
                     'message' => "Koneksi database ({$driver}://{$host}:{$port}) berhasil dihubungi dengan latency {$latency} ms.",
-                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                    'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
                 ]);
             } catch (\Throwable $e) {
+                Log::warning('Test database PDO error: ' . $e->getMessage());
                 return response()->json([
                     'success' => false,
                     'status' => 'gagal',
                     'latency_ms' => 0,
                     'version' => null,
                     'tables_count' => 0,
-                    'message' => 'Gagal menghubungi database: ' . $e->getMessage(),
-                    'tested_at' => now()->format('d/m/Y H:i:s'),
+                    'message' => 'Gagal menghubungi server database dengan parameter tersebut.',
+                    'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
                 ], 500);
             }
         }
@@ -1647,17 +1749,18 @@ class LayananController extends Controller
                 'version' => $version,
                 'tables_count' => $tablesCount,
                 'message' => "Koneksi database aktif ({$dbDefault}) berhasil dihubungi dengan latency {$latency} ms.",
-                'tested_at' => now()->format('d/m/Y H:i:s'),
+                'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
             ]);
         } catch (\Throwable $e) {
+            Log::warning('Test active database error: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'status' => 'gagal',
                 'latency_ms' => 0,
                 'version' => null,
                 'tables_count' => 0,
-                'message' => 'Gagal menghubungi database: ' . $e->getMessage(),
-                'tested_at' => now()->format('d/m/Y H:i:s'),
+                'message' => 'Gagal menghubungi koneksi database aktif.',
+                'tested_at' => \App\Support\WitaDateFormatter::dateTime(\App\Support\WitaDateFormatter::now(), 'd M Y, H:i:s'),
             ], 500);
         }
     }
@@ -1702,10 +1805,22 @@ class LayananController extends Controller
         }
 
         $checkIp = static function (string $ip) use ($allowLoopbackLocal): void {
-            if ($ip === '0.0.0.0' || str_starts_with($ip, '169.254.') || str_starts_with(strtolower($ip), 'fe80:')) {
+            $ipLower = strtolower($ip);
+            if ($ipLower === '0.0.0.0' || $ipLower === '::' || str_starts_with($ipLower, '169.254.') || str_starts_with($ipLower, 'fe80:')) {
                 throw new \InvalidArgumentException('Alamat IP metadata/link-local diblokir demi keamanan SSRF.');
             }
-            if ($allowLoopbackLocal && in_array($ip, ['127.0.0.1', '::1'], true)) {
+            if (str_starts_with($ipLower, '::ffff:')) {
+                $mappedV4 = substr($ipLower, 7);
+                if (filter_var($mappedV4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+                    if ($allowLoopbackLocal && $mappedV4 === '127.0.0.1') {
+                        return;
+                    }
+                    if (filter_var($mappedV4, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                        throw new \InvalidArgumentException("Alamat IP privat/tercadang ({$ip}) diblokir demi keamanan SSRF.");
+                    }
+                }
+            }
+            if ($allowLoopbackLocal && in_array($ipLower, ['127.0.0.1', '::1'], true)) {
                 return;
             }
             if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
@@ -1715,6 +1830,17 @@ class LayananController extends Controller
 
         if (filter_var($hostLower, FILTER_VALIDATE_IP) !== false) {
             $checkIp($hostLower);
+            return;
+        }
+
+        $dnsRecords = @dns_get_record($hostLower, DNS_A | DNS_AAAA);
+        if (is_array($dnsRecords) && !empty($dnsRecords)) {
+            foreach ($dnsRecords as $rec) {
+                $ip = $rec['ip'] ?? $rec['ipv6'] ?? null;
+                if (is_string($ip) && $ip !== '') {
+                    $checkIp($ip);
+                }
+            }
             return;
         }
 

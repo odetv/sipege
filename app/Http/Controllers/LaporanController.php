@@ -22,6 +22,22 @@ use Inertia\Response;
 class LaporanController extends Controller
 {
     /**
+     * Halaman utama Laporan Umum: arahkan ke sub-menu pertama yang diizinkan (Harian atau Mingguan).
+     */
+    public function index(Request $request): Response|\Illuminate\Http\RedirectResponse
+    {
+        $user = $request->user();
+        if ($user && !\App\Services\HakAksesService::can($user, 'laporan', 'menu_harian')) {
+            if (\App\Services\HakAksesService::can($user, 'laporan', 'menu_mingguan')) {
+                return redirect()->route('laporan.laporan-mingguan');
+            }
+            return redirect()->route('dashboard')->with('error', 'Akses ke Laporan Umum dibatasi.');
+        }
+
+        return $this->harianLintasSektor($request);
+    }
+
+    /**
      * Tampilkan Halaman Laporan Harian Lintas Sektor.
      */
     public function harianLintasSektor(Request $request): Response
@@ -486,7 +502,7 @@ class LaporanController extends Controller
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
 
-        if ($unitSppg && (int) $workOrder->unit_sppg_id !== (int) $unitSppg->id && !$user->isSuperAdmin()) {
+        if (!$user->isSuperAdmin() && (!$unitSppg || (int) $workOrder->unit_sppg_id !== (int) $unitSppg->id)) {
             abort(403, 'Anda tidak memiliki akses untuk menghapus berkas Work Order ini.');
         }
 

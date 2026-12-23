@@ -743,11 +743,11 @@ const filteredSistemWorkOrders = computed(() => {
 
 function selectWorkOrderForRancangMenu(wo) {
     const target = wo.uuid || wo.id || wo.nomor_wo;
-    router.visit("/gizi/rancang-menu?id=" + target);
+    router.visit("/gizi/rancang-menu/otomatis?id=" + target);
 }
 
 function handleGantiWorkOrder() {
-    router.visit("/gizi/rancang-menu");
+    router.visit("/gizi/rancang-menu/otomatis");
 }
 
 // ==========================================

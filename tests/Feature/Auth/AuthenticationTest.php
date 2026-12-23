@@ -51,4 +51,30 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
         $response->assertRedirect('/');
     }
+
+    public function test_cloudflared_https_proxy_preserves_https_scheme_on_ziggy_and_login_redirects(): void
+    {
+        $user = User::factory()->withUnit()->create();
+
+        $proxyServer = [
+            'HTTP_HOST' => 'demo-sipege.trycloudflare.com',
+            'HTTP_X_FORWARDED_HOST' => 'demo-sipege.trycloudflare.com',
+            'HTTP_X_FORWARDED_PROTO' => 'https',
+            'HTTP_CF_VISITOR' => '{"scheme":"https"}',
+            'REMOTE_ADDR' => '127.0.0.1',
+        ];
+
+        $welcome = $this->withServerVariables($proxyServer)->get('/');
+        $welcome->assertStatus(200);
+        $welcome->assertSee('https://demo-sipege.trycloudflare.com', false);
+        $welcome->assertDontSee('http://demo-sipege.trycloudflare.com', false);
+
+        $loginResponse = $this->withServerVariables($proxyServer)->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $this->assertAuthenticated();
+        $loginResponse->assertRedirect('https://demo-sipege.trycloudflare.com/dashboard');
+    }
 }

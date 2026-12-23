@@ -36,7 +36,7 @@ class PenerimaanController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitSppg?->loadMissing('settingKopDokumen');
         if ($unitSppg && empty($unitSppg->token_penerimaan)) {
-            $unitSppg->token_penerimaan = Str::random(24);
+            $unitSppg->token_penerimaan = Str::random(40);
             $unitSppg->save();
         }
         $unitId = $unitSppg?->id;
@@ -118,14 +118,15 @@ class PenerimaanController extends Controller
             }
 
             if ($search !== '') {
-                $query->where(function ($q) use ($search) {
-                    $q->where('nama_barang', 'ilike', "%{$search}%")
-                        ->orWhere('supplier_nama', 'ilike', "%{$search}%")
-                        ->orWhere('penerima_nama', 'ilike', "%{$search}%")
-                        ->orWhere('keterangan', 'ilike', "%{$search}%")
+                $like = '%' . \App\Support\SqlHelper::escapeLike($search) . '%';
+                $query->where(function ($q) use ($like) {
+                    $q->where('nama_barang', 'ilike', $like)
+                        ->orWhere('supplier_nama', 'ilike', $like)
+                        ->orWhere('penerima_nama', 'ilike', $like)
+                        ->orWhere('keterangan', 'ilike', $like)
                         ->orWhereHas('workOrder', fn ($wq) => $wq
-                            ->where('nomor_wo', 'ilike', "%{$search}%")
-                            ->orWhere('nama_menu', 'ilike', "%{$search}%"));
+                            ->where('nomor_wo', 'ilike', $like)
+                            ->orWhere('nama_menu', 'ilike', $like));
                 });
             }
 
@@ -296,7 +297,7 @@ class PenerimaanController extends Controller
             }
 
             $unitSppg->update([
-                'token_penerimaan' => Str::random(24),
+                'token_penerimaan' => Str::random(40),
                 'old_tokens_penerimaan' => array_values(array_unique($oldTokens)),
             ]);
         }
@@ -315,7 +316,7 @@ class PenerimaanController extends Controller
             $unitOld = UnitSppg::whereJsonContains('old_tokens_penerimaan', $token)->first();
             if ($unitOld) {
                 return Inertia::render('Keamanan/LinkBerubah', [
-                    'unitSppg' => $unitOld->only(['id', 'nama', 'kode_sppg', 'alamat_lengkap']),
+                    'unitSppg' => null,
                     'isOldToken' => true,
                     'title' => 'Tautan Formulir Penerimaan Telah Berubah',
                     'message' => 'Tautan formulir penerimaan bahan baku & operasional yang Anda buka telah diganti atau diperbarui oleh pengelola SPPG.',

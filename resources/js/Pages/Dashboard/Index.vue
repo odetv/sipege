@@ -1,8 +1,16 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, watch } from "vue";
-import { Deferred, Head, usePage } from "@inertiajs/vue3";
+import { Deferred, Head, Link, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import DashboardSkeleton from "@/Components/Skeletons/DashboardSkeleton.vue";
+import {
+    AlertCircle,
+    ChevronDown,
+    Clock,
+    RefreshCw,
+    Search,
+    X,
+} from "lucide-vue-next";
 
 import DashboardHeroBanner from "@/Pages/Dashboard/Partials/DashboardHeroBanner.vue";
 import DashboardKeuanganSummaryBar from "@/Pages/Dashboard/Partials/DashboardKeuanganSummaryBar.vue";
@@ -12,6 +20,7 @@ import DashboardProfileTab from "@/Pages/Dashboard/Partials/DashboardProfileTab.
 import DashboardPengawasTab from "@/Pages/Dashboard/Partials/DashboardPengawasTab.vue";
 import DashboardMapTab from "@/Pages/Dashboard/Partials/DashboardMapTab.vue";
 import DashboardSuccessModal from "@/Pages/Dashboard/Partials/DashboardSuccessModal.vue";
+import { usePermissions } from "@/Services/permissions";
 
 import { formatNamaLengkap } from "@/Services/wilayah";
 
@@ -44,11 +53,142 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    platformStats: {
+        type: Object,
+        default: null,
+    },
 });
 
 const page = usePage();
-const activeTab = ref("overview");
+const { can, firstAllowedTab } = usePermissions();
+const isSuperAdmin = computed(() => Boolean(page.props.auth?.isSuperAdmin));
+const activeTab = ref(
+    firstAllowedTab(
+        "dashboard",
+        [
+            { action: "tab_overview", tab: "overview" },
+            { action: "tab_profile", tab: "profile" },
+            { action: "tab_pengawas_gizi", tab: "pengawas_gizi" },
+            { action: "tab_pengawas_keuangan", tab: "pengawas_keuangan" },
+            { action: "tab_maps", tab: "maps" },
+        ],
+        "overview",
+    ),
+);
 const mapTabRef = ref(null);
+
+// State interaktif Dashboard Platform
+const unitSearch = ref("");
+const unitStatusFilter = ref("all"); // 'all' | 'Operasional' | 'Belum Operasional' | 'Suspend'
+const expandedUnitId = ref(null);
+const isRefreshingStats = ref(false);
+
+function refreshPlatformStats() {
+    if (isRefreshingStats.value) return;
+    isRefreshingStats.value = true;
+    router.reload({
+        only: ["platformStats"],
+        preserveScroll: true,
+        onFinish: () => {
+            isRefreshingStats.value = false;
+        },
+    });
+}
+
+function toggleUnitFilter(status) {
+    unitStatusFilter.value = unitStatusFilter.value === status ? "all" : status;
+}
+
+function toggleExpandUnit(unitId) {
+    expandedUnitId.value = expandedUnitId.value === unitId ? null : unitId;
+}
+
+function resetUnitFilters() {
+    unitSearch.value = "";
+    unitStatusFilter.value = "all";
+}
+
+const filteredPlatformUnits = computed(() => {
+    const list = props.platformStats?.recent_units || [];
+    const q = unitSearch.value.trim().toLowerCase();
+    const filter = unitStatusFilter.value;
+
+    return list.filter((u) => {
+        if (filter !== "all") {
+            const s = String(u.status || "");
+            if (filter === "Suspend") {
+                if (!s.startsWith("Suspend") && s !== "Nonaktif") return false;
+            } else if (s !== filter) {
+                return false;
+            }
+        }
+
+        if (q !== "") {
+            const haystack = [
+                u.nama,
+                u.id_sppg,
+                u.kode_sppg,
+                u.kabupaten,
+                u.provinsi,
+                u.nama_yayasan,
+                u.user?.nama,
+                u.user?.email,
+            ]
+                .filter(Boolean)
+                .join(" ")
+                .toLowerCase();
+            if (!haystack.includes(q)) return false;
+        }
+
+        return true;
+    });
+});
+
+const unitReadinessSegments = computed(() => {
+    const total = Number(props.platformStats?.total_units ?? 0);
+    const op = Number(props.platformStats?.operasional_units ?? 0);
+    const belum = Number(props.platformStats?.belum_operasional_units ?? 0);
+    const susp = Number(props.platformStats?.suspend_units ?? 0);
+    const denom = Math.max(1, total);
+
+    return {
+        total,
+        operasionalPct: Math.round((op / denom) * 100),
+        belumPct: Math.round((belum / denom) * 100),
+        suspendPct: Math.round((susp / denom) * 100),
+        items: [
+            { key: "Operasional", label: "Operasional", count: op, barClass: "bg-emerald-700" },
+            { key: "Belum Operasional", label: "Belum Operasional", count: belum, barClass: "bg-slate-600" },
+            { key: "Suspend", label: "Suspend / Nonaktif", count: susp, barClass: "bg-amber-700" },
+        ],
+    };
+});
+
+const paketDistribution = computed(() => {
+    const counts = props.platformStats?.paket_counts || {};
+    const rows = [
+        { key: "pro", label: "Pro", count: Number(counts.pro ?? 0) },
+        { key: "standart", label: "Standart", count: Number(counts.standart ?? 0) },
+        { key: "basic", label: "Basic", count: Number(counts.basic ?? 0) },
+        { key: "free", label: "Free Trial", count: Number(counts.free ?? 0) },
+    ];
+    const total = rows.reduce((sum, r) => sum + r.count, 0);
+    return {
+        total,
+        rows: rows.map((r) => ({
+            ...r,
+            pct: total > 0 ? Math.round((r.count / total) * 100) : 0,
+        })),
+    };
+});
+
+function formatRupiahCompact(val) {
+    return new Intl.NumberFormat("id-ID", {
+        style: "currency",
+        currency: "IDR",
+        maximumFractionDigits: 0,
+    }).format(Number(val) || 0);
+}
 
 // Modal Selamat Inisialisasi Berhasil jika datang dari flash
 const showSuccessModal = ref(false);
@@ -181,7 +321,418 @@ function switchTab(tab) {
         :unit-sppg="unitSppg"
         @toggle-collapse="onToggleCollapse"
     >
-        <!-- Welcome Hero Banner -->
+        <template v-if="isSuperAdmin">
+            <div class="space-y-6 pb-12">
+                <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                            Dashboard
+                        </h1>
+                        <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                            Ringkasan kesiapan unit SPPG dan antrean verifikasi langganan.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="refreshPlatformStats"
+                        :disabled="isRefreshingStats"
+                        class="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto shrink-0"
+                    >
+                        <RefreshCw
+                            class="w-3.5 h-3.5 text-slate-600"
+                            :class="isRefreshingStats ? 'animate-spin' : ''"
+                            aria-hidden="true"
+                        />
+                        <span>{{ isRefreshingStats ? "Memperbarui..." : "Segarkan Ringkasan" }}</span>
+                    </button>
+                </header>
+
+                <section
+                    aria-label="Filter dan Indikator Platform"
+                    class="bg-white border border-slate-200 rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 overflow-hidden"
+                >
+                    <button
+                        type="button"
+                        @click="toggleUnitFilter('Operasional')"
+                        :aria-pressed="unitStatusFilter === 'Operasional'"
+                        class="p-4 sm:p-5 text-left transition-colors cursor-pointer hover:bg-slate-50"
+                        :class="unitStatusFilter === 'Operasional' ? 'bg-blue-50/60 ring-1 ring-inset ring-blue-600/30' : ''"
+                    >
+                        <p class="text-xs font-semibold text-slate-700">Unit Operasional</p>
+                        <p class="text-2xl font-bold font-mono tabular-nums text-emerald-800 mt-1.5">
+                            {{ platformStats?.operasional_units ?? 0 }}
+                            <span class="text-xs font-sans font-semibold text-slate-600">/ {{ platformStats?.total_units ?? 0 }} unit</span>
+                        </p>
+                        <p class="text-xs text-slate-600 mt-1">
+                            {{ unitStatusFilter === 'Operasional' ? 'Filter aktif (klik untuk reset)' : 'Klik untuk saring unit aktif' }}
+                        </p>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="toggleUnitFilter('Belum Operasional')"
+                        :aria-pressed="unitStatusFilter === 'Belum Operasional'"
+                        class="p-4 sm:p-5 text-left transition-colors cursor-pointer hover:bg-slate-50"
+                        :class="unitStatusFilter === 'Belum Operasional' ? 'bg-blue-50/60 ring-1 ring-inset ring-blue-600/30' : ''"
+                    >
+                        <p class="text-xs font-semibold text-slate-700">Belum Operasional</p>
+                        <p class="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">
+                            {{ platformStats?.belum_operasional_units ?? 0 }}
+                            <span
+                                v-if="(platformStats?.suspend_units ?? 0) > 0"
+                                class="text-xs font-sans font-semibold text-amber-800"
+                            >
+                                (+{{ platformStats.suspend_units }} suspend)
+                            </span>
+                        </p>
+                        <p class="text-xs text-slate-600 mt-1">
+                            {{ unitStatusFilter === 'Belum Operasional' ? 'Filter aktif (klik untuk reset)' : 'Klik untuk saring unit menunggu' }}
+                        </p>
+                    </button>
+
+                    <div class="p-4 sm:p-5">
+                        <p class="text-xs font-semibold text-slate-700">Verifikasi Pembayaran</p>
+                        <p
+                            class="text-2xl font-bold font-mono tabular-nums mt-1.5"
+                            :class="(platformStats?.pending_subscriptions ?? 0) > 0 ? 'text-amber-800' : 'text-slate-900'"
+                        >
+                            {{ platformStats?.pending_subscriptions ?? 0 }}
+                        </p>
+                        <p class="text-xs text-slate-600 mt-1">
+                            {{ (platformStats?.pending_subscriptions ?? 0) > 0 ? 'Lihat daftar di panel kanan' : 'Tidak ada antrean tertunda' }}
+                        </p>
+                    </div>
+
+                    <div class="p-4 sm:p-5">
+                        <p class="text-xs font-semibold text-slate-700">Aktivitas &amp; Penyimpanan</p>
+                        <p class="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">
+                            {{ platformStats?.total_work_orders ?? 0 }}
+                            <span class="text-xs font-sans font-semibold text-slate-600">WO</span>
+                        </p>
+                        <p class="text-xs text-slate-600 mt-1">
+                            {{ platformStats?.total_petugas ?? 0 }} petugas · {{ platformStats?.total_kpm ?? 0 }} KPM · {{ platformStats?.storage_human ?? '0 B' }}
+                        </p>
+                    </div>
+                </section>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <section class="lg:col-span-8 bg-white border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-200 space-y-3">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                    <h2 class="text-sm sm:text-base font-bold text-slate-900">
+                                        Direktori Unit SPPG
+                                    </h2>
+                                    <p class="text-xs text-slate-600 mt-0.5">
+                                        Klik baris unit untuk memeriksa ringkasan personel, work order, dan status pemilik.
+                                    </p>
+                                </div>
+                                <div class="relative w-full sm:w-64">
+                                    <Search class="w-4 h-4 text-slate-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                                    <input
+                                        v-model="unitSearch"
+                                        type="text"
+                                        aria-label="Cari unit SPPG"
+                                        placeholder="Cari nama, ID, atau pemilik..."
+                                        class="w-full min-h-[40px] pl-9 pr-8 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-900 placeholder:text-slate-600 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                                    />
+                                    <button
+                                        v-if="unitSearch"
+                                        type="button"
+                                        @click="unitSearch = ''"
+                                        aria-label="Bersihkan pencarian unit"
+                                        class="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-600 hover:text-slate-900 cursor-pointer"
+                                    >
+                                        <X class="w-3.5 h-3.5" aria-hidden="true" />
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Saring status unit">
+                                <button
+                                    v-for="tabOpt in [
+                                        { key: 'all', label: 'Semua', count: platformStats?.total_units ?? 0 },
+                                        { key: 'Operasional', label: 'Operasional', count: platformStats?.operasional_units ?? 0 },
+                                        { key: 'Belum Operasional', label: 'Belum Operasional', count: platformStats?.belum_operasional_units ?? 0 },
+                                        { key: 'Suspend', label: 'Suspend', count: platformStats?.suspend_units ?? 0 },
+                                    ]"
+                                    :key="tabOpt.key"
+                                    type="button"
+                                    @click="unitStatusFilter = tabOpt.key"
+                                    :aria-pressed="unitStatusFilter === tabOpt.key"
+                                    class="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer"
+                                    :class="
+                                        unitStatusFilter === tabOpt.key
+                                            ? 'bg-blue-600 text-white border-blue-600'
+                                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                    "
+                                >
+                                    <span>{{ tabOpt.label }}</span>
+                                    <span
+                                        class="font-mono text-[11px] px-1.5 py-0.5 rounded"
+                                        :class="unitStatusFilter === tabOpt.key ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'"
+                                    >
+                                        {{ tabOpt.count }}
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div v-if="platformStats === null" class="p-6 text-sm text-slate-700">
+                            Memuat direktori unit SPPG...
+                        </div>
+
+                        <div
+                            v-else-if="!platformStats.recent_units || platformStats.recent_units.length === 0"
+                            class="p-8 text-center"
+                        >
+                            <AlertCircle class="w-6 h-6 text-slate-600 mx-auto mb-2" aria-hidden="true" />
+                            <p class="text-sm font-semibold text-slate-900">
+                                Belum ada unit SPPG terdaftar
+                            </p>
+                            <p class="text-xs text-slate-600 mt-1">
+                                Unit akan muncul di sini setelah pemilik SPPG menyelesaikan pendaftaran unit.
+                            </p>
+                        </div>
+
+                        <div
+                            v-else-if="filteredPlatformUnits.length === 0"
+                            class="p-8 text-center"
+                        >
+                            <p class="text-sm font-semibold text-slate-900">
+                                Tidak ada unit yang cocok dengan pencarian
+                            </p>
+                            <p class="text-xs text-slate-600 mt-1">
+                                Ubah kata kunci atau kembalikan filter ke semua status.
+                            </p>
+                            <button
+                                type="button"
+                                @click="resetUnitFilters"
+                                class="mt-3 inline-flex items-center justify-center min-h-[40px] px-4 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
+                            >
+                                Reset Filter
+                            </button>
+                        </div>
+
+                        <div v-else class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead>
+                                    <tr class="border-b border-slate-200 bg-slate-50 text-slate-700">
+                                        <th scope="col" class="py-2.5 px-4 font-semibold">Nama Unit &amp; ID</th>
+                                        <th scope="col" class="py-2.5 px-4 font-semibold">Wilayah</th>
+                                        <th scope="col" class="py-2.5 px-4 font-semibold">Pemilik</th>
+                                        <th scope="col" class="py-2.5 px-4 font-semibold text-right">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200">
+                                    <template v-for="u in filteredPlatformUnits" :key="u.id">
+                                        <tr
+                                            class="hover:bg-slate-50 transition-colors cursor-pointer"
+                                            :class="expandedUnitId === u.id ? 'bg-slate-50' : ''"
+                                            @click="toggleExpandUnit(u.id)"
+                                        >
+                                            <td class="py-3 px-4 align-top">
+                                                <div class="flex items-start gap-2">
+                                                    <button
+                                                        type="button"
+                                                        :aria-expanded="expandedUnitId === u.id"
+                                                        :aria-label="`Tampilkan ringkasan ${u.nama}`"
+                                                        @click.stop="toggleExpandUnit(u.id)"
+                                                        class="mt-0.5 p-1 -ml-1 rounded text-slate-600 hover:bg-slate-200/70 cursor-pointer shrink-0"
+                                                    >
+                                                        <ChevronDown
+                                                            class="w-3.5 h-3.5 transition-transform duration-150"
+                                                            :class="expandedUnitId === u.id ? 'rotate-180 text-blue-700' : ''"
+                                                            aria-hidden="true"
+                                                        />
+                                                    </button>
+                                                    <div class="min-w-0">
+                                                        <p class="font-semibold text-slate-900">{{ u.nama }}</p>
+                                                        <p class="font-mono text-[11px] text-slate-600 mt-0.5">{{ u.id_sppg }}</p>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="py-3 px-4 text-slate-700 align-top">
+                                                {{ [u.kabupaten, u.provinsi].filter(Boolean).join(", ") || "-" }}
+                                            </td>
+                                            <td class="py-3 px-4 text-slate-700 align-top">
+                                                {{ u.user?.nama || "-" }}
+                                            </td>
+                                            <td class="py-3 px-4 text-right align-top whitespace-nowrap">
+                                                <span
+                                                    class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border"
+                                                    :class="
+                                                        u.status === 'Operasional'
+                                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                            : u.status?.startsWith('Suspend')
+                                                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                              : 'bg-slate-100 text-slate-800 border-slate-200'
+                                                    "
+                                                >
+                                                    {{ u.status || "Belum Operasional" }}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                        <tr v-if="expandedUnitId === u.id" class="bg-slate-50/90">
+                                            <td colspan="4" class="px-5 py-3.5 border-t border-slate-200">
+                                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-2 text-[11px] flex-1">
+                                                        <div>
+                                                            <span class="text-slate-600 block">Kode SPPG</span>
+                                                            <span class="font-mono font-semibold text-slate-900">{{ u.kode_sppg || "-" }}</span>
+                                                        </div>
+                                                        <div>
+                                                            <span class="text-slate-600 block">Yayasan / Mitra</span>
+                                                            <span class="font-semibold text-slate-900">{{ u.nama_yayasan || "-" }}</span>
+                                                        </div>
+                                                        <div>
+                                                            <span class="text-slate-600 block">Akun · Petugas · KPM</span>
+                                                            <span class="font-mono font-semibold text-slate-900">
+                                                                {{ u.users_count ?? 0 }} · {{ u.petugas_count ?? 0 }} · {{ u.kpm_count ?? 0 }}
+                                                            </span>
+                                                        </div>
+                                                        <div>
+                                                            <span class="text-slate-600 block">Work Order · Paket Pemilik</span>
+                                                            <span class="font-semibold text-slate-900 capitalize">
+                                                                {{ u.work_orders_count ?? 0 }} WO · {{ u.user?.paket_langganan || "-" }}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <Link
+                                                        :href="route('admin.sppg.index', { search: u.id_sppg })"
+                                                        class="inline-flex items-center justify-center min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-blue-700 shrink-0"
+                                                    >
+                                                        Buka Detail Unit
+                                                    </Link>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <aside class="lg:col-span-4 space-y-6">
+                        <section class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+                                <div>
+                                    <h2 class="text-sm font-bold text-slate-900">
+                                        Antrean Verifikasi Pembayaran
+                                    </h2>
+                                    <p class="text-xs text-slate-600 mt-0.5">
+                                        Pengajuan paket yang perlu ditinjau.
+                                    </p>
+                                </div>
+                                <span
+                                    v-if="(platformStats?.pending_subscriptions ?? 0) > 0"
+                                    class="px-2 py-0.5 rounded-md text-xs font-bold font-mono bg-amber-100 text-amber-900 border border-amber-200"
+                                >
+                                    {{ platformStats.pending_subscriptions }}
+                                </span>
+                            </div>
+
+                            <div
+                                v-if="!platformStats?.pending_users || platformStats.pending_users.length === 0"
+                                class="p-6 text-center text-xs text-slate-600"
+                            >
+                                <Clock class="w-5 h-5 text-slate-500 mx-auto mb-1.5" aria-hidden="true" />
+                                <p class="font-semibold text-slate-800">Tidak ada antrean tertunda</p>
+                                <p class="mt-0.5">Seluruh pengajuan langganan sudah ditinjau.</p>
+                            </div>
+
+                            <div v-else class="divide-y divide-slate-200">
+                                <div
+                                    v-for="pu in platformStats.pending_users"
+                                    :key="pu.id"
+                                    class="px-5 py-3.5 flex items-start justify-between gap-3"
+                                >
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-slate-900 truncate">{{ pu.nama }}</p>
+                                        <p class="text-[11px] text-slate-600 truncate">{{ pu.email }}</p>
+                                        <p class="text-[11px] text-slate-700 font-medium mt-1 capitalize">
+                                            {{ pu.paket_langganan || "basic" }} · {{ formatRupiahCompact(pu.nominal_langganan) }}
+                                        </p>
+                                        <p v-if="pu.submitted_at" class="text-[10.5px] text-slate-600 mt-0.5">
+                                            Diajukan: {{ pu.submitted_at }}
+                                        </p>
+                                    </div>
+                                    <Link
+                                        :href="route('admin.pengguna.index', { status_pembayaran: 'menunggu_pembayaran', search: pu.email })"
+                                        class="inline-flex items-center justify-center min-h-[36px] px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shrink-0 transition-colors"
+                                    >
+                                        Tinjau
+                                    </Link>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                            <div>
+                                <h2 class="text-sm font-bold text-slate-900">
+                                    Kesiapan Unit &amp; Sebaran Paket
+                                </h2>
+                                <p class="text-xs text-slate-600 mt-0.5">
+                                    Proporsi status operasional dan langganan pengguna aktif.
+                                </p>
+                            </div>
+
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="font-semibold text-slate-700">Unit Siap Operasional</span>
+                                    <span class="font-mono font-bold text-slate-900">{{ unitReadinessSegments.operasionalPct }}%</span>
+                                </div>
+                                <div class="h-2.5 w-full rounded-md bg-slate-100 overflow-hidden flex border border-slate-200">
+                                    <div
+                                        v-if="unitReadinessSegments.operasionalPct > 0"
+                                        class="bg-emerald-700 h-full transition-all duration-300"
+                                        :style="{ width: unitReadinessSegments.operasionalPct + '%' }"
+                                    ></div>
+                                    <div
+                                        v-if="unitReadinessSegments.belumPct > 0"
+                                        class="bg-slate-400 h-full transition-all duration-300"
+                                        :style="{ width: unitReadinessSegments.belumPct + '%' }"
+                                    ></div>
+                                    <div
+                                        v-if="unitReadinessSegments.suspendPct > 0"
+                                        class="bg-amber-700 h-full transition-all duration-300"
+                                        :style="{ width: unitReadinessSegments.suspendPct + '%' }"
+                                    ></div>
+                                </div>
+                                <div class="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                                    <div v-for="seg in unitReadinessSegments.items" :key="seg.key">
+                                        <span class="text-slate-600 block truncate">{{ seg.label }}</span>
+                                        <span class="font-mono font-bold text-slate-900">{{ seg.count }}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pt-3 border-t border-slate-200 space-y-2">
+                                <p class="text-xs font-semibold text-slate-700">
+                                    Distribusi Paket Pengguna ({{ paketDistribution.total }} akun)
+                                </p>
+                                <div class="space-y-1.5">
+                                    <div v-for="pk in paketDistribution.rows" :key="pk.key" class="space-y-1">
+                                        <div class="flex items-center justify-between text-[11px]">
+                                            <span class="font-medium text-slate-800">{{ pk.label }}</span>
+                                            <span class="font-mono text-slate-700">{{ pk.count }} ({{ pk.pct }}%)</span>
+                                        </div>
+                                        <div class="h-1.5 w-full rounded bg-slate-100 overflow-hidden">
+                                            <div
+                                                class="h-full bg-blue-600 transition-all duration-300"
+                                                :style="{ width: pk.pct + '%' }"
+                                            ></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+                    </aside>
+                </div>
+            </div>
+        </template>
+
+        <template v-else>
         <DashboardHeroBanner
             :user="user"
             :unit-sppg="unitSppg"
@@ -189,42 +740,36 @@ function switchTab(tab) {
             :status-variant="statusVariant"
         />
 
-        <!-- Ringkasan Keuangan SPPG & Tab Konten (Deferred Skeleton) -->
         <Deferred :data="['kelompokList', 'pengawasGizi', 'pengawasKeuangan', 'keuanganSummary']">
             <template #fallback>
                 <DashboardSkeleton :active-tab="activeTab" hide-header />
             </template>
 
             <div class="space-y-6">
-        <!-- Ringkasan Keuangan SPPG: Saldo Akhir, Uang Masuk Hari Ini, Uang Keluar Hari Ini -->
         <DashboardKeuanganSummaryBar
             :summary="keuanganSummary"
         />
 
-        <!-- Navigation Tabs -->
         <DashboardNavTabs
             v-model:activeTab="activeTab"
             @tab-change="switchTab"
         />
 
-        <!-- ================= TAB 1: DATA UNIT SPPG ================= -->
         <DashboardUnitTab
-            v-show="activeTab === 'overview'"
+            v-show="activeTab === 'overview' && can('dashboard', 'tab_overview')"
             :unit-sppg="unitSppg"
         />
 
-        <!-- ================= TAB 2: PROFIL KEPALA SPPG ================= -->
         <DashboardProfileTab
-            v-show="activeTab === 'profile'"
+            v-show="activeTab === 'profile' && can('dashboard', 'tab_profile')"
             :user="user"
             :full-name="fullName"
             :user-initials="userInitials"
             :domisili-full-address="domisiliFullAddress"
         />
 
-        <!-- ================= TAB 3: DATA PENGAWAS GIZI ================= -->
         <DashboardPengawasTab
-            v-show="activeTab === 'pengawas_gizi'"
+            v-show="activeTab === 'pengawas_gizi' && can('dashboard', 'tab_pengawas_gizi')"
             title="Pengawas Gizi"
             role="Pengawas Gizi"
             type="gizi"
@@ -232,9 +777,8 @@ function switchTab(tab) {
             :unit-sppg="unitSppg"
         />
 
-        <!-- ================= TAB 4: DATA PENGAWAS KEUANGAN ================= -->
         <DashboardPengawasTab
-            v-show="activeTab === 'pengawas_keuangan'"
+            v-show="activeTab === 'pengawas_keuangan' && can('dashboard', 'tab_pengawas_keuangan')"
             title="Pengawas Keuangan"
             role="Pengawas Keuangan"
             type="keuangan"
@@ -242,9 +786,8 @@ function switchTab(tab) {
             :unit-sppg="unitSppg"
         />
 
-        <!-- ================= TAB 5: PETA & GEOSPASIAL ================= -->
         <DashboardMapTab
-            v-show="activeTab === 'maps'"
+            v-show="activeTab === 'maps' && can('dashboard', 'tab_maps')"
             ref="mapTabRef"
             :user="user"
             :unit-sppg="unitSppg"
@@ -256,7 +799,6 @@ function switchTab(tab) {
             </div>
         </Deferred>
 
-        <!-- Modal Selamat Inisialisasi Berhasil -->
         <DashboardSuccessModal
             :show="showSuccessModal"
             :user="user"
@@ -264,5 +806,6 @@ function switchTab(tab) {
             :message="successMessage"
             @close="showSuccessModal = false"
         />
+        </template>
     </AppLayout>
 </template>

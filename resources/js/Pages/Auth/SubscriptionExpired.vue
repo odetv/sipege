@@ -27,6 +27,14 @@ defineProps({
         type: String,
         default: null,
     },
+    isChildAccount: {
+        type: Boolean,
+        default: false,
+    },
+    parentNama: {
+        type: String,
+        default: null,
+    },
 });
 </script>
 
@@ -92,8 +100,19 @@ defineProps({
                     </div>
                 </div>
 
-                <div class="mt-5 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2.5">
+                <div
+                    v-if="isChildAccount"
+                    class="mt-3.5 p-3 rounded-xl bg-blue-50 border border-blue-200 text-left text-xs text-blue-900 leading-relaxed"
+                >
+                    Status langganan akun Anda mengikuti akun induk pengelola unit SPPG (<strong class="font-bold">{{ parentNama || "Pengelola Unit" }}</strong>). Silakan hubungi pengelola induk untuk memperpanjang paket langganan.
+                </div>
+
+                <div
+                    class="mt-5 pt-4 border-t border-slate-100 grid gap-2.5"
+                    :class="isChildAccount ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-[1fr_auto]'"
+                >
                     <Link
+                        v-if="!isChildAccount"
                         :href="route('paket-langganan.index')"
                         class="w-full min-h-[44px] px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                     >

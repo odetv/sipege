@@ -50,7 +50,7 @@ import {
 } from "lucide-vue-next";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
 import { getResolvedLogoUrl } from "@/Services/unitLogoResolver";
-import { sanitizeRichHtml } from "@/Services/htmlSanitizer";
+import { escapeHtml, sanitizeRichHtml } from "@/Services/htmlSanitizer";
 
 const props = defineProps({
     modelValue: { type: String, default: "" },
@@ -544,10 +544,10 @@ function modifyActiveImage(action, val = null) {
 function insertQuickBlock(type) {
     if (!editorRef.value) return;
     editorRef.value.focus();
-    const namaUnit = displayKop.value.nama_unit || props.unitSppg?.nama || "SPPG";
-    const kota = activeKop.value?.kabupaten || props.unitSppg?.kabupaten || "Lokasi";
-    const kepala = props.pejabatSppg?.kepala_sppg || "Kepala SPPG";
-    const nipKepala = String(props.pejabatSppg?.kepala_sppg_nip || "").trim();
+    const namaUnit = escapeHtml(displayKop.value.nama_unit || props.unitSppg?.nama || "SPPG");
+    const kota = escapeHtml(activeKop.value?.kabupaten || props.unitSppg?.kabupaten || "Lokasi");
+    const kepala = escapeHtml(props.pejabatSppg?.kepala_sppg || "Kepala SPPG");
+    const nipKepala = escapeHtml(String(props.pejabatSppg?.kepala_sppg_nip || "").trim());
     const nipLineHtml = nipKepala ? `<div>NIP. ${nipKepala}</div>` : "";
 
     let html = "";
@@ -774,7 +774,9 @@ function syncMetaField(metaKey, newVal) {
 function insertHtmlSnippet(htmlSnippet) {
     if (!editorRef.value) return;
     editorRef.value.focus();
-    document.execCommand("insertHTML", false, htmlSnippet);
+    const safeHtml = sanitizeRichHtml(String(htmlSnippet || ""));
+    if (!safeHtml) return;
+    document.execCommand("insertHTML", false, safeHtml);
     emitCurrentHtml();
 }
 

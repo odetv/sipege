@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\StaffAccountSetupController;
+use App\Http\Controllers\Auth\TwoFactorAuthenticationController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
 
@@ -34,7 +35,15 @@ Route::middleware('guest')->group(function () {
         ->name('password.reset');
 
     Route::post('reset-password', [NewPasswordController::class, 'store'])
+        ->middleware('throttle:6,1')
         ->name('password.store');
+
+    Route::get('two-factor-challenge', [TwoFactorAuthenticationController::class, 'createChallenge'])
+        ->name('two-factor.login');
+
+    Route::post('two-factor-challenge', [TwoFactorAuthenticationController::class, 'verifyChallenge'])
+        ->middleware('throttle:6,1')
+        ->name('two-factor.login.store');
 });
 
 // Verifikasi email via signed URL dapat diakses langsung oleh pengguna (baik sudah login maupun belum)
@@ -60,30 +69,28 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:6,1')
         ->name('verification.send');
 
-    Route::post('email/simulate-verify', function (\Illuminate\Http\Request $request) {
-        abort_unless(app()->isLocal(), 403, 'Simulasi verifikasi email hanya tersedia pada lingkungan pengembangan lokal.');
-
-        $user = $request->user();
-        if ($user && !$user->hasVerifiedEmail()) {
-            $user->markEmailAsVerified();
-            event(new \Illuminate\Auth\Events\Verified($user));
-        }
-        if (!$user->isPaymentVerified()) {
-            return redirect()->route('paket-langganan.index')->with('success', 'Email berhasil diverifikasi! Silakan pilih paket langganan Anda.');
-        }
-        if (!$user->isProfileCompleted()) {
-            return redirect()->route('onboarding.index')->with('success', 'Email berhasil diverifikasi! Silakan lanjutkan inisialisasi data.');
-        }
-        return redirect()->route('dashboard');
-    })->name('verification.simulate');
-
     Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])
         ->name('password.confirm');
 
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store'])
         ->middleware('throttle:6,1');
 
-    Route::put('password', [PasswordController::class, 'update'])->name('password.update');
+    Route::put('password', [PasswordController::class, 'update'])
+        ->middleware('throttle:6,1')
+        ->name('password.update');
+
+    Route::post('profil/two-factor/prepare', [TwoFactorAuthenticationController::class, 'prepare'])
+        ->middleware('throttle:10,1')
+        ->name('profile.two-factor.prepare');
+    Route::post('profil/two-factor/enable', [TwoFactorAuthenticationController::class, 'enable'])
+        ->middleware('throttle:10,1')
+        ->name('profile.two-factor.enable');
+    Route::post('profil/two-factor/recovery-codes', [TwoFactorAuthenticationController::class, 'regenerateRecoveryCodes'])
+        ->middleware('throttle:6,1')
+        ->name('profile.two-factor.recovery-codes');
+    Route::delete('profil/two-factor', [TwoFactorAuthenticationController::class, 'disable'])
+        ->middleware('throttle:6,1')
+        ->name('profile.two-factor.disable');
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
         ->name('logout');

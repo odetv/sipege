@@ -25,7 +25,7 @@ const form = useForm({
 });
 
 const submit = () => {
-    form.post(route("password.email"));
+    form.post(route("password.email", undefined, false));
 };
 </script>
 
@@ -33,7 +33,7 @@ const submit = () => {
     <Head title="Lupa Kata Sandi - SIPEGE" />
 
     <div
-        class="min-h-screen bg-[#f8fafc] flex flex-col justify-center items-center p-4 sm:p-6"
+        class="min-h-screen min-h-[100dvh] w-full overflow-x-clip bg-[#f8fafc] flex flex-col justify-center items-center p-4 sm:p-6"
     >
         <div class="relative w-full max-w-[440px]">
             <div
@@ -82,7 +82,6 @@ const submit = () => {
                                 type="email"
                                 v-model="form.email"
                                 required
-                                autofocus
                                 autocomplete="email"
                                 placeholder="nama@instansi.go.id"
                                 class="w-full h-11 pl-10 pr-4 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 placeholder-slate-600 focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 focus:bg-white transition-colors font-medium"
@@ -104,7 +103,7 @@ const submit = () => {
 
                 <div class="mt-6 pt-5 border-t border-slate-100 text-center">
                     <Link
-                        :href="route('login')"
+                        :href="route('login', undefined, false)"
                         class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-blue-700 transition-colors"
                     >
                         <ArrowLeft class="h-3.5 w-3.5" aria-hidden="true" />

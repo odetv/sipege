@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from "vue";
-import { useForm } from "@inertiajs/vue3";
+import { useForm, router } from "@inertiajs/vue3";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
 import CardTitle from "@/Components/ui/CardTitle.vue";
@@ -19,6 +19,7 @@ import {
     Loader2,
     Copy,
     AlertCircle,
+    UserCheck,
 } from "lucide-vue-next";
 
 import {
@@ -34,7 +35,7 @@ import { formatTanggalIndo, formatTanggalWaktuIndo } from "@/lib/utils";
 const props = defineProps({
     user: {
         type: Object,
-        required: true,
+        default: () => ({}),
     },
     fullName: {
         type: String,
@@ -48,7 +49,86 @@ const props = defineProps({
         type: String,
         default: "",
     },
+    submitUrl: {
+        type: String,
+        default: "/dashboard/user-profile",
+    },
+    allowAssignUser: {
+        type: Boolean,
+        default: false,
+    },
+    eligibleUsers: {
+        type: Array,
+        default: () => [],
+    },
+    assignUrl: {
+        type: String,
+        default: "",
+    },
+    roleLabel: {
+        type: String,
+        default: "Kepala SPPG",
+    },
 });
+
+const selectedAssignUserId = ref(props.user?.id ? String(props.user.id) : "");
+const assigningUser = ref(false);
+
+function syncProfileFormFromUser(u) {
+    formProfile.nik = u?.nik || "";
+    formProfile.nip = u?.nip || "";
+    formProfile.nama = u?.nama || "";
+    formProfile.gelar_depan = u?.gelar_depan || "";
+    formProfile.gelar_belakang = u?.gelar_belakang || "";
+    formProfile.agama = u?.agama || "Islam";
+    formProfile.jenis_kelamin = u?.jenis_kelamin || "L";
+    formProfile.tempat_lahir = u?.tempat_lahir || "";
+    formProfile.tanggal_lahir = u?.tanggal_lahir
+        ? String(u.tanggal_lahir).substring(0, 10)
+        : "";
+    formProfile.jenjang_pendidikan = u?.jenjang_pendidikan || "S-I";
+    formProfile.bidang_pendidikan = u?.bidang_pendidikan || "";
+    formProfile.status_kawin = u?.status_kawin || "Belum Menikah";
+    formProfile.provinsi_ktp = u?.provinsi_ktp || "";
+    formProfile.kabupaten_ktp = u?.kabupaten_ktp || "";
+    formProfile.kecamatan_ktp = u?.kecamatan_ktp || "";
+    formProfile.desa_kelurahan_ktp = u?.desa_kelurahan_ktp || "";
+    formProfile.kode_pos_ktp = u?.kode_pos_ktp || "";
+    formProfile.alamat_lengkap_ktp = u?.alamat_lengkap_ktp || "";
+    formProfile.provinsi_domisili = u?.provinsi_domisili || "";
+    formProfile.kabupaten_domisili = u?.kabupaten_domisili || "";
+    formProfile.kecamatan_domisili = u?.kecamatan_domisili || "";
+    formProfile.desa_kelurahan_domisili = u?.desa_kelurahan_domisili || "";
+    formProfile.kode_pos_domisili = u?.kode_pos_domisili || "";
+    formProfile.alamat_lengkap_domisili = u?.alamat_lengkap_domisili || "";
+    formProfile.latitude_domisili = u?.latitude_domisili
+        ? Number(u.latitude_domisili)
+        : null;
+    formProfile.longitude_domisili = u?.longitude_domisili
+        ? Number(u.longitude_domisili)
+        : null;
+    formProfile.telepon = u?.telepon || "";
+}
+
+function submitAssignKepalaUser() {
+    if (!props.assignUrl || !selectedAssignUserId.value || assigningUser.value) {
+        return;
+    }
+    assigningUser.value = true;
+    router.put(
+        props.assignUrl,
+        {
+            action_type: "assign_user",
+            user_id: Number(selectedAssignUserId.value),
+        },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                assigningUser.value = false;
+            },
+        }
+    );
+}
 
 // ================= EDIT STATE =================
 const isEditingProfile = ref(false);
@@ -85,40 +165,51 @@ const domVillages = ref([]);
 
 // Form
 const formProfile = useForm({
-    nik: props.user.nik || "",
-    nip: props.user.nip || "",
-    nama: props.user.nama || "",
-    gelar_depan: props.user.gelar_depan || "",
-    gelar_belakang: props.user.gelar_belakang || "",
-    agama: props.user.agama || "Islam",
-    jenis_kelamin: props.user.jenis_kelamin || "L",
-    tempat_lahir: props.user.tempat_lahir || "",
-    tanggal_lahir: props.user.tanggal_lahir
+    nik: props.user?.nik || "",
+    nip: props.user?.nip || "",
+    nama: props.user?.nama || "",
+    gelar_depan: props.user?.gelar_depan || "",
+    gelar_belakang: props.user?.gelar_belakang || "",
+    agama: props.user?.agama || "Islam",
+    jenis_kelamin: props.user?.jenis_kelamin || "L",
+    tempat_lahir: props.user?.tempat_lahir || "",
+    tanggal_lahir: props.user?.tanggal_lahir
         ? String(props.user.tanggal_lahir).substring(0, 10)
         : "",
-    jenjang_pendidikan: props.user.jenjang_pendidikan || "S-I",
-    bidang_pendidikan: props.user.bidang_pendidikan || "",
-    status_kawin: props.user.status_kawin || "Belum Menikah",
-    provinsi_ktp: props.user.provinsi_ktp || "",
-    kabupaten_ktp: props.user.kabupaten_ktp || "",
-    kecamatan_ktp: props.user.kecamatan_ktp || "",
-    desa_kelurahan_ktp: props.user.desa_kelurahan_ktp || "",
-    kode_pos_ktp: props.user.kode_pos_ktp || "",
-    alamat_lengkap_ktp: props.user.alamat_lengkap_ktp || "",
-    provinsi_domisili: props.user.provinsi_domisili || "",
-    kabupaten_domisili: props.user.kabupaten_domisili || "",
-    kecamatan_domisili: props.user.kecamatan_domisili || "",
-    desa_kelurahan_domisili: props.user.desa_kelurahan_domisili || "",
-    kode_pos_domisili: props.user.kode_pos_domisili || "",
-    alamat_lengkap_domisili: props.user.alamat_lengkap_domisili || "",
-    latitude_domisili: props.user.latitude_domisili
+    jenjang_pendidikan: props.user?.jenjang_pendidikan || "S-I",
+    bidang_pendidikan: props.user?.bidang_pendidikan || "",
+    status_kawin: props.user?.status_kawin || "Belum Menikah",
+    provinsi_ktp: props.user?.provinsi_ktp || "",
+    kabupaten_ktp: props.user?.kabupaten_ktp || "",
+    kecamatan_ktp: props.user?.kecamatan_ktp || "",
+    desa_kelurahan_ktp: props.user?.desa_kelurahan_ktp || "",
+    kode_pos_ktp: props.user?.kode_pos_ktp || "",
+    alamat_lengkap_ktp: props.user?.alamat_lengkap_ktp || "",
+    provinsi_domisili: props.user?.provinsi_domisili || "",
+    kabupaten_domisili: props.user?.kabupaten_domisili || "",
+    kecamatan_domisili: props.user?.kecamatan_domisili || "",
+    desa_kelurahan_domisili: props.user?.desa_kelurahan_domisili || "",
+    kode_pos_domisili: props.user?.kode_pos_domisili || "",
+    alamat_lengkap_domisili: props.user?.alamat_lengkap_domisili || "",
+    latitude_domisili: props.user?.latitude_domisili
         ? Number(props.user.latitude_domisili)
         : null,
-    longitude_domisili: props.user.longitude_domisili
+    longitude_domisili: props.user?.longitude_domisili
         ? Number(props.user.longitude_domisili)
         : null,
-    telepon: props.user.telepon || "",
+    telepon: props.user?.telepon || "",
 });
+
+watch(
+    () => props.user,
+    (newUser) => {
+        selectedAssignUserId.value = newUser?.id ? String(newUser.id) : "";
+        if (!isEditingProfile.value && newUser) {
+            syncProfileFormFromUser(newUser);
+        }
+    },
+    { deep: true }
+);
 
 // Helper Errors
 function getProfileError(fieldName) {
@@ -485,7 +576,7 @@ function submitEditProfile() {
         return;
     }
 
-    formProfile.put("/dashboard/user-profile", {
+    formProfile.put(props.submitUrl, {
         preserveScroll: true,
         onSuccess: () => {
             isEditingProfile.value = false;
@@ -640,7 +731,57 @@ async function copyKtpToDomisili() {
 
 <template>
     <!-- ================= TAB 2: PROFIL KEPALA SPPG ================= -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="space-y-4">
+        <div
+            v-if="allowAssignUser && assignUrl"
+            class="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4"
+        >
+            <div class="space-y-1 flex-1">
+                <label
+                    for="assign_kepala_sppg_select"
+                    class="text-xs font-bold text-slate-900 flex items-center gap-1.5"
+                >
+                    <UserCheck class="h-4 w-4 text-blue-600 shrink-0" aria-hidden="true" />
+                    <span>Tetapkan Kepala SPPG dari Pengguna Tersedia</span>
+                </label>
+                <p class="text-xs text-slate-600">
+                    Hanya menampilkan akun non-superadmin yang belum tertaut di Unit SPPG lain.
+                </p>
+                <select
+                    id="assign_kepala_sppg_select"
+                    v-model="selectedAssignUserId"
+                    class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 mt-1.5"
+                >
+                    <option value="">-- Pilih Pengguna sebagai Kepala SPPG --</option>
+                    <option
+                        v-for="cand in eligibleUsers"
+                        :key="cand.id"
+                        :value="String(cand.id)"
+                    >
+                        {{ cand.nama }} ({{ cand.email }}){{ cand.unit_sppg_id ? " - Anggota unit ini" : " - Belum tertaut SPPG" }}
+                    </option>
+                </select>
+            </div>
+            <Button
+                type="button"
+                @click="submitAssignKepalaUser"
+                :disabled="!selectedAssignUserId || assigningUser || String(user?.id || '') === String(selectedAssignUserId)"
+                className="min-h-[40px] px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+            >
+                <Loader2 v-if="assigningUser" class="h-3.5 w-3.5 animate-spin mr-1.5" />
+                <UserCheck v-else class="h-3.5 w-3.5 mr-1.5" />
+                <span>{{ assigningUser ? "Menetapkan..." : "Simpan Penugasan Kepala SPPG" }}</span>
+            </Button>
+        </div>
+
+        <Card v-if="!user || !user.id" className="w-full bg-white border-slate-200 p-8 text-center">
+            <p class="text-sm font-bold text-slate-900">Belum Ada Akun Kepala SPPG</p>
+            <p class="text-xs text-slate-600 mt-1">
+                Pilih pengguna melalui kolom di atas untuk menetapkan Kepala SPPG unit ini.
+            </p>
+        </Card>
+
+        <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Detail Lengkap Biodata Kepala SPPG (col-span-2) -->
         <Card
             className="lg:col-span-2 bg-white border-slate-200 flex flex-col justify-between"
@@ -660,7 +801,7 @@ async function copyKtpToDomisili() {
                                     >{{ fullName }}</CardTitle
                                 >
                                 <CardDescription class="text-xs mt-0.5">
-                                    Kepala SPPG &bull;
+                                    {{ roleLabel }} &bull;
                                     {{
                                         isEditingProfile
                                             ? "Mode Edit Profil"
@@ -2206,5 +2347,6 @@ async function copyKtpToDomisili() {
                 </CardContent>
             </div>
         </Card>
+        </div>
     </div>
 </template>

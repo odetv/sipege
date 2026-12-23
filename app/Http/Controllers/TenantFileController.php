@@ -19,6 +19,7 @@ use App\Services\TenantPathResolver;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TenantFileController extends Controller
@@ -166,13 +167,19 @@ class TenantFileController extends Controller
 
     /**
      * Download berkas tenant dengan verifikasi kepemilikan tenant.
+     * Memanfaatkan presigned URL Cloudflare R2 / BinaryFileResponse agar unduhan langsung dimulai browser.
      */
-    public function download(Request $request, string $uuid): StreamedResponse
+    public function download(Request $request, string $uuid): Response
     {
         $file = TenantFile::where('uuid', $uuid)->firstOrFail();
         $this->authorizeRead($request, $file);
 
-        return $this->fileService->streamResponse($file, true);
+        // Lepaskan lock session sebelum mengirim/mengalihkan unduhan berkas besar
+        if ($request->hasSession()) {
+            $request->session()->save();
+        }
+
+        return $this->fileService->downloadResponse($file);
     }
 
     /**
@@ -210,7 +217,7 @@ class TenantFileController extends Controller
         }
 
         $user = $request->user();
-        if (!$user || $user->isGuest() || !$user->hasVerifiedEmail() || !$user->isActiveAccount()) {
+        if (!$user || $user->isGuest() || !$user->hasVerifiedEmail() || !$user->isActiveAccount() || !$user->isSubscriptionActive()) {
             abort(403, 'Akses ditolak.');
         }
 
@@ -227,8 +234,8 @@ class TenantFileController extends Controller
             abort(403, 'Bukti pembayaran hanya dapat diakses melalui endpoint langganan terotorisasi.');
         }
 
-        if (in_array($file->category, ['backup', 'restore_log'], true) && !$user->isAdministrator()) {
-            abort(403, 'Hanya Administrator Unit SPPG yang dapat mengakses berkas cadangan.');
+        if (in_array($file->category, ['backup', 'restore_log'], true) && !\App\Services\HakAksesService::can($user, 'cadangkan_pulihkan', 'view')) {
+            abort(403, 'Akun Anda tidak memiliki izin untuk mengakses berkas cadangan & pemulihan.');
         }
 
         if ($file->fileable_type === Surat::class && $file->fileable_id) {

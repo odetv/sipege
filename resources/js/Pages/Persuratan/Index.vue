@@ -5,6 +5,7 @@ import AppLayout from "@/Layouts/AppLayout.vue";
 import OperationalSkeleton from "@/Components/Skeletons/OperationalSkeleton.vue";
 import SuratFormModal from "./Partials/SuratFormModal.vue";
 import SuratDetailDisposisiModal from "./Partials/SuratDetailDisposisiModal.vue";
+import { usePermissions } from "@/Services/permissions";
 import {
     Mail,
     MailPlus,
@@ -53,7 +54,18 @@ const props = defineProps({
     nextNumbers: { type: Object, default: () => ({}) },
 });
 
-const activeTab = ref("semua");
+const { can, firstAllowedTab } = usePermissions();
+
+const activeTab = ref(
+    firstAllowedTab(
+        "persuratan",
+        [
+            { action: "view", tab: "semua" },
+            { action: "klasifikasi", tab: "klasifikasi" },
+        ],
+        "semua",
+    ),
+);
 const searchQuery = ref("");
 const filterStatus = ref("semua");
 const filterKategori = ref("semua");
@@ -87,6 +99,8 @@ onMounted(() => {
         const params = new URLSearchParams(window.location.search);
         const tabParam = params.get("tab");
         if (["semua", "masuk", "keluar", "tindak_lanjut", "klasifikasi"].includes(tabParam)) {
+            if (tabParam === "klasifikasi" && !can("persuratan", "klasifikasi")) return;
+            if (tabParam !== "klasifikasi" && !can("persuratan", "view")) return;
             activeTab.value = tabParam;
         }
     }
@@ -309,6 +323,7 @@ async function downloadSinglePdf(surat) {
         window.open(
             route("persuratan.file.stream", { uuid: surat.file_uuid, download: 1 }),
             "_blank",
+            "noopener,noreferrer",
         );
     }
 }
@@ -409,9 +424,9 @@ function updateMyDisposisiStatus(d, nextStatus) {
 </script>
 
 <template>
-    <Head title="Persuratan & Disposisi SPPG" />
+    <Head title="Surat - SIPEGE" />
 
-    <AppLayout>
+    <AppLayout title="Surat">
         <template #skeleton>
             <OperationalSkeleton variant="persuratan" />
         </template>
@@ -618,6 +633,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
             <!-- Tabs Navigation -->
             <div class="flex items-center gap-2 overflow-x-auto pb-1">
                 <button
+                    v-if="can('persuratan', 'view')"
                     type="button"
                     @click="activeTab = 'semua'; filterStatus = 'semua';"
                     :class="[
@@ -630,6 +646,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                     Semua Agenda ({{ stats.total || 0 }})
                 </button>
                 <button
+                    v-if="can('persuratan', 'view')"
                     type="button"
                     @click="activeTab = 'masuk'; filterStatus = 'semua';"
                     :class="[
@@ -643,6 +660,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                     Surat Masuk ({{ stats.masuk || 0 }})
                 </button>
                 <button
+                    v-if="can('persuratan', 'view')"
                     type="button"
                     @click="activeTab = 'keluar'; filterStatus = 'semua';"
                     :class="[
@@ -656,6 +674,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                     Surat Keluar ({{ stats.keluar || 0 }})
                 </button>
                 <button
+                    v-if="can('persuratan', 'view')"
                     type="button"
                     @click="activeTab = 'tindak_lanjut'; filterStatus = 'semua';"
                     :class="[
@@ -675,6 +694,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                     </span>
                 </button>
                 <button
+                    v-if="can('persuratan', 'klasifikasi')"
                     type="button"
                     @click="activeTab = 'klasifikasi'"
                     :class="[
@@ -1083,6 +1103,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                                             v-if="s.file_uuid"
                                             :href="route('persuratan.file.stream', s.file_uuid)"
                                             target="_blank"
+                                            rel="noopener noreferrer"
                                             class="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
                                         >
                                             <Paperclip class="w-3 h-3" />

@@ -127,8 +127,8 @@ class LabelController extends Controller
         }
 
         $periodes = Periode::getUntukDropdown()->map(function ($p) {
-            $mulai = $p->tanggal_mulai ? $p->tanggal_mulai->format('d M Y') : '-';
-            $selesai = $p->tanggal_selesai ? $p->tanggal_selesai->format('d M Y') : '-';
+            $mulai = \App\Support\WitaDateFormatter::date($p->tanggal_mulai, 'd M Y', '-');
+            $selesai = \App\Support\WitaDateFormatter::date($p->tanggal_selesai, 'd M Y', '-');
             return [
                 'id' => $p->id,
                 'nomor_periode' => $p->nomor_periode,
@@ -238,10 +238,11 @@ class LabelController extends Controller
             }
         }
 
-        // 2. Cek apakah ada Work Order lain dengan nama menu yang sama yang memiliki data AKG
+        // 2. Cek apakah ada Work Order lain dalam unit SPPG yang sama dengan nama menu yang sama yang memiliki data AKG
         if (!empty($wo->nama_menu)) {
             $cleanName = trim(strtolower($wo->nama_menu));
-            $matchedWo = WorkOrder::where('id', '!=', $wo->id)
+            $matchedWo = WorkOrder::where('unit_sppg_id', $wo->unit_sppg_id)
+                ->where('id', '!=', $wo->id)
                 ->whereNotNull('akg_pk')
                 ->where(function ($q) use ($cleanName) {
                     $q->whereRaw('LOWER(nama_menu) = ?', [$cleanName])
@@ -278,7 +279,8 @@ class LabelController extends Controller
                 $smClean = trim(strtolower($smName));
                 if (!$smClean) continue;
 
-                $matchItem = WorkOrderItem::whereRaw('LOWER(nama_sub_menu) LIKE ?', ['%' . $smClean . '%'])
+                $matchItem = WorkOrderItem::whereHas('workOrder', fn($q) => $q->where('unit_sppg_id', $wo->unit_sppg_id))
+                    ->whereRaw('LOWER(nama_sub_menu) LIKE ?', ['%' . $smClean . '%'])
                     ->whereNotNull('nutrisi_pb')
                     ->latest()
                     ->first();
@@ -508,8 +510,9 @@ class LabelController extends Controller
                 continue;
             }
 
-            // Cek apakah ada WO lain yang pernah mencatat AKG untuk jenis alergi ini
-            $otherAkg = WorkOrder::whereNotNull('akg_alergi')
+            // Cek apakah ada WO lain pada unit SPPG yang sama yang pernah mencatat AKG untuk jenis alergi ini
+            $otherAkg = WorkOrder::where('unit_sppg_id', $wo->unit_sppg_id)
+                ->whereNotNull('akg_alergi')
                 ->where('id', '!=', $wo->id)
                 ->latest()
                 ->get()

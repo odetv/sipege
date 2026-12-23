@@ -1,19 +1,20 @@
 const EXACT_ROUTE_META = [
     { match: "dashboard", trail: ["Dashboard"], title: "Dashboard", description: "Ringkasan operasional, status unit SPPG, dan ikhtisar harian." },
+    { match: "profile.*", trail: ["Profil Saya"], title: "Profil Saya", description: "Pengaturan biodata lengkap dan keamanan kata sandi akun SIPEGE." },
 
-    // Data Master -> Petugas
-    { match: ["petugas.rekap-kehadiran", "petugas.kehadiran"], trail: ["Data Master", "Petugas", "Rekap Kehadiran"], title: "Rekap Kehadiran", description: "Rekap presensi dan kehadiran harian petugas SPPG." },
-    { match: "petugas.rekap-bonus", trail: ["Data Master", "Petugas", "Rekap Bonus"], title: "Rekap Bonus", description: "Perhitungan dan rekapitulasi bonus kinerja petugas SPPG." },
-    { match: "petugas.pembayaran-gaji", trail: ["Data Master", "Petugas", "Pembayaran Gaji"], title: "Pembayaran Gaji", description: "Pengelolaan pembayaran gaji petugas SPPG." },
-    { match: "petugas.*", trail: ["Data Master", "Petugas", "Daftar Petugas"], title: "Daftar Petugas", description: "Manajemen data personil dan petugas operasional SPPG." },
+    // Data Master & Laporan Petugas
+    { match: ["petugas.rekap-kehadiran", "petugas.kehadiran"], trail: ["Laporan Petugas", "Rekap Kehadiran"], title: "Rekap Kehadiran", description: "Rekap presensi dan kehadiran harian petugas SPPG." },
+    { match: "petugas.rekap-bonus", trail: ["Laporan Petugas", "Rekap Bonus"], title: "Rekap Bonus", description: "Perhitungan dan rekapitulasi bonus kinerja petugas SPPG." },
+    { match: "petugas.pembayaran-gaji", trail: ["Laporan Petugas", "Pembayaran Gaji"], title: "Pembayaran Gaji", description: "Pengelolaan pembayaran gaji petugas SPPG." },
+    { match: "petugas.*", trail: ["Data Master", "Petugas"], title: "Petugas", description: "Manajemen data personil dan petugas operasional SPPG." },
 
-    // Data Master -> Penerima Manfaat
-    { match: "penerima-manfaat.create", trail: ["Data Master", "Penerima Manfaat", "Daftar KPM", "Tambah KPM"], title: "Tambah KPM", description: "Formulir penambahan Kelompok Penerima Manfaat SPPG." },
-    { match: "penerima-manfaat.edit", trail: ["Data Master", "Penerima Manfaat", "Daftar KPM", "Edit KPM"], title: "Edit KPM", description: "Pembaruan data Kelompok Penerima Manfaat SPPG." },
-    { match: ["penerima-manfaat.kategori-kpm.*", "pengaturan.kategori-kpm.*"], trail: ["Data Master", "Penerima Manfaat", "Kategori KPM"], title: "Kategori KPM", description: "Pengaturan klasifikasi dan kategori Kelompok Penerima Manfaat." },
-    { match: "penerima-manfaat.rekap-distribusi", trail: ["Data Master", "Penerima Manfaat", "Rekap Distribusi"], title: "Rekap Distribusi", description: "Rekapitulasi distribusi porsi ke Kelompok Penerima Manfaat." },
-    { match: "penerima-manfaat.pembayaran-insentif*", trail: ["Data Master", "Penerima Manfaat", "Pembayaran Insentif"], title: "Pembayaran Insentif", description: "Pengelolaan pembayaran insentif penerima manfaat." },
-    { match: "penerima-manfaat.*", trail: ["Data Master", "Penerima Manfaat", "Daftar KPM"], title: "Daftar KPM", description: "Daftar lengkap Kelompok Penerima Manfaat (KPM) SPPG." },
+    // Data Master & Laporan PM
+    { match: "penerima-manfaat.create", trail: ["Data Master", "Daftar KPM", "Tambah KPM"], title: "Tambah KPM", description: "Formulir penambahan Kelompok Penerima Manfaat SPPG." },
+    { match: "penerima-manfaat.edit", trail: ["Data Master", "Daftar KPM", "Edit KPM"], title: "Edit KPM", description: "Pembaruan data Kelompok Penerima Manfaat SPPG." },
+    { match: ["penerima-manfaat.kategori-kpm.*", "pengaturan.kategori-kpm.*"], trail: ["Data Master", "Kategori KPM"], title: "Kategori KPM", description: "Pengaturan klasifikasi dan kategori Kelompok Penerima Manfaat." },
+    { match: "penerima-manfaat.rekap-distribusi", trail: ["Laporan PM", "Rekap Distribusi"], title: "Rekap Distribusi", description: "Rekapitulasi distribusi porsi ke Kelompok Penerima Manfaat." },
+    { match: "penerima-manfaat.pembayaran-insentif*", trail: ["Laporan PM", "Pembayaran Insentif"], title: "Pembayaran Insentif", description: "Pengelolaan pembayaran insentif penerima manfaat." },
+    { match: "penerima-manfaat.*", trail: ["Data Master", "Daftar KPM"], title: "Daftar KPM", description: "Daftar lengkap Kelompok Penerima Manfaat (KPM) SPPG." },
 
     // Data Master lainnya
     { match: "supplier.*", trail: ["Data Master", "Supplier"], title: "Supplier", description: "Manajemen data supplier dan rekanan pengadaan SPPG." },
@@ -25,17 +26,17 @@ const EXACT_ROUTE_META = [
     // Operasional -> Menu Utama
     { match: "penerimaan.*", trail: ["Penerimaan"], title: "Penerimaan", description: "Pencatatan penerimaan bahan baku dan barang operasional SPPG." },
 
-    // Operasional -> Laporan
-    { match: ["laporan.laporan-mingguan*", "laporan.mingguan*"], trail: ["Laporan", "Laporan Mingguan"], title: "Laporan Mingguan", description: "Kompilasi dokumentasi dan laporan operasional mingguan SPPG." },
-    { match: "laporan.*", trail: ["Laporan", "Laporan Harian"], title: "Laporan Harian", description: "Laporan harian penyaluran Program Makan Bergizi Gratis (MBG)." },
+    // Laporan Umum
+    { match: ["laporan.laporan-mingguan*", "laporan.mingguan*"], trail: ["Laporan Umum", "Mingguan"], title: "Laporan Mingguan", description: "Kompilasi dokumentasi dan laporan operasional mingguan SPPG." },
+    { match: "laporan.*", trail: ["Laporan Umum", "Harian"], title: "Laporan Harian", description: "Laporan harian penyaluran Program Makan Bergizi Gratis (MBG)." },
 
-    // Operasional -> Menu Langsung
-    { match: "label.buat", trail: ["Label", "Buat Label"], title: "Buat Label", description: "Pembuatan label kemasan dan distribusi makanan SPPG." },
-    { match: "label.daftar", trail: ["Label", "Daftar Label"], title: "Daftar Label", description: "Arsip dan daftar label distribusi makanan SPPG." },
-    { match: "label.*", trail: ["Label"], title: "Label", description: "Pembuatan dan pencetakan label distribusi makanan SPPG." },
-    { match: "residu.*", trail: ["Residu"], title: "Residu", description: "Pencatatan dan pemantauan limbah serta residu harian SPPG." },
+    // Operasional, Laporan Residu & Arsip Surat
+    { match: "label.buat", trail: ["Label Kemasan", "Buat Label"], title: "Buat Label Kemasan", description: "Pembuatan label kemasan dan distribusi makanan SPPG." },
+    { match: "label.daftar", trail: ["Label Kemasan", "Daftar Label"], title: "Daftar Label Kemasan", description: "Arsip dan daftar label distribusi makanan SPPG." },
+    { match: "label.*", trail: ["Label Kemasan"], title: "Label Kemasan", description: "Pembuatan dan pencetakan label distribusi makanan SPPG." },
+    { match: "residu.*", trail: ["Laporan Residu"], title: "Laporan Residu", description: "Pencatatan dan pemantauan limbah serta residu harian SPPG." },
     { match: "keamanan.*", trail: ["Keamanan"], title: "Keamanan", description: "Laporan mutasi, patroli, dan pemantauan keamanan SPPG." },
-    { match: "persuratan.*", trail: ["Persuratan"], title: "Persuratan", description: "Pengelolaan surat masuk, surat keluar, dan disposisi SPPG." },
+    { match: "persuratan.*", trail: ["Surat"], title: "Surat", description: "Pengelolaan surat masuk, surat keluar, dan disposisi SPPG." },
 
     // Lainnya -> Petunjuk
     { match: ["petunjuk.sop", "sop.*"], trail: ["Petunjuk", "SOP"], title: "SOP", description: "Standar Operasional Prosedur (SOP) resmi penyelenggaraan SPPG." },
@@ -54,11 +55,14 @@ const EXACT_ROUTE_META = [
     { match: "aset-digital.lainnya", trail: ["Aset Digital", "Lainnya"], title: "Lainnya", description: "Arsip aset digital pendukung unit SPPG lainnya." },
     { match: "aset-digital.index", trail: ["Aset Digital"], title: "Aset Digital", description: "Repositori logo, kop dokumen, denah, dan aset digital SPPG." },
 
-    // Admin Panel
-    { match: "admin.pengguna.*", trail: ["Admin Panel", "Pengguna"], title: "Pengguna", description: "Manajemen akun pengguna dan hak akses admin SIPEGE." },
-    { match: "admin.pengaturan.paket-langganan.*", trail: ["Admin Panel", "Pengaturan", "Paket Langganan"], title: "Paket Langganan", description: "Pengaturan tarif, durasi trial, fitur paket, dan rekening langganan pengguna SIPEGE." },
-    { match: ["admin.pengaturan.cadangkan-pulihkan.*", "pengaturan.cadangkan-pulihkan.*"], trail: ["Admin Panel", "Pengaturan", "Cadangkan & Pulihkan"], title: "Cadangkan & Pulihkan", description: "Pencadangan dan pemulihan basis data sistem SIPEGE." },
-    { match: ["admin.pengaturan.layanan.*", "pengaturan.layanan.*"], trail: ["Admin Panel", "Pengaturan", "Layanan"], title: "Layanan", description: "Konfigurasi layanan basis data, penyimpanan, email, dan AI." },
+    // Admin Panel & Lainnya
+    { match: "admin.sppg.*", trail: ["Platform Admin", "Kelola SPPG"], title: "Kelola SPPG", description: "Pengelolaan seluruh Unit SPPG pada platform SIPEGE." },
+    { match: "admin.pengguna.*", trail: ["Platform Admin", "Kelola Pengguna"], title: "Kelola Pengguna", description: "Manajemen akun pengguna dan hak akses admin SIPEGE." },
+    { match: "admin.pengaturan.paket-langganan.*", trail: ["Platform Admin", "Paket Langganan"], title: "Paket Langganan", description: "Pengaturan tarif, durasi trial, fitur paket, dan rekening langganan pengguna SIPEGE." },
+    { match: "admin.pengaturan.hak-akses.*", trail: ["Platform Admin", "Hak Akses"], title: "Hak Akses", description: "Pengaturan hak akses modul dan tindakan berdasarkan role, paket, serta jabatan." },
+    { match: "cadangkan-pulihkan.*", trail: ["Cadangkan & Pulihkan"], title: "Cadangkan & Pulihkan", description: "Pencadangan dan pemulihan data unit SPPG." },
+    { match: ["admin.pengaturan.cadangkan-pulihkan.*", "pengaturan.cadangkan-pulihkan.*"], trail: ["Platform Admin", "Cadangkan & Pulihkan"], title: "Cadangkan & Pulihkan", description: "Pencadangan dan pemulihan basis data sistem SIPEGE." },
+    { match: ["admin.pengaturan.layanan.*", "pengaturan.layanan.*"], trail: ["Platform Admin", "Layanan"], title: "Layanan", description: "Konfigurasi layanan basis data, penyimpanan, email, dan AI." },
 
     // Work Order
     { match: "work-order.daftar*", trail: ["Work Order", "Daftar Work Order"], title: "Daftar Work Order", description: "Daftar seluruh Work Order operasional dan distribusi SPPG." },
@@ -225,17 +229,17 @@ export function resolvePageMeta(page) {
     }
 
     const path = normalizePath(page?.url || (typeof window !== "undefined" ? window.location.pathname : ""));
-    if (path.startsWith("/petugas/rekap-kehadiran") || path.startsWith("/petugas/kehadiran")) {
-        return { trail: ["Data Master", "Petugas", "Rekap Kehadiran"], title: "Rekap Kehadiran", fullTitle: "Rekap Kehadiran", description: "" };
+    if (path.startsWith("/laporan-petugas/rekap-kehadiran") || path.startsWith("/laporan-petugas/kehadiran") || path.startsWith("/petugas/rekap-kehadiran") || path.startsWith("/petugas/kehadiran")) {
+        return { trail: ["Laporan Petugas", "Rekap Kehadiran"], title: "Rekap Kehadiran", fullTitle: "Rekap Kehadiran", description: "" };
     }
-    if (path.startsWith("/petugas/rekap-bonus")) {
-        return { trail: ["Data Master", "Petugas", "Rekap Bonus"], title: "Rekap Bonus", fullTitle: "Rekap Bonus", description: "" };
+    if (path.startsWith("/laporan-petugas/rekap-bonus") || path.startsWith("/petugas/rekap-bonus")) {
+        return { trail: ["Laporan Petugas", "Rekap Bonus"], title: "Rekap Bonus", fullTitle: "Rekap Bonus", description: "" };
     }
-    if (path.startsWith("/petugas/pembayaran-gaji")) {
-        return { trail: ["Data Master", "Petugas", "Pembayaran Gaji"], title: "Pembayaran Gaji", fullTitle: "Pembayaran Gaji", description: "" };
+    if (path.startsWith("/laporan-petugas/pembayaran-gaji") || path.startsWith("/petugas/pembayaran-gaji")) {
+        return { trail: ["Laporan Petugas", "Pembayaran Gaji"], title: "Pembayaran Gaji", fullTitle: "Pembayaran Gaji", description: "" };
     }
-    if (path.startsWith("/petugas")) {
-        return { trail: ["Data Master", "Petugas", "Daftar Petugas"], title: "Daftar Petugas", fullTitle: "Daftar Petugas", description: "" };
+    if (path.startsWith("/data-master/petugas") || path.startsWith("/petugas")) {
+        return { trail: ["Data Master", "Petugas"], title: "Petugas", fullTitle: "Petugas", description: "" };
     }
 
     return null;

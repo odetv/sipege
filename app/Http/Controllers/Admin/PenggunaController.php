@@ -3,14 +3,18 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\TenantFile;
 use App\Models\User;
 use App\Models\UnitSppg;
 use App\Services\PaketLanggananService;
 use App\Services\TenantFileService;
+use App\Support\WitaDateFormatter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -23,29 +27,21 @@ class PenggunaController extends Controller
     public function index(Request $request): Response
     {
         $currentUser = $request->user();
-        $query = User::with('unitSppg');
-
-        // Scoping Multi-tenant: Tenant Admin hanya melihat pengguna di Unit SPPG-nya sendiri
-        if (!$currentUser->isSuperAdmin()) {
-            $unitId = $currentUser->unit_sppg_id ?? $currentUser->getCachedUnitSppg()?->id;
-            if ($unitId) {
-                $query->where('unit_sppg_id', $unitId);
-            } else {
-                $query->where('id', $currentUser->id);
-            }
-        }
+        abort_unless($currentUser?->isSuperAdmin(), 403, 'Hanya Superadmin Platform yang dapat mengakses manajemen Pengguna.');
+        $query = User::with(['unitSppg.user']);
 
         // Pencarian (Nama, Email, NIK, Telepon, ID SPPG, Nama Unit)
         if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('nama', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('nik', 'like', "%{$search}%")
-                  ->orWhere('telepon', 'like', "%{$search}%")
-                  ->orWhereHas('unitSppg', function ($uq) use ($search) {
-                      $uq->where('id_sppg', 'like', "%{$search}%")
-                         ->orWhere('nama', 'like', "%{$search}%")
-                         ->orWhere('kode_sppg', 'like', "%{$search}%");
+            $like = '%' . \App\Support\SqlHelper::escapeLike((string) $search) . '%';
+            $query->where(function ($q) use ($like) {
+                $q->where('nama', 'like', $like)
+                  ->orWhere('email', 'like', $like)
+                  ->orWhere('nik', 'like', $like)
+                  ->orWhere('telepon', 'like', $like)
+                  ->orWhereHas('unitSppg', function ($uq) use ($like) {
+                      $uq->where('id_sppg', 'like', $like)
+                         ->orWhere('nama', 'like', $like)
+                         ->orWhere('kode_sppg', 'like', $like);
                   });
             });
         }
@@ -73,9 +69,16 @@ class PenggunaController extends Controller
         // Filter Verifikasi Email
         if ($emailVerified = $request->input('email_verified')) {
             if ($emailVerified === 'verified') {
-                $query->whereNotNull('email_verified_at');
+                $query->whereNotNull('email_verified_at')
+                    ->where(function ($vq) {
+                        $vq->where('pending_password_setup', false)
+                            ->orWhereNull('pending_password_setup');
+                    });
             } elseif ($emailVerified === 'unverified') {
-                $query->whereNull('email_verified_at');
+                $query->where(function ($vq) {
+                    $vq->whereNull('email_verified_at')
+                        ->orWhere('pending_password_setup', true);
+                });
             }
         }
 
@@ -86,6 +89,14 @@ class PenggunaController extends Controller
             } elseif ($statusAktif === 'inactive') {
                 $query->where('is_active', false);
             }
+        }
+
+        // Pisahkan akun yang perlu ditinjau (menunggu_pembayaran) ke tabel khusus kecuali sedang difilter eksplisit
+        if ($statusBayar !== 'menunggu_pembayaran') {
+            $query->where(function ($q) {
+                $q->whereNull('status_pembayaran')
+                  ->orWhere('status_pembayaran', '!=', 'menunggu_pembayaran');
+            });
         }
 
         $hasExplicitSort = $request->filled('sort_by');
@@ -99,89 +110,65 @@ class PenggunaController extends Controller
                 return $memo;
             }
 
+            $unitTable = (new UnitSppg())->getTable();
+
             if (!$hasExplicitSort) {
-                $query->orderByRaw("CASE WHEN status_pembayaran = 'menunggu_pembayaran' THEN 0 ELSE 1 END ASC")
-                    ->orderByRaw("pengajuan_langganan_at IS NULL ASC")
-                    ->orderBy('pengajuan_langganan_at', 'desc')
-                    ->orderBy('created_at', 'desc');
+                $query->orderByRaw(
+                    "CASE WHEN users.unit_sppg_id IS NOT NULL THEN COALESCE((SELECT MAX(u2.created_at) FROM users u2 WHERE u2.unit_sppg_id = users.unit_sppg_id), users.created_at) ELSE users.created_at END DESC"
+                )
+                    ->orderByRaw('COALESCE(users.unit_sppg_id, users.id * -1) DESC')
+                    ->orderByRaw(
+                        "CASE WHEN users.unit_sppg_id IS NOT NULL AND EXISTS (SELECT 1 FROM {$unitTable} us WHERE us.id = users.unit_sppg_id AND us.user_id = users.id) THEN 0 ELSE 1 END ASC"
+                    )
+                    ->orderByRaw(
+                        "CASE users.role WHEN 'superadmin' THEN 0 WHEN 'administrator' THEN 1 WHEN 'member' THEN 2 ELSE 3 END ASC"
+                    )
+                    ->orderByRaw(
+                        "CASE users.jabatan
+                            WHEN 'Kepala SPPG' THEN 1
+                            WHEN 'Pengawas Keuangan' THEN 2
+                            WHEN 'Pengawas Gizi' THEN 3
+                            WHEN 'Admin' THEN 4
+                            WHEN 'Koordinator' THEN 5
+                            WHEN 'Koordinator Lapangan' THEN 6
+                            WHEN 'Chef' THEN 7
+                            WHEN 'Persiapan' THEN 8
+                            WHEN 'Pengolahan' THEN 9
+                            WHEN 'Pemorsian' THEN 10
+                            WHEN 'Pengemudi' THEN 11
+                            WHEN 'Cuci Ompreng' THEN 12
+                            WHEN 'Kebersihan' THEN 13
+                            WHEN 'Keamanan' THEN 14
+                            ELSE 99
+                        END ASC"
+                    )
+                    ->orderBy('users.nama', 'asc')
+                    ->orderBy('users.id', 'asc');
             } elseif (in_array($sortBy, $allowedSorts)) {
                 $query->orderBy($sortBy, $sortDir === 'asc' ? 'asc' : 'desc');
             } else {
                 $query->orderBy('created_at', 'desc');
             }
 
-            $users = $query->paginate(15)->withQueryString()->through(function ($u) {
-                return [
-                    'id' => $u->id,
-                    'nama' => $u->nama,
-                    'nama_lengkap' => $u->nama_lengkap,
-                    'gelar_depan' => $u->gelar_depan,
-                    'gelar_belakang' => $u->gelar_belakang,
-                    'email' => $u->email,
-                    'email_verified_at' => $u->email_verified_at ? $u->email_verified_at->format('d M Y, H:i') : null,
-                    'is_email_verified' => $u->hasVerifiedEmail(),
-                    'role' => $u->role,
-                    'jabatan' => $u->jabatan,
-                    'is_active' => (bool) ($u->is_active ?? true),
-                    'alasan_nonaktif' => $u->alasan_nonaktif,
-                    'dinonaktifkan_pada' => $u->dinonaktifkan_pada ? $u->dinonaktifkan_pada->format('d M Y, H:i') : null,
-                    'status_pembayaran' => $u->status_pembayaran,
-                    'paket_langganan' => $u->paket_langganan ?? 'basic',
-                    'siklus_langganan' => $u->siklus_langganan ?? 'bulanan',
-                    'nominal_langganan' => (float) $u->nominal_langganan,
-                    'tgl_pembayaran' => $u->tgl_pembayaran ? $u->tgl_pembayaran->format('d M Y, H:i') : null,
-                    'tgl_pembayaran_date' => $u->tgl_pembayaran ? $u->tgl_pembayaran->format('Y-m-d') : null,
-                    'tgl_berakhir_langganan' => $u->tgl_berakhir_langganan ? $u->tgl_berakhir_langganan->format('d M Y, H:i') : null,
-                    'tgl_berakhir_langganan_date' => $u->tgl_berakhir_langganan ? $u->tgl_berakhir_langganan->format('Y-m-d') : null,
-                    'is_subscription_active' => $u->isSubscriptionActive(),
-                    'sisa_hari_langganan' => $u->tgl_berakhir_langganan
-                        ? (int) now()->startOfDay()->diffInDays($u->tgl_berakhir_langganan->copy()->startOfDay(), false)
-                        : null,
-                    'catatan_pembayaran' => $u->catatan_pembayaran,
-                    'pengajuan_langganan_at' => $u->pengajuan_langganan_at ? $u->pengajuan_langganan_at->format('d M Y, H:i') : null,
-                    'has_used_trial' => $u->hasUsedTrial(),
-                    'trial_activated_at' => $u->trial_activated_at ? $u->trial_activated_at->format('d M Y, H:i') : null,
-                    'bukti_pembayaran' => $u->bukti_pembayaran,
-                    'bukti_pembayaran_url' => $u->bukti_pembayaran
-                        ? route('paket-langganan.bukti-transfer', ['uuid' => $u->bukti_pembayaran])
-                        : null,
-                    'status_onboarding' => $u->status_onboarding,
-                    'is_onboarding_completed' => $u->isProfileCompleted(),
-                    'nik' => $u->nik,
-                    'nip' => $u->nip,
-                    'agama' => $u->agama,
-                    'jenis_kelamin' => $u->jenis_kelamin,
-                    'tempat_lahir' => $u->tempat_lahir,
-                    'tanggal_lahir' => $u->tanggal_lahir ? $u->tanggal_lahir->format('d M Y') : null,
-                    'jenjang_pendidikan' => $u->jenjang_pendidikan,
-                    'bidang_pendidikan' => $u->bidang_pendidikan,
-                    'status_kawin' => $u->status_kawin,
-                    'telepon' => $u->telepon,
-                    'alamat_lengkap_ktp' => $u->alamat_lengkap_ktp,
-                    'alamat_lengkap_domisili' => $u->alamat_lengkap_domisili,
-                    'provinsi_domisili' => $u->provinsi_domisili,
-                    'kabupaten_domisili' => $u->kabupaten_domisili,
-                    'latitude_domisili' => $u->latitude_domisili,
-                    'longitude_domisili' => $u->longitude_domisili,
-                    'created_at' => $u->created_at ? $u->created_at->format('d M Y, H:i') : null,
-                    'unit_sppg' => $u->unitSppg ? [
-                        'id' => $u->unitSppg->id,
-                        'id_sppg' => $u->unitSppg->id_sppg,
-                        'kode_sppg' => $u->unitSppg->kode_sppg,
-                        'nama' => $u->unitSppg->nama,
-                        'status' => $u->unitSppg->status,
-                        'tanggal_operasional' => $u->unitSppg->tanggal_operasional ? $u->unitSppg->tanggal_operasional->format('d M Y') : null,
-                        'provinsi' => $u->unitSppg->provinsi,
-                        'kabupaten' => $u->unitSppg->kabupaten,
-                        'kecamatan' => $u->unitSppg->kecamatan,
-                        'desa_kelurahan' => $u->unitSppg->desa_kelurahan,
-                        'kode_pos' => $u->unitSppg->kode_pos,
-                        'alamat_lengkap' => $u->unitSppg->alamat_lengkap,
-                        'latitude' => $u->unitSppg->latitude,
-                        'longitude' => $u->unitSppg->longitude,
-                    ] : null,
-                ];
-            });
+            $pendingUsers = User::with(['unitSppg.user'])
+                ->where('role', '!=', User::ROLE_SUPERADMIN)
+                ->where('status_pembayaran', 'menunggu_pembayaran')
+                ->whereDoesntHave('unitSppg', function ($uq) use ($unitTable) {
+                    $uq->whereNotNull('user_id')
+                        ->whereColumn("{$unitTable}.user_id", '!=', 'users.id');
+                })
+                ->orderByRaw('pengajuan_langganan_at IS NULL ASC')
+                ->orderByDesc('pengajuan_langganan_at')
+                ->orderByDesc('updated_at')
+                ->get()
+                ->map(fn (User $u) => $this->formatUserRow($u))
+                ->values()
+                ->all();
+
+            $users = $query->paginate(15)->withQueryString()->through(
+                fn (User $u) => $this->formatUserRow($u)
+            );
+            $users->setCollection($this->applyHierarchyTreeDepths($users->getCollection()));
 
             $statsBase = User::query();
             if (!$currentUser->isSuperAdmin()) {
@@ -200,8 +187,17 @@ class PenggunaController extends Controller
                 'total_administrators' => (clone $statsBase)->whereIn('role', [User::ROLE_ADMINISTRATOR, User::ROLE_SUPERADMIN])->count(),
                 'total_members' => (clone $statsBase)->where('role', User::ROLE_MEMBER)->count(),
                 'total_guests' => (clone $statsBase)->where('role', User::ROLE_GUEST)->count(),
-                'total_verified_emails' => (clone $statsBase)->whereNotNull('email_verified_at')->count(),
-                'total_unverified_emails' => (clone $statsBase)->whereNull('email_verified_at')->count(),
+                'total_verified_emails' => (clone $statsBase)
+                    ->whereNotNull('email_verified_at')
+                    ->where(function ($vq) {
+                        $vq->where('pending_password_setup', false)->orWhereNull('pending_password_setup');
+                    })
+                    ->count(),
+                'total_unverified_emails' => (clone $statsBase)
+                    ->where(function ($vq) {
+                        $vq->whereNull('email_verified_at')->orWhere('pending_password_setup', true);
+                    })
+                    ->count(),
                 'total_onboarded' => (clone $statsBase)->where('status_onboarding', 'selesai')->count(),
                 'total_pending_onboarding' => (clone $statsBase)->where('status_onboarding', '!=', 'selesai')->count(),
                 'total_pengajuan_langganan' => (clone $statsBase)->where('status_pembayaran', 'menunggu_pembayaran')->count(),
@@ -211,10 +207,11 @@ class PenggunaController extends Controller
                 'paket_pro' => (clone $statsBase)->where('paket_langganan', User::PAKET_PRO)->count(),
             ];
 
-            return $memo = ['users' => $users, 'stats' => $stats];
+            return $memo = ['pendingUsers' => $pendingUsers, 'users' => $users, 'stats' => $stats];
         };
 
         return Inertia::render('Admin/Pengguna/Index', [
+            'pendingUsers' => Inertia::defer(fn () => $resolve()['pendingUsers']),
             'users' => Inertia::defer(fn () => $resolve()['users']),
             'stats' => Inertia::defer(fn () => $resolve()['stats']),
             'filters' => [
@@ -232,44 +229,210 @@ class PenggunaController extends Controller
         ]);
     }
 
+    private function formatUserRow(User $u): array
+    {
+        $isSuperAdminRow = $u->isSuperAdmin();
+        $parentAccount = $isSuperAdminRow ? null : $u->resolveParentAccount();
+        $isChildAccount = $parentAccount !== null;
+        $effectiveOwner = $parentAccount ?? $u;
+        $parentActive = $parentAccount ? (bool) ($parentAccount->is_active ?? true) : true;
+        $pendingMeta = [];
+        if (!$isSuperAdminRow && $effectiveOwner->status_pembayaran === 'menunggu_pembayaran' && !empty($effectiveOwner->bukti_pembayaran)) {
+            $proofFile = TenantFile::where('uuid', $effectiveOwner->bukti_pembayaran)->first(['metadata']);
+            if (is_array($proofFile?->metadata)) {
+                $pendingMeta = $proofFile->metadata;
+            }
+        }
+
+        return [
+            'id' => $u->id,
+            'nama' => $u->nama,
+            'nama_lengkap' => $u->nama_lengkap,
+            'gelar_depan' => $u->gelar_depan,
+            'gelar_belakang' => $u->gelar_belakang,
+            'email' => $u->email,
+            'email_verified_at' => WitaDateFormatter::dateTime($u->email_verified_at),
+            'is_email_verified' => $u->hasVerifiedEmail() && ! ((bool) ($u->pending_password_setup ?? false)),
+            'pending_password_setup' => (bool) ($u->pending_password_setup ?? false),
+            'role' => $u->role,
+            'jabatan' => $isSuperAdminRow ? null : $u->jabatan,
+            'own_is_active' => (bool) ($u->is_active ?? true),
+            'is_active' => $isSuperAdminRow ? true : $u->isActiveAccount(),
+            'is_child_account' => $isChildAccount,
+            'hierarchy_tier' => $this->resolveHierarchyTier($u, $isChildAccount),
+            'tree_level' => $isChildAccount ? 1 : 0,
+            'parent_user' => $isChildAccount ? [
+                'id' => $parentAccount->id,
+                'nama' => $parentAccount->nama_lengkap ?: $parentAccount->nama,
+                'email' => $parentAccount->email,
+                'role' => $parentAccount->role,
+                'jabatan' => $parentAccount->jabatan,
+                'is_active' => $parentActive,
+                'status_pembayaran' => $parentAccount->status_pembayaran,
+                'paket_langganan' => $parentAccount->paket_langganan ?? 'basic',
+                'siklus_langganan' => $parentAccount->siklus_langganan ?? 'bulanan',
+                'is_subscription_active' => $parentAccount->isSubscriptionActive(),
+            ] : null,
+            'alasan_nonaktif' => !$parentActive && empty($u->alasan_nonaktif)
+                ? "Akun pengelola induk ({$parentAccount->nama}) dinonaktifkan."
+                : $u->alasan_nonaktif,
+            'dinonaktifkan_pada' => WitaDateFormatter::dateTime($u->dinonaktifkan_pada),
+            'status_pembayaran' => $isSuperAdminRow ? null : $effectiveOwner->status_pembayaran,
+            'paket_langganan' => $isSuperAdminRow ? null : (!empty($pendingMeta['paket']) ? $pendingMeta['paket'] : ($effectiveOwner->paket_langganan ?? 'basic')),
+            'siklus_langganan' => $isSuperAdminRow ? null : (!empty($pendingMeta['siklus']) ? $pendingMeta['siklus'] : ($effectiveOwner->siklus_langganan ?? 'bulanan')),
+            'nominal_langganan' => $isSuperAdminRow ? null : ($isChildAccount ? 0.0 : (isset($pendingMeta['nominal']) ? (float) $pendingMeta['nominal'] : (float) $effectiveOwner->nominal_langganan)),
+            'pengajuan_detail' => (!$isSuperAdminRow && !empty($pendingMeta)) ? [
+                'is_renewal' => !empty($pendingMeta['is_renewal']),
+                'active_paket' => $effectiveOwner->paket_langganan ?? 'basic',
+                'target_paket' => $pendingMeta['paket'] ?? ($effectiveOwner->paket_langganan ?? 'basic'),
+                'target_paket_nama' => $pendingMeta['paket_nama'] ?? null,
+                'target_siklus' => $pendingMeta['siklus'] ?? ($effectiveOwner->siklus_langganan ?? 'bulanan'),
+                'target_nominal' => isset($pendingMeta['nominal']) ? (float) $pendingMeta['nominal'] : (float) $effectiveOwner->nominal_langganan,
+                'mulai_berlaku_at' => $pendingMeta['mulai_berlaku_at'] ?? null,
+                'estimasi_berakhir_at' => $pendingMeta['estimasi_berakhir_at'] ?? null,
+            ] : null,
+            'parent_nominal_langganan' => $isChildAccount ? (float) $effectiveOwner->nominal_langganan : null,
+            'tgl_pembayaran' => $isSuperAdminRow ? null : WitaDateFormatter::dateTime($effectiveOwner->tgl_pembayaran),
+            'tgl_pembayaran_date' => $isSuperAdminRow ? null : ($effectiveOwner->tgl_pembayaran ? $effectiveOwner->tgl_pembayaran->format('Y-m-d') : null),
+            'tgl_berakhir_langganan' => $isSuperAdminRow ? null : WitaDateFormatter::dateTime($effectiveOwner->tgl_berakhir_langganan),
+            'tgl_berakhir_langganan_date' => $isSuperAdminRow ? null : ($effectiveOwner->tgl_berakhir_langganan ? $effectiveOwner->tgl_berakhir_langganan->format('Y-m-d') : null),
+            'tgl_diperpanjang' => $isSuperAdminRow ? null : WitaDateFormatter::dateTime($effectiveOwner->tgl_diperpanjang_at),
+            'is_subscription_active' => $u->isSubscriptionActive(),
+            'sisa_hari_langganan' => $isSuperAdminRow
+                ? null
+                : ($effectiveOwner->tgl_berakhir_langganan
+                    ? (int) now()->startOfDay()->diffInDays($effectiveOwner->tgl_berakhir_langganan->copy()->startOfDay(), false)
+                    : null),
+            'catatan_pembayaran' => $u->catatan_pembayaran,
+            'pengajuan_langganan_at' => WitaDateFormatter::dateTime($effectiveOwner->pengajuan_langganan_at),
+            'has_used_trial' => $effectiveOwner->hasUsedTrial(),
+            'trial_activated_at' => WitaDateFormatter::dateTime($effectiveOwner->trial_activated_at),
+            'bukti_pembayaran' => $isChildAccount ? $effectiveOwner->bukti_pembayaran : $u->bukti_pembayaran,
+            'bukti_pembayaran_url' => ($isChildAccount ? $effectiveOwner->bukti_pembayaran : $u->bukti_pembayaran)
+                ? route('paket-langganan.bukti-transfer', ['uuid' => ($isChildAccount ? $effectiveOwner->bukti_pembayaran : $u->bukti_pembayaran)])
+                : null,
+            'status_onboarding' => $u->status_onboarding,
+            'is_onboarding_completed' => $u->isProfileCompleted(),
+            'nik' => $u->nik,
+            'nip' => $u->nip,
+            'agama' => $u->agama,
+            'jenis_kelamin' => $u->jenis_kelamin,
+            'tempat_lahir' => $u->tempat_lahir,
+            'tanggal_lahir' => WitaDateFormatter::date($u->tanggal_lahir),
+            'jenjang_pendidikan' => $u->jenjang_pendidikan,
+            'bidang_pendidikan' => $u->bidang_pendidikan,
+            'status_kawin' => $u->status_kawin,
+            'telepon' => $u->telepon,
+            'alamat_lengkap_ktp' => $u->alamat_lengkap_ktp,
+            'alamat_lengkap_domisili' => $u->alamat_lengkap_domisili,
+            'provinsi_domisili' => $u->provinsi_domisili,
+            'kabupaten_domisili' => $u->kabupaten_domisili,
+            'latitude_domisili' => $u->latitude_domisili,
+            'longitude_domisili' => $u->longitude_domisili,
+            'created_at' => WitaDateFormatter::dateTime($u->created_at),
+            'unit_sppg' => $u->unitSppg ? [
+                'id' => $u->unitSppg->id,
+                'id_sppg' => $u->unitSppg->id_sppg,
+                'kode_sppg' => $u->unitSppg->kode_sppg,
+                'nama' => $u->unitSppg->nama,
+                'status' => $u->unitSppg->status,
+                'tanggal_operasional' => WitaDateFormatter::date($u->unitSppg->tanggal_operasional),
+                'provinsi' => $u->unitSppg->provinsi,
+                'kabupaten' => $u->unitSppg->kabupaten,
+                'kecamatan' => $u->unitSppg->kecamatan,
+                'desa_kelurahan' => $u->unitSppg->desa_kelurahan,
+                'kode_pos' => $u->unitSppg->kode_pos,
+                'alamat_lengkap' => $u->unitSppg->alamat_lengkap,
+                'latitude' => $u->unitSppg->latitude,
+                'longitude' => $u->unitSppg->longitude,
+            ] : null,
+        ];
+    }
+
+    /**
+     * Tentukan tingkat hierarki jabatan dalam 1 grup unit (0 = node tertinggi/pengelola unit).
+     */
+    private function resolveHierarchyTier(User $u, bool $isChildAccount): int
+    {
+        if (!$isChildAccount) {
+            return 0;
+        }
+
+        if ($u->role === User::ROLE_ADMINISTRATOR || in_array($u->jabatan, [
+            'Kepala SPPG',
+            'Pengawas Keuangan',
+            'Pengawas Gizi',
+            'Admin',
+        ], true)) {
+            return 1;
+        }
+
+        if (in_array($u->jabatan, [
+            'Koordinator',
+            'Koordinator Lapangan',
+        ], true)) {
+            return 2;
+        }
+
+        return 3;
+    }
+
+    /**
+     * Rapatkan level indentasi per grup unit SPPG sehingga berurutan mulus dari node tertinggi ke terendah.
+     */
+    private function applyHierarchyTreeDepths(\Illuminate\Support\Collection $rows): \Illuminate\Support\Collection
+    {
+        $tiersByGroup = [];
+        foreach ($rows as $row) {
+            if (!($row['is_child_account'] ?? false)) {
+                continue;
+            }
+            $groupKey = (string) ($row['unit_sppg']['id'] ?? ($row['parent_user']['id'] ?? 'standalone'));
+            $tier = (int) ($row['hierarchy_tier'] ?? 1);
+            $tiersByGroup[$groupKey][$tier] = true;
+        }
+
+        $rankMaps = [];
+        foreach ($tiersByGroup as $groupKey => $tiers) {
+            $sorted = array_keys($tiers);
+            sort($sorted);
+            foreach ($sorted as $idx => $tier) {
+                $rankMaps[$groupKey][$tier] = $idx + 1;
+            }
+        }
+
+        return $rows->map(function (array $row) use ($rankMaps) {
+            if (!($row['is_child_account'] ?? false)) {
+                $row['tree_level'] = 0;
+                return $row;
+            }
+
+            $groupKey = (string) ($row['unit_sppg']['id'] ?? ($row['parent_user']['id'] ?? 'standalone'));
+            $tier = (int) ($row['hierarchy_tier'] ?? 1);
+            $row['tree_level'] = $rankMaps[$groupKey][$tier] ?? 1;
+
+            return $row;
+        });
+    }
+
     /**
      * Ubah role dan status akun pengguna secara manual oleh Administrator / Superadmin.
      */
     public function updateRole(Request $request, User $user): RedirectResponse
     {
         $currentUser = $request->user();
+        abort_unless($currentUser?->isSuperAdmin(), 403, 'Hanya Superadmin Platform yang dapat mengubah role atau langganan pengguna.');
 
         // Mencegah administrator mengedit akun dirinya sendiri di panel pengguna
         if ($currentUser->id === $user->id) {
             return back()->with('error', 'Anda tidak dapat mengedit akun Anda sendiri melalui panel ini.');
         }
 
-        if (($user->isSuperAdmin() || $user->isAdministrator()) && !$currentUser->isSuperAdmin()) {
-            abort(403, 'Hanya Superadmin Platform yang berwenang mengubah akun Administrator atau Superadmin.');
-        }
-
-        // Isolasi tenant: Cegah edit user dari tenant lain
-        if (!$currentUser->isSuperAdmin()) {
-            $myUnitId = $currentUser->unit_sppg_id ?? $currentUser->getCachedUnitSppg()?->id;
-            $targetUnitId = $user->unit_sppg_id ?? $user->getCachedUnitSppg()?->id;
-            if (!$myUnitId || $myUnitId !== $targetUnitId) {
-                abort(403, 'Anda tidak memiliki izin mengelola pengguna dari SPPG lain.');
-            }
-
-            $tenantAllowedRoles = ['staf_gizi', 'staf_keuangan', 'petugas_keamanan', 'member', 'guest'];
-            $tenantValidated = $request->validate([
-                'role' => ['required', 'string', Rule::in($tenantAllowedRoles)],
-            ]);
-
-            $user->forceFill(['role' => $tenantValidated['role']])->save();
-
-            return back()->with('success', "Role pengguna {$user->nama} ({$user->email}) berhasil diperbarui.");
-        }
-
-        $allowedRoles = ['superadmin', 'administrator', 'staf_gizi', 'staf_keuangan', 'petugas_keamanan', 'member', 'guest'];
+        $allowedRoles = User::ROLES;
 
         $validated = $request->validate([
             'role' => ['required', 'string', Rule::in($allowedRoles)],
+            'jabatan' => ['nullable', 'string', 'max:150'],
             'paket_langganan' => ['nullable', 'string', 'in:free,basic,standart,pro'],
             'status_pembayaran' => ['nullable', 'string', 'in:lunas,belum_bayar,menunggu_pembayaran'],
             'status_onboarding' => ['nullable', 'string', 'in:selesai,menunggu_data,belum_mulai'],
@@ -297,6 +460,36 @@ class PenggunaController extends Controller
             }
         } elseif (array_key_exists('tgl_berakhir_langganan', $validated) && $validated['tgl_berakhir_langganan'] === null) {
             $validated['tgl_berakhir_langganan'] = null;
+        }
+
+        $parentAccount = $user->resolveParentAccount();
+        if ($parentAccount && ($validated['role'] ?? $user->role) !== User::ROLE_SUPERADMIN) {
+            unset(
+                $validated['paket_langganan'],
+                $validated['status_pembayaran'],
+                $validated['tgl_pembayaran'],
+                $validated['tgl_berakhir_langganan']
+            );
+
+            $privFields = [];
+            if (array_key_exists('jabatan', $validated)) {
+                $rawJabatan = trim((string) ($validated['jabatan'] ?? ''));
+                $privFields['jabatan'] = $rawJabatan !== '' ? (\App\Models\Petugas::normalizeJabatan($rawJabatan) ?: $rawJabatan) : null;
+                unset($validated['jabatan']);
+            }
+            if (isset($validated['role'])) {
+                $privFields['role'] = $validated['role'];
+                unset($validated['role']);
+            }
+
+            $user->update($validated);
+            if (!empty($privFields)) {
+                $user->forceFill($privFields)->save();
+            }
+
+            PaketLanggananService::syncChildrenFromParent($parentAccount);
+
+            return back()->with('success', "Role & jabatan pengguna {$user->nama} ({$user->email}) diperbarui (status langganan tetap mengikuti induk).");
         }
 
         $targetPaket = $validated['paket_langganan'] ?? $user->paket_langganan ?? User::PAKET_BASIC;
@@ -339,11 +532,42 @@ class PenggunaController extends Controller
                 };
             }
             $validated['pengajuan_langganan_at'] = null;
+
+            if (!empty($validated['tgl_berakhir_langganan']) && $user->tgl_pembayaran !== null && $user->tgl_berakhir_langganan !== null) {
+                $newEnd = $validated['tgl_berakhir_langganan'] instanceof \Carbon\Carbon
+                    ? $validated['tgl_berakhir_langganan']
+                    : \Carbon\Carbon::parse($validated['tgl_berakhir_langganan']);
+                if ($newEnd->gt($user->tgl_berakhir_langganan)) {
+                    $validated['tgl_diperpanjang_at'] = now();
+                }
+            }
         }
 
         $privFields = [];
+        if (array_key_exists('jabatan', $validated)) {
+            $rawJabatan = trim((string) ($validated['jabatan'] ?? ''));
+            $privFields['jabatan'] = $rawJabatan !== '' ? (\App\Models\Petugas::normalizeJabatan($rawJabatan) ?: $rawJabatan) : null;
+            unset($validated['jabatan']);
+        }
         if (isset($validated['role'])) {
             $privFields['role'] = $validated['role'];
+            if ($validated['role'] === User::ROLE_SUPERADMIN) {
+                $privFields['unit_sppg_id'] = null;
+                $privFields['jabatan'] = null;
+                $privFields['paket_langganan'] = null;
+                $privFields['siklus_langganan'] = null;
+                $privFields['nominal_langganan'] = null;
+                $privFields['status_pembayaran'] = null;
+                $privFields['tgl_pembayaran'] = null;
+                $privFields['tgl_berakhir_langganan'] = null;
+                $privFields['tgl_diperpanjang_at'] = null;
+                $validated['paket_langganan'] = null;
+                $validated['siklus_langganan'] = null;
+                $validated['nominal_langganan'] = null;
+                $validated['tgl_pembayaran'] = null;
+                $validated['tgl_berakhir_langganan'] = null;
+                $validated['tgl_diperpanjang_at'] = null;
+            }
             unset($validated['role']);
         }
         if (isset($validated['status_pembayaran'])) {
@@ -358,6 +582,15 @@ class PenggunaController extends Controller
         $user->update($validated);
         if (!empty($privFields)) {
             $user->forceFill($privFields)->save();
+        }
+
+        $freshTarget = $user->fresh();
+        if (!$freshTarget->isSuperAdmin()) {
+            if ($parentAccount = $freshTarget->resolveParentAccount()) {
+                PaketLanggananService::syncChildrenFromParent($parentAccount);
+            } else {
+                PaketLanggananService::syncChildrenFromParent($freshTarget);
+            }
         }
 
         return back()->with('success', "Status dan role pengguna {$user->nama} ({$user->email}) berhasil diperbarui.");
@@ -378,14 +611,32 @@ class PenggunaController extends Controller
             return back()->with('error', 'Anda tidak dapat menyetujui akun Anda sendiri melalui panel ini.');
         }
 
-        $result = DB::transaction(function () use ($user) {
+        if ($user->isChildOfUnitOwner()) {
+            return back()->with('error', 'Akun ini berada di bawah induk unit SPPG. Verifikasi langganan hanya dilakukan pada akun induk.');
+        }
+
+        $validated = $request->validate([
+            'role' => ['nullable', 'string', Rule::in([User::ROLE_MEMBER, User::ROLE_ADMINISTRATOR])],
+        ]);
+
+        $requestedRole = $validated['role'] ?? null;
+
+        $result = DB::transaction(function () use ($user, $requestedRole) {
             $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             if ($lockedUser->status_pembayaran !== 'menunggu_pembayaran') {
                 return ['ok' => false, 'message' => 'Pengajuan langganan ini sudah diproses atau tidak berstatus menunggu pembayaran.'];
             }
 
-            $paket = $lockedUser->paket_langganan ?? User::PAKET_BASIC;
+            $proofFile = !empty($lockedUser->bukti_pembayaran)
+                ? TenantFile::where('uuid', $lockedUser->bukti_pembayaran)->first(['metadata'])
+                : null;
+            $meta = is_array($proofFile?->metadata) ? $proofFile->metadata : [];
+            $isRenewalSubmission = !empty($meta['is_renewal']);
+
+            $paket = ($isRenewalSubmission && in_array($meta['paket'] ?? '', [User::PAKET_BASIC, User::PAKET_STANDART, User::PAKET_PRO], true))
+                ? $meta['paket']
+                : ($lockedUser->paket_langganan ?? User::PAKET_BASIC);
             $isFree = $paket === User::PAKET_FREE;
 
             if ($isFree && $lockedUser->hasUsedTrial()) {
@@ -398,21 +649,25 @@ class PenggunaController extends Controller
 
             $siklus = $isFree
                 ? User::SIKLUS_TRIAL_3_HARI
-                : ($lockedUser->siklus_langganan === User::SIKLUS_TAHUNAN ? User::SIKLUS_TAHUNAN : User::SIKLUS_BULANAN);
+                : (($isRenewalSubmission && in_array($meta['siklus'] ?? '', [User::SIKLUS_BULANAN, User::SIKLUS_TAHUNAN], true)
+                    ? $meta['siklus']
+                    : $lockedUser->siklus_langganan) === User::SIKLUS_TAHUNAN ? User::SIKLUS_TAHUNAN : User::SIKLUS_BULANAN);
 
             $daftarPaket = PaketLanggananService::getDaftarPaket();
             $trialDays = PaketLanggananService::getTrialDays();
             $infoPaket = $daftarPaket[$paket] ?? $daftarPaket[User::PAKET_BASIC];
             $nominal = $isFree ? 0 : ($siklus === User::SIKLUS_TAHUNAN ? $infoPaket['harga_tahunan'] : $infoPaket['harga_bulanan']);
 
-            $startAt = now();
-            $endAt = match ($siklus) {
-                User::SIKLUS_TRIAL_3_HARI => $startAt->copy()->addDays($trialDays),
-                User::SIKLUS_TAHUNAN => $startAt->copy()->addYear(),
-                default => $startAt->copy()->addMonth(),
-            };
+            $period = PaketLanggananService::computeSubscriptionPeriod($lockedUser, $siklus);
+            $startAt = ($period['is_akumulasi'] && $lockedUser->tgl_pembayaran !== null)
+                ? $lockedUser->tgl_pembayaran->copy()
+                : $period['start_at'];
+            $endAt = $period['end_at'];
 
-            $nextRole = $lockedUser->isGuest() ? User::ROLE_MEMBER : $lockedUser->role;
+            $existingValidRole = in_array($lockedUser->role, [User::ROLE_MEMBER, User::ROLE_ADMINISTRATOR], true)
+                ? $lockedUser->role
+                : null;
+            $nextRole = $requestedRole ?: ($existingValidRole ?? User::ROLE_MEMBER);
 
             $updateData = [
                 'paket_langganan' => $paket,
@@ -423,8 +678,14 @@ class PenggunaController extends Controller
                 'pengajuan_langganan_at' => null,
                 'catatan_pembayaran' => $isFree
                     ? "Pengajuan Paket Free Trial {$trialDays} Hari telah disetujui Administrator."
-                    : "Pembayaran {$infoPaket['nama']} telah diverifikasi & disetujui Administrator.",
+                    : ($period['is_akumulasi']
+                        ? "Perpanjangan {$infoPaket['nama']} disetujui & ditambahkan hingga " . WitaDateFormatter::dateTime($endAt) . '.'
+                        : "Pembayaran {$infoPaket['nama']} telah diverifikasi & disetujui Administrator."),
             ];
+
+            if ($period['is_akumulasi']) {
+                $updateData['tgl_diperpanjang_at'] = now();
+            }
 
             if ($isFree) {
                 $updateData['has_used_trial'] = true;
@@ -444,6 +705,8 @@ class PenggunaController extends Controller
             return back()->with('error', $result['message']);
         }
 
+        PaketLanggananService::syncChildrenFromParent($result['user']->fresh());
+
         return back()->with('success', "Pengajuan {$result['paket_nama']} untuk {$result['user']->nama} ({$result['user']->email}) berhasil disetujui.");
     }
 
@@ -462,27 +725,40 @@ class PenggunaController extends Controller
             return back()->with('error', 'Anda tidak dapat memproses akun Anda sendiri melalui panel ini.');
         }
 
+        if ($user->isChildOfUnitOwner()) {
+            return back()->with('error', 'Akun ini berada di bawah induk unit SPPG. Penolakan langganan dilakukan pada akun induk.');
+        }
+
         $validated = $request->validate([
             'alasan_penolakan' => ['nullable', 'string', 'max:500'],
         ], [
             'alasan_penolakan.max' => 'Alasan penolakan maksimal 500 karakter.',
         ]);
 
+        $meta = [];
         if (!empty($user->bukti_pembayaran)) {
             $oldFile = TenantFile::where('uuid', $user->bukti_pembayaran)->first();
             if ($oldFile) {
+                $meta = is_array($oldFile->metadata) ? $oldFile->metadata : [];
                 $fileService->deleteFile($oldFile);
             }
         }
 
         $daftarPaket = PaketLanggananService::getDaftarPaket();
         $paketSaatIni = $user->paket_langganan ?? User::PAKET_BASIC;
-        $infoPaket = $daftarPaket[$paketSaatIni] ?? $daftarPaket[User::PAKET_BASIC];
+        $targetPaket = !empty($meta['paket']) ? $meta['paket'] : $paketSaatIni;
+        $infoTarget = $daftarPaket[$targetPaket] ?? $daftarPaket[User::PAKET_BASIC];
         $reason = trim((string) ($validated['alasan_penolakan'] ?? ''));
 
-        $catatanPenolakan = $reason !== ''
-            ? "Pengajuan {$infoPaket['nama']} ditolak: {$reason}"
-            : "Pengajuan {$infoPaket['nama']} ditolak oleh Administrator. Silakan pilih paket atau unggah ulang bukti transfer yang valid.";
+        $keepActivePlan = !$user->isGuest() && $user->isPaymentVerified() && $user->isSubscriptionActive() && $user->tgl_pembayaran !== null;
+
+        $catatanPenolakan = $keepActivePlan
+            ? ($reason !== ''
+                ? "Pengajuan perpanjangan {$infoTarget['nama']} ditolak: {$reason}. Paket aktif Anda saat ini tetap berlaku."
+                : "Pengajuan perpanjangan {$infoTarget['nama']} ditolak oleh Administrator. Paket aktif Anda saat ini tetap berlaku.")
+            : ($reason !== ''
+                ? "Pengajuan {$infoTarget['nama']} ditolak: {$reason}"
+                : "Pengajuan {$infoTarget['nama']} ditolak oleh Administrator. Silakan pilih paket atau unggah ulang bukti transfer yang valid.");
 
         $updateData = [
             'bukti_pembayaran' => null,
@@ -490,8 +766,8 @@ class PenggunaController extends Controller
             'catatan_pembayaran' => $catatanPenolakan,
         ];
 
-        // Jika paket yang ditolak adalah Free Trial, kembalikan ke default Basic agar bisa memilih paket berbayar
-        if ($paketSaatIni === User::PAKET_FREE) {
+        // Jika paket yang ditolak adalah Free Trial pada akun baru/expired, kembalikan ke default Basic agar bisa memilih paket berbayar
+        if (!$keepActivePlan && $paketSaatIni === User::PAKET_FREE) {
             $infoBasic = $daftarPaket[User::PAKET_BASIC];
             $updateData['paket_langganan'] = User::PAKET_BASIC;
             $updateData['siklus_langganan'] = User::SIKLUS_BULANAN;
@@ -500,8 +776,10 @@ class PenggunaController extends Controller
 
         $user->update($updateData);
         $user->forceFill([
-            'status_pembayaran' => 'belum_bayar',
+            'status_pembayaran' => $keepActivePlan ? 'lunas' : 'belum_bayar',
         ])->save();
+
+        PaketLanggananService::syncChildrenFromParent($user->fresh());
 
         return back()->with('success', "Pengajuan langganan {$user->nama} ({$user->email}) telah ditolak.");
     }
@@ -532,6 +810,7 @@ class PenggunaController extends Controller
     public function toggleStatus(Request $request, User $user): RedirectResponse
     {
         $currentUser = $request->user();
+        abort_unless($currentUser?->isSuperAdmin(), 403, 'Hanya Superadmin Platform yang dapat mengubah status akun pengguna.');
 
         if ($currentUser->id === $user->id) {
             return back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
@@ -539,19 +818,6 @@ class PenggunaController extends Controller
 
         if ($user->isSuperAdmin()) {
             return back()->with('error', 'Akun Superadmin tidak dapat dinonaktifkan.');
-        }
-
-        if ($user->isAdministrator() && !$currentUser->isSuperAdmin()) {
-            abort(403, 'Hanya Superadmin Platform yang berwenang mengubah status akun Administrator.');
-        }
-
-        // Isolasi tenant
-        if (!$currentUser->isSuperAdmin()) {
-            $myUnitId = $currentUser->unit_sppg_id ?? $currentUser->getCachedUnitSppg()?->id;
-            $targetUnitId = $user->unit_sppg_id ?? $user->getCachedUnitSppg()?->id;
-            if (!$myUnitId || $myUnitId !== $targetUnitId) {
-                abort(403, 'Anda tidak memiliki izin mengubah status akun pengguna SPPG lain.');
-            }
         }
 
         $validated = $request->validate([
@@ -589,22 +855,14 @@ class PenggunaController extends Controller
     public function destroy(Request $request, User $user): RedirectResponse
     {
         $currentUser = $request->user();
+        abort_unless($currentUser?->isSuperAdmin(), 403, 'Hanya Superadmin Platform yang dapat menghapus akun pengguna.');
 
         if ($currentUser->id === $user->id) {
             return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
 
-        if (($user->isSuperAdmin() || $user->isAdministrator()) && !$currentUser->isSuperAdmin()) {
-            abort(403, 'Hanya Superadmin Platform yang berwenang menghapus akun Administrator atau Superadmin.');
-        }
-
-        // Isolasi tenant
-        if (!$currentUser->isSuperAdmin()) {
-            $myUnitId = $currentUser->unit_sppg_id ?? $currentUser->getCachedUnitSppg()?->id;
-            $targetUnitId = $user->unit_sppg_id ?? $user->getCachedUnitSppg()?->id;
-            if (!$myUnitId || $myUnitId !== $targetUnitId) {
-                abort(403, 'Anda tidak memiliki izin menghapus pengguna dari SPPG lain.');
-            }
+        if ($user->isSuperAdmin()) {
+            return back()->with('error', 'Akun Superadmin tidak dapat dihapus.');
         }
 
         $nama = $user->nama;
@@ -623,6 +881,101 @@ class PenggunaController extends Controller
         $user->delete();
 
         return back()->with('success', "Akun pengguna {$nama} ({$email}) berhasil dihapus dari sistem.");
+    }
+
+    /**
+     * Masuk sebagai pengguna lain (Impersonation) khusus Superadmin Platform
+     * untuk meninjau keseluruhan isi dan tampilan akun pengguna tersebut.
+     */
+    public function impersonate(Request $request, User $user): RedirectResponse
+    {
+        $currentUser = $request->user();
+        abort_unless(
+            $currentUser?->isSuperAdmin(),
+            403,
+            'Hanya Superadmin Platform yang dapat masuk ke tampilan akun pengguna lain.'
+        );
+
+        if ($request->session()->has('impersonator_id')) {
+            return back()->with('error', 'Keluar terlebih dahulu dari mode tinjau akun yang sedang aktif sebelum berpindah akun.');
+        }
+
+        if ($currentUser->id === $user->id) {
+            return back()->with('error', 'Anda sudah login menggunakan akun Anda sendiri.');
+        }
+
+        if ($user->isSuperAdmin()) {
+            return back()->with('error', 'Akun Superadmin tidak dapat dibuka melalui mode tinjau akun.');
+        }
+
+        HandleInertiaRequests::forgetUserJabatanCache($user->id);
+        HandleInertiaRequests::forgetUnitCache($user->unit_sppg_id);
+
+        Auth::guard('web')->login($user);
+        $request->session()->put([
+            'impersonator_id' => $currentUser->id,
+            'impersonator_return_url' => route('admin.pengguna.index', [], false),
+            'impersonator_started_at' => now()->toIso8601String(),
+        ]);
+        $request->session()->regenerate();
+
+        Log::info('Superadmin memulai mode tinjau akun pengguna.', [
+            'impersonator_id' => $currentUser->id,
+            'target_user_id' => $user->id,
+            'ip' => $request->ip(),
+        ]);
+
+        $displayName = $user->nama_lengkap ?: $user->nama;
+
+        return redirect(route('dashboard', [], false))
+            ->with('info', "Anda sedang melihat tampilan akun {$displayName} ({$user->email}).");
+    }
+
+    /**
+     * Keluar dari mode tinjau akun pengguna dan kembali ke akun Superadmin asli.
+     */
+    public function leaveImpersonation(Request $request): RedirectResponse
+    {
+        $impersonatorId = $request->session()->get('impersonator_id');
+        $returnUrl = $request->session()->get('impersonator_return_url', route('admin.pengguna.index', [], false));
+        $currentUser = $request->user();
+
+        $request->session()->forget([
+            'impersonator_id',
+            'impersonator_return_url',
+            'impersonator_started_at',
+        ]);
+
+        if (!$impersonatorId) {
+            return redirect(route('dashboard', [], false));
+        }
+
+        $impersonator = User::find($impersonatorId);
+        if (!$impersonator || !$impersonator->isSuperAdmin() || !$impersonator->isActiveAccount()) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect(route('login', [], false))
+                ->with('error', 'Sesi Superadmin tidak lagi valid. Silakan login kembali.');
+        }
+
+        Auth::guard('web')->login($impersonator);
+        $request->session()->regenerate();
+
+        Log::info('Superadmin mengakhiri mode tinjau akun pengguna.', [
+            'impersonator_id' => $impersonator->id,
+            'target_user_id' => $currentUser?->id,
+            'ip' => $request->ip(),
+        ]);
+
+        // Validasi returnUrl agar selalu berupa path internal yang aman
+        $safeTarget = is_string($returnUrl) && str_starts_with($returnUrl, '/') && !str_starts_with($returnUrl, '//')
+            ? $returnUrl
+            : route('admin.pengguna.index', [], false);
+
+        return redirect($safeTarget)
+            ->with('success', "Berhasil kembali ke akun Superadmin ({$impersonator->nama}).");
     }
 }
 

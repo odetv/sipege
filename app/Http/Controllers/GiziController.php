@@ -27,28 +27,63 @@ class GiziController extends Controller
      */
     public function index(Request $request): Response|RedirectResponse
     {
+        $user = $request->user();
+        $tabMap = [
+            'database-pangan' => 'menu_database_pangan',
+            'tkpi' => 'menu_database_pangan',
+            'analisa-pm' => 'menu_analisa_pm',
+            'rancang-menu' => 'menu_rancang_otomatis',
+            'rancang-menu-otomatis' => 'menu_rancang_otomatis',
+            'buat-menu' => 'menu_rancang_otomatis',
+            'rancang-menu-manual' => 'menu_rancang_manual',
+            'daftar-menu' => 'menu_daftar_menu',
+            'kalender-menu' => 'menu_kalender_menu',
+            'resep' => 'menu_resep',
+        ];
+
         $tab = $request->query('tab');
-        if ($tab === 'rancang-menu-manual') {
-            return $this->rancangMenuManual($request);
-        }
-        if ($tab === 'rancang-menu' || $tab === 'rancang-menu-otomatis' || $tab === 'buat-menu') {
-            return $this->rancangMenu($request);
-        }
-        if ($tab === 'daftar-menu') {
-            return $this->daftarMenu($request);
-        }
-        if ($tab === 'analisa-pm') {
-            return $this->analisaPm($request);
-        }
-        if ($tab === 'kalender-menu') {
-            return $this->kalenderMenu($request);
-        }
-        if ($tab === 'resep') {
-            return $this->resep($request);
-        }
         if ($tab) {
+            $requiredAction = $tabMap[$tab] ?? 'menu_database_pangan';
+            if ($user && !\App\Services\HakAksesService::can($user, 'gizi', $requiredAction)) {
+                return redirect()->route('dashboard')->with('error', 'Akses ditolak untuk sub-menu Gizi yang dipilih.');
+            }
+            if ($tab === 'rancang-menu-manual') {
+                return $this->rancangMenuManual($request);
+            }
+            if ($tab === 'rancang-menu' || $tab === 'rancang-menu-otomatis' || $tab === 'buat-menu') {
+                return $this->rancangMenu($request);
+            }
+            if ($tab === 'daftar-menu') {
+                return $this->daftarMenu($request);
+            }
+            if ($tab === 'analisa-pm') {
+                return $this->analisaPm($request);
+            }
+            if ($tab === 'kalender-menu') {
+                return $this->kalenderMenu($request);
+            }
+            if ($tab === 'resep') {
+                return $this->resep($request);
+            }
             return $this->renderGiziView($request, $tab);
         }
+
+        $fallbackOrder = [
+            'menu_database_pangan' => fn() => $this->renderGiziView($request, 'database-pangan'),
+            'menu_analisa_pm' => fn() => $this->analisaPm($request),
+            'menu_rancang_otomatis' => fn() => $this->rancangMenuOtomatis($request),
+            'menu_rancang_manual' => fn() => $this->rancangMenuManual($request),
+            'menu_daftar_menu' => fn() => $this->daftarMenu($request),
+            'menu_kalender_menu' => fn() => $this->kalenderMenu($request),
+            'menu_resep' => fn() => $this->resep($request),
+        ];
+
+        foreach ($fallbackOrder as $action => $handler) {
+            if (!$user || \App\Services\HakAksesService::can($user, 'gizi', $action)) {
+                return $handler();
+            }
+        }
+
         return $this->renderGiziView($request, 'database-pangan');
     }
 
@@ -241,7 +276,7 @@ class GiziController extends Controller
         }
 
         if ($request->filled('search')) {
-            $s = trim($request->query('search'));
+            $s = \App\Support\SqlHelper::escapeLike(trim((string) $request->query('search')));
             $query->where(function ($q) use ($s) {
                 $q->where('nama_resep', 'ilike', "%{$s}%")
                   ->orWhere('asal_menu', 'ilike', "%{$s}%")

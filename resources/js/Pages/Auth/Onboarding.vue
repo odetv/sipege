@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, computed, watch, nextTick } from "vue";
 import { Head, Link, useForm, router } from "@inertiajs/vue3";
+import AccountMenuDropdown from "@/Components/AccountMenuDropdown.vue";
 import Button from "@/Components/ui/Button.vue";
 import Input from "@/Components/ui/Input.vue";
 import Label from "@/Components/ui/Label.vue";
@@ -40,7 +41,6 @@ import {
     Loader2,
     Eye,
     EyeOff,
-    LogOut,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -48,11 +48,6 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
-});
-
-const userInitial = computed(() => {
-    const name = props.user?.nama || form.nama || "U";
-    return name.charAt(0).toUpperCase();
 });
 
 const currentStep = ref(1);
@@ -720,7 +715,7 @@ function submit() {
         class="min-h-screen bg-slate-50 py-6 sm:py-8 px-3 sm:px-6 lg:px-8"
     >
         <div class="max-w-4xl mx-auto">
-            <div class="flex items-center justify-between pb-4 mb-6 border-b border-slate-200">
+            <div class="relative z-30 flex items-center justify-between pb-4 mb-6 border-b border-slate-200">
                 <Link
                     :href="'/'"
                     class="inline-flex items-center gap-2.5 group"
@@ -744,34 +739,12 @@ function submit() {
                     </div>
                 </Link>
 
-                <div class="flex items-center gap-2.5">
-                    <div class="flex items-center gap-3 py-1.5 pl-2 pr-4 rounded-full bg-white border border-slate-200 shadow-2xs">
-                        <div class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                            {{ userInitial }}
-                        </div>
-                        <div class="text-left hidden sm:block">
-                            <span class="text-xs font-bold text-slate-900 block leading-snug max-w-[160px] truncate">
-                                {{ user?.nama || form.nama }}
-                            </span>
-                            <div class="flex items-center gap-1.5 mt-1">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-semibold leading-none">
-                                    Member
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <Link
-                        :href="route('logout')"
-                        method="post"
-                        as="button"
-                        class="h-11 w-11 flex items-center justify-center rounded-full bg-white border border-slate-300 hover:border-rose-300 hover:bg-rose-50 text-slate-700 hover:text-rose-700 transition-colors cursor-pointer shrink-0 shadow-2xs"
-                        title="Keluar dari akun"
-                        aria-label="Keluar dari akun"
-                    >
-                        <LogOut class="w-4 h-4" aria-hidden="true" />
-                    </Link>
-                </div>
+                <AccountMenuDropdown
+                    :user="user"
+                    :show-profile-link="false"
+                    :show-dashboard-link="false"
+                    :status-badge="{ label: 'Lengkapi Profil', tone: 'blue' }"
+                />
             </div>
 
             <div class="text-center mb-8">

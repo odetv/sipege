@@ -85,37 +85,45 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
 
         $gizi = User::factory()->create(['unit_sppg_id' => $unitA->id]);
         $gizi->forceFill([
-            'role' => User::ROLE_STAF_GIZI,
+            'role' => User::ROLE_MEMBER,
+            'jabatan' => Petugas::JABATAN_PENGAWAS_GIZI,
             'is_active' => true,
             'status_pembayaran' => 'lunas',
         ])->save();
 
         $keuangan = User::factory()->create(['unit_sppg_id' => $unitA->id]);
         $keuangan->forceFill([
-            'role' => User::ROLE_STAF_KEUANGAN,
+            'role' => User::ROLE_MEMBER,
+            'jabatan' => Petugas::JABATAN_PENGAWAS_KEUANGAN,
             'is_active' => true,
             'status_pembayaran' => 'lunas',
         ])->save();
 
         $keamanan = User::factory()->create(['unit_sppg_id' => $unitA->id]);
         $keamanan->forceFill([
-            'role' => User::ROLE_PETUGAS_KEAMANAN,
+            'role' => User::ROLE_MEMBER,
+            'jabatan' => Petugas::JABATAN_KEAMANAN,
             'is_active' => true,
             'status_pembayaran' => 'lunas',
         ])->save();
 
-        // Staf Gizi blocked from Keuangan, Keamanan, and Dashboard unit update
+        // Pengawas Gizi (member) blocked from Keuangan, Persuratan, Aset Digital, Cadangkan & Pulihkan, and Dashboard unit update
         $this->actingAs($gizi)->get(route('keuangan.verifikasi'))->assertRedirect(route('dashboard'));
-        $this->actingAs($gizi)->get(route('keamanan.index'))->assertRedirect(route('dashboard'));
-        $this->actingAs($gizi)->put(route('dashboard.unit.update'), [])->assertStatus(403);
+        $this->actingAs($gizi)->get(route('persuratan.index'))->assertRedirect(route('dashboard'));
+        $this->actingAs($gizi)->get(route('aset-digital.index'))->assertRedirect(route('dashboard'));
+        $this->actingAs($gizi)->get(route('admin.pengaturan.cadangkan-pulihkan.index'))->assertRedirect(route('dashboard'));
+        $this->actingAs($gizi)->putJson(route('dashboard.unit.update'), [])->assertStatus(403);
 
-        // Staf Keuangan blocked from Gizi and Work Order
+        // Pengawas Keuangan (member) blocked from Gizi, Work Order, Persuratan, dan Aset Digital
         $this->actingAs($keuangan)->get(route('gizi.index'))->assertRedirect(route('dashboard'));
         $this->actingAs($keuangan)->get(route('work-order.index'))->assertRedirect(route('dashboard'));
+        $this->actingAs($keuangan)->get(route('persuratan.index'))->assertRedirect(route('dashboard'));
 
-        // Petugas Keamanan blocked from Keuangan, Gizi, and Aset Digital
+        // Keamanan (member) blocked from Data Master, Keuangan, Gizi, Persuratan, and Aset Digital
+        $this->actingAs($keamanan)->get(route('petugas.index'))->assertRedirect(route('dashboard'));
         $this->actingAs($keamanan)->get(route('keuangan.verifikasi'))->assertRedirect(route('dashboard'));
         $this->actingAs($keamanan)->get(route('gizi.index'))->assertRedirect(route('dashboard'));
+        $this->actingAs($keamanan)->get(route('persuratan.index'))->assertRedirect(route('dashboard'));
         $this->actingAs($keamanan)->get(route('aset-digital.index'))->assertRedirect(route('dashboard'));
     }
 
@@ -376,6 +384,87 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
         $this->assertNotNull($adminA);
     }
 
+    public function test_superadmin_selective_multi_sppg_backup_and_restore(): void
+    {
+        Storage::fake('tenant_private');
+        Storage::fake('tenant_public');
+        Storage::fake('backups');
+
+        [$superAdmin] = $this->makeTenant(User::ROLE_SUPERADMIN);
+        [, $unitA] = $this->makeTenant();
+        [, $unitB] = $this->makeTenant();
+        [, $unitC] = $this->makeTenant();
+
+        $makePetugas = fn (UnitSppg $unit, string $nama, string $nikSuffix) => Petugas::create([
+            'unit_sppg_id' => $unit->id,
+            'nik' => '510805010190' . $nikSuffix,
+            'nama' => $nama,
+            'jenis_kelamin' => 'L',
+            'tempat_lahir' => 'Singaraja',
+            'tanggal_lahir' => '1992-01-01',
+            'alamat' => 'Jl. Pengujian',
+            'no_telp' => '6281112223334',
+            'email' => strtolower($nikSuffix) . '@sipege.test',
+            'jabatan' => Petugas::JABATAN_ADMIN,
+            'jam_kerja' => '07.00 - 16.00',
+            'status' => 'Aktif',
+        ]);
+
+        $petA = $makePetugas($unitA, 'Petugas Unit A', '0001');
+        $petB = $makePetugas($unitB, 'Petugas Unit B', '0002');
+        $makePetugas($unitC, 'Petugas Unit C', '0003');
+
+        $backupService = app(BackupService::class);
+
+        // 1. Cadangan selektif hanya untuk Unit A dan B (Unit C dikecualikan)
+        $archiveAB = $backupService->createBackup([
+            'lingkup' => 'database',
+            'unit_sppg_ids' => [$unitA->id, $unitB->id],
+            'is_full_system' => false,
+            'user_id' => $superAdmin->id,
+        ]);
+
+        $includedIds = array_column((array) ($archiveAB->metadata['included_units'] ?? []), 'id');
+        sort($includedIds);
+        $expectedAB = [$unitA->id, $unitB->id];
+        sort($expectedAB);
+        $this->assertSame($expectedAB, $includedIds);
+
+        // 2. Ubah database langsung: hapus Petugas Unit A, ubah Petugas Unit B, biarkan Unit C tetap ada
+        Petugas::where('id', $petA->id)->forceDelete();
+        Petugas::where('id', $petB->id)->update(['nama' => 'Petugas Unit B Terubah']);
+        $this->assertDatabaseMissing('petugas', ['id' => $petA->id]);
+
+        // 3. Pulihkan selektif HANYA Unit A dari arsip A+B: Unit A kembali, perubahan Unit B & data Unit C tetap aman
+        $localAB = TenantPathResolver::copyTenantFileToLocalReadable($archiveAB);
+        $this->assertNotNull($localAB);
+        try {
+            $dry = $backupService->inspectOrRestoreFromArchive($localAB['path'], 'dry_run', null, null, true);
+            $this->assertCount(2, $dry['included_units']);
+
+            $res = $backupService->inspectOrRestoreFromArchive(
+                $localAB['path'],
+                'direct',
+                null,
+                null,
+                true,
+                $archiveAB->original_name,
+                null,
+                [$unitA->id]
+            );
+            $this->assertSame([$unitA->id], $res['restored_unit_ids']);
+            $this->assertCount(1, $res['included_units']);
+        } finally {
+            if (!empty($localAB['cleanup']) && is_file($localAB['path'])) {
+                @unlink($localAB['path']);
+            }
+        }
+
+        $this->assertDatabaseHas('petugas', ['id' => $petA->id, 'nama' => 'Petugas Unit A']);
+        $this->assertDatabaseHas('petugas', ['id' => $petB->id, 'nama' => 'Petugas Unit B Terubah']);
+        $this->assertDatabaseHas('petugas', ['unit_sppg_id' => $unitC->id, 'nama' => 'Petugas Unit C']);
+    }
+
     public function test_svg_upload_sanitization_xss_sanitization_and_formula_neutralization(): void
     {
         Storage::fake('tenant_private');
@@ -411,7 +500,12 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
 
         // Secret letter file streaming denied to unassigned user
         $stafGizi = User::factory()->create(['unit_sppg_id' => $unit->id]);
-        $stafGizi->forceFill(['role' => User::ROLE_STAF_GIZI, 'is_active' => true, 'status_pembayaran' => 'lunas'])->save();
+        $stafGizi->forceFill([
+            'role' => User::ROLE_MEMBER,
+            'jabatan' => Petugas::JABATAN_PENGAWAS_GIZI,
+            'is_active' => true,
+            'status_pembayaran' => 'lunas',
+        ])->save();
 
         $suratFile = TenantFile::create([
             'unit_sppg_id' => $unit->id,
@@ -445,6 +539,10 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
 
         $this->actingAs($stafGizi)
             ->get(route('persuratan.file.stream', $suratFile->uuid))
+            ->assertRedirect(route('dashboard'));
+
+        $this->actingAs($stafGizi)
+            ->getJson(route('persuratan.file.stream', $suratFile->uuid))
             ->assertStatus(403);
 
         // HtmlSanitizer preserves safe HTML and strips XSS
@@ -582,7 +680,7 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
             'alamat' => 'Jl. Keamanan',
             'no_telp' => '6281112223334',
             'email' => 'satpam@sipege.test',
-            'jabatan' => 'Petugas Keamanan',
+            'jabatan' => Petugas::JABATAN_KEAMANAN,
             'jam_kerja' => '24 Jam',
             'status' => 'Aktif',
         ]);
@@ -608,7 +706,8 @@ class SecurityTenantIsolationAndBackupTest extends TestCase
     public function test_member_user_can_render_all_operational_modules_and_deferred_props(): void
     {
         [$member, $unit] = $this->makeTenant(User::ROLE_MEMBER);
-        $this->actingAs($member);
+        $member->forceFill(['jabatan' => 'Kepala SPPG'])->save();
+        $this->actingAs($member->fresh());
 
         $pages = [
             ['url' => route('dashboard'), 'component' => null, 'deferred' => null],

@@ -6,6 +6,7 @@ import Header from "./Partials/Header.vue";
 import Footer from "./Partials/Footer.vue";
 import SystemWarningsModal from "@/Components/SystemWarningsModal.vue";
 import MissingLogoWarningModal from "@/Components/MissingLogoWarningModal.vue";
+import ImpersonationBanner from "@/Components/ImpersonationBanner.vue";
 import PageRouteSkeleton from "@/Components/Skeletons/PageRouteSkeleton.vue";
 import { syncResolvedLogos } from "@/Services/unitLogoResolver";
 import { syncKopConfigForUnit } from "@/Services/kopDokumenHelper";
@@ -123,6 +124,7 @@ defineExpose({
 
         <!-- Main Wrapper -->
         <div class="flex-1 flex flex-col h-screen h-[100dvh] overflow-hidden min-w-0">
+            <ImpersonationBanner variant="bar" />
             <!-- Reusable Header -->
             <slot
                 name="header"
@@ -171,10 +173,10 @@ defineExpose({
             </div>
         </div>
 
-        <!-- Global Pop Up Modal Pengingat Peringatan Sistem Saat Awal Membuka Web -->
-        <SystemWarningsModal />
+        <!-- Global Pop Up Modal Pengingat Peringatan Sistem Saat Awal Membuka Web (Hanya Role Unit SPPG) -->
+        <SystemWarningsModal v-if="!page.props?.auth?.isSuperAdmin" />
 
-        <!-- Global Modal Peringatan Slot Logo Wajib Belum Diisi Sebelum Download -->
-        <MissingLogoWarningModal />
+        <!-- Global Modal Peringatan Slot Logo Wajib Belum Diisi Sebelum Download (Hanya Role Unit SPPG) -->
+        <MissingLogoWarningModal v-if="!page.props?.auth?.isSuperAdmin" />
     </div>
 </template>

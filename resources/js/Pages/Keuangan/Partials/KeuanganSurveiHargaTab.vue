@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { router, usePage } from "@inertiajs/vue3";
+import { formatWaktuWita } from "@/lib/utils";
 import { useToast } from "@/Services/toast";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -466,14 +467,7 @@ function triggerAutoSave() {
                     only: ["surveiHargaList"],
                     onSuccess: () => {
                         autoSaveStatus.value = "saved";
-                        lastSavedTime.value = new Date().toLocaleTimeString(
-                            "id-ID",
-                            {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                                second: "2-digit",
-                            },
-                        );
+                        lastSavedTime.value = formatWaktuWita(new Date());
                     },
                     onError: () => {
                         autoSaveStatus.value = "error";
@@ -498,11 +492,7 @@ function triggerAutoSave() {
                     catatan: catatan.value,
                     statusSurvei: statusSurvei.value,
                     items: items.value,
-                    savedAt: new Date().toLocaleTimeString("id-ID", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        second: "2-digit",
-                    }),
+                    savedAt: formatWaktuWita(new Date()),
                 };
                 localStorage.setItem(
                     draftStorageKey.value,
@@ -681,11 +671,7 @@ function loadSurveyData(survey, syncUrl = true) {
         updateUrl(currentUid.value);
     }
     autoSaveStatus.value = "saved";
-    lastSavedTime.value = new Date().toLocaleTimeString("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-    });
+    lastSavedTime.value = formatWaktuWita(new Date());
     setTimeout(() => {
         isInitialLoading.value = false;
     }, 300);

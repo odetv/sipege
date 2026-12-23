@@ -57,7 +57,7 @@ class HandleInertiaRequests extends Middleware
             'verification.*',
             'login',
             'register'
-        ) || ($user && !$user->isSuperAdmin() && (!$user->isActiveAccount() || !$user->isSubscriptionActive() || $user->isGuest()));
+        ) || ($user && ($user->isSuperAdmin() || !$user->isActiveAccount() || !$user->isSubscriptionActive() || $user->isGuest()));
 
         $unitSppg = null;
         if ($user && !$skipUnitContext) {
@@ -74,16 +74,14 @@ class HandleInertiaRequests extends Middleware
         $unitId = $unitSppg?->id;
 
         $jabatan = null;
-        if ($user && !$skipUnitContext) {
+        if ($user && !$skipUnitContext && !$user->isSuperAdmin()) {
             if (!empty($user->jabatan)) {
-                $jabatan = $user->jabatan;
+                $jabatan = \App\Models\Petugas::normalizeJabatan((string) $user->jabatan) ?: $user->jabatan;
             } else {
                 $roleFallbackJabatan = match ($user->role) {
-                    \App\Models\User::ROLE_SUPERADMIN,
-                    \App\Models\User::ROLE_ADMINISTRATOR => $unitSppg ? 'Kepala SPPG' : 'Administrator',
-                    \App\Models\User::ROLE_STAF_GIZI => 'Pengawas Gizi',
-                    \App\Models\User::ROLE_STAF_KEUANGAN => 'Pengawas Keuangan',
-                    \App\Models\User::ROLE_PETUGAS_KEAMANAN => 'Petugas Keamanan',
+                    \App\Models\User::ROLE_ADMINISTRATOR => $unitSppg ? \App\Models\Petugas::JABATAN_KEPALA_SPPG : 'Administrator',
+                    \App\Models\User::ROLE_MEMBER => 'Member',
+                    \App\Models\User::ROLE_GUEST => 'Guest',
                     default => null,
                 };
 
@@ -109,7 +107,7 @@ class HandleInertiaRequests extends Middleware
 
                             $rawJabatan = $petugas?->jabatan;
                             if ($rawJabatan) {
-                                return \App\Models\Petugas::JABATAN_LIST[$rawJabatan] ?? $rawJabatan;
+                                return \App\Models\Petugas::normalizeJabatan((string) $rawJabatan) ?: $rawJabatan;
                             }
 
                             return $roleFallbackJabatan;
@@ -129,8 +127,36 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user,
                 'jabatan' => $jabatan,
                 'isSuperAdmin' => (bool) $user?->isSuperAdmin(),
+                'isTenantAdmin' => (bool) ($user && $user->role === \App\Models\User::ROLE_ADMINISTRATOR),
+                'jabatans' => fn () => $user ? \App\Services\HakAksesService::resolveUserJabatans($user) : [],
+                'permissions' => fn () => $user ? \App\Services\HakAksesService::getPermissionsForUser($user) : [],
+                'paket' => ($user && !$user->isSuperAdmin()) ? \App\Services\HakAksesService::resolveUserPaket($user) : null,
                 'isSubscriptionActive' => (bool) $user?->isSubscriptionActive(),
             ],
+            'impersonation' => function () use ($request, $user, $jabatan) {
+                $impersonatorId = $request->session()->get('impersonator_id');
+                if (!$impersonatorId || !$user || (int) $impersonatorId === (int) $user->id) {
+                    return null;
+                }
+
+                $impersonator = \App\Models\User::find($impersonatorId);
+                if (!$impersonator || !$impersonator->isSuperAdmin() || !$impersonator->isActiveAccount()) {
+                    $request->session()->forget(['impersonator_id', 'impersonator_return_url', 'impersonator_started_at']);
+                    return null;
+                }
+
+                return [
+                    'active' => true,
+                    'impersonator_id' => $impersonator->id,
+                    'impersonator_nama' => $impersonator->nama_lengkap ?: $impersonator->nama,
+                    'impersonator_email' => $impersonator->email,
+                    'target_nama' => $user->nama_lengkap ?: $user->nama,
+                    'target_email' => $user->email,
+                    'target_role' => $user->role,
+                    'target_jabatan' => $jabatan ?: $user->jabatan,
+                    'started_at' => $request->session()->get('impersonator_started_at'),
+                ];
+            },
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

@@ -910,7 +910,7 @@ function copyPublicFormLink() {
 
 function openPublicFormPage() {
     if (props.formPublicUrl) {
-        window.open(props.formPublicUrl, "_blank");
+        window.open(props.formPublicUrl, "_blank", "noopener,noreferrer");
     }
 }
 
@@ -975,7 +975,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <Head title="Penerimaan Bahan & Operasional - SIPEGE" />
+    <Head title="Penerimaan - SIPEGE" />
 
     <AppLayout title="Penerimaan">
         <Deferred :data="['summary', 'penerimaanList', 'suppliersList', 'petugasList', 'workOrdersList']">

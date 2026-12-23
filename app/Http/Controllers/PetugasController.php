@@ -13,8 +13,12 @@ use App\Models\User;
 use App\Notifications\StaffAccountSetupNotification;
 use App\Services\MailConfigService;
 use App\Services\MasterHistoryService;
+use App\Services\PaketLanggananService;
+use App\Services\PetugasExcelService;
 use App\Services\TenantFileService;
 use App\Services\TenantPathResolver;
+use App\Support\MasterExcelHelper;
+use App\Support\SpreadsheetSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -28,6 +32,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PetugasController extends Controller
 {
@@ -63,6 +68,10 @@ class PetugasController extends Controller
             $historyDates = [];
 
             if ($unitSppg) {
+                if (!$asOfDate) {
+                    \App\Services\PetugasSyncService::syncKepalaSppgFromOwner($unitSppg);
+                }
+
                 $historyDates = MasterHistoryService::historyDateSummary(
                     \App\Models\PetugasHistory::class,
                     $unitSppg->id
@@ -163,18 +172,22 @@ class PetugasController extends Controller
             $startDate = Carbon::parse($tglMulai)->startOfDay();
             $endDate = Carbon::parse($tglSelesai)->startOfDay();
         } elseif ($periodeId && $periodeId !== 'all') {
-            $p = Periode::find($periodeId);
+            $p = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)->find($periodeId);
             if ($p && $p->tanggal_mulai && $p->tanggal_selesai) {
                 $startDate = $p->tanggal_mulai->copy()->startOfDay();
                 $endDate = $p->tanggal_selesai->copy()->startOfDay();
             } else {
+                $periodeId = 'all';
                 $startDate = Carbon::today();
                 $endDate = $startDate->copy()->addDays($mode === 'periodik' ? 13 : 27);
             }
         } else {
             // Default: gunakan periode terbaru jika hari ini dalam rentang periode tersebut,
             // bilamana periode terbaru tidak dalam rentang hari ini maka barulah gunakan hari ini.
-            $latestPeriode = Periode::orderBy('nomor_periode', 'desc')->orderBy('tanggal_mulai', 'desc')->first();
+            $latestPeriode = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)
+                ->orderBy('nomor_periode', 'desc')
+                ->orderBy('tanggal_mulai', 'desc')
+                ->first();
             $today = Carbon::today();
 
             $targetPeriode = null;
@@ -187,7 +200,8 @@ class PetugasController extends Controller
                 $targetPeriode = $latestPeriode;
             } else {
                 // Alternatif jika ada periode aktif yang menaungi hari ini
-                $activePeriodeDb = Periode::whereDate('tanggal_mulai', '<=', $today->format('Y-m-d'))
+                $activePeriodeDb = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)
+                    ->whereDate('tanggal_mulai', '<=', $today->format('Y-m-d'))
                     ->whereDate('tanggal_selesai', '>=', $today->format('Y-m-d'))
                     ->orderBy('nomor_periode', 'desc')
                     ->first();
@@ -219,7 +233,8 @@ class PetugasController extends Controller
 
         // Sinkronisasi otomatis: jika rentang tanggal cocok persis dengan salah satu periode di DB
         if (!$periodeId || $periodeId === 'all') {
-            $matchedPeriode = Periode::whereDate('tanggal_mulai', $startDate->format('Y-m-d'))
+            $matchedPeriode = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)
+                ->whereDate('tanggal_mulai', $startDate->format('Y-m-d'))
                 ->whereDate('tanggal_selesai', $endDate->format('Y-m-d'))
                 ->first();
             if ($matchedPeriode) {
@@ -255,8 +270,8 @@ class PetugasController extends Controller
 
             // Format dropdown periode lengkap dengan rentang tanggalnya
             $periodes = Periode::getUntukDropdown()->map(function ($p) {
-                $mulai = $p->tanggal_mulai ? $p->tanggal_mulai->format('d M Y') : '-';
-                $selesai = $p->tanggal_selesai ? $p->tanggal_selesai->format('d M Y') : '-';
+                $mulai = \App\Support\WitaDateFormatter::date($p->tanggal_mulai, 'd M Y', '-');
+                $selesai = \App\Support\WitaDateFormatter::date($p->tanggal_selesai, 'd M Y', '-');
                 return [
                     'id' => $p->id,
                     'nomor_periode' => $p->nomor_periode,
@@ -333,16 +348,20 @@ class PetugasController extends Controller
             $startDate = Carbon::parse($tglMulai)->startOfDay();
             $endDate = Carbon::parse($tglSelesai)->startOfDay();
         } elseif ($periodeId && $periodeId !== 'all') {
-            $p = Periode::find($periodeId);
+            $p = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)->find($periodeId);
             if ($p && $p->tanggal_mulai && $p->tanggal_selesai) {
                 $startDate = $p->tanggal_mulai->copy()->startOfDay();
                 $endDate = $p->tanggal_selesai->copy()->startOfDay();
             } else {
+                $periodeId = 'all';
                 $startDate = Carbon::today();
                 $endDate = $startDate->copy()->addDays($mode === 'periodik' ? 13 : 27);
             }
         } else {
-            $latestPeriode = Periode::orderBy('nomor_periode', 'desc')->orderBy('tanggal_mulai', 'desc')->first();
+            $latestPeriode = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)
+                ->orderBy('nomor_periode', 'desc')
+                ->orderBy('tanggal_mulai', 'desc')
+                ->first();
             $today = Carbon::today();
 
             $targetPeriode = null;
@@ -354,7 +373,8 @@ class PetugasController extends Controller
             ) {
                 $targetPeriode = $latestPeriode;
             } else {
-                $activePeriodeDb = Periode::whereDate('tanggal_mulai', '<=', $today->format('Y-m-d'))
+                $activePeriodeDb = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)
+                    ->whereDate('tanggal_mulai', '<=', $today->format('Y-m-d'))
                     ->whereDate('tanggal_selesai', '>=', $today->format('Y-m-d'))
                     ->orderBy('nomor_periode', 'desc')
                     ->first();
@@ -384,7 +404,8 @@ class PetugasController extends Controller
         }
 
         if (!$periodeId || $periodeId === 'all') {
-            $matchedPeriode = Periode::whereDate('tanggal_mulai', $startDate->format('Y-m-d'))
+            $matchedPeriode = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)
+                ->whereDate('tanggal_mulai', $startDate->format('Y-m-d'))
                 ->whereDate('tanggal_selesai', $endDate->format('Y-m-d'))
                 ->first();
             if ($matchedPeriode) {
@@ -417,8 +438,8 @@ class PetugasController extends Controller
             $daftarJabatan = $this->extractDaftarJabatan($petugas);
 
             $periodes = Periode::getUntukDropdown()->map(function ($p) {
-                $mulai = $p->tanggal_mulai ? $p->tanggal_mulai->format('d M Y') : '-';
-                $selesai = $p->tanggal_selesai ? $p->tanggal_selesai->format('d M Y') : '-';
+                $mulai = \App\Support\WitaDateFormatter::date($p->tanggal_mulai, 'd M Y', '-');
+                $selesai = \App\Support\WitaDateFormatter::date($p->tanggal_selesai, 'd M Y', '-');
                 return [
                     'id' => $p->id,
                     'nomor_periode' => $p->nomor_periode,
@@ -968,11 +989,52 @@ class PetugasController extends Controller
             $validated['tanggal_nonaktif'] = null;
         }
 
-        DB::transaction(function () use ($petugas, $validated, $unitSppg, $effectiveDate, $historyMode, $alasan, $user) {
+        $oldEmail = strtolower(trim((string) ($petugas->email ?? '')));
+        $newEmail = strtolower(trim((string) ($validated['email'] ?? '')));
+
+        $syncedEmailUser = null;
+        DB::transaction(function () use ($petugas, $validated, $unitSppg, $effectiveDate, $historyMode, $alasan, $user, $oldEmail, $newEmail, &$syncedEmailUser) {
             $petugas->update($validated);
             MasterHistoryService::recordPetugasVersion($petugas->fresh(), $effectiveDate, $historyMode, $alasan, $user->id);
             $this->reorderPetugasByStatus($unitSppg->id);
+
+            if ($oldEmail !== '' && $newEmail !== '' && $oldEmail !== $newEmail) {
+                $linkedUser = User::where('unit_sppg_id', $unitSppg->id)
+                    ->whereRaw('LOWER(email) = ?', [$oldEmail])
+                    ->first();
+
+                if ($linkedUser) {
+                    $conflict = User::whereRaw('LOWER(email) = ?', [$newEmail])
+                        ->where('id', '!=', $linkedUser->id)
+                        ->exists();
+
+                    if (! $conflict) {
+                        $linkedUser->forceFill([
+                            'email' => $newEmail,
+                            'email_verified_at' => null,
+                        ])->save();
+                        $syncedEmailUser = $linkedUser;
+                    }
+                }
+            }
         });
+
+        if ($syncedEmailUser) {
+            try {
+                if ($syncedEmailUser->pending_password_setup) {
+                    $jabatanLabel = $syncedEmailUser->jabatan ?: self::resolvePetugasJabatanLabel($petugas->fresh());
+                    $this->issueAndSendSetupEmail($syncedEmailUser, $unitSppg, $jabatanLabel);
+                } else {
+                    $syncedEmailUser->sendEmailVerificationNotification();
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Gagal mengirim ulang notifikasi verifikasi setelah perubahan email petugas', [
+                    'petugas_id' => $petugas->id,
+                    'user_id' => $syncedEmailUser->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
 
         return back()->with('success', 'Data Petugas berhasil diperbarui (riwayat tanggal efektif terjaga).');
     }
@@ -1087,10 +1149,12 @@ class PetugasController extends Controller
         } else {
             // Jika mode eksplisit adalah 'periode' dan ada periode_id valid
             if (($filterMode === 'periode' || $mode === 'periode') && $periodeId && $periodeId !== 'all') {
-                $p = Periode::find($periodeId);
+                $p = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)->find($periodeId);
                 if ($p && $p->tanggal_mulai && $p->tanggal_selesai) {
                     $startDate = $p->tanggal_mulai->copy()->startOfDay();
                     $endDate = $p->tanggal_selesai->copy()->startOfDay();
+                } else {
+                    $periodeId = 'all';
                 }
             }
 
@@ -1114,7 +1178,8 @@ class PetugasController extends Controller
 
             // Sinkronisasi otomatis: jika rentang tanggal cocok persis dengan salah satu periode di DB
             if ((!$periodeId || $periodeId === 'all') && $startDate->ne($endDate)) {
-                $matchedPeriode = Periode::whereDate('tanggal_mulai', $startDate->format('Y-m-d'))
+                $matchedPeriode = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)
+                    ->whereDate('tanggal_mulai', $startDate->format('Y-m-d'))
                     ->whereDate('tanggal_selesai', $endDate->format('Y-m-d'))
                     ->first();
                 if ($matchedPeriode) {
@@ -1151,8 +1216,8 @@ class PetugasController extends Controller
             $daftarJabatan = $this->extractDaftarJabatan($petugas);
 
             $periodes = Periode::getUntukDropdown()->map(function ($p) {
-                $mulai = $p->tanggal_mulai ? $p->tanggal_mulai->format('d M Y') : '-';
-                $selesai = $p->tanggal_selesai ? $p->tanggal_selesai->format('d M Y') : '-';
+                $mulai = \App\Support\WitaDateFormatter::date($p->tanggal_mulai, 'd M Y', '-');
+                $selesai = \App\Support\WitaDateFormatter::date($p->tanggal_selesai, 'd M Y', '-');
                 return [
                     'id' => $p->id,
                     'nomor_periode' => $p->nomor_periode,
@@ -1344,8 +1409,8 @@ class PetugasController extends Controller
             $rekTujuan = preg_replace('/\D/', '', (string) ($it['rek_tujuan'] ?? ''));
             $namaClean = $this->sanitizeBniText($it['nama'] ?? '', 40);
             $amount = (int) ($it['amount'] ?? 0);
-            $email = trim($it['email'] ?? '');
-            $emailFlag = (!empty($email) && filter_var($email, FILTER_VALIDATE_EMAIL)) ? 'Y' : 'N';
+            $email = SpreadsheetSanitizer::sanitizeCsvEmail($it['email'] ?? '');
+            $emailFlag = $email !== '' ? 'Y' : 'N';
 
             $itemRem1 = $rem1;
             $itemRem2 = $rem2;
@@ -1435,7 +1500,7 @@ class PetugasController extends Controller
         $restricted = [',', '`', '~', '!', '@', '#', '$', '%', '^', '&', '*', '_', '{', '}', '<', '>', '[', ']', '=', '\\', ';', '"', "'"];
         $cleaned = str_replace($restricted, ' ', $text);
         $cleaned = preg_replace('/\s+/', ' ', $cleaned);
-        $cleaned = trim($cleaned);
+        $cleaned = ltrim(trim($cleaned), "=+-@\t\r ");
         return mb_substr($cleaned, 0, $maxLen);
     }
 
@@ -1536,17 +1601,19 @@ class PetugasController extends Controller
                     if ($amount <= 0 && empty($item['rek_tujuan']) && empty($item['nama'])) continue;
 
                     $rek = preg_replace('/\D/', '', (string) ($item['rek_tujuan'] ?? ''));
-                    $nama = $this->sanitizeBniText((string) ($item['nama'] ?? ''), 40);
-                    $email = trim((string) ($item['email'] ?? ''));
-                    $hasEmail = (!empty($email) && filter_var($email, FILTER_VALIDATE_EMAIL));
+                    $nama = SpreadsheetSanitizer::neutralizeFormula($this->sanitizeBniText((string) ($item['nama'] ?? ''), 40));
+                    $email = SpreadsheetSanitizer::sanitizeCsvEmail((string) ($item['email'] ?? ''));
+                    $hasEmail = $email !== '';
 
-                    $itemRem1 = $rem1;
-                    $itemRem2 = $rem2;
+                    $itemRem1 = SpreadsheetSanitizer::neutralizeFormula($rem1);
+                    $itemRem2 = SpreadsheetSanitizer::neutralizeFormula($rem2);
                     if (!empty($item['remark1']) || !empty($item['remark2'])) {
-                        $itemRem1 = $this->sanitizeBniText($item['remark1'] ?? '', 33);
-                        $itemRem2 = $this->sanitizeBniText($item['remark2'] ?? '', 50);
+                        $itemRem1 = SpreadsheetSanitizer::neutralizeFormula($this->sanitizeBniText($item['remark1'] ?? '', 33));
+                        $itemRem2 = SpreadsheetSanitizer::neutralizeFormula($this->sanitizeBniText($item['remark2'] ?? '', 50));
                     } elseif (!empty($item['remark'])) {
-                        list($itemRem1, $itemRem2) = $this->splitBniRemark($item['remark']);
+                        list($rawR1, $rawR2) = $this->splitBniRemark($item['remark']);
+                        $itemRem1 = SpreadsheetSanitizer::neutralizeFormula($rawR1);
+                        $itemRem2 = SpreadsheetSanitizer::neutralizeFormula($rawR2);
                     }
 
                     // Col 1 (A): Rek. Tujuan(16)
@@ -1829,7 +1896,7 @@ class PetugasController extends Controller
         } catch (\Throwable $e) {
             \Log::error('Error generate Payroll ERP Gaji Petugas SPPG: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
             return response()->json([
-                'error' => 'Gagal memproses file template Payroll ERP Gaji Petugas SPPG: ' . $e->getMessage()
+                'error' => 'Gagal memproses file template Payroll ERP Gaji Petugas SPPG.'
             ], 500);
         }
     }
@@ -1897,8 +1964,9 @@ class PetugasController extends Controller
 
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
-
-        $tglTransaksi = $validated['tanggal_transaksi'];
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
         $tglMulai = $validated['tanggal_mulai'] ?: $tglTransaksi;
         $tglSelesai = $validated['tanggal_selesai'] ?: $tglTransaksi;
         $label = $validated['periode_label'] ?: ($tglMulai === $tglSelesai ? Carbon::parse($tglTransaksi)->translatedFormat('d F Y') : Carbon::parse($tglMulai)->translatedFormat('d M Y') . ' s/d ' . Carbon::parse($tglSelesai)->translatedFormat('d M Y'));
@@ -2056,23 +2124,26 @@ class PetugasController extends Controller
                     $payload['jabatan'] = $jabatanLabel;
                 }
 
-                $slots = self::extractSingleSlotPositions((string) $petuga->jabatan);
-                $hasGizi = isset($slots[Petugas::JABATAN_PENGAWAS_GIZI]);
-                $hasKeuangan = isset($slots[Petugas::JABATAN_PENGAWAS_KEUANGAN]);
-                $assignedRole = match (true) {
-                    $hasGizi && !$hasKeuangan => User::ROLE_STAF_GIZI,
-                    $hasKeuangan && !$hasGizi => User::ROLE_STAF_KEUANGAN,
-                    default => User::ROLE_MEMBER,
+                $assignedRole = User::ROLE_MEMBER;
+
+                $billingPaymentStatus = match ($billingOwner?->status_pembayaran) {
+                    'lunas' => 'lunas',
+                    'menunggu_pembayaran' => ($billingOwner?->isPaymentVerified() && $billingOwner?->isSubscriptionActive()) ? 'lunas' : 'belum_bayar',
+                    default => 'belum_bayar',
                 };
 
                 $newUser = User::create($payload);
                 $newUser->forceFill([
                     'role' => $assignedRole,
-                    'status_pembayaran' => 'lunas',
-                    'email_verified_at' => now(),
+                    'status_pembayaran' => $billingOwner ? $billingPaymentStatus : 'lunas',
+                    'email_verified_at' => null,
                     'is_active' => true,
                     'pending_password_setup' => true,
                 ])->save();
+
+                if ($billingOwner && !$billingOwner->isSuperAdmin()) {
+                    PaketLanggananService::syncChildrenFromParent($billingOwner, $unitSppg);
+                }
 
                 $this->issueAndSendSetupEmail($newUser, $unitSppg, $jabatanLabel);
 
@@ -2189,7 +2260,7 @@ class PetugasController extends Controller
         if ($emails->isNotEmpty()) {
             $placeholders = implode(',', array_fill(0, $emails->count(), '?'));
             $matchedUsersByEmail = User::query()
-                ->select(['id', 'nama', 'email', 'role', 'jabatan', 'unit_sppg_id', 'is_active', 'pending_password_setup'])
+                ->select(['id', 'nama', 'email', 'email_verified_at', 'role', 'jabatan', 'unit_sppg_id', 'is_active', 'pending_password_setup'])
                 ->whereRaw("LOWER(email) IN ({$placeholders})", $emails->all())
                 ->get()
                 ->keyBy(fn ($u) => strtolower(trim((string) $u->email)));
@@ -2210,6 +2281,8 @@ class PetugasController extends Controller
                 'jabatan' => $matchedUser->jabatan ?: self::resolvePetugasJabatanLabel($p),
                 'is_active' => (bool) ($matchedUser->is_active ?? true),
                 'pending_password_setup' => (bool) ($matchedUser->pending_password_setup ?? false),
+                'is_email_verified' => $matchedUser->hasVerifiedEmail() && ! ((bool) ($matchedUser->pending_password_setup ?? false)),
+                'email_verified_at' => \App\Support\WitaDateFormatter::dateTime($matchedUser->email_verified_at),
             ] : null;
 
             $p->setAttribute('is_account_eligible_role', $eligibleRole);
@@ -2240,11 +2313,16 @@ class PetugasController extends Controller
         ));
 
         foreach ($parts as $part) {
+            $norm = trim((string) preg_replace('/\s+/', ' ', str_replace('_', ' ', strtolower($part))));
+            if ($norm === '') {
+                continue;
+            }
             if (
-                str_contains($part, 'pengawas gizi')
-                || str_contains($part, 'pengawas_gizi')
-                || str_contains($part, 'pengawas keuangan')
-                || str_contains($part, 'pengawas_keuangan')
+                str_contains($norm, 'pengawas gizi')
+                || str_contains($norm, 'pengawas keuangan')
+                || str_contains($norm, 'koordinator lapangan')
+                || preg_match('/\badmin\b/i', $norm) === 1
+                || preg_match('/\bkoordinator\b/i', $norm) === 1
             ) {
                 return true;
             }
@@ -2305,14 +2383,15 @@ class PetugasController extends Controller
         ));
 
         foreach ($parts as $part) {
-            if ($part === 'kepala_sppg' || str_contains($part, 'kepala sppg')) {
-                $slots['kepala_sppg'] = 'Kepala SPPG';
+            $canonical = Petugas::normalizeJabatan($part);
+            if ($canonical === Petugas::JABATAN_KEPALA_SPPG) {
+                $slots['kepala_sppg'] = Petugas::JABATAN_KEPALA_SPPG;
             }
-            if ($part === Petugas::JABATAN_PENGAWAS_GIZI || str_contains($part, 'pengawas gizi')) {
-                $slots[Petugas::JABATAN_PENGAWAS_GIZI] = 'Pengawas Gizi';
+            if ($canonical === Petugas::JABATAN_PENGAWAS_GIZI) {
+                $slots['pengawas_gizi'] = Petugas::JABATAN_PENGAWAS_GIZI;
             }
-            if ($part === Petugas::JABATAN_PENGAWAS_KEUANGAN || str_contains($part, 'pengawas keuangan')) {
-                $slots[Petugas::JABATAN_PENGAWAS_KEUANGAN] = 'Pengawas Keuangan';
+            if ($canonical === Petugas::JABATAN_PENGAWAS_KEUANGAN) {
+                $slots['pengawas_keuangan'] = Petugas::JABATAN_PENGAWAS_KEUANGAN;
             }
         }
 
@@ -2324,20 +2403,93 @@ class PetugasController extends Controller
      */
     private static function resolvePetugasJabatanLabel(Petugas $petuga): string
     {
-        $rawParts = array_filter(array_map('trim', preg_split('/[,;|]/', (string) $petuga->jabatan) ?: []));
+        $cleaned = preg_replace('/\ba\.k\.a\.?\s*/i', ',', (string) $petuga->jabatan) ?? (string) $petuga->jabatan;
+        $rawParts = array_filter(array_map('trim', preg_split('/[,;|\/()]+/', $cleaned) ?: []));
         $mapped = [];
 
         foreach ($rawParts as $part) {
-            $lower = strtolower($part);
-            if ($lower === Petugas::JABATAN_PENGAWAS_GIZI || str_contains($lower, 'pengawas gizi')) {
-                $mapped[] = 'Pengawas Gizi';
-            } elseif ($lower === Petugas::JABATAN_PENGAWAS_KEUANGAN || str_contains($lower, 'pengawas keuangan')) {
-                $mapped[] = 'Pengawas Keuangan';
-            } else {
-                $mapped[] = Petugas::JABATAN_LIST[$lower] ?? $part;
+            $canonical = Petugas::normalizeJabatan($part);
+            if ($canonical !== '') {
+                $mapped[] = $canonical;
             }
         }
 
         return implode(', ', array_values(array_unique($mapped)));
+    }
+
+    public function downloadTemplate(Request $request, PetugasExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        return MasterExcelHelper::streamSpreadsheet(
+            $excelService->buildTemplateSpreadsheet($unitSppg),
+            'Template_Import_Petugas_SIPEGE.xlsx'
+        );
+    }
+
+    public function exportExcel(Request $request, PetugasExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $asOfDate = $request->filled('tanggal') ? MasterHistoryService::normalizeDate($request->input('tanggal')) : null;
+        if ($asOfDate) {
+            $petugasList = MasterHistoryService::petugasAsOf($unitSppg->id, $asOfDate);
+        } else {
+            \App\Services\PetugasSyncService::syncKepalaSppgFromOwner($unitSppg);
+            $petugasList = Petugas::where('unit_sppg_id', $unitSppg->id)
+                ->orderByRaw("CASE WHEN status = 'Nonaktif' THEN 1 ELSE 0 END ASC")
+                ->orderBy('urutan', 'asc')
+                ->orderBy('id', 'asc')
+                ->get();
+        }
+
+        $slug = Str::slug($unitSppg->nama ?: 'sppg', '_');
+        $dateSuffix = Carbon::now('Asia/Makassar')->format('Y-m-d');
+
+        return MasterExcelHelper::streamSpreadsheet(
+            $excelService->buildExportSpreadsheet($petugasList, $unitSppg),
+            "Data_Petugas_{$slug}_{$dateSuffix}.xlsx"
+        );
+    }
+
+    public function importExcel(Request $request, PetugasExcelService $excelService): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
+            'mode' => ['nullable', 'string', 'in:upsert,create_only'],
+            'berlaku_mulai' => ['nullable', 'date'],
+            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            $res = $excelService->importFromPath(
+                $request->file('file')->getRealPath(),
+                $unitSppg->id,
+                $user->id,
+                $validated['berlaku_mulai'] ?? null,
+                $validated['mode'] ?? 'upsert',
+                $validated['alasan_perubahan'] ?? null
+            );
+            $this->reorderPetugasByStatus($unitSppg->id);
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with(
+            'success',
+            "Import Data Petugas selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
+        );
     }
 }

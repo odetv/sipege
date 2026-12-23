@@ -264,6 +264,7 @@ function isItemDisabled(item) {
                                         <a
                                             :href="`https://wa.me/${item.telepon_pic.replace(/\D/g, '')}`"
                                             target="_blank"
+                                            rel="noopener noreferrer"
                                             class="text-emerald-700 hover:underline"
                                         >
                                             {{ item.telepon_pic }}
@@ -489,6 +490,7 @@ function isItemDisabled(item) {
                                                                 v-if="sub.telepon_pic"
                                                                 :href="`https://wa.me/${sub.telepon_pic.replace(/\D/g, '')}`"
                                                                 target="_blank"
+                                                                rel="noopener noreferrer"
                                                                 class="text-emerald-700 hover:underline font-mono"
                                                             >
                                                                 {{ sub.telepon_pic }}

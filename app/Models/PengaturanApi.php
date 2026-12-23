@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Crypt;
 
 class PengaturanApi extends Model
 {
@@ -31,6 +33,33 @@ class PengaturanApi extends Model
         'last_tested_at' => 'datetime',
         'extra_config' => 'array',
     ];
+
+    /**
+     * Enkripsi api_key saat disimpan di database dengan dukungan baca transparan nilai legacy.
+     */
+    protected function apiKey(): Attribute
+    {
+        return Attribute::make(
+            get: function ($value) {
+                $raw = (string) ($value ?? '');
+                if ($raw === '') {
+                    return '';
+                }
+                try {
+                    return Crypt::decryptString($raw);
+                } catch (\Throwable) {
+                    return $raw;
+                }
+            },
+            set: function ($value) {
+                $clean = trim((string) ($value ?? ''));
+                if ($clean === '') {
+                    return '';
+                }
+                return Crypt::encryptString($clean);
+            },
+        );
+    }
 
     public function unitSppg(): BelongsTo
     {

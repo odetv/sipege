@@ -114,7 +114,20 @@ class BackupService
             ? $options['lingkup']
             : 'full';
         $unitId = !empty($options['unit_sppg_id']) ? (int) $options['unit_sppg_id'] : null;
-        $isFullSystem = (bool) ($options['is_full_system'] ?? ($unitId === null));
+        $rawUnitIds = is_array($options['unit_sppg_ids'] ?? null) ? $options['unit_sppg_ids'] : [];
+        $unitIds = array_values(array_unique(array_filter(array_map('intval', $rawUnitIds), fn ($id) => $id > 0)));
+        if (empty($unitIds) && $unitId) {
+            $unitIds = [$unitId];
+        }
+        $isFullSystem = (bool) ($options['is_full_system'] ?? empty($unitIds));
+        if ($isFullSystem) {
+            $unitIds = [];
+        } elseif (count($unitIds) === 1 && !$unitId) {
+            $unitId = $unitIds[0];
+        } elseif (count($unitIds) > 1) {
+            $unitId = null;
+        }
+        $targetScopeIds = $isFullSystem ? null : $unitIds;
         $encrypt = (bool) ($options['gunakan_enkripsi'] ?? false);
         $password = (string) ($options['kata_sandi'] ?? '');
         $catatan = trim((string) ($options['catatan'] ?? ''));
@@ -134,8 +147,8 @@ class BackupService
             ? $rawFormat
             : 'zip';
         if ($encrypt) {
-            if (strlen($password) < 4) {
-                throw new RuntimeException('Kata sandi enkripsi minimal 4 karakter.');
+            if (strlen($password) < 8) {
+                throw new RuntimeException('Kata sandi enkripsi minimal 8 karakter.');
             }
             $format = 'zip';
         }
@@ -144,11 +157,13 @@ class BackupService
         $timestamp = $nowWita->format('Ymd_His');
         $scopeSlug = $isFullSystem
             ? 'semua_sppg'
-            : ($unitId ? (TenantPathResolver::resolveIdSppg($unitId) ?: "unit{$unitId}") : 'shared');
+            : (count($unitIds) === 1
+                ? (TenantPathResolver::resolveIdSppg($unitIds[0]) ?: "unit{$unitIds[0]}")
+                : (!empty($unitIds) ? 'pilihan_' . count($unitIds) . 'sppg' : 'shared'));
         $ext = $format === 'tar_gz' ? 'tar.gz' : 'zip';
         $filename = "sipege_cadangan_{$lingkup}_{$scopeSlug}_{$timestamp}.{$ext}";
 
-        $includedUnits = $this->listAllSppgUnits($isFullSystem ? null : $unitId);
+        $includedUnits = $this->listAllSppgUnits($targetScopeIds);
 
         $stageEntries = [];
         $tableCounts = [];
@@ -178,7 +193,7 @@ class BackupService
                         'total' => $totalTablesCount,
                     ]);
 
-                    $rows = $this->fetchTableRows($table, $isFullSystem ? null : $unitId);
+                    $rows = $this->fetchTableRows($table, $targetScopeIds, $encrypt);
                     $tableCounts[$table] = count($rows);
 
                     $colsMeta = $this->getLiveColumnDefinitions($table);
@@ -201,7 +216,7 @@ class BackupService
                     'tables' => $schemaMeta,
                 ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
-                if ($isFullSystem) {
+                if ($isFullSystem && $encrypt) {
                     $dbConfigFile = storage_path('app/database_config.json');
                     if (is_file($dbConfigFile)) {
                         $rawDbCfg = @file_get_contents($dbConfigFile);
@@ -216,31 +231,10 @@ class BackupService
             if (in_array($lingkup, ['full', 'media'], true)) {
                 $report(46, 'media', 'Mengumpulkan daftar berkas media...');
                 $mediaQuery = TenantFile::withTrashed()->whereNotIn('category', ['backup', 'restore_log']);
-                if (!$isFullSystem && $unitId) {
-                    $unitUserIds = DB::table('users')
-                        ->where('unit_sppg_id', $unitId)
-                        ->pluck('id')
-                        ->map(fn ($id) => (int) $id)
-                        ->all();
-                    $unitProofUuids = DB::table('users')
-                        ->where('unit_sppg_id', $unitId)
-                        ->whereNotNull('bukti_pembayaran')
-                        ->pluck('bukti_pembayaran')
-                        ->filter()
-                        ->values()
-                        ->all();
-
-                    $mediaQuery->where(function ($q) use ($unitId, $unitProofUuids, $unitUserIds) {
-                        $q->where('unit_sppg_id', $unitId);
-                        if (!empty($unitProofUuids)) {
-                            $q->orWhereIn('uuid', $unitProofUuids);
-                        }
-                        if (!empty($unitUserIds)) {
-                            $q->orWhere(function ($sub) use ($unitUserIds) {
-                                $sub->whereNull('unit_sppg_id')->whereIn('uploaded_by', $unitUserIds);
-                            });
-                        }
-                    });
+                if (!$isFullSystem && !empty($unitIds)) {
+                    // Arsip cakupan unit/selektif hanya membawa media milik Unit SPPG terkait dan mengecualikan bukti pembayaran global agar pemulihan mandiri unit berjalan utuh tanpa bentrok kategori terproteksi.
+                    $mediaQuery->whereIn('unit_sppg_id', $unitIds)
+                        ->whereNotIn('category', ['backup', 'restore_log', 'bukti_pembayaran_langganan']);
                 }
 
                 $mediaRecords = $mediaQuery->orderBy('id')->get();
@@ -324,7 +318,7 @@ class BackupService
                 }
 
                 // Sertakan aset lokal tambahan di storage/app/public bila ada referensi DB non-TenantFile
-                foreach ($this->collectReferencedPublicStorageAssets($isFullSystem ? null : $unitId) as $relPath => $absPath) {
+                foreach ($this->collectReferencedPublicStorageAssets($targetScopeIds) as $relPath => $absPath) {
                     $assetEntry = 'storage_assets/' . ltrim($relPath, '/');
                     $raw = @file_get_contents($absPath);
                     if ($raw !== false) {
@@ -351,7 +345,8 @@ class BackupService
                 'lingkup' => $lingkup,
                 'format_kompresi' => $format,
                 'is_full_system' => $isFullSystem,
-                'tenant_id' => $isFullSystem ? null : $unitId,
+                'tenant_id' => $isFullSystem ? null : (count($unitIds) === 1 ? $unitIds[0] : null),
+                'unit_sppg_ids' => $isFullSystem ? [] : $unitIds,
                 'included_units' => $includedUnits,
                 'db_driver' => config('database.default'),
                 'applied_migrations_count' => count($appliedMigrations),
@@ -366,7 +361,7 @@ class BackupService
                 'encrypted' => $encrypt,
                 'dibuat_oleh' => $dibuatOleh,
                 'dibuat_oleh_jabatan' => $dibuatOlehJabatan,
-                'keterangan' => $catatan ?: $this->defaultDescription($lingkup, $isFullSystem),
+                'keterangan' => $catatan ?: $this->defaultDescription($lingkup, $isFullSystem, count($includedUnits)),
             ];
 
             $stageEntries['manifest.json'] = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
@@ -387,7 +382,7 @@ class BackupService
                 'backup',
                 $filename,
                 [
-                    'unit_sppg_id' => $isFullSystem ? null : $unitId,
+                    'unit_sppg_id' => ($isFullSystem || count($unitIds) !== 1) ? null : $unitIds[0],
                     'uploaded_by' => $options['user_id'] ?? null,
                     'disk' => $backupDisk,
                     'visibility' => 'private',
@@ -436,7 +431,8 @@ class BackupService
         ?int $requesterUnitId = null,
         bool $isSuperAdmin = false,
         ?string $originalFilename = null,
-        ?callable $onProgress = null
+        ?callable $onProgress = null,
+        ?array $targetRestoreUnitIds = null
     ): array {
         @set_time_limit(300);
 
@@ -474,15 +470,19 @@ class BackupService
 
             $backupIsFullPlatform = (bool) ($manifest['is_full_system'] ?? false);
             $backupTenantId = isset($manifest['tenant_id']) && $manifest['tenant_id'] !== null ? (int) $manifest['tenant_id'] : null;
+            $backupUnitIds = array_values(array_unique(array_filter(array_map('intval', (array) ($manifest['unit_sppg_ids'] ?? [])), fn ($id) => $id > 0)));
+            if (empty($backupUnitIds) && $backupTenantId) {
+                $backupUnitIds = [$backupTenantId];
+            }
 
             if (!$isSuperAdmin) {
                 if (!$requesterUnitId) {
                     throw new RuntimeException('Akun Anda belum terhubung ke Unit SPPG.');
                 }
-                if ($backupIsFullPlatform) {
-                    throw new RuntimeException('Arsip cadangan cakupan Semua SPPG hanya dapat dipulihkan oleh Superadmin.');
+                if ($backupIsFullPlatform || count($backupUnitIds) !== 1) {
+                    throw new RuntimeException('Arsip cadangan multi-SPPG atau Semua SPPG hanya dapat dipulihkan oleh Superadmin.');
                 }
-                if (!$backupTenantId || $backupTenantId !== (int) $requesterUnitId) {
+                if ($backupUnitIds[0] !== (int) $requesterUnitId) {
                     throw new RuntimeException('Arsip cadangan ini bukan milik Unit SPPG Anda dan tidak dapat dipulihkan.');
                 }
             }
@@ -622,16 +622,32 @@ class BackupService
                 }
 
                 if (!$isSuperAdmin) {
+                    $itemCategory = strtolower((string) ($item['category'] ?? 'lainnya'));
+                    if (in_array($itemCategory, ['backup', 'restore_log', 'bukti_pembayaran_langganan'], true)) {
+                        $mediaIntegrityErrors[] = "{$label} (kategori berkas terproteksi tidak boleh dipulihkan oleh tenant)";
+                        continue;
+                    }
                     if ($backupTenantId && ($item['unit_sppg_id'] ?? null) !== null && (int) $item['unit_sppg_id'] !== (int) $requesterUnitId) {
                         $mediaIntegrityErrors[] = "{$label} (media bukan milik Unit SPPG Anda)";
                         continue;
                     }
                     if (!empty($item['uuid'])) {
-                        $existingOwner = TenantFile::withTrashed()->where('uuid', $item['uuid'])->value('unit_sppg_id');
-                        if ($existingOwner !== null && (int) $existingOwner !== (int) $requesterUnitId) {
-                            $mediaIntegrityErrors[] = "{$label} (UUID bertabrakan dengan berkas Unit SPPG lain)";
+                        $existingFile = TenantFile::withTrashed()->where('uuid', $item['uuid'])->first(['unit_sppg_id']);
+                        if ($existingFile && (int) ($existingFile->unit_sppg_id ?? -1) !== (int) $requesterUnitId) {
+                            $mediaIntegrityErrors[] = "{$label} (UUID bertabrakan dengan berkas Unit SPPG lain atau berkas platform)";
                             continue;
                         }
+                    }
+                    $pathCollision = TenantFile::withTrashed()
+                        ->where('path', $targetPath)
+                        ->where(function ($q) use ($requesterUnitId) {
+                            $q->whereNull('unit_sppg_id')
+                              ->orWhere('unit_sppg_id', '!=', (int) $requesterUnitId);
+                        })
+                        ->exists();
+                    if ($pathCollision) {
+                        $mediaIntegrityErrors[] = "{$label} (path penyimpanan bertabrakan dengan berkas milik lain)";
+                        continue;
                     }
                 }
 
@@ -745,13 +761,43 @@ class BackupService
             }
 
             // Mode DIRECT RESTORE:
-            $restoreAsFullPlatform = $backupIsFullPlatform && $isSuperAdmin;
-            $targetTenantId = $backupIsFullPlatform
-                ? null
-                : ($isSuperAdmin ? ($backupTenantId ?: $requesterUnitId) : $requesterUnitId);
-            if (!$restoreAsFullPlatform && !$targetTenantId) {
+            $archiveUnitIds = array_values(array_unique(array_filter(
+                array_map(fn ($u) => (int) ($u['id'] ?? 0), $includedUnits),
+                fn ($id) => $id > 0
+            )));
+
+            if ($isSuperAdmin && $targetRestoreUnitIds !== null) {
+                $selectedIds = array_values(array_unique(array_filter(array_map('intval', $targetRestoreUnitIds), fn ($id) => $id > 0)));
+                if (!empty($archiveUnitIds)) {
+                    $selectedIds = array_values(array_intersect($selectedIds, $archiveUnitIds));
+                    if (empty($selectedIds)) {
+                        throw new RuntimeException('Pilih minimal 1 Unit SPPG valid dari arsip untuk dipulihkan.');
+                    }
+                    $allArchiveUnitsChosen = empty(array_diff($archiveUnitIds, $selectedIds));
+                } else {
+                    $allArchiveUnitsChosen = true;
+                }
+                $restoreAsFullPlatform = $backupIsFullPlatform && $allArchiveUnitsChosen;
+                $targetTenantIds = $restoreAsFullPlatform ? [] : $selectedIds;
+                $effectiveIncludedUnits = $restoreAsFullPlatform
+                    ? $includedUnits
+                    : array_values(array_filter($includedUnits, fn ($u) => in_array((int) ($u['id'] ?? 0), $targetTenantIds, true)));
+            } else {
+                $restoreAsFullPlatform = $backupIsFullPlatform && $isSuperAdmin;
+                if (!$restoreAsFullPlatform) {
+                    $targetTenantIds = $isSuperAdmin
+                        ? (!empty($backupUnitIds) ? $backupUnitIds : ($requesterUnitId ? [$requesterUnitId] : []))
+                        : ($requesterUnitId ? [$requesterUnitId] : []);
+                } else {
+                    $targetTenantIds = [];
+                }
+                $effectiveIncludedUnits = $includedUnits;
+            }
+
+            if (!$restoreAsFullPlatform && empty($targetTenantIds)) {
                 throw new RuntimeException('Tenant tujuan pemulihan tidak valid.');
             }
+            $primarySingleTenantId = count($targetTenantIds) === 1 ? $targetTenantIds[0] : null;
 
             $restoredRows = 0;
             $restoredTablesCount = 0;
@@ -766,23 +812,32 @@ class BackupService
             $report(25, 'restore_db', 'Memulai transaksi pemulihan database...');
 
             if (!empty($orderedTables)) {
-                DB::transaction(function () use (
-                    $orderedTables,
-                    $deleteOrder,
-                    $totalOrdered,
-                    $tablePayloads,
-                    $targetTenantId,
-                    $restoreAsFullPlatform,
-                    $report,
-                    &$restoredRows,
-                    &$restoredTablesCount,
-                    &$sequencesReset,
-                    &$appliedAdaptations
-                ) {
-                    $driver = config('database.default');
-                    $this->applyTransactionFkBypass($driver);
+                $driver = config('database.default');
+                // SQLite mengabaikan PRAGMA foreign_keys bila dijalankan di dalam transaksi aktif
+                if ($driver === 'sqlite') {
+                    DB::statement('PRAGMA foreign_keys = OFF');
+                }
 
-                    // Tahap 1: Hapus data lama sesuai cakupan (urutan anak -> induk)
+                try {
+                    DB::transaction(function () use (
+                        $orderedTables,
+                        $deleteOrder,
+                        $totalOrdered,
+                        $tablePayloads,
+                        $targetTenantIds,
+                        $restoreAsFullPlatform,
+                        $isSuperAdmin,
+                        $driver,
+                        $report,
+                        &$restoredRows,
+                        &$restoredTablesCount,
+                        &$sequencesReset,
+                        &$appliedAdaptations
+                    ) {
+                        $this->applyTransactionFkBypass($driver);
+                        $deferredUserUnits = [];
+
+                        // Tahap 1: Hapus data lama sesuai cakupan (urutan anak -> induk)
                     foreach ($deleteOrder as $dIdx => $table) {
                         if (!Schema::hasTable($table)) {
                             continue;
@@ -791,7 +846,8 @@ class BackupService
                             $pct = 26 + (int) round((($dIdx + 1) / $totalOrdered) * 14); // 26% -> 40%
                             $report($pct, 'restore_db', "Menyiapkan tabel {$table}...");
                         }
-                        $this->deleteExistingRowsForRestore($table, $targetTenantId, $restoreAsFullPlatform);
+                        $hasArchiveRows = !empty($tablePayloads[$table]);
+                        $this->deleteExistingRowsForRestore($table, $targetTenantIds, $restoreAsFullPlatform, $hasArchiveRows);
                     }
 
                     // Tahap 2: Sisipkan ulang seluruh data + penyesuaian skema & tipe otomatis (urutan induk -> anak)
@@ -808,8 +864,8 @@ class BackupService
                         ]);
 
                         $rows = $tablePayloads[$table] ?? [];
-                        if (!$restoreAsFullPlatform && $targetTenantId) {
-                            $rows = $this->filterRowsForTenantRestore($table, $rows, $targetTenantId, $tablePayloads);
+                        if (!$restoreAsFullPlatform && !empty($targetTenantIds)) {
+                            $rows = $this->filterRowsForTenantRestore($table, $rows, $targetTenantIds, $tablePayloads, $isSuperAdmin);
                         }
 
                         if ($table === 'tenant_files') {
@@ -836,12 +892,35 @@ class BackupService
                         $colCount = count($adaptedRows[0]);
                         $chunkSize = max(20, min(200, intdiv(5000, max(1, $colCount))));
 
-                        if (!$restoreAsFullPlatform && in_array($table, ['users', 'unit_sppg', 'pengaturan_layanans'], true)) {
-                            // Jangan izinkan pemulihan non-platform menimpa akun user, status langganan unit, atau pengaturan layanan global.
+                        if (!$restoreAsFullPlatform && !$isSuperAdmin && in_array($table, ['users', 'unit_sppg', 'pengaturan_layanans'], true)) {
+                            // Jangan izinkan pemulihan non-platform oleh tenant admin menimpa akun user, status langganan unit, atau pengaturan layanan global.
                             continue;
                         }
 
-                        if ($table === 'pengaturan_layanans') {
+                        if (!$restoreAsFullPlatform && $isSuperAdmin && $table === 'pengaturan_layanans') {
+                            continue;
+                        }
+
+                        if (!$restoreAsFullPlatform && $isSuperAdmin && $table === 'unit_sppg') {
+                            foreach ($adaptedRows as $row) {
+                                if (isset($row['id']) && in_array((int) $row['id'], $targetTenantIds, true)) {
+                                    DB::table('unit_sppg')->updateOrInsert(['id' => $row['id']], $row);
+                                    $restoredRows++;
+                                }
+                            }
+                        } elseif (!$restoreAsFullPlatform && $isSuperAdmin && $table === 'users') {
+                            foreach ($adaptedRows as $row) {
+                                if (($row['role'] ?? '') === \App\Models\User::ROLE_SUPERADMIN) {
+                                    continue;
+                                }
+                                if (isset($row['id']) && in_array((int) ($row['unit_sppg_id'] ?? 0), $targetTenantIds, true)) {
+                                    DB::table('users')->updateOrInsert(['id' => $row['id']], $row);
+                                    $restoredRows++;
+                                } elseif (isset($row['id'])) {
+                                    DB::table('users')->insertOrIgnore([$row]);
+                                }
+                            }
+                        } elseif ($table === 'pengaturan_layanans') {
                             foreach ($adaptedRows as $row) {
                                 DB::table('pengaturan_layanans')->updateOrInsert(['id' => $row['id']], $row);
                                 $restoredRows++;
@@ -850,19 +929,30 @@ class BackupService
                             foreach ($adaptedRows as $row) {
                                 if (($row['unit_sppg_id'] ?? null) === null) {
                                     DB::table('kategori_kpm')->insertOrIgnore([$row]);
-                                } elseif ((int) $row['unit_sppg_id'] === $targetTenantId) {
+                                } elseif (in_array((int) $row['unit_sppg_id'], $targetTenantIds, true)) {
+                                    $rowUnitId = (int) $row['unit_sppg_id'];
                                     $existingOwner = DB::table('kategori_kpm')->where('id', $row['id'])->value('unit_sppg_id');
-                                    if ($existingOwner !== null && (int) $existingOwner !== $targetTenantId) {
+                                    if ($existingOwner !== null && (int) $existingOwner !== $rowUnitId) {
                                         continue;
                                     }
                                     DB::table('kategori_kpm')->updateOrInsert(
-                                        ['id' => $row['id'], 'unit_sppg_id' => $targetTenantId],
+                                        ['id' => $row['id'], 'unit_sppg_id' => $rowUnitId],
                                         $row
                                     );
                                     $restoredRows++;
                                 }
                             }
                         } else {
+                            if ($restoreAsFullPlatform && $table === 'users') {
+                                foreach ($adaptedRows as &$uRow) {
+                                    if (!empty($uRow['id']) && array_key_exists('unit_sppg_id', $uRow) && $uRow['unit_sppg_id'] !== null) {
+                                        $deferredUserUnits[(int) $uRow['id']] = (int) $uRow['unit_sppg_id'];
+                                        $uRow['unit_sppg_id'] = null;
+                                    }
+                                }
+                                unset($uRow);
+                            }
+
                             foreach (array_chunk($adaptedRows, $chunkSize) as $chunk) {
                                 DB::table($table)->insert($chunk);
                                 $restoredRows += count($chunk);
@@ -872,27 +962,74 @@ class BackupService
                         $restoredTablesCount++;
                     }
 
+                    // Pulihkan relasi siklis users.unit_sppg_id setelah tabel unit_sppg tersedia
+                    if ($restoreAsFullPlatform && !empty($deferredUserUnits) && Schema::hasTable('unit_sppg')) {
+                        $validUnitIds = array_flip(DB::table('unit_sppg')->pluck('id')->map(fn ($id) => (int) $id)->all());
+                        foreach ($deferredUserUnits as $uid => $unitFkId) {
+                            if (isset($validUnitIds[$unitFkId])) {
+                                DB::table('users')->where('id', $uid)->update(['unit_sppg_id' => $unitFkId]);
+                            }
+                        }
+                    }
+
                     // Tahap 3: Sinkronkan ulang sequence PostgreSQL / SQLite agar insert baru setelah restore tidak bentrok PK
                     $report(74, 'sequences', 'Menyinkronkan ulang sequence ID database...');
                     $sequencesReset = $this->resetDatabaseSequences($orderedTables);
 
                     $this->restoreTransactionFkChecks($driver);
-                });
+                    });
+                } finally {
+                    if ($driver === 'sqlite') {
+                        DB::statement('PRAGMA foreign_keys = ON');
+                    }
+                }
             }
 
-            // Refresh ulang seluruh konfigurasi layanan & cache paket setelah database dipulihkan
+            // Refresh ulang seluruh konfigurasi layanan & cache paket/hak akses/unit setelah database dipulihkan
             // (database_config.json lokal tetap dipertahankan agar koneksi ke DB target aktif tidak terputus)
             StorageConfigService::applyConfig(true);
             MailConfigService::applyConfig();
             Cache::forget(PaketLanggananService::CACHE_KEY);
             Cache::forget('fatsecret_access_token');
+            HakAksesService::clearCache();
+
+            $cacheUnitIds = $restoreAsFullPlatform && Schema::hasTable('unit_sppg')
+                ? DB::table('unit_sppg')->pluck('id')->map(fn ($id) => (int) $id)->all()
+                : $targetTenantIds;
+            foreach ($cacheUnitIds as $cid) {
+                \App\Http\Middleware\HandleInertiaRequests::forgetUnitCache((int) $cid);
+            }
+            if (Schema::hasTable('users')) {
+                $affectedUserQuery = DB::table('users');
+                if (!$restoreAsFullPlatform && !empty($cacheUnitIds)) {
+                    $affectedUserQuery->whereIn('unit_sppg_id', $cacheUnitIds);
+                }
+                foreach ($affectedUserQuery->pluck('id') as $uid) {
+                    \App\Http\Middleware\HandleInertiaRequests::forgetUserJabatanCache((int) $uid);
+                }
+            }
 
             // Tahap 4: Pulihkan berkas media & sesuaikan kolom disk di tenant_files dengan penyimpanan aktif sekarang
+            $mediaToRestore = $mediaList;
+            if (!$restoreAsFullPlatform && !empty($targetTenantIds)) {
+                $mediaToRestore = array_values(array_filter($mediaList, function ($item) use ($targetTenantIds, $primarySingleTenantId, $isSuperAdmin) {
+                    $itemCategory = strtolower((string) ($item['category'] ?? 'lainnya'));
+                    if (!$isSuperAdmin && in_array($itemCategory, ['backup', 'restore_log', 'bukti_pembayaran_langganan'], true)) {
+                        return false;
+                    }
+                    $itemUnitId = isset($item['unit_sppg_id']) && $item['unit_sppg_id'] !== null ? (int) $item['unit_sppg_id'] : null;
+                    if ($itemUnitId !== null) {
+                        return in_array($itemUnitId, $targetTenantIds, true);
+                    }
+                    return $primarySingleTenantId !== null;
+                }));
+            }
+
             $mediaRestored = 0;
-            $totalMediaRestore = max(1, count($mediaList));
-            foreach ($mediaList as $mIdx => $item) {
+            $totalMediaRestore = max(1, count($mediaToRestore));
+            foreach ($mediaToRestore as $mIdx => $item) {
                 $pct = 78 + (int) round((($mIdx + 1) / $totalMediaRestore) * 18); // 78% -> 96%
-                if ($mIdx === 0 || ($mIdx + 1) % 3 === 0 || ($mIdx + 1) === count($mediaList)) {
+                if ($mIdx === 0 || ($mIdx + 1) % 3 === 0 || ($mIdx + 1) === count($mediaToRestore)) {
                     $report($pct, 'restore_media', 'Memulihkan media ' . ($item['original_name'] ?? 'berkas') . ' (' . ($mIdx + 1) . "/{$totalMediaRestore})...", [
                         'current' => $item['original_name'] ?? '',
                         'done' => $mIdx + 1,
@@ -919,13 +1056,26 @@ class BackupService
                     continue;
                 }
 
+                $itemUnitId = isset($item['unit_sppg_id']) && $item['unit_sppg_id'] !== null ? (int) $item['unit_sppg_id'] : null;
                 $restoredUnitId = $restoreAsFullPlatform
-                    ? ($item['unit_sppg_id'] ?? $targetTenantId)
-                    : $targetTenantId;
+                    ? ($itemUnitId ?? $primarySingleTenantId)
+                    : ($itemUnitId && in_array($itemUnitId, $targetTenantIds, true) ? $itemUnitId : $primarySingleTenantId);
 
-                if (!$restoreAsFullPlatform && !empty($item['uuid'])) {
-                    $existingOwner = TenantFile::withTrashed()->where('uuid', $item['uuid'])->value('unit_sppg_id');
-                    if ($existingOwner !== null && (int) $existingOwner !== (int) $targetTenantId) {
+                if (!$isSuperAdmin && $primarySingleTenantId) {
+                    if (!empty($item['uuid'])) {
+                        $existingFile = TenantFile::withTrashed()->where('uuid', $item['uuid'])->first(['unit_sppg_id']);
+                        if ($existingFile && (int) ($existingFile->unit_sppg_id ?? -1) !== (int) $primarySingleTenantId) {
+                            continue;
+                        }
+                    }
+                    $pathCollision = TenantFile::withTrashed()
+                        ->where('path', $targetPath)
+                        ->where(function ($q) use ($primarySingleTenantId) {
+                            $q->whereNull('unit_sppg_id')
+                              ->orWhere('unit_sppg_id', '!=', (int) $primarySingleTenantId);
+                        })
+                        ->exists();
+                    if ($pathCollision) {
                         continue;
                     }
                 }
@@ -998,7 +1148,9 @@ class BackupService
                 'mode' => 'direct',
                 'valid' => true,
                 'manifest' => $manifest,
-                'included_units' => $includedUnits,
+                'is_full_restore' => $restoreAsFullPlatform,
+                'restored_unit_ids' => $targetTenantIds,
+                'included_units' => $effectiveIncludedUnits,
                 'restored_tables' => $restoredTablesCount,
                 'restored_rows' => $restoredRows,
                 'media_restored' => $mediaRestored,
@@ -1084,8 +1236,12 @@ class BackupService
 
                 if (!$isSuperAdmin) {
                     $backupTenantId = isset($manifest['tenant_id']) && $manifest['tenant_id'] !== null ? (int) $manifest['tenant_id'] : null;
-                    if (!empty($manifest['is_full_system']) || ($backupTenantId && $backupTenantId !== (int) $requesterUnitId)) {
-                        throw new RuntimeException('Anda tidak berhak melihat isi arsip milik Unit SPPG lain atau Semua SPPG.');
+                    $backupUnitIds = array_values(array_unique(array_filter(array_map('intval', (array) ($manifest['unit_sppg_ids'] ?? [])), fn ($id) => $id > 0)));
+                    if (empty($backupUnitIds) && $backupTenantId) {
+                        $backupUnitIds = [$backupTenantId];
+                    }
+                    if (!$requesterUnitId || !empty($manifest['is_full_system']) || count($backupUnitIds) !== 1 || $backupUnitIds[0] !== (int) $requesterUnitId) {
+                        throw new RuntimeException('Anda tidak berhak melihat isi arsip milik Unit SPPG lain, multi-SPPG, atau Semua SPPG.');
                     }
                 }
 
@@ -1188,7 +1344,10 @@ class BackupService
             ->whereIn('category', ['backup', 'restore_log'])
             ->latest();
 
-        if (!$isSuperAdmin && $unitId) {
+        if (!$isSuperAdmin) {
+            if (!$unitId) {
+                return [];
+            }
             $query->where('unit_sppg_id', $unitId);
         }
 
@@ -1292,6 +1451,10 @@ class BackupService
             return 'Administrator';
         }
 
+        if ($user->isSuperAdmin()) {
+            return '-';
+        }
+
         if (!empty($user->jabatan)) {
             return (string) $user->jabatan;
         }
@@ -1320,19 +1483,17 @@ class BackupService
                 })->first(['jabatan']);
 
                 if ($petugas && !empty($petugas->jabatan)) {
-                    return \App\Models\Petugas::JABATAN_LIST[$petugas->jabatan] ?? $petugas->jabatan;
+                    return \App\Models\Petugas::normalizeJabatan((string) $petugas->jabatan) ?: $petugas->jabatan;
                 }
             }
         } catch (\Throwable $e) {
         }
 
         return match ($user->role) {
-            \App\Models\User::ROLE_SUPERADMIN,
-            \App\Models\User::ROLE_ADMINISTRATOR => $effectiveUnit ? 'Kepala SPPG' : 'Administrator',
-            \App\Models\User::ROLE_STAF_GIZI => 'Pengawas Gizi',
-            \App\Models\User::ROLE_STAF_KEUANGAN => 'Pengawas Keuangan',
-            \App\Models\User::ROLE_PETUGAS_KEAMANAN => 'Petugas Keamanan',
-            default => 'Pengguna',
+            \App\Models\User::ROLE_ADMINISTRATOR => $effectiveUnit ? \App\Models\Petugas::JABATAN_KEPALA_SPPG : 'Administrator',
+            \App\Models\User::ROLE_MEMBER => 'Member',
+            \App\Models\User::ROLE_GUEST => 'Guest',
+            default => 'Member',
         };
     }
 
@@ -1493,49 +1654,46 @@ class BackupService
         return array_values(array_filter($tables, fn ($t) => !in_array($t, self::SKIP_TABLES, true)));
     }
 
-    private function fetchTableRows(string $table, ?int $unitId): array
+    private function fetchTableRows(string $table, int|array|null $unitIds, bool $includeEncryptedSecrets = false): array
     {
         $query = DB::table($table);
+        $ids = is_array($unitIds)
+            ? array_values(array_unique(array_filter(array_map('intval', $unitIds), fn ($id) => $id > 0)))
+            : ($unitIds ? [(int) $unitIds] : []);
 
-        if ($unitId) {
+        if (!$includeEncryptedSecrets && in_array($table, ['pengaturan_layanans', 'pengaturan_apis'], true)) {
+            return [];
+        }
+
+        if (!empty($ids)) {
             if ($table === 'unit_sppg') {
-                $query->where('id', $unitId);
+                $query->whereIn('id', $ids);
             } elseif ($table === 'pengaturan_layanans') {
-                // Konfigurasi layanan global (API key, R2) hanya ikut di cakupan Platform Penuh
+                // Konfigurasi layanan global hanya ikut di cakupan Platform Penuh yang terenkripsi
                 return [];
+            } elseif ($table === 'pengaturan_apis') {
+                $query->whereIn('unit_sppg_id', $ids);
             } elseif ($table === 'users') {
-                $unitOwnerIds = DB::table('unit_sppg')->where('id', $unitId)->pluck('user_id')->filter()->all();
-                $query->where(function ($q) use ($unitId, $unitOwnerIds) {
-                    $q->where('unit_sppg_id', $unitId);
+                $unitOwnerIds = DB::table('unit_sppg')->whereIn('id', $ids)->pluck('user_id')->filter()->all();
+                $query->where(function ($q) use ($ids, $unitOwnerIds) {
+                    $q->whereIn('unit_sppg_id', $ids);
                     if (!empty($unitOwnerIds)) {
                         $q->orWhereIn('id', $unitOwnerIds);
                     }
                 });
             } elseif ($table === 'kategori_kpm') {
-                $query->where(function ($q) use ($unitId) {
-                    $q->where('unit_sppg_id', $unitId)->orWhereNull('unit_sppg_id');
+                $query->where(function ($q) use ($ids) {
+                    $q->whereIn('unit_sppg_id', $ids)->orWhereNull('unit_sppg_id');
                 });
             } elseif ($table === 'tenant_files') {
-                $unitUserIds = DB::table('users')->where('unit_sppg_id', $unitId)->pluck('id')->map(fn ($id) => (int) $id)->all();
-                $unitProofUuids = DB::table('users')->where('unit_sppg_id', $unitId)->whereNotNull('bukti_pembayaran')->pluck('bukti_pembayaran')->filter()->values()->all();
-                $query->whereNotIn('category', ['backup', 'restore_log'])
-                    ->where(function ($q) use ($unitId, $unitProofUuids, $unitUserIds) {
-                        $q->where('unit_sppg_id', $unitId);
-                        if (!empty($unitProofUuids)) {
-                            $q->orWhereIn('uuid', $unitProofUuids);
-                        }
-                        if (!empty($unitUserIds)) {
-                            $q->orWhere(function ($sub) use ($unitUserIds) {
-                                $sub->whereNull('unit_sppg_id')->whereIn('uploaded_by', $unitUserIds);
-                            });
-                        }
-                    });
+                $query->whereNotIn('category', ['backup', 'restore_log', 'bukti_pembayaran_langganan'])
+                    ->whereIn('unit_sppg_id', $ids);
             } elseif (Schema::hasColumn($table, 'unit_sppg_id')) {
-                $query->where('unit_sppg_id', $unitId);
+                $query->whereIn('unit_sppg_id', $ids);
             } elseif (isset(self::TENANT_CHILD_SCOPES[$table])) {
                 $spec = self::TENANT_CHILD_SCOPES[$table];
                 $parentIds = DB::table($spec['parent'])
-                    ->where('unit_sppg_id', $unitId)
+                    ->whereIn('unit_sppg_id', $ids)
                     ->pluck($spec['parent_pk'])
                     ->all();
                 if (empty($parentIds)) {
@@ -1555,12 +1713,16 @@ class BackupService
     }
 
     /**
-     * Filter baris dari arsip bila dipulihkan ke cakupan Unit SPPG tertentu.
+     * Filter baris dari arsip bila dipulihkan ke cakupan Unit SPPG tertentu (tunggal maupun multi-SPPG).
      */
-    private function filterRowsForTenantRestore(string $table, array $rows, int $targetTenantId, array $allPayloads): array
+    private function filterRowsForTenantRestore(string $table, array $rows, int|array $targetTenantIds, array $allPayloads, bool $isSuperAdmin = false): array
     {
+        $ids = is_array($targetTenantIds)
+            ? array_values(array_unique(array_filter(array_map('intval', $targetTenantIds), fn ($id) => $id > 0)))
+            : [(int) $targetTenantIds];
+
         if ($table === 'unit_sppg') {
-            return array_values(array_filter($rows, fn ($r) => (int) ($r['id'] ?? 0) === $targetTenantId));
+            return array_values(array_filter($rows, fn ($r) => in_array((int) ($r['id'] ?? 0), $ids, true)));
         }
 
         if ($table === 'pengaturan_layanans') {
@@ -1568,26 +1730,35 @@ class BackupService
         }
 
         if ($table === 'users') {
+            if ($isSuperAdmin) {
+                $ownerIds = [];
+                foreach (($allPayloads['unit_sppg'] ?? []) as $uRow) {
+                    if (in_array((int) ($uRow['id'] ?? 0), $ids, true) && !empty($uRow['user_id'])) {
+                        $ownerIds[(int) $uRow['user_id']] = true;
+                    }
+                }
+                return array_values(array_filter($rows, fn ($r) => isset($r['id']) && (in_array((int) ($r['unit_sppg_id'] ?? 0), $ids, true) || isset($ownerIds[(int) $r['id']]))));
+            }
             return array_values(array_filter($rows, fn ($r) => isset($r['id'])));
         }
 
         if ($table === 'kategori_kpm') {
-            return array_values(array_filter($rows, function ($r) use ($targetTenantId) {
-                return ($r['unit_sppg_id'] ?? null) === null || (int) $r['unit_sppg_id'] === $targetTenantId;
+            return array_values(array_filter($rows, function ($r) use ($ids) {
+                return ($r['unit_sppg_id'] ?? null) === null || in_array((int) $r['unit_sppg_id'], $ids, true);
             }));
         }
 
         if ($table === 'tenant_files') {
-            return array_values(array_filter($rows, function ($r) use ($targetTenantId) {
+            return array_values(array_filter($rows, function ($r) use ($ids) {
                 if (in_array($r['category'] ?? '', ['backup', 'restore_log', 'bukti_pembayaran_langganan'], true)) {
                     return false;
                 }
-                return (int) ($r['unit_sppg_id'] ?? 0) === $targetTenantId;
+                return in_array((int) ($r['unit_sppg_id'] ?? 0), $ids, true);
             }));
         }
 
         if (Schema::hasColumn($table, 'unit_sppg_id')) {
-            return array_values(array_filter($rows, fn ($r) => (int) ($r['unit_sppg_id'] ?? 0) === $targetTenantId));
+            return array_values(array_filter($rows, fn ($r) => in_array((int) ($r['unit_sppg_id'] ?? 0), $ids, true)));
         }
 
         if (isset(self::TENANT_CHILD_SCOPES[$table])) {
@@ -1595,7 +1766,7 @@ class BackupService
             $parentRows = $allPayloads[$spec['parent']] ?? [];
             $validParentIds = [];
             foreach ($parentRows as $pr) {
-                if ((int) ($pr['unit_sppg_id'] ?? 0) === $targetTenantId && isset($pr[$spec['parent_pk']])) {
+                if (in_array((int) ($pr['unit_sppg_id'] ?? 0), $ids, true) && isset($pr[$spec['parent_pk']])) {
                     $validParentIds[(int) $pr[$spec['parent_pk']]] = true;
                 }
             }
@@ -1608,9 +1779,18 @@ class BackupService
     /**
      * Hapus baris eksisting sebelum restore sesuai cakupan tenant vs platform penuh.
      */
-    private function deleteExistingRowsForRestore(string $table, ?int $targetTenantId, bool $restoreAsFullPlatform): void
+    private function deleteExistingRowsForRestore(string $table, int|array|null $targetTenantIds, bool $restoreAsFullPlatform, bool $hasArchiveRows = true): void
     {
-        if ($restoreAsFullPlatform || !$targetTenantId) {
+        if (in_array($table, ['pengaturan_layanans', 'pengaturan_apis'], true) && !$hasArchiveRows) {
+            // Arsip non-enkripsi tidak menyertakan rahasia konfigurasi; pertahankan pengaturan layanan / API key aktif yang ada
+            return;
+        }
+
+        $ids = is_array($targetTenantIds)
+            ? array_values(array_unique(array_filter(array_map('intval', $targetTenantIds), fn ($id) => $id > 0)))
+            : ($targetTenantIds ? [(int) $targetTenantIds] : []);
+
+        if ($restoreAsFullPlatform || empty($ids)) {
             if ($table === 'tenant_files') {
                 DB::table('tenant_files')->whereNotIn('category', ['backup', 'restore_log'])->delete();
             } else {
@@ -1625,34 +1805,22 @@ class BackupService
         }
 
         if ($table === 'tenant_files') {
-            $unitUserIds = DB::table('users')->where('unit_sppg_id', $targetTenantId)->pluck('id')->map(fn ($id) => (int) $id)->all();
-            $unitProofUuids = DB::table('users')->where('unit_sppg_id', $targetTenantId)->whereNotNull('bukti_pembayaran')->pluck('bukti_pembayaran')->filter()->values()->all();
             DB::table('tenant_files')
-                ->whereNotIn('category', ['backup', 'restore_log'])
-                ->where(function ($q) use ($targetTenantId, $unitProofUuids, $unitUserIds) {
-                    $q->where('unit_sppg_id', $targetTenantId);
-                    if (!empty($unitProofUuids)) {
-                        $q->orWhereIn('uuid', $unitProofUuids);
-                    }
-                    if (!empty($unitUserIds)) {
-                        $q->orWhere(function ($sub) use ($unitUserIds) {
-                            $sub->whereNull('unit_sppg_id')->whereIn('uploaded_by', $unitUserIds);
-                        });
-                    }
-                })
+                ->whereNotIn('category', ['backup', 'restore_log', 'bukti_pembayaran_langganan'])
+                ->whereIn('unit_sppg_id', $ids)
                 ->delete();
             return;
         }
 
         if (Schema::hasColumn($table, 'unit_sppg_id')) {
-            DB::table($table)->where('unit_sppg_id', $targetTenantId)->delete();
+            DB::table($table)->whereIn('unit_sppg_id', $ids)->delete();
             return;
         }
 
         if (isset(self::TENANT_CHILD_SCOPES[$table])) {
             $spec = self::TENANT_CHILD_SCOPES[$table];
             $parentIds = DB::table($spec['parent'])
-                ->where('unit_sppg_id', $targetTenantId)
+                ->whereIn('unit_sppg_id', $ids)
                 ->pluck($spec['parent_pk'])
                 ->all();
             if (!empty($parentIds)) {
@@ -2184,39 +2352,46 @@ class BackupService
     /**
      * Kumpulkan aset kustom di storage/app/public bila direferensikan di DB (mis. /storage/...).
      */
-    private function collectReferencedPublicStorageAssets(?int $unitId): array
+    private function collectReferencedPublicStorageAssets(int|array|null $unitIds): array
     {
+        $ids = is_array($unitIds)
+            ? array_values(array_unique(array_filter(array_map('intval', $unitIds), fn ($id) => $id > 0)))
+            : ($unitIds ? [(int) $unitIds] : []);
         $urls = [];
-        $pushUrl = function (?string $u) use (&$urls): void {
+        $publicRoot = realpath(storage_path('app/public'));
+        $pushUrl = function (?string $u) use (&$urls, $publicRoot): void {
             $u = trim((string) $u);
-            if ($u === '') {
+            if ($u === '' || !$publicRoot) {
                 return;
             }
             $path = parse_url($u, PHP_URL_PATH) ?: $u;
-            $trimmed = ltrim($path, '/');
+            $trimmed = ltrim(str_replace('\\', '/', $path), '/');
             if (str_starts_with($trimmed, 'storage/')) {
                 $rel = substr($trimmed, strlen('storage/'));
-                $abs = storage_path('app/public/' . $rel);
-                if (is_file($abs)) {
+                if ($rel === '' || str_contains($rel, '..')) {
+                    return;
+                }
+                $abs = realpath(storage_path('app/public/' . $rel));
+                if ($abs && str_starts_with($abs, $publicRoot . DIRECTORY_SEPARATOR) && is_file($abs)) {
                     $urls[$rel] = $abs;
                 }
             }
         };
 
-        $units = DB::table('unit_sppg')->when($unitId, fn ($q) => $q->where('id', $unitId))->get();
+        $units = DB::table('unit_sppg')->when(!empty($ids), fn ($q) => $q->whereIn('id', $ids))->get();
         foreach ($units as $u) {
             $pushUrl($u->photo ?? null);
         }
 
         if (Schema::hasTable('setting_kop_dokumens')) {
-            $kops = DB::table('setting_kop_dokumens')->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))->get();
+            $kops = DB::table('setting_kop_dokumens')->when(!empty($ids), fn ($q) => $q->whereIn('unit_sppg_id', $ids))->get();
             foreach ($kops as $k) {
                 $pushUrl($k->logo_kiri_url ?? null);
                 $pushUrl($k->logo_kanan_url ?? null);
             }
         }
 
-        $users = DB::table('users')->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))->get();
+        $users = DB::table('users')->when(!empty($ids), fn ($q) => $q->whereIn('unit_sppg_id', $ids))->get();
         foreach ($users as $usr) {
             $pushUrl($usr->photo ?? null);
         }
@@ -2449,15 +2624,21 @@ class BackupService
     /**
      * Daftar resmi Unit SPPG aktif dari basis data untuk cakupan Cadangkan & Pulihkan.
      */
-    public function listAllSppgUnits(?int $onlyUnitId = null): array
+    public function listAllSppgUnits(int|array|null $onlyUnitIds = null): array
     {
         if (!Schema::hasTable('unit_sppg')) {
             return [];
         }
 
         $query = DB::table('unit_sppg')->orderBy('id');
-        if ($onlyUnitId) {
-            $query->where('id', $onlyUnitId);
+        if (is_array($onlyUnitIds)) {
+            $ids = array_values(array_unique(array_filter(array_map('intval', $onlyUnitIds), fn ($id) => $id > 0)));
+            if (empty($ids)) {
+                return [];
+            }
+            $query->whereIn('id', $ids);
+        } elseif ($onlyUnitIds) {
+            $query->where('id', $onlyUnitIds);
         }
 
         return $query
@@ -2546,9 +2727,9 @@ class BackupService
         };
     }
 
-    private function defaultDescription(string $lingkup, bool $isFullSystem): string
+    private function defaultDescription(string $lingkup, bool $isFullSystem, int $unitCount = 0): string
     {
-        $scope = $isFullSystem ? 'Semua SPPG' : 'Unit SPPG';
+        $scope = $isFullSystem ? 'Semua SPPG' : ($unitCount > 1 ? "{$unitCount} SPPG Terpilih" : 'Unit SPPG');
         return match ($lingkup) {
             'database' => "Cadangan lengkap seluruh tabel basis data {$scope}.",
             'media' => "Arsip aset media & berkas lampiran {$scope}.",

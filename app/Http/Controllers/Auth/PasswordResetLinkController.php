@@ -42,7 +42,6 @@ class PasswordResetLinkController extends Controller
             );
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('Gagal mengirim email reset password', [
-                'email' => $request->input('email'),
                 'error' => $e->getMessage(),
             ]);
 
@@ -51,8 +50,8 @@ class PasswordResetLinkController extends Controller
             ]);
         }
 
-        if ($status == Password::RESET_LINK_SENT) {
-            return back()->with('status', __($status));
+        if ($status === Password::RESET_LINK_SENT || $status === Password::INVALID_USER) {
+            return back()->with('status', 'Jika alamat email tersebut terdaftar pada sistem, tautan atur ulang kata sandi telah dikirim.');
         }
 
         throw ValidationException::withMessages([

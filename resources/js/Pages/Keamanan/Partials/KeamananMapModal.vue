@@ -385,7 +385,7 @@ function handleSave() {
 
 function openInGoogleMaps() {
     if (curLat.value !== null && curLng.value !== null) {
-        window.open(`https://www.google.com/maps?q=${curLat.value},${curLng.value}`, '_blank');
+        window.open(`https://www.google.com/maps?q=${curLat.value},${curLng.value}`, '_blank', 'noopener,noreferrer');
     }
 }
 

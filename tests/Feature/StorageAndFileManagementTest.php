@@ -45,6 +45,7 @@ class StorageAndFileManagementTest extends TestCase
 
         Schema::create('unit_sppg', function (Blueprint $table) {
             $table->id();
+            $table->uuid('uuid')->nullable()->unique();
             $table->unsignedBigInteger('user_id')->nullable();
             $table->string('nama')->nullable();
             $table->string('kode_sppg')->nullable();
@@ -166,8 +167,8 @@ class StorageAndFileManagementTest extends TestCase
         Storage::fake('tenant_private');
         Storage::fake('tenant_public');
 
-        [$userA, $unitA] = $this->makeUnitWithOwner();
-        [$userB, $unitB] = $this->makeUnitWithOwner();
+        [$userA, $unitA] = $this->makeUnitWithOwner(User::PAKET_STANDART);
+        [$userB, $unitB] = $this->makeUnitWithOwner(User::PAKET_STANDART);
 
         $service = app(TenantFileService::class);
         $this->actingAs($userA);
@@ -221,8 +222,8 @@ class StorageAndFileManagementTest extends TestCase
         Storage::fake('tenant_private');
         Storage::fake('tenant_public');
 
-        [$userA, $unitA] = $this->makeUnitWithOwner();
-        [$userB, $unitB] = $this->makeUnitWithOwner();
+        [$userA, $unitA] = $this->makeUnitWithOwner(User::PAKET_STANDART);
+        [$userB, $unitB] = $this->makeUnitWithOwner(User::PAKET_STANDART);
 
         $this->actingAs($userA);
 

@@ -18,13 +18,17 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
-    public const ROLE_SUPERADMIN = 'superadmin';
-    public const ROLE_ADMINISTRATOR = 'administrator';
-    public const ROLE_STAF_GIZI = 'staf_gizi';
-    public const ROLE_STAF_KEUANGAN = 'staf_keuangan';
-    public const ROLE_PETUGAS_KEAMANAN = 'petugas_keamanan';
     public const ROLE_GUEST = 'guest';
     public const ROLE_MEMBER = 'member';
+    public const ROLE_ADMINISTRATOR = 'administrator';
+    public const ROLE_SUPERADMIN = 'superadmin';
+
+    public const ROLES = [
+        self::ROLE_GUEST,
+        self::ROLE_MEMBER,
+        self::ROLE_ADMINISTRATOR,
+        self::ROLE_SUPERADMIN,
+    ];
 
     public const PAKET_FREE = 'free';
     public const PAKET_BASIC = 'basic';
@@ -137,6 +141,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'status_onboarding',
         'tgl_pembayaran',
         'tgl_berakhir_langganan',
+        'tgl_diperpanjang_at',
         'bukti_pembayaran',
         'catatan_pembayaran',
         'paket_sewa',
@@ -167,6 +172,8 @@ class User extends Authenticatable implements MustVerifyEmail
         'password',
         'remember_token',
         'password_setup_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     /**
@@ -180,6 +187,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'tgl_pembayaran' => 'datetime',
             'tgl_berakhir_langganan' => 'datetime',
+            'tgl_diperpanjang_at' => 'datetime',
             'trial_activated_at' => 'datetime',
             'pengajuan_langganan_at' => 'datetime',
             'dinonaktifkan_pada' => 'datetime',
@@ -191,15 +199,94 @@ class User extends Authenticatable implements MustVerifyEmail
             'latitude_domisili' => 'float',
             'longitude_domisili' => 'float',
             'password' => 'hashed',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 
+    public function hasTwoFactorEnabled(): bool
+    {
+        return !empty($this->two_factor_secret) && $this->two_factor_confirmed_at !== null;
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $user) {
+            if ($user->role === self::ROLE_SUPERADMIN) {
+                $user->unit_sppg_id = null;
+                $user->jabatan = null;
+                $user->paket_langganan = null;
+                $user->siklus_langganan = null;
+                $user->nominal_langganan = null;
+                $user->status_pembayaran = null;
+                $user->tgl_pembayaran = null;
+                $user->tgl_berakhir_langganan = null;
+                $user->has_used_trial = false;
+                $user->trial_activated_at = null;
+                $user->pengajuan_langganan_at = null;
+                $user->bukti_pembayaran = null;
+                $user->catatan_pembayaran = null;
+            }
+        });
+    }
+
     /**
-     * Cek apakah akun pengguna sedang aktif (belum dinonaktifkan oleh administrator).
+     * Kembalikan akun root/induk pemilik unit SPPG apabila pengguna ini merupakan
+     * akun anggota/staf di bawah suatu Unit SPPG.
+     */
+    public function resolveParentAccount(): ?self
+    {
+        if ($this->isSuperAdmin()) {
+            return null;
+        }
+
+        $unit = $this->getCachedUnitSppg();
+        if (!$unit || !$unit->user_id || (int) $unit->user_id === (int) $this->id) {
+            return null;
+        }
+
+        $unit->loadMissing('user');
+        $owner = $unit->user;
+        if (!$owner || $owner->isSuperAdmin()) {
+            return null;
+        }
+
+        return $owner;
+    }
+
+    /**
+     * Kembalikan akun penentu status langganan efektif (induk unit bila akun cabang,
+     * atau diri sendiri bila akun induk/mandiri).
+     */
+    public function resolveSubscriptionOwner(): self
+    {
+        return $this->resolveParentAccount() ?? $this;
+    }
+
+    /**
+     * Cek apakah pengguna ini berada di bawah parent root/induk Unit SPPG lain.
+     */
+    public function isChildOfUnitOwner(): bool
+    {
+        return $this->resolveParentAccount() !== null;
+    }
+
+    /**
+     * Cek apakah akun pengguna sedang aktif (belum dinonaktifkan oleh administrator
+     * baik pada dirinya sendiri maupun pada akun induknya).
      */
     public function isActiveAccount(): bool
     {
-        return (bool) ($this->is_active ?? true);
+        if (!(bool) ($this->is_active ?? true)) {
+            return false;
+        }
+
+        $parent = $this->resolveParentAccount();
+        if ($parent && !(bool) ($parent->is_active ?? true)) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -207,6 +294,11 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function hasUsedTrial(): bool
     {
+        $owner = $this->resolveSubscriptionOwner();
+        if ((int) $owner->id !== (int) $this->id) {
+            return $owner->hasUsedTrial();
+        }
+
         if ((bool) ($this->has_used_trial ?? false)) {
             return true;
         }
@@ -241,6 +333,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
     /**
      * Cek apakah langganan aktif / belum expired.
+     * Akun di bawah induk Unit SPPG selalu mengikuti status langganan induknya.
      */
     public function isSubscriptionActive(): bool
     {
@@ -248,12 +341,16 @@ class User extends Authenticatable implements MustVerifyEmail
             return true;
         }
 
+        if ($parent = $this->resolveParentAccount()) {
+            return $parent->isSubscriptionActive();
+        }
+
         if ($this->tgl_berakhir_langganan) {
             return now()->lte($this->tgl_berakhir_langganan);
         }
 
         if (!$this->tgl_pembayaran) {
-            return $this->role === self::ROLE_MEMBER || $this->isAdministrator();
+            return false;
         }
 
         $graceDays = 3;
@@ -290,9 +387,14 @@ class User extends Authenticatable implements MustVerifyEmail
 
     /**
      * Cek apakah status pembayaran paket langganan pengguna sudah valid / lunas.
+     * Akun di bawah induk Unit SPPG mengikuti status pembayaran induknya.
      */
     public function isPaymentVerified(): bool
     {
+        if ($parent = $this->resolveParentAccount()) {
+            return $parent->isPaymentVerified();
+        }
+
         return $this->isAdministrator() || $this->role === self::ROLE_MEMBER || $this->status_pembayaran === 'lunas';
     }
 
@@ -339,9 +441,14 @@ class User extends Authenticatable implements MustVerifyEmail
 
     /**
      * Get cached unit SPPG to avoid multiple remote DB round trips within request.
+     * Akun Superadmin Platform tidak pernah memiliki atau terikat pada Unit SPPG tertentu.
      */
     public function getCachedUnitSppg(): ?UnitSppg
     {
+        if ($this->isSuperAdmin()) {
+            return null;
+        }
+
         if ($this->relationLoaded('unitSppg') && $this->getRelation('unitSppg')) {
             $loaded = $this->getRelation('unitSppg');
             $loaded->loadMissing('settingKopDokumen');

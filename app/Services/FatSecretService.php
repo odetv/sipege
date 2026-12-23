@@ -90,7 +90,7 @@ class FatSecretService
                     return $data['access_token'] ?? null;
                 }
 
-                Log::error('FatSecret OAuth Token Error: ' . $response->body());
+                Log::error('FatSecret OAuth Token Error', ['status' => $response->status()]);
                 return null;
             } catch (\Throwable $e) {
                 Log::error('FatSecret OAuth Exception: ' . $e->getMessage());
@@ -121,7 +121,7 @@ class FatSecretService
                     return $data['access_token'] ?? null;
                 }
 
-                Log::error('FatSecret OAuth Token Error: ' . $response->body());
+                Log::error('FatSecret OAuth Token Error', ['status' => $response->status()]);
                 return null;
             } catch (\Throwable $e) {
                 Log::error('FatSecret OAuth Exception: ' . $e->getMessage());
@@ -235,7 +235,7 @@ class FatSecretService
                 return [
                     'success' => false,
                     'error_code' => 500,
-                    'error_message' => 'Koneksi ke FatSecret API gagal: ' . $e->getMessage() . '. Menampilkan hasil katalog lokal.',
+                    'error_message' => 'Koneksi ke FatSecret API gagal. Menampilkan hasil katalog lokal.',
                     'data' => $localMatches,
                     'total' => count($localMatches),
                 ];

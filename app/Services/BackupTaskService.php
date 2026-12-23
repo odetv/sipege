@@ -57,7 +57,7 @@ class BackupTaskService
                 ? 'Menyiapkan antrean pencadangan latar belakang...'
                 : 'Menyiapkan antrean pemulihan data latar belakang...',
             'detail' => null,
-            'payload' => $payload,
+            'payload' => $this->protectTaskPayload($payload),
             'result' => null,
             'error' => null,
             'started_at' => $now,
@@ -118,7 +118,7 @@ class BackupTaskService
             }
 
             if (!$isSuperAdmin) {
-                if (!$unitId || ($state['unit_sppg_id'] ?? null) === null || (int) $state['unit_sppg_id'] !== (int) $unitId) {
+                if (!empty($state['is_super_admin']) || !$unitId || ($state['unit_sppg_id'] ?? null) === null || (int) $state['unit_sppg_id'] !== (int) $unitId) {
                     continue;
                 }
             } elseif ($unitId && ($state['unit_sppg_id'] ?? null) !== null && (int) $state['unit_sppg_id'] !== (int) $unitId) {
@@ -171,7 +171,7 @@ class BackupTaskService
         $cleanupPaths = [];
 
         try {
-            $payload = (array) ($state['payload'] ?? []);
+            $payload = $this->unprotectTaskPayload((array) ($state['payload'] ?? []));
             $type = $state['type'] ?? 'backup';
 
             if ($type === 'backup') {
@@ -225,6 +225,10 @@ class BackupTaskService
                 }
 
                 $archiveBytes = @filesize($archivePath) ?: 0;
+                $targetUnitIds = isset($payload['target_unit_ids']) && is_array($payload['target_unit_ids'])
+                    ? array_values(array_unique(array_filter(array_map('intval', $payload['target_unit_ids']), fn ($id) => $id > 0)))
+                    : null;
+
                 $result = $this->backupService->inspectOrRestoreFromArchive(
                     $archivePath,
                     'direct',
@@ -232,18 +236,26 @@ class BackupTaskService
                     $payload['requester_unit_id'] ?? null,
                     (bool) ($payload['is_super_admin'] ?? false),
                     $originalFilename,
-                    $onProgress
+                    $onProgress,
+                    $targetUnitIds
                 );
 
                 // Simpan catatan riwayat pemulihan agar permanen di tab Riwayat
+                $restoredUnitIds = (array) ($result['restored_unit_ids'] ?? []);
+                $logUnitId = !empty($result['is_full_restore'])
+                    ? null
+                    : (count($restoredUnitIds) === 1
+                        ? $restoredUnitIds[0]
+                        : (!empty($restoredUnitIds) ? null : ($payload['requester_unit_id'] ?? ($result['manifest']['tenant_id'] ?? null))));
+
                 $this->backupService->recordRestoreLog([
-                    'unit_sppg_id' => ($result['manifest']['is_full_system'] ?? false)
-                        ? null
-                        : ($payload['requester_unit_id'] ?? ($result['manifest']['tenant_id'] ?? null)),
+                    'unit_sppg_id' => $logUnitId,
                     'user_id' => $state['user_id'] ?? null,
                     'filename' => $originalFilename ?: basename($archivePath),
                     'archive_size_formatted' => TenantFile::formatBytes((int) $archiveBytes),
-                    'manifest' => $result['manifest'] ?? [],
+                    'manifest' => array_merge((array) ($result['manifest'] ?? []), [
+                        'is_full_system' => (bool) ($result['is_full_restore'] ?? ($result['manifest']['is_full_system'] ?? false)),
+                    ]),
                     'included_units' => $result['included_units'] ?? [],
                     'dibuat_oleh' => $payload['dibuat_oleh'] ?? 'Administrator SPPG',
                     'dibuat_oleh_jabatan' => $payload['dibuat_oleh_jabatan'] ?? 'Administrator',
@@ -280,6 +292,7 @@ class BackupTaskService
                     @unlink($p);
                 }
             }
+            $this->scrubTaskPayload($taskId);
         }
     }
 
@@ -296,6 +309,39 @@ class BackupTaskService
     {
         unset($state['payload']);
         return $state;
+    }
+
+    private function protectTaskPayload(array $payload): array
+    {
+        foreach (['kata_sandi', 'password'] as $key) {
+            if (!empty($payload[$key]) && is_string($payload[$key])) {
+                $payload[$key] = 'enc:' . \Illuminate\Support\Facades\Crypt::encryptString($payload[$key]);
+            }
+        }
+        return $payload;
+    }
+
+    private function unprotectTaskPayload(array $payload): array
+    {
+        foreach (['kata_sandi', 'password'] as $key) {
+            if (!empty($payload[$key]) && is_string($payload[$key]) && str_starts_with($payload[$key], 'enc:')) {
+                try {
+                    $payload[$key] = \Illuminate\Support\Facades\Crypt::decryptString(substr($payload[$key], 4));
+                } catch (\Throwable) {
+                    $payload[$key] = '';
+                }
+            }
+        }
+        return $payload;
+    }
+
+    private function scrubTaskPayload(string $taskId): void
+    {
+        $current = $this->getTask($taskId);
+        if (is_array($current) && array_key_exists('payload', $current)) {
+            unset($current['payload']);
+            $this->writeTaskState($taskId, $current);
+        }
     }
 
     private function writeTaskState(string $taskId, array $state): void

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from "vue";
 import { BarChart3, Download } from "lucide-vue-next";
+import { sanitizeCsvCell } from "@/Services/htmlSanitizer";
 
 const props = defineProps({
     summary: {
@@ -101,7 +102,7 @@ const exportCsv = () => {
         ...laporanRows.value.map((r, idx) =>
             [
                 idx + 1,
-                `"${r.pos.replace(/"/g, '""')}"`,
+                `"${sanitizeCsvCell(r.pos).replace(/"/g, '""')}"`,
                 r.jumlahTransaksi,
                 r.alokasi_pagu,
                 r.total_realisasi,

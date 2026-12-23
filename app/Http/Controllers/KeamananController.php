@@ -51,10 +51,10 @@ class KeamananController extends Controller
         if ($unitSppg) {
             $updates = [];
             if (empty($unitSppg->token_keamanan)) {
-                $updates['token_keamanan'] = Str::random(24);
+                $updates['token_keamanan'] = Str::random(40);
             }
             if (empty($unitSppg->token_monitoring)) {
-                $updates['token_monitoring'] = Str::random(24);
+                $updates['token_monitoring'] = Str::random(40);
             }
             if (!empty($updates)) {
                 $unitSppg->update($updates);
@@ -567,7 +567,10 @@ class KeamananController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitSppg?->loadMissing('settingKopDokumen');
         $unitId = $unitSppg?->id;
-        $kopConfig = $unitId ? SettingKopDokumen::getActiveConfig($unitId) : null;
+        if (!$unitId) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+        $kopConfig = SettingKopDokumen::getActiveConfig($unitId);
 
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -696,7 +699,7 @@ class KeamananController extends Controller
 
             if (!empty($d['id'])) {
                 MutasiKeamananDetail::where('id', $d['id'])
-                    ->when($unitId && !$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasi', fn($mq) => $mq->where('unit_sppg_id', $unitId)))
+                    ->when(!$user?->isSuperAdmin(), fn($q) => $q->whereHas('mutasi', fn($mq) => $mq->where('unit_sppg_id', $unitId ?: -1)))
                     ->update($detailData);
             } else {
                 $targetMutasiId = (!empty($d['is_next_day']) && $mutasi2) ? $mutasi2->id : $mutasi1->id;
@@ -843,7 +846,10 @@ class KeamananController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitSppg?->loadMissing('settingKopDokumen');
         $unitId = $unitSppg?->id;
-        $kopConfig = $unitId ? SettingKopDokumen::getActiveConfig($unitId) : null;
+        if (!$unitId) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+        $kopConfig = SettingKopDokumen::getActiveConfig($unitId);
 
         $baseValidated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -1098,7 +1104,10 @@ class KeamananController extends Controller
         $unitSppg = $user?->getCachedUnitSppg();
         $unitSppg?->loadMissing('settingKopDokumen');
         $unitId = $unitSppg?->id;
-        $kopConfig = $unitId ? SettingKopDokumen::getActiveConfig($unitId) : null;
+        if (!$unitId) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+        $kopConfig = SettingKopDokumen::getActiveConfig($unitId);
 
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
@@ -1504,7 +1513,7 @@ class KeamananController extends Controller
                 $this->deleteKeamananPhotoByUuid($st->foto_uuid, $resolvedUnitId, $fileService);
             }
         }
-        $tgl = $mutasi->tanggal->format('d/m/Y');
+        $tgl = \App\Support\WitaDateFormatter::date($mutasi->tanggal, 'd M Y', '-');
         $mutasi->delete();
 
         return redirect()->route('keamanan.index')->with('success', "Laporan mutasi keamanan tanggal {$tgl} berhasil dihapus.");
@@ -1525,7 +1534,7 @@ class KeamananController extends Controller
             }
 
             $unitSppg->update([
-                'token_keamanan' => Str::random(24),
+                'token_keamanan' => Str::random(40),
                 'old_tokens_keamanan' => array_values(array_unique($oldTokens)),
             ]);
         }
@@ -1548,7 +1557,7 @@ class KeamananController extends Controller
             }
 
             $unitSppg->update([
-                'token_monitoring' => Str::random(24),
+                'token_monitoring' => Str::random(40),
                 'old_tokens_monitoring' => array_values(array_unique($oldTokens)),
             ]);
         }
@@ -1568,7 +1577,7 @@ class KeamananController extends Controller
             $unitOld = UnitSppg::whereJsonContains('old_tokens_keamanan', $token)->first();
             if ($unitOld) {
                 return Inertia::render('Keamanan/LinkBerubah', [
-                    'unitSppg' => $unitOld->only(['id', 'nama', 'kode_sppg', 'alamat_lengkap']),
+                    'unitSppg' => null,
                     'isOldToken' => true,
                 ]);
             }
@@ -3424,7 +3433,7 @@ class KeamananController extends Controller
 
             if ($unitSppgOld) {
                 return Inertia::render('Keamanan/LinkBerubah', [
-                    'unitSppg' => $unitSppgOld->only(['id', 'nama', 'kode_sppg', 'alamat_lengkap']),
+                    'unitSppg' => null,
                     'title' => 'Tautan Layar Monitoring Telah Berubah',
                     'message' => 'Tautan live monitoring keamanan yang Anda buka telah diperbarui oleh administrator SPPG.',
                     'isOldToken' => true,

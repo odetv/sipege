@@ -378,9 +378,9 @@ function formatNumber(val) {
 </script>
 
 <template>
-    <Head title="Residu - SIPEGE" />
+    <Head title="Laporan Residu - SIPEGE" />
 
-    <AppLayout>
+    <AppLayout title="Laporan Residu">
         <Deferred :data="['summary', 'allTimeSummary', 'residuList']">
             <template #fallback>
                 <OperationalSkeleton variant="residu" />
@@ -422,6 +422,7 @@ function formatNumber(val) {
                     </button>
 
                     <button
+                        v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.residu?.actions?.ai_parse ?? false)"
                         type="button"
                         @click="openAiModal"
                         class="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer w-full sm:w-auto"

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from "vue";
-import { Head, router, useForm, usePage } from "@inertiajs/vue3";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/vue3";
+import AccountMenuDropdown from "@/Components/AccountMenuDropdown.vue";
 import Button from "@/Components/ui/Button.vue";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
@@ -12,10 +13,11 @@ import {
     CreditCard,
     CheckCircle2,
     Clock,
+    Calendar,
+    ArrowLeft,
     AlertCircle,
     Copy,
     Check,
-    LogOut,
     ShieldCheck,
     Receipt,
     Crown,
@@ -44,6 +46,14 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    package_features: {
+        type: Object,
+        default: () => ({}),
+    },
+    validity_previews: {
+        type: Object,
+        default: () => ({}),
+    },
     invoice: {
         type: Object,
         required: true,
@@ -58,6 +68,77 @@ const selectedSiklus = ref(props.user.siklus_langganan === 'tahunan' ? 'tahunan'
 const copiedIndex = ref(null);
 const isSwitchingPaket = ref(false);
 const isSubmittingFree = ref(false);
+
+const paidCyclePreview = computed(() => {
+    return props.validity_previews?.[selectedSiklus.value] || props.validity_previews?.bulanan || null;
+});
+
+const freeTrialPreview = computed(() => {
+    return props.validity_previews?.["3_hari"] || null;
+});
+
+const activeMasaBerlaku = computed(() => {
+    if (props.user?.paket_langganan === "free") {
+        return freeTrialPreview.value || props.invoice?.masa_berlaku || null;
+    }
+    return paidCyclePreview.value || props.invoice?.masa_berlaku || null;
+});
+
+const packageMeta = [
+    { kode: "free", fallbackNama: "Free", fallbackKeterangan: "Uji coba gratis seluruh fitur operasional SIPEGE.", icon: Gift, iconColor: "text-blue-700" },
+    { kode: "basic", fallbackNama: "Basic", fallbackKeterangan: "Operasional inti SPPG, Data Master, Penerimaan, Gizi, Label & Laporan Umum.", icon: CreditCard, iconColor: "text-slate-700" },
+    { kode: "standart", fallbackNama: "Standart", fallbackKeterangan: "Seluruh fitur Basic ditambah Keuangan, Laporan Petugas & PM, Aset Digital & Backup.", icon: Star, iconColor: "text-amber-600" },
+    { kode: "pro", fallbackNama: "Pro", fallbackKeterangan: "Akses penuh seluruh modul termasuk Keamanan, Laporan Residu AI & Surat.", icon: Crown, iconColor: "text-indigo-700" },
+];
+
+const packageCards = computed(() => {
+    return packageMeta
+        .map((meta) => {
+            const cfg = props.daftar_paket?.[meta.kode] || {};
+            if (cfg.is_active === false) return null;
+
+            const isFree = meta.kode === "free";
+            // Saat perpanjangan paket aktif, paket uji coba Free Trial tidak ditawarkan
+            if (isFree && props.user?.is_renewal) return null;
+
+            const disabled = isFree && Boolean(props.user?.has_used_trial);
+            const selected = props.user?.paket_langganan === meta.kode;
+            const isCurrentActive = Boolean(props.user?.is_renewal && props.user?.active_paket_langganan === meta.kode);
+            const featureData = props.package_features?.[meta.kode] || {
+                included_count: 0,
+                total_count: 0,
+                included: [],
+                excluded: [],
+            };
+
+            return {
+                ...meta,
+                cfg,
+                nama: (cfg.nama || meta.fallbackNama).replace(/^Paket\s+/i, ""),
+                keterangan: isFree && props.user?.has_used_trial
+                    ? `Uji coba Free ${cfg.trial_days || 3} hari hanya berlaku 1 kali per akun.`
+                    : (cfg.keterangan || meta.fallbackKeterangan),
+                isFree,
+                disabled,
+                selected,
+                isCurrentActive,
+                preview: isFree ? freeTrialPreview.value : paidCyclePreview.value,
+                features: featureData,
+            };
+        })
+        .filter(Boolean);
+});
+
+const selectedCardSummary = computed(() => {
+    return packageCards.value.find((card) => card.selected) || null;
+});
+
+const manualForm = useForm({
+    bukti_transfer: null,
+    catatan: "",
+    paket_langganan: props.user?.paket_langganan || "basic",
+    siklus_langganan: props.user?.siklus_langganan === "tahunan" ? "tahunan" : "bulanan",
+});
 const showManualModal = ref(false);
 
 const proofInputRef = ref(null);
@@ -66,11 +147,6 @@ const proofOriginalSize = ref(0);
 const proofFinalSize = ref(0);
 const isCompressingProof = ref(false);
 const proofError = ref("");
-
-const manualForm = useForm({
-    bukti_transfer: null,
-    catatan: "",
-});
 
 function clearProofFile() {
     if (proofPreviewUrl.value) {
@@ -204,6 +280,9 @@ function handleManualSubmit() {
         return;
     }
 
+    manualForm.paket_langganan = props.user?.paket_langganan === "free" ? "basic" : (props.user?.paket_langganan || "basic");
+    manualForm.siklus_langganan = selectedSiklus.value === "tahunan" ? "tahunan" : "bulanan";
+
     manualForm.post(route("paket-langganan.konfirmasi"), {
         forceFormData: true,
         preserveScroll: true,
@@ -215,18 +294,29 @@ function handleManualSubmit() {
     });
 }
 
-function handleLogout() {
-    router.post(route("logout"));
-}
+const canAccessAppLinks = computed(() => Boolean(props.user?.is_renewal && !props.user?.is_expired));
+
+const headerStatusBadge = computed(() => {
+    if (props.user?.is_expired) {
+        return { label: "Masa Aktif Habis", tone: "rose" };
+    }
+    if (props.user?.is_renewal) {
+        return { label: "Perpanjangan", tone: "emerald" };
+    }
+    if (props.user?.has_submitted_bukti) {
+        return { label: "Menunggu Verifikasi", tone: "amber" };
+    }
+    return null;
+});
 </script>
 
 <template>
     <Head title="Pilihan Paket Langganan - SIPEGE" />
 
-    <div class="min-h-screen bg-slate-50 pt-3 pb-8 sm:py-6 lg:py-8 px-3.5 sm:px-6 lg:px-8">
-        <div class="max-w-5xl mx-auto space-y-3.5 sm:space-y-5">
+    <div class="min-h-screen bg-slate-50 pt-2 pb-8 sm:pt-3.5 sm:pb-8 lg:pt-4 lg:pb-10 px-3.5 sm:px-6 lg:px-8">
+        <div class="w-full space-y-3 sm:space-y-4">
             <!-- Header -->
-            <header class="flex items-center justify-between gap-2.5 pb-2.5 sm:pb-3.5 border-b border-slate-200">
+            <header class="relative z-30 flex items-center justify-between gap-2.5 pb-2.5 sm:pb-3 border-b border-slate-200">
                 <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
                     <img
                         src="/images/logo/BGN_LOGO_MAIN.png"
@@ -238,41 +328,17 @@ function handleLogout() {
                     <span class="font-extrabold text-lg sm:text-xl tracking-tight text-slate-900">SIPEGE</span>
                 </div>
 
-                <div class="flex items-center gap-2 shrink-0">
-                    <div class="flex items-center gap-2.5 p-1 sm:py-1.5 sm:pl-2 sm:pr-4 rounded-full bg-white border border-slate-200 shadow-2xs">
-                        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                            {{ (user.nama || 'U').charAt(0).toUpperCase() }}
-                        </div>
-                        <div class="text-left hidden sm:block">
-                            <span class="text-xs font-bold text-slate-900 block leading-snug max-w-[160px] truncate">
-                                {{ user.nama }}
-                            </span>
-                            <div class="flex items-center gap-1.5 mt-1">
-                                <span
-                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold leading-none border"
-                                    :class="user.is_expired ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50 border-amber-200 text-amber-900'"
-                                >
-                                    {{ user.is_expired ? 'Masa Aktif Habis' : (user.role === 'guest' ? 'Guest' : user.role) }}
-                                </span>
-                                <span class="text-[11px] text-slate-600 truncate max-w-[120px] leading-none">{{ user.email }}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <button
-                        type="button"
-                        @click="handleLogout"
-                        class="h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center rounded-full bg-white border border-slate-300 hover:border-rose-300 hover:bg-rose-50 text-slate-700 hover:text-rose-700 transition-colors cursor-pointer shrink-0 shadow-2xs"
-                        title="Keluar dari akun"
-                        aria-label="Keluar dari akun"
-                    >
-                        <LogOut class="w-4 h-4" aria-hidden="true" />
-                    </button>
-                </div>
+                <AccountMenuDropdown
+                    :user="user"
+                    :show-profile-link="canAccessAppLinks"
+                    :show-dashboard-link="canAccessAppLinks"
+                    :hide-package-badge="Boolean(user.is_expired)"
+                    :status-badge="headerStatusBadge"
+                />
             </header>
 
             <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
-                <div v-if="!user.is_expired" class="mb-4 pb-4 sm:mb-5 sm:pb-5 border-b border-slate-100">
+                <div v-if="!user.is_expired && !user.is_renewal" class="mb-4 pb-4 sm:mb-5 sm:pb-5 border-b border-slate-100">
                     <div class="grid grid-cols-3 gap-2 max-w-xl mx-auto relative">
                         <div class="absolute left-[16%] right-[16%] top-4 h-0.5 bg-slate-200 z-0"></div>
                         <div class="absolute left-[16%] w-[34%] top-4 h-0.5 bg-blue-600 z-0"></div>
@@ -304,24 +370,47 @@ function handleLogout() {
                 </div>
 
                 <div>
-                    <div
-                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold mb-2 border"
-                        :class="user.is_expired ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50 border-amber-200 text-amber-900'"
-                    >
-                        <Clock class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>
-                            {{
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold border"
+                            :class="
                                 user.is_expired
-                                    ? `Masa Aktif Berakhir (${user.tgl_berakhir_langganan || 'Segera Perpanjang'})`
-                                    : 'Status: Akun Guest (Belum Aktif Member)'
-                            }}
-                        </span>
+                                    ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                    : user.is_renewal
+                                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                            "
+                        >
+                            <Clock class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>
+                                {{
+                                    user.is_expired
+                                        ? `Masa Aktif Berakhir (${user.tgl_berakhir_langganan || 'Segera Perpanjang'})`
+                                        : user.is_renewal
+                                            ? `Perpanjangan Paket Aktif (Berlaku s.d. ${user.tgl_berakhir_langganan || '-'})`
+                                            : 'Status: Akun Guest (Belum Aktif Member)'
+                                }}
+                            </span>
+                        </div>
+                        <Link
+                            v-if="user.is_renewal"
+                            :href="route('profile.index', undefined, false)"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 transition-colors"
+                        >
+                            <ArrowLeft class="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Kembali ke Profil</span>
+                        </Link>
                     </div>
                     <h1 class="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                        {{ user.is_expired ? 'Perpanjang Paket Langganan SIPEGE' : 'Pilih Paket Langganan SIPEGE' }}
+                        {{ (user.is_expired || user.is_renewal) ? 'Perpanjang Paket Langganan SIPEGE' : 'Pilih Paket Langganan SIPEGE' }}
                     </h1>
-                    <p class="text-xs sm:text-sm text-slate-700 mt-1 max-w-2xl leading-relaxed">
-                        Pilih paket langganan sesuai kebutuhan operasional unit SPPG Anda. Tersedia pilihan uji coba <strong>Free 3 Hari</strong> (bila disetujui admin) serta paket berbayar <strong>Bulanan</strong> maupun <strong>Tahunan</strong>.
+                    <p class="text-xs sm:text-sm text-slate-700 mt-1 max-w-3xl leading-relaxed">
+                        <template v-if="user.is_renewal">
+                            Paket aktif Anda saat ini: <strong>{{ user.active_paket_nama }}</strong> (berlaku hingga <strong>{{ user.tgl_berakhir_langganan || '-' }}</strong><span v-if="user.sisa_hari !== null">, sisa {{ user.sisa_hari }} hari</span>). Memilih paket di bawah menghitung tagihan perpanjangan yang otomatis ditambahkan setelah tanggal berakhir saat ini &mdash; paket aktif Anda tetap berjalan normal sebelum pembayaran disetujui.
+                        </template>
+                        <template v-else>
+                            Pilih paket langganan sesuai kebutuhan operasional unit SPPG Anda. Tersedia pilihan uji coba <strong>Free {{ daftar_paket.free?.trial_days || 3 }} Hari</strong> (bila disetujui admin) serta paket berbayar <strong>Bulanan</strong> maupun <strong>Tahunan</strong>.
+                        </template>
                     </p>
                 </div>
             </div>
@@ -364,204 +453,150 @@ function handleLogout() {
                     </div>
                 </div>
 
-                <!-- Cards Grid: Free, Basic, Standart, Pro (Berdasarkan Konfigurasi Admin) -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <!-- Cards Grid: Free (awal/expired), Basic, Standart, Pro (Disinkronkan dengan Hak Akses) -->
+                <div
+                    :class="[
+                        'grid grid-cols-1 gap-3.5 sm:gap-4 items-stretch',
+                        user.is_renewal ? 'md:grid-cols-3' : 'md:grid-cols-2 xl:grid-cols-4',
+                    ]"
+                >
                     <button
-                        v-if="daftar_paket.free?.is_active !== false"
+                        v-for="card in packageCards"
+                        :key="card.kode"
                         type="button"
-                        @click="pilihPaket('free')"
-                        :disabled="user.has_used_trial"
-                        :aria-pressed="user.paket_langganan === 'free'"
+                        @click="pilihPaket(card.kode)"
+                        :disabled="card.disabled || user.has_submitted_bukti"
+                        :aria-pressed="card.selected"
                         :class="[
-                            'relative p-4 rounded-xl border-2 transition-colors flex flex-col justify-between text-left',
-                            user.has_used_trial
+                            'relative p-4 rounded-xl border-2 transition-colors flex flex-col justify-between text-left h-full',
+                            card.disabled || (user.has_submitted_bukti && !card.selected)
                                 ? 'border-slate-200 bg-slate-50/80 opacity-65 cursor-not-allowed'
-                                : user.paket_langganan === 'free'
+                                : card.selected
                                 ? 'border-blue-600 bg-blue-50/30 cursor-pointer'
                                 : 'border-slate-200 bg-white hover:border-slate-300 cursor-pointer'
                         ]"
                     >
-                        <span v-if="user.has_used_trial" class="inline-block self-end px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 text-[11px] font-bold mb-1">
-                            Sudah Digunakan
-                        </span>
-                        <span v-else-if="user.paket_langganan === 'free'" class="inline-block self-end px-2 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-bold mb-1">
-                            Dipilih
-                        </span>
-                        <span v-else class="inline-block self-end px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold mb-1">
-                            Trial
-                        </span>
-                        <div class="w-full">
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="font-extrabold text-slate-900 text-base">{{ (daftar_paket.free?.nama || 'Free').replace(/^Paket\s+/i, '') }}</span>
-                                <Gift class="w-4 h-4 text-blue-700" aria-hidden="true" />
+                        <div class="w-full flex flex-col flex-1">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <component :is="card.icon" :class="['w-4 h-4 shrink-0', card.iconColor]" aria-hidden="true" />
+                                    <span class="font-extrabold text-slate-900 text-base truncate">{{ card.nama }}</span>
+                                </div>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <span v-if="card.isCurrentActive" class="inline-block px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] font-bold">
+                                        Saat Ini
+                                    </span>
+                                    <span v-if="card.disabled" class="inline-block px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 text-[11px] font-bold">
+                                        Sudah Digunakan
+                                    </span>
+                                    <span v-else-if="card.selected" class="inline-block px-2 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-bold">
+                                        Dipilih
+                                    </span>
+                                    <span v-else-if="card.isFree" class="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold">
+                                        Trial
+                                    </span>
+                                    <span v-else-if="card.cfg?.is_popular" class="inline-block px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold">
+                                        Rekomendasi
+                                    </span>
+                                </div>
                             </div>
-                            <p class="text-xs text-slate-600 mb-3">
-                                {{ user.has_used_trial ? `Uji coba Free ${daftar_paket.free?.trial_days || 3} hari hanya berlaku 1 kali per akun.` : (daftar_paket.free?.keterangan || 'Uji coba gratis seluruh fitur operasional SPPG.') }}
+
+                            <p class="text-xs text-slate-600 mb-3 leading-relaxed">
+                                {{ card.keterangan }}
                             </p>
+
                             <div class="text-xl font-black text-slate-900">
-                                Rp 0
-                                <span class="text-xs font-semibold text-blue-800 block mt-0.5">
-                                    {{ daftar_paket.free?.trial_days || 3 }} Hari (Sekali Pakai)
+                                <template v-if="card.isFree">
+                                    Rp 0
+                                    <span class="text-xs font-semibold text-blue-800 block mt-0.5">
+                                        {{ card.cfg?.trial_days || 3 }} Hari (Sekali Pakai)
+                                    </span>
+                                </template>
+                                <template v-else-if="selectedSiklus === 'tahunan'">
+                                    {{ formatRupiah(card.cfg?.harga_tahunan ?? 0) }}
+                                    <span class="text-xs font-normal text-slate-600">/ tahun</span>
+                                </template>
+                                <template v-else>
+                                    {{ formatRupiah(card.cfg?.harga_bulanan ?? 0) }}
+                                    <span class="text-xs font-normal text-slate-600">/ bulan</span>
+                                </template>
+                            </div>
+
+                            <div class="mt-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700 space-y-1">
+                                <span class="font-semibold text-slate-900 flex items-center gap-1">
+                                    <Calendar class="w-3 h-3 text-blue-700 shrink-0" aria-hidden="true" />
+                                    <span>{{ card.preview?.durasi_label || (card.isFree ? `${card.cfg?.trial_days || 3} Hari Kalender` : (selectedSiklus === 'tahunan' ? '1 Tahun (12 Bulan)' : '1 Bulan')) }}</span>
+                                </span>
+                                <template v-if="!card.isFree && card.preview?.is_akumulasi">
+                                    <span class="block text-[10.5px] text-slate-600">
+                                        Dihitung dari: <strong class="text-slate-800">{{ card.preview.estimasi_mulai_waktu }}</strong>
+                                    </span>
+                                    <span class="block text-[10.5px] font-semibold text-blue-800">
+                                        Berlaku baru s.d.: {{ card.preview.estimasi_berakhir_waktu }}
+                                    </span>
+                                </template>
+                                <span v-else class="block text-[10.5px] text-slate-600">
+                                    Estimasi s.d. {{ card.preview?.estimasi_berakhir || '-' }}
                                 </span>
                             </div>
-                        </div>
-                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs w-full">
-                            <span :class="user.has_used_trial ? 'text-slate-500 font-semibold' : user.paket_langganan === 'free' ? 'font-bold text-blue-700' : 'text-slate-600'">
-                                {{ user.has_used_trial ? 'Trial Tidak Tersedia Lagi' : (user.paket_langganan === 'free' ? 'Paket Aktif' : 'Pilih Paket Free') }}
-                            </span>
-                            <Check v-if="!user.has_used_trial && user.paket_langganan === 'free'" class="w-4 h-4 text-blue-700 stroke-[3]" aria-hidden="true" />
-                        </div>
-                    </button>
 
-                    <button
-                        v-if="daftar_paket.basic?.is_active !== false"
-                        type="button"
-                        @click="pilihPaket('basic')"
-                        :aria-pressed="user.paket_langganan === 'basic'"
-                        :class="[
-                            'relative p-4 rounded-xl border-2 transition-colors cursor-pointer flex flex-col justify-between bg-white text-left',
-                            user.paket_langganan === 'basic'
-                                ? 'border-blue-600 bg-blue-50/30'
-                                : 'border-slate-200 hover:border-slate-300'
-                        ]"
-                    >
-                        <span v-if="user.paket_langganan === 'basic'" class="inline-block self-end px-2 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-bold mb-1">
-                            Dipilih
-                        </span>
-                        <span v-else-if="daftar_paket.basic?.is_popular" class="inline-block self-end px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold mb-1">
-                            Rekomendasi
-                        </span>
-                        <span v-else class="inline-block self-end px-2 py-0.5 text-[11px] font-bold mb-1 text-transparent select-none" aria-hidden="true">
-                            -
-                        </span>
-                        <div class="w-full">
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="font-extrabold text-slate-900 text-base">{{ (daftar_paket.basic?.nama || 'Basic').replace(/^Paket\s+/i, '') }}</span>
-                                <CreditCard class="w-4 h-4 text-slate-700" aria-hidden="true" />
-                            </div>
-                            <p class="text-xs text-slate-600 mb-3">
-                                {{ daftar_paket.basic?.keterangan || 'Akses Standar Operasional SPPG, Menu & Distribusi.' }}
-                            </p>
-                            <div class="text-xl font-black text-slate-900">
-                                <template v-if="selectedSiklus === 'tahunan'">
-                                    {{ formatRupiah(daftar_paket.basic?.harga_tahunan ?? 1000000) }}
-                                    <span class="text-xs font-normal text-slate-600 block">/ tahun</span>
-                                </template>
-                                <template v-else>
-                                    {{ formatRupiah(daftar_paket.basic?.harga_bulanan ?? 100000) }}
-                                    <span class="text-xs font-normal text-slate-600">/ bulan</span>
-                                </template>
-                            </div>
-                        </div>
-                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs w-full">
-                            <span :class="user.paket_langganan === 'basic' ? 'font-bold text-blue-700' : 'text-slate-600'">
-                                {{ user.paket_langganan === 'basic' ? 'Paket Aktif' : 'Pilih Basic' }}
-                            </span>
-                            <Check v-if="user.paket_langganan === 'basic'" class="w-4 h-4 text-blue-700 stroke-[3]" aria-hidden="true" />
-                        </div>
-                    </button>
+                            <!-- Matriks Fitur Didapat & Tidak Didapat -->
+                            <div class="mt-3.5 pt-3 border-t border-slate-100 space-y-2.5 flex-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[11px] font-bold uppercase tracking-wide text-slate-700">Fitur Didapat</span>
+                                    <span class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold tabular-nums">
+                                        {{ card.features.included_count }}/{{ card.features.total_count }} Fitur
+                                    </span>
+                                </div>
 
-                    <button
-                        v-if="daftar_paket.standart?.is_active !== false"
-                        type="button"
-                        @click="pilihPaket('standart')"
-                        :aria-pressed="user.paket_langganan === 'standart'"
-                        :class="[
-                            'relative p-4 rounded-xl border-2 transition-colors cursor-pointer flex flex-col justify-between bg-white text-left',
-                            user.paket_langganan === 'standart'
-                                ? 'border-blue-600 bg-blue-50/30'
-                                : 'border-slate-200 hover:border-slate-300'
-                        ]"
-                    >
-                        <span v-if="user.paket_langganan === 'standart'" class="inline-block self-end px-2 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-bold mb-1">
-                            Dipilih
-                        </span>
-                        <span v-else-if="daftar_paket.standart?.is_popular" class="inline-block self-end px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold mb-1">
-                            Rekomendasi
-                        </span>
-                        <span v-else class="inline-block self-end px-2 py-0.5 text-[11px] font-bold mb-1 text-transparent select-none" aria-hidden="true">
-                            -
-                        </span>
-                        <div class="w-full">
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="font-extrabold text-slate-900 text-base">{{ (daftar_paket.standart?.nama || 'Standar').replace(/^Paket\s+/i, '') }}</span>
-                                <Star class="w-4 h-4 text-slate-700" aria-hidden="true" />
-                            </div>
-                            <p class="text-xs text-slate-600 mb-3">
-                                {{ daftar_paket.standart?.keterangan || 'Akses Lengkap SPPG, Manajemen Petugas & KPM.' }}
-                            </p>
-                            <div class="text-xl font-black text-slate-900">
-                                <template v-if="selectedSiklus === 'tahunan'">
-                                    {{ formatRupiah(daftar_paket.standart?.harga_tahunan ?? 2000000) }}
-                                    <span class="text-xs font-normal text-slate-600 block">/ tahun</span>
-                                </template>
-                                <template v-else>
-                                    {{ formatRupiah(daftar_paket.standart?.harga_bulanan ?? 200000) }}
-                                    <span class="text-xs font-normal text-slate-600">/ bulan</span>
-                                </template>
-                            </div>
-                        </div>
-                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs w-full">
-                            <span :class="user.paket_langganan === 'standart' ? 'font-bold text-blue-700' : 'text-slate-600'">
-                                {{ user.paket_langganan === 'standart' ? 'Paket Aktif' : 'Pilih Standar' }}
-                            </span>
-                            <Check v-if="user.paket_langganan === 'standart'" class="w-4 h-4 text-blue-700 stroke-[3]" aria-hidden="true" />
-                        </div>
-                    </button>
+                                <ul class="space-y-1.5">
+                                    <li
+                                        v-for="item in card.features.included"
+                                        :key="`${card.kode}-inc-${item.key}`"
+                                        class="flex items-start gap-1.5 text-[11.5px] text-slate-800 leading-snug"
+                                    >
+                                        <Check class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5 stroke-[2.5]" aria-hidden="true" />
+                                        <span>{{ item.label }}</span>
+                                    </li>
+                                </ul>
 
-                    <button
-                        v-if="daftar_paket.pro?.is_active !== false"
-                        type="button"
-                        @click="pilihPaket('pro')"
-                        :aria-pressed="user.paket_langganan === 'pro'"
-                        :class="[
-                            'relative p-4 rounded-xl border-2 transition-colors cursor-pointer flex flex-col justify-between bg-white text-left',
-                            user.paket_langganan === 'pro'
-                                ? 'border-blue-600 bg-blue-50/30'
-                                : 'border-slate-200 hover:border-slate-300'
-                        ]"
-                    >
-                        <span v-if="user.paket_langganan === 'pro'" class="inline-block self-end px-2 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-bold mb-1">
-                            Dipilih
-                        </span>
-                        <span v-else-if="daftar_paket.pro?.is_popular" class="inline-block self-end px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold mb-1">
-                            Rekomendasi
-                        </span>
-                        <span v-else class="inline-block self-end px-2 py-0.5 text-[11px] font-bold mb-1 text-transparent select-none" aria-hidden="true">
-                            -
-                        </span>
-                        <div class="w-full">
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="font-extrabold text-slate-900 text-base">{{ (daftar_paket.pro?.nama || 'Pro').replace(/^Paket\s+/i, '') }}</span>
-                                <Crown class="w-4 h-4 text-slate-700" aria-hidden="true" />
-                            </div>
-                            <p class="text-xs text-slate-600 mb-3">
-                                {{ daftar_paket.pro?.keterangan || 'Prioritas Penuh, Ekspor Dokumen Lengkap & Asisten Residu.' }}
-                            </p>
-                            <div class="text-xl font-black text-slate-900">
-                                <template v-if="selectedSiklus === 'tahunan'">
-                                    {{ formatRupiah(daftar_paket.pro?.harga_tahunan ?? 3500000) }}
-                                    <span class="text-xs font-normal text-slate-600 block">/ tahun</span>
-                                </template>
-                                <template v-else>
-                                    {{ formatRupiah(daftar_paket.pro?.harga_bulanan ?? 350000) }}
-                                    <span class="text-xs font-normal text-slate-600">/ bulan</span>
-                                </template>
+                                <div v-if="card.features.excluded?.length > 0" class="pt-2 border-t border-dashed border-slate-200 space-y-1.5">
+                                    <span class="block text-[10.5px] font-bold uppercase tracking-wide text-slate-500">
+                                        Tidak Termasuk ({{ card.features.excluded.length }})
+                                    </span>
+                                    <ul class="space-y-1">
+                                        <li
+                                            v-for="item in card.features.excluded"
+                                            :key="`${card.kode}-exc-${item.key}`"
+                                            class="flex items-start gap-1.5 text-[11px] text-slate-500 leading-snug"
+                                        >
+                                            <X class="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" aria-hidden="true" />
+                                            <span>{{ item.label }}</span>
+                                        </li>
+                                    </ul>
+                                </div>
                             </div>
                         </div>
+
                         <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs w-full">
-                            <span :class="user.paket_langganan === 'pro' ? 'font-bold text-blue-700' : 'text-slate-600'">
-                                {{ user.paket_langganan === 'pro' ? 'Paket Aktif' : 'Pilih Pro' }}
+                            <span :class="card.disabled ? 'text-slate-500 font-semibold' : card.selected ? 'font-bold text-blue-700' : 'text-slate-700 font-medium'">
+                                {{
+                                    card.disabled
+                                        ? 'Trial Tidak Tersedia Lagi'
+                                        : card.selected
+                                          ? (user.is_renewal ? 'Dipilih untuk Perpanjangan' : 'Paket Dipilih')
+                                          : (user.is_renewal ? `Perpanjang ke ${card.nama}` : `Pilih ${card.nama}`)
+                                }}
                             </span>
-                            <Check v-if="user.paket_langganan === 'pro'" class="w-4 h-4 text-blue-700 stroke-[3]" aria-hidden="true" />
+                            <Check v-if="!card.disabled && card.selected" class="w-4 h-4 text-blue-700 stroke-[3]" aria-hidden="true" />
                         </div>
                     </button>
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
-                <div class="lg:col-span-7 space-y-4 sm:space-y-5">
-                    <Card class="border-slate-200 overflow-hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+                <div class="lg:col-span-7 flex flex-col gap-4 sm:gap-5">
+                    <Card class="border-slate-200 overflow-hidden flex-1 flex flex-col">
                         <div class="bg-slate-900 p-4 sm:p-5 text-white">
                             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                                 <div class="flex items-center gap-2">
@@ -573,10 +608,20 @@ function handleLogout() {
                                         'px-2.5 py-0.5 rounded-md text-[10.5px] sm:text-[11px] font-bold border',
                                         invoice.is_free
                                             ? 'bg-emerald-900/60 text-emerald-200 border-emerald-400/40'
-                                            : 'bg-amber-900/60 text-amber-200 border-amber-400/40'
+                                            : user.has_submitted_bukti
+                                              ? 'bg-blue-900/60 text-blue-200 border-blue-400/40'
+                                              : 'bg-amber-900/60 text-amber-200 border-amber-400/40'
                                     ]"
                                 >
-                                    {{ invoice.is_free ? 'TRIAL 3 HARI (BILA DISETUJUI)' : 'MENUNGGU PEMBAYARAN' }}
+                                    {{
+                                        invoice.is_free
+                                            ? 'TRIAL 3 HARI (BILA DISETUJUI)'
+                                            : user.has_submitted_bukti
+                                              ? 'MENUNGGU VERIFIKASI ADMIN'
+                                              : user.is_renewal
+                                                ? 'TAGIHAN PERPANJANGAN'
+                                                : 'MENUNGGU PEMBAYARAN'
+                                    }}
                                 </span>
                             </div>
                             <div class="flex flex-wrap items-end justify-between gap-3">
@@ -593,7 +638,8 @@ function handleLogout() {
                             </div>
                         </div>
 
-                        <CardContent className="p-4 pt-5 sm:p-6 sm:pt-6 space-y-4 text-xs sm:text-sm">
+                        <CardContent className="p-4 pt-5 sm:p-6 sm:pt-6 space-y-4 text-xs sm:text-sm flex-1 flex flex-col justify-between">
+                            <div class="space-y-4">
                             <div class="grid grid-cols-2 gap-4 pb-4 border-b border-slate-100">
                                 <div>
                                     <span class="text-slate-600 text-xs block">Tanggal Invoice:</span>
@@ -605,19 +651,61 @@ function handleLogout() {
                                 </div>
                             </div>
 
+                            <div v-if="user.is_renewal" class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <span class="text-[11px] font-semibold text-emerald-800 block">Langganan Aktif Saat Ini</span>
+                                    <span class="font-bold text-slate-900">
+                                        {{ user.active_paket_nama }} ({{ user.active_siklus_langganan === 'tahunan' ? 'Tahunan' : 'Bulanan' }})
+                                    </span>
+                                </div>
+                                <div class="sm:text-right">
+                                    <span class="text-[11px] text-emerald-800 block">Berlaku Hingga</span>
+                                    <span class="font-bold text-emerald-900">{{ user.tgl_berakhir_langganan || '-' }}</span>
+                                </div>
+                            </div>
+
                             <div class="space-y-3">
                                 <span class="text-xs font-bold text-slate-700 block">Item Layanan</span>
                                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3">
                                     <div>
                                         <p class="font-bold text-slate-900">{{ invoice.item }}</p>
-                                        <p class="text-xs text-slate-600 mt-0.5">Durasi Layanan: {{ invoice.periode }}</p>
+                                        <p class="text-xs text-slate-600 mt-0.5">Tambahan Durasi: {{ activeMasaBerlaku?.durasi_label || invoice.periode }}</p>
                                         <p class="text-xs text-emerald-800 font-semibold mt-1 inline-flex items-center gap-1">
                                             <Check class="w-3.5 h-3.5" aria-hidden="true" />
-                                            <span>Mengaktifkan Akun Pengguna ke Role Member</span>
+                                            <span>{{ (user.is_expired || user.is_renewal) ? 'Memperpanjang Masa Aktif Langganan Unit SPPG' : 'Mengaktifkan Akun Pengguna ke Role Member' }}</span>
                                         </p>
                                     </div>
                                     <span class="font-extrabold text-slate-900 shrink-0">{{ formatRupiah(invoice.subtotal) }}</span>
                                 </div>
+                            </div>
+
+                            <div v-if="activeMasaBerlaku" class="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2.5">
+                                <div class="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                                    <Calendar class="w-4 h-4 text-blue-700 shrink-0" aria-hidden="true" />
+                                    <span>Rincian Masa Berlaku Paket Dipilih</span>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                                    <div class="p-2.5 rounded-lg bg-white border border-blue-100">
+                                        <span class="text-[11px] text-slate-500 block">Durasi Paket</span>
+                                        <span class="font-bold text-slate-900">{{ activeMasaBerlaku.durasi_label }}</span>
+                                    </div>
+                                    <div class="p-2.5 rounded-lg bg-white border border-blue-100">
+                                        <span class="text-[11px] text-slate-500 block">Mulai Berlaku</span>
+                                        <span class="font-bold text-slate-900">{{ activeMasaBerlaku.estimasi_mulai }}</span>
+                                        <span class="block text-[10px] text-slate-500 mt-0.5">
+                                            {{ activeMasaBerlaku.is_akumulasi ? 'Setelah masa aktif saat ini' : 'Sejak disetujui Admin' }}
+                                        </span>
+                                    </div>
+                                    <div class="p-2.5 rounded-lg bg-white border border-blue-100">
+                                        <span class="text-[11px] text-slate-500 block">Estimasi Berakhir</span>
+                                        <span class="font-bold text-blue-800">{{ activeMasaBerlaku.estimasi_berakhir_waktu || activeMasaBerlaku.estimasi_berakhir }}</span>
+                                    </div>
+                                </div>
+                                <p class="text-[11px] text-slate-700 leading-relaxed">
+                                    {{ activeMasaBerlaku.ringkasan }}
+                                </p>
+                            </div>
+
                             </div>
 
                             <div class="pt-2 border-t border-slate-100 space-y-1.5">
@@ -663,7 +751,7 @@ function handleLogout() {
                     </div>
                 </div>
 
-                <div class="lg:col-span-5 space-y-4 sm:space-y-5">
+                <div class="lg:col-span-5 flex flex-col gap-4 sm:gap-5">
                     <Card v-if="invoice.is_free" class="border-blue-200 bg-blue-50/30">
                         <CardHeader class="pb-3 border-b border-blue-100">
                             <CardTitle class="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -767,11 +855,88 @@ function handleLogout() {
                         </CardFooter>
                     </Card>
 
-                    <div class="p-4 rounded-xl border border-slate-200 bg-white text-xs text-slate-700 flex items-center gap-3">
-                        <ShieldCheck class="w-6 h-6 text-emerald-700 shrink-0" aria-hidden="true" />
-                        <div>
-                            <span class="font-bold text-slate-900 block">Aktivasi Otomatis Role Member</span>
-                            <span>Setelah pembayaran terverifikasi valid atau disetujui, akun langsung naik ke status Member untuk pengisian data unit SPPG.</span>
+                    <div class="flex-1 flex flex-col justify-between gap-4 p-4 sm:p-5 rounded-xl border border-slate-200 bg-white text-xs text-slate-700">
+                        <div class="space-y-4">
+                            <div class="flex items-start gap-3">
+                                <div class="h-9 w-9 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                                    <ShieldCheck class="w-5 h-5" aria-hidden="true" />
+                                </div>
+                                <div>
+                                    <span class="font-bold text-slate-900 text-sm block">
+                                        {{
+                                            user.is_renewal
+                                                ? 'Perpanjangan Otomatis Masa Aktif'
+                                                : user.is_expired
+                                                  ? 'Pemulihan Otomatis Akses Unit SPPG'
+                                                  : 'Aktivasi Otomatis Role Member'
+                                        }}
+                                    </span>
+                                    <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                                        {{
+                                            user.is_renewal
+                                                ? 'Setelah pembayaran diverifikasi Administrator, masa aktif paket baru langsung ditambahkan pada tanggal berakhir langganan Anda saat ini.'
+                                                : user.is_expired
+                                                  ? 'Setelah pembayaran diverifikasi Administrator, akses seluruh anggota dan operasional unit SPPG otomatis aktif kembali.'
+                                                  : 'Setelah pembayaran terverifikasi valid atau disetujui, akun langsung naik ke status Member untuk pengisian data unit SPPG.'
+                                        }}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="pt-3.5 border-t border-slate-100 space-y-2.5">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                                    Alur Proses {{ invoice.is_free ? 'Pengajuan Trial' : 'Pembayaran & Verifikasi' }}
+                                </span>
+
+                                <ol class="space-y-2.5">
+                                    <li class="flex items-start gap-2.5">
+                                        <span class="h-5 w-5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+                                        <div>
+                                            <span class="font-semibold text-slate-900 block">
+                                                {{ invoice.is_free ? 'Ajukan Permohonan Free Trial' : `Transfer Tepat Sejumlah ${formatRupiah(invoice.total)}` }}
+                                            </span>
+                                            <span class="text-[11px] text-slate-600">
+                                                {{ invoice.is_free ? 'Klik tombol Ajukan Paket Free ke Admin di atas tanpa biaya transfer.' : 'Gunakan nomor rekening resmi tujuan di atas agar nominal cocok dengan invoice.' }}
+                                            </span>
+                                        </div>
+                                    </li>
+                                    <li class="flex items-start gap-2.5">
+                                        <span class="h-5 w-5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
+                                        <div>
+                                            <span class="font-semibold text-slate-900 block">
+                                                {{ invoice.is_free ? 'Pemeriksaan Kelayakan Akun' : 'Unggah Foto Bukti Transfer' }}
+                                            </span>
+                                            <span class="text-[11px] text-slate-600">
+                                                {{ invoice.is_free ? 'Administrator meninjau pengajuan uji coba operasional unit SPPG Anda.' : 'Unggah 1 foto struk/bukti transfer (JPG/PNG/WEBP, otomatis dikompres maks. 100 KB).' }}
+                                            </span>
+                                        </div>
+                                    </li>
+                                    <li class="flex items-start gap-2.5">
+                                        <span class="h-5 w-5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
+                                        <div>
+                                            <span class="font-semibold text-slate-900 block">Verifikasi Admin &amp; Aktivasi Paket</span>
+                                            <span class="text-[11px] text-slate-600">
+                                                {{ user.is_renewal ? 'Masa berlaku diperpanjang tanpa mengganggu operasional yang sedang berjalan.' : 'Akses dashboard & fitur sesuai paket langsung terbuka otomatis setelah disetujui.' }}
+                                            </span>
+                                        </div>
+                                    </li>
+                                </ol>
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="selectedCardSummary"
+                            class="p-3 rounded-xl bg-slate-50 border border-slate-200/90 flex items-center justify-between gap-3"
+                        >
+                            <div class="min-w-0">
+                                <span class="text-[10.5px] font-semibold text-slate-500 block">Ringkasan Pilihan Aktif</span>
+                                <span class="font-bold text-slate-900 block truncate">
+                                    Paket {{ selectedCardSummary.nama }} &bull; {{ activeMasaBerlaku?.durasi_label || invoice.periode }}
+                                </span>
+                            </div>
+                            <span class="px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold whitespace-nowrap shrink-0">
+                                {{ selectedCardSummary.features?.included_count || 0 }}/{{ selectedCardSummary.features?.total_count || 0 }} Fitur
+                            </span>
                         </div>
                     </div>
                 </div>

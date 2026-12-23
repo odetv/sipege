@@ -51,7 +51,7 @@ const form = useForm({
 });
 
 const submit = () => {
-    form.post(route("staff.password.store", props.userId), {
+    form.post(route("staff.password.store", props.userId, false), {
         onFinish: () => form.reset("password", "password_confirmation"),
     });
 };
@@ -60,7 +60,7 @@ const submit = () => {
 <template>
     <Head title="Buat Kata Sandi Akun - SIPEGE" />
 
-    <div class="min-h-screen bg-[#f8fafc] flex flex-col justify-center items-center p-4 sm:p-6">
+    <div class="min-h-screen min-h-[100dvh] w-full overflow-x-clip bg-[#f8fafc] flex flex-col justify-center items-center p-4 sm:p-6">
         <div class="relative w-full max-w-[460px]">
             <div class="w-full bg-white rounded-2xl shadow-xs border border-slate-200 px-6 py-7 sm:px-9 sm:py-9">
                 <div class="text-center mb-6">
@@ -91,7 +91,7 @@ const submit = () => {
                     </div>
 
                     <Link
-                        :href="route('login')"
+                        :href="route('login', undefined, false)"
                         class="w-full h-11 px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
                     >
                         <ArrowLeft class="h-4 w-4" aria-hidden="true" />
@@ -191,7 +191,6 @@ const submit = () => {
                                     v-model="form.password"
                                     required
                                     minlength="8"
-                                    autofocus
                                     autocomplete="new-password"
                                     placeholder="Minimal 8 karakter"
                                     class="w-full h-11 pl-10 pr-11 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 focus:bg-white transition-colors font-medium"

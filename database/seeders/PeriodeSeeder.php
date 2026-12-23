@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\UnitSppg;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -13,6 +14,11 @@ class PeriodeSeeder extends Seeder
      */
     public function run(): void
     {
+        $unit = UnitSppg::where('id_sppg', 'QQCV0LUG')->first() ?: UnitSppg::first();
+        if (!$unit) {
+            return;
+        }
+
         $periodes = [
             // nomor | tanggal_mulai | tanggal_selesai
             [1, '2026-05-04', '2026-05-16'],
@@ -28,12 +34,17 @@ class PeriodeSeeder extends Seeder
 
         foreach ($periodes as [$nomor, $mulai, $selesai]) {
             DB::table('periodes')->updateOrInsert(
-                ['nomor_periode' => $nomor],
                 [
-                    'tanggal_mulai'   => $mulai,
+                    'unit_sppg_id' => $unit->id,
+                    'nomor_periode' => $nomor,
+                ],
+                [
+                    'tanggal_mulai' => $mulai,
                     'tanggal_selesai' => $selesai,
-                    'created_at'      => now(),
-                    'updated_at'      => now(),
+                    'is_penyesuaian' => false,
+                    'tampilkan_di_list' => true,
+                    'created_at' => now(),
+                    'updated_at' => now(),
                 ]
             );
         }

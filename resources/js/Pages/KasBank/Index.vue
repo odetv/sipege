@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { Deferred, Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
+import DataMasterExcelModal from "@/Components/DataMasterExcelModal.vue";
 import {
     Landmark,
     CreditCard,
@@ -25,6 +26,8 @@ import {
     RotateCcw,
     Save,
     Loader2,
+    Download,
+    Upload,
 } from "lucide-vue-next";
 import Modal from "@/Components/Modal.vue";
 
@@ -444,6 +447,7 @@ function executeTarikSaldoAwal() {
         },
     });
 }
+const isImportKasBankOpen = ref(false);
 </script>
 
 <template>
@@ -477,6 +481,23 @@ function executeTarikSaldoAwal() {
                 </div>
 
                 <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                    <a
+                        v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.export ?? true)"
+                        :href="route('kas-bank.export-excel')"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-all shadow-2xs"
+                    >
+                        <Download class="h-3.5 w-3.5 text-emerald-600" />
+                        <span>Export Excel</span>
+                    </a>
+                    <button
+                        v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.import ?? true)"
+                        type="button"
+                        @click="isImportKasBankOpen = true"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                    >
+                        <Upload class="h-3.5 w-3.5" />
+                        <span>Import Excel</span>
+                    </button>
                     <template v-if="currentTab === 'rekening'">
                         <button
                             v-if="!hasRekening"
@@ -1328,5 +1349,18 @@ function executeTarikSaldoAwal() {
                 </div>
             </div>
         </Modal>
+
+        <DataMasterExcelModal
+            :show="isImportKasBankOpen"
+            title="Import &amp; Sinkronisasi Kas &amp; Bank"
+            subtitle="Unggah file Excel untuk menyinkronkan Rekening Bank (Sheet 1) sekaligus Saldo Awal (Sheet 2)."
+            :template-url="route('kas-bank.template-excel')"
+            :import-url="route('kas-bank.import-excel')"
+            :notes="[
+                'Sheet 1 (Rekening Bank): Nomor Rekening digunakan sebagai kunci pembaruan (Upsert).',
+                'Sheet 2 (Saldo Awal): Opsional, jika diisi akan menetapkan/memperbarui Saldo Awal Unit SPPG.'
+            ]"
+            @close="isImportKasBankOpen = false"
+        />
     </AppLayout>
 </template>

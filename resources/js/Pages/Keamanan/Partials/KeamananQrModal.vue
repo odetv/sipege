@@ -192,14 +192,19 @@ async function downloadQrPdf() {
         // 7. Footer Dokumen
         const now = new Date();
         const dateStr = now.toLocaleDateString('id-ID', {
+            timeZone: 'Asia/Makassar',
             day: 'numeric',
             month: 'long',
             year: 'numeric',
         });
-        const timeStr = now.toLocaleTimeString('id-ID', {
-            hour: '2-digit',
-            minute: '2-digit',
-        });
+        const timeStr = now
+            .toLocaleTimeString('id-ID', {
+                timeZone: 'Asia/Makassar',
+                hour12: false,
+                hour: '2-digit',
+                minute: '2-digit',
+            })
+            .replace(/\./g, ':');
 
         doc.setDrawColor(226, 232, 240);
         doc.setLineWidth(0.4);

@@ -10,16 +10,21 @@ use App\Models\RincianPenerimaManfaat;
 use App\Models\TransaksiKeuangan;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderKelompok;
+use App\Services\KpmExcelService;
 use App\Services\MasterHistoryService;
 use App\Services\TenantFileService;
 use App\Services\TenantPathResolver;
+use App\Support\MasterExcelHelper;
+use App\Support\SpreadsheetSanitizer;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KelompokPenerimaManfaatController extends Controller
 {
@@ -789,8 +794,8 @@ class KelompokPenerimaManfaatController extends Controller
 
         // Format dropdown periode lengkap dengan rentang tanggalnya (identik Rekap Kehadiran)
         $periodes = Periode::getUntukDropdown()->map(function ($p) {
-            $mulai = $p->tanggal_mulai ? $p->tanggal_mulai->format('d M Y') : '-';
-            $selesai = $p->tanggal_selesai ? $p->tanggal_selesai->format('d M Y') : '-';
+            $mulai = \App\Support\WitaDateFormatter::date($p->tanggal_mulai, 'd M Y', '-');
+            $selesai = \App\Support\WitaDateFormatter::date($p->tanggal_selesai, 'd M Y', '-');
             return [
                 'id' => $p->id,
                 'nomor_periode' => $p->nomor_periode,
@@ -903,10 +908,14 @@ class KelompokPenerimaManfaatController extends Controller
         }
         // 2. Jika mode eksplisit adalah 'periode' dan periode_id valid
         elseif ($mode === 'periode' && $periodeId && $periodeId !== 'all') {
-            $p = Periode::find($periodeId);
+            $p = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)->find($periodeId);
             if ($p && $p->tanggal_mulai && $p->tanggal_selesai) {
                 $startDate = $p->tanggal_mulai->copy()->startOfDay();
                 $endDate = $p->tanggal_selesai->copy()->startOfDay();
+            } else {
+                $periodeId = 'all';
+                $startDate = Carbon::today();
+                $endDate = Carbon::today();
             }
         }
         // 3. Jika dikirim parameter tanggal_mulai dan tanggal_selesai (misal mode Rentang)
@@ -919,7 +928,10 @@ class KelompokPenerimaManfaatController extends Controller
         }
         // 4. Default saat pertama kali buka: Sesuai permintaan user, default dengan PERIODE bukan hari ini
         else {
-            $defaultPeriode = Periode::orderBy('nomor_periode', 'desc')->orderBy('tanggal_mulai', 'desc')->first();
+            $defaultPeriode = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)
+                ->orderBy('nomor_periode', 'desc')
+                ->orderBy('tanggal_mulai', 'desc')
+                ->first();
 
             if ($defaultPeriode && $defaultPeriode->tanggal_mulai && $defaultPeriode->tanggal_selesai) {
                 $startDate = $defaultPeriode->tanggal_mulai->copy()->startOfDay();
@@ -941,7 +953,8 @@ class KelompokPenerimaManfaatController extends Controller
 
         // Sinkronisasi otomatis jika rentang tanggal cocok dengan salah satu periode
         if ((!$periodeId || $periodeId === 'all') && $startDate->ne($endDate)) {
-            $matchedPeriode = Periode::whereDate('tanggal_mulai', $startDate->format('Y-m-d'))
+            $matchedPeriode = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)
+                ->whereDate('tanggal_mulai', $startDate->format('Y-m-d'))
                 ->whereDate('tanggal_selesai', $endDate->format('Y-m-d'))
                 ->first();
             if ($matchedPeriode) {
@@ -951,7 +964,7 @@ class KelompokPenerimaManfaatController extends Controller
 
         $activePeriode = $periodes->firstWhere('id', (int) $periodeId) ?: ($periodes->firstWhere('status', 'aktif') ?: $periodes->first());
 
-        $unitIdTarget = $unitSppg ? $unitSppg->id : 1;
+        $unitIdTarget = $unitSppg?->id ?: -1;
 
         // Ambil catatan distribusi dan WO dalam rentang lebih dulu untuk menjaga data PM yang pernah terlayani pada rentang ini
         $distribusiRecordsPre = DistribusiPenerimaManfaat::where('unit_sppg_id', $unitIdTarget)
@@ -1345,8 +1358,11 @@ class KelompokPenerimaManfaatController extends Controller
         foreach ($matrix as $kelompokId => $dates) {
             if (!is_array($dates)) continue;
             $kpm = $kelompoks->get((int) $kelompokId);
-            $basePk = $kpm ? (int) $kpm->total_porsi_kecil : 0;
-            $basePb = $kpm ? (int) $kpm->total_porsi_besar : 0;
+            if (!$kpm) {
+                continue;
+            }
+            $basePk = (int) $kpm->total_porsi_kecil;
+            $basePb = (int) $kpm->total_porsi_besar;
             $baseTotal = $basePk + $basePb;
 
             foreach ($dates as $tgl => $status) {
@@ -1426,8 +1442,8 @@ class KelompokPenerimaManfaatController extends Controller
 
         // Format dropdown periode lengkap dengan rentang tanggalnya (identik Pembayaran Gaji)
         $periodes = Periode::getUntukDropdown()->map(function ($p) {
-            $mulai = $p->tanggal_mulai ? $p->tanggal_mulai->format('d M Y') : '-';
-            $selesai = $p->tanggal_selesai ? $p->tanggal_selesai->format('d M Y') : '-';
+            $mulai = \App\Support\WitaDateFormatter::date($p->tanggal_mulai, 'd M Y', '-');
+            $selesai = \App\Support\WitaDateFormatter::date($p->tanggal_selesai, 'd M Y', '-');
             return [
                 'id' => $p->id,
                 'nomor_periode' => $p->nomor_periode,
@@ -1466,10 +1482,14 @@ class KelompokPenerimaManfaatController extends Controller
         }
         // 2. Jika mode eksplisit adalah 'periode' dan periodeId valid
         elseif ($mode === 'periode' && $periodeId && $periodeId !== 'all') {
-            $p = Periode::find($periodeId);
+            $p = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)->find($periodeId);
             if ($p && $p->tanggal_mulai && $p->tanggal_selesai) {
                 $startDate = $p->tanggal_mulai->copy()->startOfDay();
                 $endDate = $p->tanggal_selesai->copy()->startOfDay();
+            } else {
+                $periodeId = 'all';
+                $startDate = Carbon::today();
+                $endDate = Carbon::today();
             }
         }
         // 3. Jika dikirim parameter tanggal_mulai dan tanggal_selesai
@@ -1495,7 +1515,8 @@ class KelompokPenerimaManfaatController extends Controller
 
         // Sinkronisasi otomatis jika rentang tanggal cocok dengan salah satu periode
         if (!$periodeId || $periodeId === 'all') {
-            $matchedPeriode = Periode::whereDate('tanggal_mulai', $startDate->format('Y-m-d'))
+            $matchedPeriode = Periode::where('unit_sppg_id', $unitSppg?->id ?: -1)
+                ->whereDate('tanggal_mulai', $startDate->format('Y-m-d'))
                 ->whereDate('tanggal_selesai', $endDate->format('Y-m-d'))
                 ->first();
             if ($matchedPeriode) {
@@ -2179,8 +2200,8 @@ class KelompokPenerimaManfaatController extends Controller
             $rekTujuan = preg_replace('/\D/', '', (string) ($it['rek_tujuan'] ?? ''));
             $namaClean = $this->sanitizeBniText($it['nama'] ?? '', 40);
             $amount = (int) ($it['amount'] ?? 0);
-            $email = trim($it['email'] ?? '');
-            $emailFlag = (!empty($email) && filter_var($email, FILTER_VALIDATE_EMAIL)) ? 'Y' : 'N';
+            $email = SpreadsheetSanitizer::sanitizeCsvEmail($it['email'] ?? '');
+            $emailFlag = $email !== '' ? 'Y' : 'N';
 
             $cols = [
                 $rekTujuan,
@@ -2448,7 +2469,7 @@ class KelompokPenerimaManfaatController extends Controller
         } catch (\Throwable $e) {
             \Log::error('Error generate Payroll ERP Insentif PIC KPM: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
             return response()->json([
-                'error' => 'Gagal memproses file template Payroll ERP Insentif PIC KPM: ' . $e->getMessage()
+                'error' => 'Gagal memproses file template Payroll ERP Insentif PIC KPM.'
             ], 500);
         }
     }
@@ -2461,7 +2482,7 @@ class KelompokPenerimaManfaatController extends Controller
         $restricted = [',', '`', '~', '!', '@', '#', '$', '%', '^', '&', '*', '_', '{', '}', '<', '>', '[', ']', '=', '\\', ';', '"', "'"];
         $cleaned = str_replace($restricted, ' ', $text);
         $cleaned = preg_replace('/\s+/', ' ', $cleaned);
-        $cleaned = trim($cleaned);
+        $cleaned = ltrim(trim($cleaned), "=+-@\t\r ");
         return mb_substr($cleaned, 0, $maxLen);
     }
 
@@ -2484,8 +2505,9 @@ class KelompokPenerimaManfaatController extends Controller
 
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
-
-        $tglTransaksi = $validated['tanggal_transaksi'];
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
         $tglMulai = $validated['tanggal_mulai'] ?: $tglTransaksi;
         $tglSelesai = $validated['tanggal_selesai'] ?: $tglTransaksi;
         $label = $validated['periode_label'] ?: ($tglMulai === $tglSelesai ? Carbon::parse($tglTransaksi)->translatedFormat('d F Y') : Carbon::parse($tglMulai)->translatedFormat('d M Y') . ' s/d ' . Carbon::parse($tglSelesai)->translatedFormat('d M Y'));
@@ -2570,5 +2592,79 @@ class KelompokPenerimaManfaatController extends Controller
             'message' => "Pengajuan pembayaran insentif sebesar Rp " . number_format($validated['nominal'], 0, ',', '.') . " berhasil masuk ke Menu Transaksi dengan status DITUNDA (Nomor: {$newTrx->nomor_transaksi}). Silakan disetujui di Menu Keuangan agar sah terhitung.",
             'data' => $newTrx,
         ]);
+    }
+
+    public function downloadTemplate(Request $request, KpmExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        return MasterExcelHelper::streamSpreadsheet(
+            $excelService->buildTemplateSpreadsheet($unitSppg),
+            'Template_Import_KPM_SIPEGE.xlsx'
+        );
+    }
+
+    public function exportExcel(Request $request, KpmExcelService $excelService): StreamedResponse|RedirectResponse
+    {
+        $unitSppg = $request->user()?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $asOfDate = $request->filled('tanggal') ? MasterHistoryService::normalizeDate($request->input('tanggal')) : null;
+        if ($asOfDate) {
+            $kpmList = MasterHistoryService::kpmAsOf($unitSppg->id, $asOfDate);
+        } else {
+            $kpmList = KelompokPenerimaManfaat::where('unit_sppg_id', $unitSppg->id)
+                ->with('rincian')
+                ->orderByDesc('is_aktif')
+                ->orderBy('id')
+                ->get();
+        }
+
+        $slug = Str::slug($unitSppg->nama ?: 'sppg', '_');
+        $dateSuffix = Carbon::now('Asia/Makassar')->format('Y-m-d');
+
+        return MasterExcelHelper::streamSpreadsheet(
+            $excelService->buildExportSpreadsheet($kpmList, $unitSppg),
+            "Data_KPM_{$slug}_{$dateSuffix}.xlsx"
+        );
+    }
+
+    public function importExcel(Request $request, KpmExcelService $excelService): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
+            'mode' => ['nullable', 'string', 'in:upsert,create_only'],
+            'berlaku_mulai' => ['nullable', 'date'],
+            'alasan_perubahan' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            $res = $excelService->importFromPath(
+                $request->file('file')->getRealPath(),
+                $unitSppg->id,
+                $user->id,
+                $validated['berlaku_mulai'] ?? null,
+                $validated['mode'] ?? 'upsert',
+                $validated['alasan_perubahan'] ?? null
+            );
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with(
+            'success',
+            "Import Data KPM selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
+        );
     }
 }

@@ -15,8 +15,13 @@ import {
     activeAppLayoutCount,
 } from "@/Services/navigationSkeletonState";
 import { initFormNavigationGuard } from "@/Services/formNavigationGuard";
+import {
+    activeImpersonation,
+    syncImpersonationFromPage,
+} from "@/Services/impersonationState";
 import PageRouteSkeleton from "@/Components/Skeletons/PageRouteSkeleton.vue";
 import GlobalToast from "@/Components/GlobalToast.vue";
+import ImpersonationBanner from "@/Components/ImpersonationBanner.vue";
 import { toast } from "@/Services/toast";
 import { resolvePageMeta } from "@/Services/pageMeta";
 
@@ -66,6 +71,7 @@ router.on("success", (event) => {
         syncResolvedLogos(logos);
     }
     toast.fromFlash(pageObj?.props?.flash);
+    syncImpersonationFromPage(pageObj);
     requestAnimationFrame(() => syncDocumentLinkMeta(pageObj));
 });
 
@@ -85,11 +91,15 @@ createInertiaApp({
             syncResolvedLogos(props.initialPage.props.resolvedLogos);
         }
         toast.fromFlash(props?.initialPage?.props?.flash);
+        syncImpersonationFromPage(props?.initialPage);
         primeInitialPageCache(props?.initialPage);
         return createApp({
             render: () => [
                 h(App, props),
                 h(GlobalToast),
+                activeImpersonation.value?.active && activeAppLayoutCount.value === 0
+                    ? h(ImpersonationBanner, { variant: "floating" })
+                    : null,
                 isRouteNavigating.value && activeAppLayoutCount.value === 0
                     ? h(
                           "div",

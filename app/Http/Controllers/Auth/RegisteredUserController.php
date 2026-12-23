@@ -36,6 +36,7 @@ class RegisteredUserController extends Controller
             'nama' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
+            'role' => ['prohibited'],
         ], [
             'nama.required' => 'Nama lengkap wajib diisi.',
             'email.required' => 'Alamat email wajib diisi.',
@@ -43,6 +44,7 @@ class RegisteredUserController extends Controller
             'email.unique' => 'Alamat email ini sudah terdaftar di sistem.',
             'password.required' => 'Password wajib diisi.',
             'password.confirmed' => 'Konfirmasi password tidak cocok.',
+            'role.prohibited' => 'Parameter role tidak diizinkan pada pendaftaran publik.',
         ]);
 
         $user = User::create([

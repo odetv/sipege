@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TenantFileService
@@ -203,6 +204,60 @@ class TenantFileService
     }
 
     /**
+     * Respons unduhan cepat: langsung alihkan ke Presigned URL Cloudflare R2 (0 buffering PHP)
+     * atau kirim file lokal via BinaryFileResponse agar browser segera memunculkan unduhan.
+     */
+    public function downloadResponse(TenantFile $file): Response
+    {
+        StorageConfigService::applyConfig();
+
+        $safeName = str_replace(['"', "\r", "\n"], '', $file->original_name ?: basename($file->path));
+        $isSvg = strtolower((string) $file->extension) === 'svg' || str_contains((string) $file->mime_type, 'svg');
+        $mimeType = $file->mime_type ?: 'application/octet-stream';
+        $driver = (string) config("filesystems.disks.{$file->disk}.driver", 'local');
+
+        if ($driver === 's3' && !$isSvg) {
+            try {
+                $storage = Storage::disk($file->disk);
+                if (method_exists($storage, 'temporaryUrl')) {
+                    $signedUrl = $storage->temporaryUrl(
+                        $file->path,
+                        now()->addMinutes(5),
+                        [
+                            'ResponseContentDisposition' => 'attachment; filename="' . $safeName . '"',
+                            'ResponseContentType' => $mimeType,
+                        ]
+                    );
+
+                    return redirect()->away($signedUrl, 302, [
+                        'Cache-Control' => 'no-store, no-cache, must-revalidate',
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                \Log::warning("Gagal membuat presigned download URL untuk {$file->disk}:{$file->path}, fallback ke stream — {$e->getMessage()}");
+            }
+        }
+
+        if ($driver === 'local' && !$isSvg) {
+            try {
+                $storage = Storage::disk($file->disk);
+                $fullPath = $storage->path($file->path);
+                if (is_file($fullPath)) {
+                    return response()->download($fullPath, $safeName, [
+                        'Content-Type' => $mimeType,
+                        'X-Content-Type-Options' => 'nosniff',
+                        'Cache-Control' => 'private, max-age=3600',
+                    ]);
+                }
+            } catch (\Throwable) {
+                // Fallback ke streamResponse
+            }
+        }
+
+        return $this->streamResponse($file, true);
+    }
+
+    /**
      * Stream atau download file langsung dari disk (lokal maupun Cloudflare R2).
      */
     public function streamResponse(TenantFile $file, bool $download = false): StreamedResponse
@@ -249,12 +304,18 @@ class TenantFileService
         }
 
         return response()->stream(function () use ($stream) {
-            while (!feof($stream)) {
-                echo fread($stream, 8192);
-                flush();
+            while (ob_get_level() > 0) {
+                @ob_end_clean();
             }
-            if (is_resource($stream)) {
-                fclose($stream);
+            try {
+                while (!feof($stream)) {
+                    echo fread($stream, 65536);
+                    flush();
+                }
+            } finally {
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
             }
         }, 200, $headers);
     }
@@ -278,14 +339,33 @@ class TenantFileService
         libxml_clear_errors();
         libxml_use_internal_errors($prev);
 
-        if (!$loaded || !$dom->documentElement) {
-            $clean = preg_replace('/<script\b[^>]*>(.*?)<\/script>/is', '', $svg) ?? $svg;
-            $clean = preg_replace('/<foreignObject\b[^>]*>(.*?)<\/foreignObject>/is', '', $clean) ?? $clean;
-            $clean = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean) ?? $clean;
-            return preg_replace('/(?:href|xlink:href)\s*=\s*(?:"(?:javascript|data|vbscript):[^"]*"|\'(?:javascript|data|vbscript):[^\']*\')/i', '', $clean) ?? $clean;
+        if (!$loaded || !$dom->documentElement || strtolower($dom->documentElement->localName ?: $dom->documentElement->tagName) !== 'svg') {
+            return '';
         }
 
-        $walk = static function (\DOMNode $node) use (&$walk, $allowedTags, $dropTags): void {
+        $sanitizeAttributes = static function (\DOMElement $el): void {
+            $removeAttrs = [];
+            foreach ($el->attributes as $attr) {
+                $aName = strtolower($attr->name);
+                $aVal = strtolower(trim($attr->value));
+                if (
+                    str_starts_with($aName, 'on')
+                    || str_contains($aVal, 'javascript:')
+                    || str_contains($aVal, 'vbscript:')
+                    || str_contains($aVal, 'data:')
+                    || ($aName === 'style' && (str_contains($aVal, 'url(') || str_contains($aVal, 'expression')))
+                ) {
+                    $removeAttrs[] = $attr->name;
+                }
+            }
+            foreach ($removeAttrs as $r) {
+                $el->removeAttribute($r);
+            }
+        };
+
+        $sanitizeAttributes($dom->documentElement);
+
+        $walk = static function (\DOMNode $node) use (&$walk, $allowedTags, $dropTags, $sanitizeAttributes): void {
             $children = [];
             foreach ($node->childNodes as $c) {
                 $children[] = $c;
@@ -299,17 +379,7 @@ class TenantFileService
                     $node->removeChild($child);
                     continue;
                 }
-                $removeAttrs = [];
-                foreach ($child->attributes as $attr) {
-                    $aName = strtolower($attr->name);
-                    $aVal = strtolower(trim($attr->value));
-                    if (str_starts_with($aName, 'on') || str_contains($aVal, 'javascript:') || str_contains($aVal, 'vbscript:') || str_contains($aVal, 'data:') || ($aName === 'style' && (str_contains($aVal, 'url(') || str_contains($aVal, 'expression')))) {
-                        $removeAttrs[] = $attr->name;
-                    }
-                }
-                foreach ($removeAttrs as $r) {
-                    $child->removeAttribute($r);
-                }
+                $sanitizeAttributes($child);
                 $walk($child);
             }
         };
@@ -514,6 +584,45 @@ class TenantFileService
             'quota_formatted' => TenantFile::formatBytes($quota),
             'usage_percent' => $quota > 0 ? min(100, round(($used / $quota) * 100, 1)) : 0,
             'total_files' => TenantFile::query()->where('category', '!=', 'restore_log')->where('unit_sppg_id', $unitSppgId)->count(),
+            'by_category' => $byCategory,
+        ];
+    }
+
+    /**
+     * Ringkasan pemakaian penyimpanan media & cadangan seluruh platform (khusus Superadmin).
+     */
+    public function getGlobalStorageUsageSummary(): array
+    {
+        $usedMedia = (int) TenantFile::query()
+            ->whereNotIn('category', ['backup', 'restore_log'])
+            ->sum('size_bytes');
+        $unitCount = UnitSppg::query()->count();
+        $totalQuota = max($this->getQuotaBytesForUnit(null), $unitCount * self::SPPG_STORAGE_QUOTA_BYTES);
+
+        $byCategory = TenantFile::query()
+            ->where('category', '!=', 'restore_log')
+            ->selectRaw('category, COUNT(*) as total_files, COALESCE(SUM(size_bytes), 0) as total_bytes')
+            ->groupBy('category')
+            ->get()
+            ->map(fn ($row) => [
+                'category' => $row->category,
+                'total_files' => (int) $row->total_files,
+                'total_bytes' => (int) $row->total_bytes,
+                'size_formatted' => TenantFile::formatBytes((int) $row->total_bytes),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'unit_sppg_id' => null,
+            'is_global' => true,
+            'active_driver' => StorageConfigService::getActiveDriver(),
+            'used_bytes' => $usedMedia,
+            'used_formatted' => TenantFile::formatBytes($usedMedia),
+            'quota_bytes' => $totalQuota,
+            'quota_formatted' => TenantFile::formatBytes($totalQuota),
+            'usage_percent' => $totalQuota > 0 ? min(100, round(($usedMedia / $totalQuota) * 100, 1)) : 0,
+            'total_files' => TenantFile::query()->where('category', '!=', 'restore_log')->count(),
             'by_category' => $byCategory,
         ];
     }

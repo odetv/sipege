@@ -31,6 +31,23 @@ class KeuanganController extends Controller
      */
     public function index(Request $request): Response
     {
+        $user = $request->user();
+        $tabOrder = [
+            'menu_persetujuan' => 'verifikasi-po',
+            'menu_penyesuaian' => 'penyesuaian',
+            'menu_rab' => 'rab',
+            'menu_pembelanjaan_bahan_baku' => 'bp-bahan-baku',
+            'menu_pembelanjaan_operasional' => 'bp-operasional',
+            'menu_pembelanjaan_fasilitas' => 'bp-fasilitas',
+            'menu_transaksi' => 'transaksi',
+        ];
+
+        foreach ($tabOrder as $action => $tabName) {
+            if (!$user || \App\Services\HakAksesService::can($user, 'keuangan', $action)) {
+                return $this->renderKeuanganView($request, $tabName);
+            }
+        }
+
         return $this->renderKeuanganView($request, 'verifikasi-po');
     }
 
@@ -368,12 +385,10 @@ class KeuanganController extends Controller
             $supplierSnapshot = null;
             if (!empty($supplierId)) {
                 $sup = Supplier::withTrashed()->when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
-                    ->find($supplierId);
-                if ($sup) {
-                    $supplierSnapshot = ($unitSppg ? MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, $sup->id, $tanggalPesanan) : null)
-                        ?? MasterHistoryService::buildSupplierSnapshot($sup);
-                    $vendorName = $supplierSnapshot['nama_usaha'] ?? $sup->nama_usaha;
-                }
+                    ->findOrFail($supplierId);
+                $supplierSnapshot = ($unitSppg ? MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, $sup->id, $tanggalPesanan) : null)
+                    ?? MasterHistoryService::buildSupplierSnapshot($sup);
+                $vendorName = $supplierSnapshot['nama_usaha'] ?? $sup->nama_usaha;
             }
         }
 
@@ -466,7 +481,12 @@ class KeuanganController extends Controller
                     $satuan = !empty($item['satuan']) && $item['satuan'] !== '-' ? $item['satuan'] : 'Kg';
                     $supplierId = !empty($item['supplier_id']) ? (int) $item['supplier_id'] : null;
                     $vendorName = $item['vendor'] ?? null;
-                    if ($supplierId && $suppliersModels->has($supplierId)) {
+                    if ($supplierId) {
+                        if (!$suppliersModels->has($supplierId)) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'items' => 'Supplier yang dipilih tidak ditemukan pada Unit SPPG Anda.',
+                            ]);
+                        }
                         $supObj = $suppliersModels->get($supplierId);
                         $supplierSnapshot = ($unitSppg ? MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, $supplierId, $tanggalPesanan) : null)
                             ?? MasterHistoryService::buildSupplierSnapshot($supObj);
@@ -574,12 +594,10 @@ class KeuanganController extends Controller
             $supplierSnapshot = $trx->snapshot_supplier;
             if (!empty($supplierId)) {
                 $sup = Supplier::withTrashed()->when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
-                    ->find($supplierId);
-                if ($sup) {
-                    $supplierSnapshot = ($unitSppg ? MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, $sup->id, $tanggalPesanan) : null)
-                        ?? MasterHistoryService::buildSupplierSnapshot($sup);
-                    $vendorName = $supplierSnapshot['nama_usaha'] ?? $sup->nama_usaha;
-                }
+                    ->findOrFail($supplierId);
+                $supplierSnapshot = ($unitSppg ? MasterHistoryService::supplierSnapshotOnDate($unitSppg->id, $sup->id, $tanggalPesanan) : null)
+                    ?? MasterHistoryService::buildSupplierSnapshot($sup);
+                $vendorName = $supplierSnapshot['nama_usaha'] ?? $sup->nama_usaha;
             }
         }
 
@@ -1917,8 +1935,8 @@ class KeuanganController extends Controller
         $defaultSurveiItems = self::getDefaultSurveiItems();
 
         $periodes = Periode::getUntukDropdown($unitSppg?->id)->map(function ($p) {
-            $mulai = $p->tanggal_mulai ? $p->tanggal_mulai->format('d M Y') : '-';
-            $selesai = $p->tanggal_selesai ? $p->tanggal_selesai->format('d M Y') : '-';
+            $mulai = \App\Support\WitaDateFormatter::date($p->tanggal_mulai, 'd M Y', '-');
+            $selesai = \App\Support\WitaDateFormatter::date($p->tanggal_selesai, 'd M Y', '-');
             return [
                 'id' => $p->id,
                 'nomor_periode' => $p->nomor_periode,

@@ -5,6 +5,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import { useToast } from '@/Services/toast';
 import OperationalSkeleton from '@/Components/Skeletons/OperationalSkeleton.vue';
 import { useMediaSkeletonTracker } from '@/Services/mediaSkeletonState';
+import { usePermissions } from '@/Services/permissions';
 import {
     ShieldCheck,
     ShieldAlert,
@@ -148,8 +149,22 @@ const {
     isMediaPending,
 } = useMediaSkeletonTracker();
 
-// Tab Aktif: 'jurnal' (24 Jam Jurnal Patroli) | 'izin' (Izin Keluar Penjagaan) | 'riwayat' (Arsip Mutasi)
-const activeTab = ref('jurnal');
+const { can, firstAllowedTab } = usePermissions();
+
+// Tab Aktif: 'jurnal' | 'serah_terima' | 'izin' | 'kembali_jaga' | 'riwayat'
+const activeTab = ref(
+    firstAllowedTab(
+        'keamanan',
+        [
+            { action: 'tab_jurnal', tab: 'jurnal' },
+            { action: 'tab_serah_terima', tab: 'serah_terima' },
+            { action: 'tab_izin', tab: 'izin' },
+            { action: 'tab_kembali_jaga', tab: 'kembali_jaga' },
+            { action: 'tab_riwayat', tab: 'riwayat' },
+        ],
+        'jurnal',
+    ),
+);
 
 // Filter & Pilihan Tanggal
 const filterTanggal = ref(props.selectedTanggal);
@@ -1162,7 +1177,7 @@ function copyPublicLink() {
 
 function openPublicForm() {
     if (props.formPublicUrl) {
-        window.open(props.formPublicUrl, '_blank');
+        window.open(props.formPublicUrl, '_blank', 'noopener,noreferrer');
     }
 }
 
@@ -1182,7 +1197,7 @@ function copyMonitoringLink() {
 
 function openMonitoringPage() {
     if (props.monitoringPublicUrl) {
-        window.open(props.monitoringPublicUrl, '_blank');
+        window.open(props.monitoringPublicUrl, '_blank', 'noopener,noreferrer');
     }
 }
 
@@ -1506,6 +1521,7 @@ onBeforeUnmount(() => {
                         <div class="inline-flex flex-nowrap items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200 text-xs shadow-2xs gap-1 whitespace-nowrap">
                             <!-- 1. TAB PENGECEKAN -->
                             <button
+                                v-if="can('keamanan', 'tab_jurnal')"
                                 type="button"
                                 @click="activeTab = 'jurnal'"
                                 :class="[
@@ -1521,6 +1537,7 @@ onBeforeUnmount(() => {
 
                             <!-- 2. TAB SERAH TERIMA -->
                             <button
+                                v-if="can('keamanan', 'tab_serah_terima')"
                                 type="button"
                                 @click="activeTab = 'serah_terima'"
                                 :class="[
@@ -1536,6 +1553,7 @@ onBeforeUnmount(() => {
 
                             <!-- 3. TAB KELUAR JAGA -->
                             <button
+                                v-if="can('keamanan', 'tab_izin')"
                                 type="button"
                                 @click="activeTab = 'izin'"
                                 :class="[
@@ -1555,6 +1573,7 @@ onBeforeUnmount(() => {
 
                             <!-- 4. TAB KEMBALI JAGA -->
                             <button
+                                v-if="can('keamanan', 'tab_kembali_jaga')"
                                 type="button"
                                 @click="activeTab = 'kembali_jaga'"
                                 :class="[
@@ -1570,6 +1589,7 @@ onBeforeUnmount(() => {
 
                             <!-- 5. TAB RIWAYAT -->
                             <button
+                                v-if="can('keamanan', 'tab_riwayat')"
                                 type="button"
                                 @click="activeTab = 'riwayat'"
                                 :class="[
@@ -2579,6 +2599,7 @@ onBeforeUnmount(() => {
                                     v-if="st.latitude && st.longitude"
                                     :href="`https://www.google.com/maps?q=${st.latitude},${st.longitude}`"
                                     target="_blank"
+                                    rel="noopener noreferrer"
                                     class="text-indigo-600 font-mono text-[10px] underline"
                                 >
                                     ({{ st.latitude }}, {{ st.longitude }})
@@ -2668,6 +2689,7 @@ onBeforeUnmount(() => {
                                             <a
                                                 :href="`https://www.google.com/maps?q=${st.latitude},${st.longitude}`"
                                                 target="_blank"
+                                                rel="noopener noreferrer"
                                                 class="text-indigo-600 hover:underline"
                                             >
                                                 {{ st.latitude }}, {{ st.longitude }}

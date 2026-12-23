@@ -807,7 +807,7 @@ EOT;
             'monthly_tokens' => $monthlyTokens,
             'total_requests' => $totalReq,
             'total_tokens' => $totalTokens,
-            'last_used_at' => !empty($usage['last_used_at']) ? Carbon::parse($usage['last_used_at'])->format('d/m/Y H:i') : null,
+            'last_used_at' => !empty($usage['last_used_at']) ? \App\Support\WitaDateFormatter::dateTime($usage['last_used_at']) : null,
         ];
     }
 
@@ -1548,6 +1548,12 @@ EOT;
             return '';
         }
 
+        $stat = $zip->statName('word/document.xml');
+        if ($stat && ($stat['size'] ?? 0) > 10 * 1024 * 1024) {
+            $zip->close();
+            return '';
+        }
+
         $xml = $zip->getFromName('word/document.xml');
         $zip->close();
 
@@ -1578,11 +1584,19 @@ EOT;
         }
 
         $text = '';
-        for ($i = 0; $i < $zip->numFiles; $i++) {
+        $totalReadBytes = 0;
+        $maxTotalBytes = 10 * 1024 * 1024;
+        for ($i = 0; $i < $zip->numFiles && $i < 300; $i++) {
             $entry = $zip->getNameIndex($i);
             if (preg_match('/^ppt\/slides\/slide[0-9]+\.xml$/i', $entry)) {
+                $stat = $zip->statIndex($i);
+                $entrySize = (int) ($stat['size'] ?? 0);
+                if ($entrySize > $maxTotalBytes || ($totalReadBytes + $entrySize) > $maxTotalBytes) {
+                    break;
+                }
                 $slideXml = $zip->getFromName($entry);
                 if ($slideXml) {
+                    $totalReadBytes += strlen($slideXml);
                     $slideXml = preg_replace('/<\/a:p>/i', "\n", $slideXml);
                     $text .= "\n" . strip_tags($slideXml);
                 }
@@ -1604,6 +1618,12 @@ EOT;
 
         $zip = new \ZipArchive();
         if ($zip->open($filePath) !== true) {
+            return '';
+        }
+
+        $stat = $zip->statName('content.xml');
+        if ($stat && ($stat['size'] ?? 0) > 10 * 1024 * 1024) {
+            $zip->close();
             return '';
         }
 

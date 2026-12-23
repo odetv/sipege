@@ -16,49 +16,77 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // 0. Reset semua data & Reset Auto-Increment ID / Sequence kembali ke 1
-        $driver = DB::getDriverName();
+        if (app()->isProduction() && !app()->runningUnitTests()) {
+            $this->command?->warn('DatabaseSeeder demo dinonaktifkan pada environment produksi. Gunakan SuperadminSeeder secara eksplisit.');
+            if (filled(env('SUPERADMIN_EMAIL')) && filled(env('SUPERADMIN_PASSWORD'))) {
+                $this->call(SuperadminSeeder::class);
+            }
+            return;
+        }
 
-        if ($driver === 'pgsql') {
-            DB::statement('TRUNCATE TABLE rincian_penerima_manfaat, kelompok_penerima_manfaat, unit_sppg, users, periodes RESTART IDENTITY CASCADE;');
+        // 0. Reset seluruh tabel demo & sequence ID agar bersih dan bebas konflik FK
+        $driver = DB::getDriverName();
+        $tables = [
+            'rincian_penerima_manfaat',
+            'kelompok_penerima_manfaat',
+            'kategori_kpm',
+            'petugas_histories',
+            'petugas',
+            'suppliers',
+            'periodes',
+            'rekening_banks',
+            'keuangan_saldo_awals',
+            'residu_limbah',
+            'unit_sppg',
+            'users',
+        ];
+        $existingTables = array_values(array_filter($tables, fn (string $t) => Schema::hasTable($t)));
+
+        if ($driver === 'pgsql' && !empty($existingTables)) {
+            $tableSql = implode(', ', $existingTables);
+            DB::statement("TRUNCATE TABLE {$tableSql} RESTART IDENTITY CASCADE;");
         } elseif ($driver === 'mysql') {
             Schema::disableForeignKeyConstraints();
-            DB::table('rincian_penerima_manfaat')->truncate();
-            DB::table('kelompok_penerima_manfaat')->truncate();
-            DB::table('unit_sppg')->truncate();
-            DB::table('users')->truncate();
-            DB::table('periodes')->truncate();
+            foreach ($existingTables as $tbl) {
+                DB::table($tbl)->truncate();
+            }
             Schema::enableForeignKeyConstraints();
         } elseif ($driver === 'sqlite') {
             DB::statement('PRAGMA foreign_keys = OFF;');
-            DB::table('rincian_penerima_manfaat')->delete();
-            DB::table('kelompok_penerima_manfaat')->delete();
-            DB::table('unit_sppg')->delete();
-            DB::table('users')->delete();
-            DB::table('periodes')->delete();
-            DB::statement('DELETE FROM sqlite_sequence WHERE name IN ("rincian_penerima_manfaat", "kelompok_penerima_manfaat", "unit_sppg", "users", "periodes");');
+            foreach ($existingTables as $tbl) {
+                DB::table($tbl)->delete();
+            }
+            if (!empty($existingTables)) {
+                $placeholders = implode(', ', array_fill(0, count($existingTables), '?'));
+                DB::statement("DELETE FROM sqlite_sequence WHERE name IN ({$placeholders});", $existingTables);
+            }
             DB::statement('PRAGMA foreign_keys = ON;');
         }
 
-        // 1. Seeder User (Kepala SPPG) -> ID: 1
+        // 0b. Seeder Superadmin Platform dari environment variable (.env) - tanpa Unit SPPG
+        if (filled(env('SUPERADMIN_EMAIL')) && filled(env('SUPERADMIN_PASSWORD'))) {
+            $this->call(SuperadminSeeder::class);
+        }
+
+        // 1. Seeder User Tenant Admin (Kepala SPPG demo)
         $this->call(UserSeeder::class);
 
-        // 2. Seeder Unit SPPG (QQCV0LUG) -> ID: 1, User ID: 1
+        // 2. Seeder Unit SPPG (QQCV0LUG) & tautan ke Tenant Admin (bukan Superadmin)
         $this->call(UnitSppgSeeder::class);
 
-        // 3. Seeder Kelompok Penerima Manfaat (18 Sekolah & 4 Posyandu: 19 Aktif + 3 Nonaktif) -> ID: 1..22, Unit SPPG ID: 1
+        // 3. Seeder Kelompok Penerima Manfaat
         $this->call(KelompokPenerimaManfaatSeeder::class);
 
-        // 4. Seeder Rincian Penerima Manfaat (114 Klasifikasi Sub Kategori) -> ID: 1..114, KPM ID: 1..22
+        // 4. Seeder Rincian Penerima Manfaat
         $this->call(RincianPenerimaManfaatSeeder::class);
 
-        // 5. Seeder Periode Operasional SPPG (9 Periode)
+        // 5. Seeder Periode Operasional SPPG
         $this->call(PeriodeSeeder::class);
 
-        // 6. Seeder Supplier Rekanan (11 Supplier)
+        // 6. Seeder Supplier Rekanan
         $this->call(SupplierSeeder::class);
 
-        // 7. Seeder Petugas SPPG (44 Personil Lengkap)
+        // 7. Seeder Petugas SPPG
         $this->call(PetugasSeeder::class);
     }
 }

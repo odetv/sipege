@@ -1,5 +1,8 @@
 <script setup>
 import { Building2, User, Map } from "lucide-vue-next";
+import { usePermissions } from "@/Services/permissions";
+
+const { can } = usePermissions();
 
 defineProps({
     activeTab: {
@@ -17,13 +20,13 @@ function selectTab(tab) {
 </script>
 
 <template>
-    <!-- Navigation Tabs -->
     <div
         role="tablist"
         aria-label="Tab Informasi Dashboard SPPG"
         class="flex items-center justify-start gap-2 border-b border-slate-200 pb-2 overflow-x-auto mb-6"
     >
         <button
+            v-if="can('dashboard', 'tab_overview')"
             type="button"
             role="tab"
             :aria-selected="activeTab === 'overview'"
@@ -40,6 +43,7 @@ function selectTab(tab) {
         </button>
 
         <button
+            v-if="can('dashboard', 'tab_profile')"
             type="button"
             role="tab"
             :aria-selected="activeTab === 'profile'"
@@ -56,6 +60,7 @@ function selectTab(tab) {
         </button>
 
         <button
+            v-if="can('dashboard', 'tab_pengawas_gizi')"
             type="button"
             role="tab"
             :aria-selected="activeTab === 'pengawas_gizi'"
@@ -72,6 +77,7 @@ function selectTab(tab) {
         </button>
 
         <button
+            v-if="can('dashboard', 'tab_pengawas_keuangan')"
             type="button"
             role="tab"
             :aria-selected="activeTab === 'pengawas_keuangan'"
@@ -88,6 +94,7 @@ function selectTab(tab) {
         </button>
 
         <button
+            v-if="can('dashboard', 'tab_maps')"
             type="button"
             role="tab"
             :aria-selected="activeTab === 'maps'"

@@ -82,8 +82,8 @@ class Periode extends Model
      */
     public function getLabelAttribute(): string
     {
-        $mulai   = $this->tanggal_mulai?->format('d M Y') ?? '-';
-        $selesai = $this->tanggal_selesai?->format('d M Y') ?? '-';
+        $mulai   = \App\Support\WitaDateFormatter::date($this->tanggal_mulai, 'd M Y', '-');
+        $selesai = \App\Support\WitaDateFormatter::date($this->tanggal_selesai, 'd M Y', '-');
 
         return "Periode {$this->nomor_periode} ({$mulai} – {$selesai})";
     }

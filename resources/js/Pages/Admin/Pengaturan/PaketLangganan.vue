@@ -3,26 +3,24 @@ import { computed, ref } from "vue";
 import { Head, Link, router, useForm } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import {
-    CreditCard,
     Check,
-    CheckCircle2,
-    Clock,
+    CreditCard,
     Crown,
+    Download,
+    ExternalLink,
     Gift,
     Landmark,
+    Loader2,
     Plus,
     RotateCcw,
     Save,
+    ShieldCheck,
     Sparkles,
     Star,
     Trash2,
-    Users,
-    AlertCircle,
-    ExternalLink,
-    X,
-    Download,
     Upload,
-    Loader2,
+    AlertCircle,
+    X,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -33,6 +31,10 @@ const props = defineProps({
     defaults: {
         type: Object,
         default: () => ({ pakets: {}, rekening: [] }),
+    },
+    packageFeatures: {
+        type: Object,
+        default: () => ({}),
     },
     packageStats: {
         type: Object,
@@ -45,6 +47,8 @@ const props = defineProps({
 });
 
 const packageOrder = ["free", "basic", "standart", "pro"];
+const selectedKode = ref("");
+const previewSiklus = ref("bulanan"); // 'bulanan' | 'tahunan'
 
 function clonePakets(src) {
     const out = {};
@@ -86,10 +90,80 @@ function cloneRekening(list) {
     }));
 }
 
+function clonePackageAccess(featuresProp) {
+    const out = {};
+    for (const kode of packageOrder) {
+        const items = featuresProp?.[kode]?.items || [];
+        const map = {};
+        for (const item of items) {
+            map[item.key] = Boolean(item.included);
+        }
+        out[kode] = map;
+    }
+    return out;
+}
+
 const form = useForm({
     pakets: clonePakets(props.config?.pakets || props.defaults?.pakets),
     rekening: cloneRekening(props.config?.rekening || props.defaults?.rekening),
+    package_access: clonePackageAccess(props.packageFeatures),
 });
+
+const featureCatalog = computed(() => {
+    for (const kode of packageOrder) {
+        const items = props.packageFeatures?.[kode]?.items;
+        if (Array.isArray(items) && items.length > 0) {
+            return items.map((i) => ({ key: i.key, section: i.section, label: i.label }));
+        }
+    }
+    return [];
+});
+
+const groupedFeatureCatalog = computed(() => {
+    const groups = [];
+    const bySection = new Map();
+    for (const item of featureCatalog.value) {
+        if (!bySection.has(item.section)) {
+            const bucket = { section: item.section, items: [] };
+            bySection.set(item.section, bucket);
+            groups.push(bucket);
+        }
+        bySection.get(item.section).items.push(item);
+    }
+    return groups;
+});
+
+function liveMatrixFor(kode) {
+    const map = form.package_access?.[kode] || {};
+    const catalog = featureCatalog.value;
+    const included = [];
+    const excluded = [];
+
+    for (const entry of catalog) {
+        const isInc = Boolean(map[entry.key]);
+        if (isInc) {
+            included.push(entry);
+        } else {
+            excluded.push(entry);
+        }
+    }
+
+    return {
+        included_count: included.length,
+        total_count: catalog.length,
+        included,
+        excluded,
+    };
+}
+
+function setAllPackageFeatures(kode, enabled) {
+    if (!form.package_access?.[kode]) return;
+    for (const item of featureCatalog.value) {
+        form.package_access[kode][item.key] = Boolean(enabled);
+    }
+}
+
+const selectedPaket = computed(() => (selectedKode.value ? form.pakets[selectedKode.value] || null : null));
 
 const showResetModal = ref(false);
 const isResetting = ref(false);
@@ -165,10 +239,12 @@ function submitImportConfig() {
         preserveScroll: true,
         onSuccess: (page) => {
             const updated = page?.props?.config;
+            const updatedFeatures = page?.props?.packageFeatures || props.packageFeatures;
             if (updated) {
                 const freshPakets = clonePakets(updated.pakets);
                 const freshRek = cloneRekening(updated.rekening);
-                form.defaults({ pakets: freshPakets, rekening: freshRek });
+                const freshAccess = clonePackageAccess(updatedFeatures);
+                form.defaults({ pakets: freshPakets, rekening: freshRek, package_access: freshAccess });
                 form.reset();
             }
             isImportModalOpen.value = false;
@@ -180,6 +256,10 @@ function submitImportConfig() {
 
 const activePaidCount = computed(() => {
     return ["basic", "standart", "pro"].filter((k) => Boolean(form.pakets[k]?.is_active)).length;
+});
+
+const activeBankCount = computed(() => {
+    return form.rekening.filter((r) => Boolean(r.is_active)).length;
 });
 
 const hasUnsavedChanges = computed(() => form.isDirty);
@@ -230,17 +310,20 @@ function yearlySavingsInfo(kode) {
     if (diff > 0) {
         return {
             tone: "emerald",
+            diff,
             text: `Hemat ${formatRupiah(diff)} dibanding bayar bulanan 12x`,
         };
     }
     if (diff === 0) {
         return {
             tone: "slate",
+            diff: 0,
             text: "Tarif tahunan sama dengan 12x tarif bulanan",
         };
     }
     return {
         tone: "amber",
+        diff,
         text: `Lebih tinggi ${formatRupiah(Math.abs(diff))} dari 12x tarif bulanan`,
     };
 }
@@ -262,21 +345,6 @@ function togglePackagePopular(kode) {
     }
 }
 
-function addFitur(kode) {
-    const list = form.pakets[kode]?.fitur;
-    if (!list || list.length >= 8) return;
-    list.push("");
-}
-
-function removeFitur(kode, idx) {
-    const list = form.pakets[kode]?.fitur;
-    if (!list || list.length <= 1) {
-        if (list && list.length === 1) list[0] = "";
-        return;
-    }
-    list.splice(idx, 1);
-}
-
 function addRekening() {
     if (form.rekening.length >= 5) return;
     form.rekening.push({
@@ -293,14 +361,39 @@ function removeRekening(idx) {
 }
 
 function submitConfig() {
+    for (const kode of packageOrder) {
+        const mat = liveMatrixFor(kode);
+        const incLabels = mat.included.map((i) => i.label);
+        const excCount = mat.excluded.length;
+        const summary = incLabels.slice(0, 2);
+        if (excCount > 0) {
+            summary.push(`Tidak termasuk ${excCount} fitur (${mat.excluded.slice(0, 3).map((e) => e.label.split(" (")[0]).join(", ")})`);
+        } else if (mat.total_count > 0) {
+            summary.push(`Akses penuh seluruh ${mat.total_count} fitur platform`);
+        }
+        if (summary.length > 0) {
+            form.pakets[kode].fitur = summary;
+        }
+    }
+
     form.put(route("admin.pengaturan.paket-langganan.update"), {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (page) => {
+            const updatedFeatures = page?.props?.packageFeatures || props.packageFeatures;
             form.defaults({
                 pakets: clonePakets(form.pakets),
                 rekening: cloneRekening(form.rekening),
+                package_access: clonePackageAccess(updatedFeatures),
             });
             form.reset();
+        },
+        onError: (errors) => {
+            const firstErrKey = packageOrder.find((k) =>
+                Object.keys(errors || {}).some((ek) => ek.startsWith(`pakets.${k}.`))
+            );
+            if (firstErrKey) {
+                selectedKode.value = firstErrKey;
+            }
         },
     });
 }
@@ -314,10 +407,12 @@ function executeReset() {
             preserveScroll: true,
             onSuccess: (page) => {
                 const updated = page?.props?.config;
+                const updatedFeatures = page?.props?.packageFeatures || props.packageFeatures;
                 if (updated) {
                     const freshPakets = clonePakets(updated.pakets);
                     const freshRek = cloneRekening(updated.rekening);
-                    form.defaults({ pakets: freshPakets, rekening: freshRek });
+                    const freshAccess = clonePackageAccess(updatedFeatures);
+                    form.defaults({ pakets: freshPakets, rekening: freshRek, package_access: freshAccess });
                     form.reset();
                 }
                 showResetModal.value = false;
@@ -335,58 +430,110 @@ function packageIcon(kode) {
     if (kode === "standart") return Star;
     return Crown;
 }
+
+const previewPriceLabel = computed(() => {
+    const p = selectedPaket.value;
+    if (!p) return "Rp 0";
+    if (selectedKode.value === "free") return "Rp 0";
+    return previewSiklus.value === "tahunan"
+        ? formatRupiah(p.harga_tahunan)
+        : formatRupiah(p.harga_bulanan);
+});
+
+const previewCycleSuffix = computed(() => {
+    const p = selectedPaket.value;
+    if (!p) return "";
+    if (selectedKode.value === "free") {
+        const days = Math.max(1, Number(p.trial_days || 3));
+        return `/ ${days} hari uji coba`;
+    }
+    return previewSiklus.value === "tahunan" ? "/ tahun" : "/ bulan";
+});
+
+const selectedLiveMatrix = computed(() => {
+    if (!selectedKode.value) {
+        return { included_count: 0, total_count: 0, included: [], excluded: [] };
+    }
+    return liveMatrixFor(selectedKode.value);
+});
+
+function cardPriceLabel(kode) {
+    const p = form.pakets[kode];
+    if (!p) return "Rp 0";
+    if (kode === "free") return "Rp 0";
+    return previewSiklus.value === "tahunan"
+        ? formatRupiah(p.harga_tahunan)
+        : formatRupiah(p.harga_bulanan);
+}
+
+function cardCycleSuffix(kode) {
+    const p = form.pakets[kode];
+    if (!p) return "";
+    if (kode === "free") {
+        const days = Math.max(1, Number(p.trial_days || 3));
+        return `${days} Hari (Sekali Pakai)`;
+    }
+    return previewSiklus.value === "tahunan" ? "/ tahun" : "/ bulan";
+}
+
+function iconColorClass(kode) {
+    if (kode === "free") return "text-blue-700";
+    if (kode === "standart") return "text-amber-600";
+    if (kode === "pro") return "text-indigo-700";
+    return "text-slate-700";
+}
+
+const fieldErrorsForSelected = computed(() => {
+    if (!selectedKode.value) return [];
+    const errs = form.errors || {};
+    const prefix = `pakets.${selectedKode.value}.`;
+    return Object.entries(errs)
+        .filter(([k]) => k.startsWith(prefix))
+        .map(([, msg]) => msg);
+});
 </script>
 
 <template>
-    <AppLayout title="Paket Langganan - Admin Pengaturan SIPEGE">
-        <Head title="Paket Langganan - Admin Pengaturan SIPEGE" />
+    <AppLayout title="Paket Langganan">
+        <Head title="Paket Langganan - SIPEGE" />
 
-        <form @submit.prevent="submitConfig" class="space-y-5 pb-14">
-            <!-- Header Card -->
-            <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                <div class="flex items-start gap-3">
-                    <div class="p-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
-                        <CreditCard class="h-5 w-5 sm:h-6 sm:w-6" />
+        <form @submit.prevent="submitConfig" class="space-y-6 pb-16">
+            <!-- Header Bar -->
+            <div class="p-4 sm:p-5 rounded-xl bg-white border border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
+                            Paket Langganan
+                        </h1>
+                        <span
+                            v-if="hasUnsavedChanges"
+                            class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-300"
+                        >
+                            Belum disimpan
+                        </span>
                     </div>
-                    <div>
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-                                Pengaturan Paket Langganan
-                            </h1>
-                            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                Admin Panel
-                            </span>
-                            <span
-                                v-if="hasUnsavedChanges"
-                                class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
-                            >
-                                Perubahan belum disimpan
-                            </span>
-                        </div>
-                        <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                            Kelola nama paket, tarif bulanan/tahunan, durasi Free Trial, daftar fitur, dan rekening transfer tujuan yang tampil kepada pengguna.
-                        </p>
-                        <p v-if="config?.updated_at" class="text-[11px] text-slate-600 mt-1 font-medium">
-                            Terakhir diperbarui: <span class="text-slate-800 font-semibold">{{ config.updated_at }}</span>
-                        </p>
-                    </div>
+                    <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                        Atur tarif bulanan dan tahunan, durasi uji coba gratis, daftar fitur layanan, serta rekening transfer tujuan pengguna.
+                        <span v-if="config?.updated_at" class="text-slate-700 font-medium">
+                            &bull; Diperbarui {{ config.updated_at }}
+                        </span>
+                    </p>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 shrink-0">
                     <Link
                         :href="route('admin.pengguna.index')"
-                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                        class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
                     >
-                        <Users class="w-3.5 h-3.5 text-slate-600" />
-                        <span>Daftar Pengguna</span>
+                        <span>Kelola Pengguna</span>
+                        <ExternalLink class="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
                     </Link>
 
                     <a
                         :href="route('admin.pengaturan.paket-langganan.export')"
-                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
-                        title="Unduh konfigurasi paket langganan & rekening sebagai file JSON"
+                        class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
                     >
-                        <Download class="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                        <Download class="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
                         <span>Ekspor JSON</span>
                     </a>
 
@@ -394,10 +541,9 @@ function packageIcon(kode) {
                         type="button"
                         @click="openImportModal"
                         :disabled="form.processing"
-                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-900 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-600"
-                        title="Impor konfigurasi paket langganan & rekening dari file JSON"
+                        class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
                     >
-                        <Upload class="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                        <Upload class="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
                         <span>Impor JSON</span>
                     </button>
 
@@ -405,382 +551,725 @@ function packageIcon(kode) {
                         type="button"
                         @click="showResetModal = true"
                         :disabled="form.processing"
-                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-600"
+                        class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
                     >
-                        <RotateCcw class="w-3.5 h-3.5 text-slate-600" />
-                        <span>Reset Bawaan</span>
+                        <RotateCcw class="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
+                        <span>Reset</span>
                     </button>
 
                     <button
                         type="submit"
                         :disabled="form.processing"
-                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-600"
+                        class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                     >
-                        <Save class="w-3.5 h-3.5" />
+                        <Loader2 v-if="form.processing" class="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        <Save v-else class="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{{ form.processing ? "Menyimpan..." : "Simpan Pengaturan" }}</span>
                     </button>
                 </div>
             </div>
 
-            <!-- Ringkasan Langganan Pengguna (4 Cards) -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
-                    <div class="p-2.5 rounded-lg bg-blue-50 text-blue-700 shrink-0">
-                        <Users class="h-5 w-5" />
-                    </div>
-                    <div class="min-w-0">
-                        <p class="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">Total Pengguna</p>
-                        <p class="text-xl font-bold text-slate-900 tabular-nums">{{ summaryStats.total_pengguna || 0 }}</p>
-                    </div>
+            <!-- Strip Metrik Terpadu (1 kontainer rata dengan pemisah) -->
+            <div class="bg-white rounded-xl border border-slate-200 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+                <div class="p-4">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Pengguna</p>
+                    <p class="text-xl font-extrabold text-slate-900 mt-1 tabular-nums">{{ summaryStats.total_pengguna || 0 }}</p>
                 </div>
 
-                <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
-                    <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-700 shrink-0">
-                        <CheckCircle2 class="h-5 w-5" />
-                    </div>
-                    <div class="min-w-0">
-                        <p class="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">Langganan Aktif</p>
-                        <p class="text-xl font-bold text-emerald-800 tabular-nums">{{ summaryStats.total_berlangganan_aktif || 0 }}</p>
-                    </div>
+                <div class="p-4">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Langganan Aktif</p>
+                    <p class="text-xl font-extrabold text-emerald-700 mt-1 tabular-nums">{{ summaryStats.total_berlangganan_aktif || 0 }}</p>
                 </div>
 
                 <Link
                     :href="route('admin.pengguna.index', { status_pembayaran: 'menunggu_pembayaran' })"
-                    class="p-4 rounded-xl bg-white border border-slate-200 hover:border-amber-300 shadow-2xs flex items-center gap-3 transition-colors cursor-pointer group"
+                    class="p-4 hover:bg-amber-50/50 transition-colors flex items-center justify-between gap-2 group"
                 >
-                    <div class="p-2.5 rounded-lg bg-amber-50 text-amber-800 shrink-0">
-                        <Clock class="h-5 w-5" />
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-[11px] font-semibold text-slate-600 uppercase tracking-wider flex items-center gap-1">
-                            <span>Menunggu Tinjauan</span>
-                            <ExternalLink class="w-3 h-3 text-slate-500 group-hover:text-amber-800" />
+                    <div>
+                        <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider group-hover:text-amber-900">
+                            Menunggu Tinjauan
                         </p>
-                        <p class="text-xl font-bold text-amber-900 tabular-nums">{{ summaryStats.menunggu_persetujuan || 0 }}</p>
+                        <p class="text-xl font-extrabold text-amber-800 mt-1 tabular-nums">{{ summaryStats.menunggu_persetujuan || 0 }}</p>
                     </div>
+                    <ExternalLink class="w-4 h-4 text-slate-400 group-hover:text-amber-700 shrink-0" aria-hidden="true" />
                 </Link>
 
-                <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3">
-                    <div class="p-2.5 rounded-lg bg-slate-100 text-slate-700 shrink-0">
-                        <CreditCard class="h-5 w-5" />
-                    </div>
-                    <div class="min-w-0">
-                        <p class="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">Tarif Lunas Tercatat</p>
-                        <p class="text-base sm:text-lg font-bold text-slate-900 tabular-nums truncate">
-                            {{ formatRupiah(summaryStats.total_nominal_tercatat || 0) }}
-                        </p>
-                    </div>
+                <div class="p-4">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Tarif Lunas Tercatat</p>
+                    <p class="text-lg font-extrabold text-slate-900 mt-1 tabular-nums truncate">
+                        {{ formatRupiah(summaryStats.total_nominal_tercatat || 0) }}
+                    </p>
                 </div>
             </div>
 
-            <!-- Editor 4 Paket Langganan -->
-            <div class="space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2 px-1">
-                    <div>
-                        <h2 class="text-sm sm:text-base font-bold text-slate-900">
-                            Konfigurasi Pilihan Paket
-                        </h2>
-                        <p class="text-xs text-slate-600">
-                            Perubahan tarif, deskripsi, dan status paket langsung berlaku pada halaman pilih paket pengguna dan panel pengguna admin.
-                        </p>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                    <section
+            <!-- Pemilih Paket Interaktif + Workspace Split (Editor + Pratinjau Real-Time) -->
+            <div class="space-y-4">
+                <!-- Selector 4 Paket -->
+                <div
+                    role="tablist"
+                    aria-label="Pilih paket langganan untuk diatur"
+                    class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"
+                >
+                    <button
                         v-for="kode in packageOrder"
-                        :key="kode"
+                        :key="`tab-${kode}`"
+                        type="button"
+                        role="tab"
+                        :aria-selected="selectedKode === kode"
+                        @click="selectedKode = selectedKode === kode ? '' : kode"
                         :class="[
-                            'rounded-2xl bg-white border shadow-2xs overflow-hidden flex flex-col',
-                            form.pakets[kode].is_active ? 'border-slate-200' : 'border-slate-200 bg-slate-50/60 opacity-90',
+                            'text-left p-3.5 rounded-xl border transition-colors cursor-pointer flex flex-col justify-between gap-2 min-h-[94px]',
+                            selectedKode === kode
+                                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                                : 'bg-white text-slate-900 border-slate-200 hover:border-slate-300 hover:bg-slate-50/70',
                         ]"
                     >
-                        <!-- Header Paket -->
-                        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                <div
-                                    :class="[
-                                        'p-2 rounded-lg border shrink-0',
-                                        kode === 'free'
-                                            ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                            : kode === 'pro'
-                                              ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                              : 'bg-white text-slate-800 border-slate-200',
-                                    ]"
-                                >
-                                    <component :is="packageIcon(kode)" class="w-4 h-4" />
+                        <div class="flex items-center justify-between gap-2 w-full">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <component
+                                    :is="packageIcon(kode)"
+                                    class="w-4 h-4 shrink-0"
+                                    :class="selectedKode === kode ? 'text-blue-300' : 'text-slate-600'"
+                                    aria-hidden="true"
+                                />
+                                <span class="font-bold text-xs sm:text-sm truncate">
+                                    {{ form.pakets[kode].nama || kode.toUpperCase() }}
+                                </span>
+                            </div>
+                            <span
+                                class="w-2 h-2 rounded-full shrink-0"
+                                :class="form.pakets[kode].is_active ? 'bg-emerald-400' : 'bg-slate-400'"
+                                :title="form.pakets[kode].is_active ? 'Ditampilkan' : 'Disembunyikan'"
+                            ></span>
+                        </div>
+
+                        <div class="flex items-baseline justify-between gap-2 w-full">
+                            <span
+                                class="text-sm font-extrabold tabular-nums truncate"
+                                :class="selectedKode === kode ? 'text-white' : 'text-slate-900'"
+                            >
+                                {{ kode === "free" ? `Trial ${form.pakets.free.trial_days || 3} Hari` : formatRupiah(form.pakets[kode].harga_bulanan) }}
+                            </span>
+                            <span
+                                class="text-[11px] font-medium shrink-0 tabular-nums"
+                                :class="selectedKode === kode ? 'text-slate-300' : 'text-slate-500'"
+                            >
+                                {{ packageStats[kode]?.lunas_aktif || 0 }}/{{ packageStats[kode]?.total || 0 }} akun
+                            </span>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                            <span
+                                class="px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums"
+                                :class="selectedKode === kode ? 'bg-emerald-500/20 text-emerald-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'"
+                            >
+                                {{ liveMatrixFor(kode).included_count }}/{{ liveMatrixFor(kode).total_count }} Fitur
+                            </span>
+                            <span
+                                v-if="form.pakets[kode].is_popular"
+                                class="px-1.5 py-0.5 rounded text-[10px] font-bold"
+                                :class="selectedKode === kode ? 'bg-amber-400/20 text-amber-200' : 'bg-amber-50 text-amber-800 border border-amber-200'"
+                            >
+                                Rekomendasi
+                            </span>
+                            <span
+                                v-if="!form.pakets[kode].is_active"
+                                class="px-1.5 py-0.5 rounded text-[10px] font-semibold"
+                                :class="selectedKode === kode ? 'bg-white/15 text-slate-200' : 'bg-slate-100 text-slate-600'"
+                            >
+                                Tersembunyi
+                            </span>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Split Editor (Kiri) + Pratinjau Kartu Pelanggan (Kanan) -->
+                <div v-if="selectedPaket" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    <!-- Kolom Kiri: Form Editor Paket Terpilih -->
+                    <section class="lg:col-span-7 rounded-xl bg-white border border-slate-200 overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <h2 class="text-sm sm:text-base font-bold text-slate-900">
+                                        Ubah {{ selectedPaket.nama || selectedKode.toUpperCase() }}
+                                    </h2>
+                                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-bold uppercase">
+                                        {{ selectedKode }}
+                                    </span>
                                 </div>
-                                <div class="min-w-0">
-                                    <div class="flex items-center gap-2 flex-wrap">
-                                        <span class="font-bold text-sm text-slate-900">{{ form.pakets[kode].nama || kode.toUpperCase() }}</span>
-                                        <span class="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold uppercase bg-slate-200 text-slate-800">
-                                            {{ kode }}
-                                        </span>
-                                    </div>
-                                    <div class="flex items-center gap-2 text-[11px] text-slate-600 mt-0.5">
-                                        <span>
-                                            <strong class="text-slate-800 tabular-nums">{{ packageStats[kode]?.total || 0 }}</strong> pengguna
-                                            (<strong class="text-emerald-800 tabular-nums">{{ packageStats[kode]?.lunas_aktif || 0 }}</strong> aktif)
-                                        </span>
-                                        <Link
-                                            :href="route('admin.pengguna.index', { paket: kode })"
-                                            class="font-semibold text-blue-600 hover:underline inline-flex items-center gap-0.5"
-                                        >
-                                            <span>Lihat</span>
-                                            <ExternalLink class="w-3 h-3" />
-                                        </Link>
-                                    </div>
-                                </div>
+                                <p class="text-xs text-slate-600 mt-0.5">
+                                    <strong class="text-slate-800 tabular-nums">{{ packageStats[selectedKode]?.total || 0 }}</strong> pengguna terdaftar pada paket ini &bull;
+                                    <Link
+                                        :href="route('admin.pengguna.index', { paket: selectedKode })"
+                                        class="text-blue-600 font-semibold hover:underline"
+                                    >
+                                        Lihat daftar pengguna
+                                    </Link>
+                                </p>
                             </div>
 
-                            <!-- Controls Status & Popular -->
-                            <div class="flex items-center gap-1.5">
+                            <div class="flex items-center gap-2">
                                 <button
-                                    v-if="kode !== 'free'"
+                                    v-if="selectedKode !== 'free'"
                                     type="button"
-                                    @click="togglePackagePopular(kode)"
-                                    :aria-pressed="form.pakets[kode].is_popular"
+                                    @click="togglePackagePopular(selectedKode)"
+                                    :aria-pressed="selectedPaket.is_popular"
                                     :class="[
-                                        'px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
-                                        form.pakets[kode].is_popular
+                                        'min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer',
+                                        selectedPaket.is_popular
                                             ? 'bg-amber-50 border-amber-300 text-amber-900'
-                                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100',
+                                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50',
                                     ]"
-                                    title="Tandai sebagai paket rekomendasi utama"
                                 >
-                                    <Sparkles class="w-3 h-3" />
-                                    <span>{{ form.pakets[kode].is_popular ? "Rekomendasi" : "Standar" }}</span>
+                                    <Sparkles class="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>{{ selectedPaket.is_popular ? "Rekomendasi" : "Jadikan Rekomendasi" }}</span>
                                 </button>
 
                                 <button
                                     type="button"
-                                    @click="togglePackageActive(kode)"
-                                    :disabled="kode !== 'free' && form.pakets[kode].is_active && activePaidCount <= 1"
-                                    :aria-pressed="form.pakets[kode].is_active"
+                                    @click="togglePackageActive(selectedKode)"
+                                    :disabled="selectedKode !== 'free' && selectedPaket.is_active && activePaidCount <= 1"
+                                    :aria-pressed="selectedPaket.is_active"
                                     :class="[
-                                        'px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition-colors focus-visible:outline-2 focus-visible:outline-blue-600',
-                                        kode !== 'free' && form.pakets[kode].is_active && activePaidCount <= 1
-                                            ? 'bg-emerald-50 border-emerald-300 text-emerald-900 cursor-not-allowed opacity-80'
-                                            : form.pakets[kode].is_active
+                                        'min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors',
+                                        selectedKode !== 'free' && selectedPaket.is_active && activePaidCount <= 1
+                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900 cursor-not-allowed opacity-75'
+                                            : selectedPaket.is_active
                                               ? 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100 cursor-pointer'
-                                              : 'bg-slate-200 border-slate-300 text-slate-800 hover:bg-slate-300 cursor-pointer',
+                                              : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200 cursor-pointer',
                                     ]"
-                                    :title="
-                                        kode !== 'free' && form.pakets[kode].is_active && activePaidCount <= 1
-                                            ? 'Minimal 1 paket berbayar harus tetap aktif'
-                                            : 'Aktifkan atau sembunyikan paket ini dari pengguna'
-                                    "
                                 >
-                                    <Check v-if="form.pakets[kode].is_active" class="w-3 h-3" />
-                                    <span>{{ form.pakets[kode].is_active ? "Ditampilkan" : "Disembunyikan" }}</span>
+                                    <Check v-if="selectedPaket.is_active" class="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>{{ selectedPaket.is_active ? "Ditampilkan" : "Disembunyikan" }}</span>
                                 </button>
                             </div>
                         </div>
 
-                        <!-- Form Body Paket -->
-                        <div class="p-4 sm:p-5 space-y-4 text-xs flex-1">
-                            <!-- Nama & Badge -->
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div class="space-y-1">
-                                    <label :for="`pkg-nama-${kode}`" class="block font-bold text-slate-800">
-                                        Nama Paket <span class="text-rose-700">*</span>
+                        <div class="p-5 space-y-5 text-xs">
+                            <div
+                                v-if="fieldErrorsForSelected.length > 0"
+                                class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 space-y-0.5"
+                            >
+                                <p v-for="(errMsg, idx) in fieldErrorsForSelected" :key="idx" class="font-medium">
+                                    {{ errMsg }}
+                                </p>
+                            </div>
+
+                            <!-- Nama & Label Ringkas -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div class="space-y-1.5">
+                                    <label :for="`pkg-nama-${selectedKode}`" class="block font-semibold text-slate-800">
+                                        Nama Paket <span class="text-rose-600">*</span>
                                     </label>
                                     <input
-                                        :id="`pkg-nama-${kode}`"
-                                        v-model="form.pakets[kode].nama"
+                                        :id="`pkg-nama-${selectedKode}`"
+                                        v-model="selectedPaket.nama"
                                         type="text"
                                         maxlength="60"
-                                        class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-semibold focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                        class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-slate-900 font-semibold focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                                     />
-                                    <p v-if="form.errors[`pakets.${kode}.nama`]" class="text-[11px] text-rose-700 font-semibold">
-                                        {{ form.errors[`pakets.${kode}.nama`] }}
-                                    </p>
                                 </div>
 
-                                <div class="space-y-1">
+                                <div class="space-y-1.5">
                                     <div class="flex items-center justify-between gap-2">
-                                        <label :for="`pkg-badge-${kode}`" class="block font-bold text-slate-800">
+                                        <label :for="`pkg-badge-${selectedKode}`" class="block font-semibold text-slate-800">
                                             Label Tarif Ringkas
                                         </label>
                                         <button
                                             type="button"
-                                            @click="autoFillBadge(kode)"
+                                            @click="autoFillBadge(selectedKode)"
                                             class="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
                                         >
                                             Isi Otomatis
                                         </button>
                                     </div>
                                     <input
-                                        :id="`pkg-badge-${kode}`"
-                                        v-model="form.pakets[kode].badge"
+                                        :id="`pkg-badge-${selectedKode}`"
+                                        v-model="selectedPaket.badge"
                                         type="text"
                                         maxlength="40"
-                                        :placeholder="formatCompactBadge(kode)"
-                                        class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-medium focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                        :placeholder="formatCompactBadge(selectedKode)"
+                                        class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-slate-900 font-medium focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                                     />
                                 </div>
                             </div>
 
-                            <!-- Durasi Trial (Free) atau Tarif Bulanan & Tahunan -->
-                            <div v-if="kode === 'free'" class="space-y-1.5">
-                                <label :for="`pkg-trial-days`" class="block font-bold text-slate-800">
-                                    Durasi Uji Coba Gratis (Hari) <span class="text-rose-700">*</span>
+                            <!-- Durasi Free Trial atau Harga Bulanan/Tahunan -->
+                            <div v-if="selectedKode === 'free'" class="space-y-1.5">
+                                <label for="pkg-trial-days" class="block font-semibold text-slate-800">
+                                    Durasi Uji Coba Gratis (Hari) <span class="text-rose-600">*</span>
                                 </label>
-                                <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                                    <div class="flex items-center gap-2">
-                                        <input
-                                            id="pkg-trial-days"
-                                            v-model.number="form.pakets.free.trial_days"
-                                            type="number"
-                                            min="1"
-                                            max="30"
-                                            class="w-28 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold tabular-nums focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
-                                        />
-                                        <span class="font-semibold text-slate-700">Hari Operasional</span>
-                                    </div>
-                                    <span class="text-[11px] text-slate-600">
-                                        Tarif Rp 0 &bull; Terbatas 1 kali klaim per akun dengan persetujuan Admin
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <input
+                                        id="pkg-trial-days"
+                                        v-model.number="selectedPaket.trial_days"
+                                        type="number"
+                                        min="1"
+                                        max="30"
+                                        class="w-28 h-10 px-3 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold tabular-nums focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                                    />
+                                    <span class="font-semibold text-slate-700">Hari Operasional</span>
+                                    <span class="text-[11px] text-slate-500">
+                                        Rp 0, terbatas 1x klaim per akun dengan persetujuan Superadmin.
                                     </span>
                                 </div>
-                                <p v-if="form.errors['pakets.free.trial_days']" class="text-[11px] text-rose-700 font-semibold">
-                                    {{ form.errors["pakets.free.trial_days"] }}
-                                </p>
                             </div>
 
-                            <div v-else class="space-y-2">
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div class="space-y-1">
-                                        <label :for="`pkg-bulanan-${kode}`" class="block font-bold text-slate-800">
-                                            Tarif Bulanan (Rp) <span class="text-rose-700">*</span>
+                            <div v-else class="space-y-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div class="space-y-1.5">
+                                        <label :for="`pkg-bulanan-${selectedKode}`" class="block font-semibold text-slate-800">
+                                            Tarif Bulanan (Rp) <span class="text-rose-600">*</span>
                                         </label>
                                         <input
-                                            :id="`pkg-bulanan-${kode}`"
-                                            v-model.number="form.pakets[kode].harga_bulanan"
+                                            :id="`pkg-bulanan-${selectedKode}`"
+                                            v-model.number="selectedPaket.harga_bulanan"
                                             type="number"
                                             min="0"
                                             step="1000"
-                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold tabular-nums focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                            class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold tabular-nums focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                                         />
                                         <p class="text-[11px] text-slate-600 tabular-nums">
-                                            Tampil: <strong>{{ formatRupiah(form.pakets[kode].harga_bulanan) }}</strong> / bulan
+                                            Tampil: <strong>{{ formatRupiah(selectedPaket.harga_bulanan) }}</strong> / bulan
                                         </p>
                                     </div>
 
-                                    <div class="space-y-1">
+                                    <div class="space-y-1.5">
                                         <div class="flex items-center justify-between gap-2">
-                                            <label :for="`pkg-tahunan-${kode}`" class="block font-bold text-slate-800">
-                                                Tarif Tahunan (Rp) <span class="text-rose-700">*</span>
+                                            <label :for="`pkg-tahunan-${selectedKode}`" class="block font-semibold text-slate-800">
+                                                Tarif Tahunan (Rp) <span class="text-rose-600">*</span>
                                             </label>
                                             <button
                                                 type="button"
-                                                @click="setTenMonthsYearly(kode)"
+                                                @click="setTenMonthsYearly(selectedKode)"
                                                 class="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
-                                                title="Atur harga tahunan sama dengan 10 bulan (hemat 2 bulan)"
                                             >
                                                 Set 10x Bulanan
                                             </button>
                                         </div>
                                         <input
-                                            :id="`pkg-tahunan-${kode}`"
-                                            v-model.number="form.pakets[kode].harga_tahunan"
+                                            :id="`pkg-tahunan-${selectedKode}`"
+                                            v-model.number="selectedPaket.harga_tahunan"
                                             type="number"
                                             min="0"
                                             step="1000"
-                                            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold tabular-nums focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                            class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold tabular-nums focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                                         />
                                         <p class="text-[11px] text-slate-600 tabular-nums">
-                                            Tampil: <strong>{{ formatRupiah(form.pakets[kode].harga_tahunan) }}</strong> / tahun
+                                            Tampil: <strong>{{ formatRupiah(selectedPaket.harga_tahunan) }}</strong> / tahun
                                         </p>
                                     </div>
                                 </div>
 
                                 <div
-                                    v-if="yearlySavingsInfo(kode)"
+                                    v-if="yearlySavingsInfo(selectedKode)"
                                     :class="[
-                                        'px-3 py-1.5 rounded-lg border text-[11px] font-semibold',
-                                        yearlySavingsInfo(kode).tone === 'emerald'
+                                        'px-3 py-2 rounded-lg border text-[11px] font-semibold',
+                                        yearlySavingsInfo(selectedKode).tone === 'emerald'
                                             ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                                            : yearlySavingsInfo(kode).tone === 'amber'
+                                            : yearlySavingsInfo(selectedKode).tone === 'amber'
                                               ? 'bg-amber-50 border-amber-200 text-amber-900'
                                               : 'bg-slate-50 border-slate-200 text-slate-700',
                                     ]"
                                 >
-                                    {{ yearlySavingsInfo(kode).text }}
+                                    {{ yearlySavingsInfo(selectedKode).text }}
                                 </div>
                             </div>
 
                             <!-- Deskripsi Paket -->
-                            <div class="space-y-1">
-                                <label :for="`pkg-ket-${kode}`" class="block font-bold text-slate-800">
-                                    Deskripsi Singkat Paket <span class="text-rose-700">*</span>
+                            <div class="space-y-1.5">
+                                <label :for="`pkg-ket-${selectedKode}`" class="block font-semibold text-slate-800">
+                                    Deskripsi Singkat Paket <span class="text-rose-600">*</span>
                                 </label>
                                 <textarea
-                                    :id="`pkg-ket-${kode}`"
-                                    v-model="form.pakets[kode].keterangan"
+                                    :id="`pkg-ket-${selectedKode}`"
+                                    v-model="selectedPaket.keterangan"
                                     rows="2"
                                     maxlength="300"
-                                    class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                    class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                                 ></textarea>
                             </div>
 
-                            <!-- Daftar Fitur Paket -->
-                            <div class="space-y-2 pt-1 border-t border-slate-100">
-                                <div class="flex items-center justify-between gap-2">
-                                    <span class="font-bold text-slate-800">Daftar Fitur Layanan (Maks. 8 Poin)</span>
-                                    <button
-                                        v-if="form.pakets[kode].fitur.length < 8"
-                                        type="button"
-                                        @click="addFitur(kode)"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:text-blue-700 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                                    >
-                                        <Plus class="w-3 h-3" />
-                                        <span>Tambah Poin</span>
-                                    </button>
-                                </div>
+                            <!-- Checklist Akses Fitur Paket (Sinkron dengan Hak Akses & Kartu Pengguna) -->
+                            <div class="space-y-3 pt-3 border-t border-slate-200">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <div class="flex items-center gap-2">
+                                            <span class="font-bold text-slate-900 text-xs">
+                                                Akses Fitur Pada Paket Ini
+                                            </span>
+                                            <span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10.5px] font-bold tabular-nums">
+                                                {{ selectedLiveMatrix.included_count }}/{{ selectedLiveMatrix.total_count }} Fitur Aktif
+                                            </span>
+                                        </div>
+                                        <p class="text-[11px] text-slate-600 mt-0.5">
+                                            Perubahan langsung memperbarui kartu pilihan paket pengguna dan aturan paket pada Hak Akses.
+                                        </p>
+                                    </div>
 
-                                <div class="space-y-1.5">
-                                    <div
-                                        v-for="(_, fIdx) in form.pakets[kode].fitur"
-                                        :key="fIdx"
-                                        class="flex items-center gap-1.5"
-                                    >
-                                        <input
-                                            v-model="form.pakets[kode].fitur[fIdx]"
-                                            type="text"
-                                            maxlength="140"
-                                            placeholder="Contoh: Akses Dashboard & Work Order Harian"
-                                            class="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-slate-800 text-xs focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
-                                        />
+                                    <div class="flex items-center gap-2">
                                         <button
                                             type="button"
-                                            @click="removeFitur(kode, fIdx)"
-                                            aria-label="Hapus poin fitur"
-                                            class="h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-300 text-slate-600 hover:text-rose-700 flex items-center justify-center shrink-0 cursor-pointer"
-                                            title="Hapus poin fitur"
+                                            @click="setAllPackageFeatures(selectedKode, true)"
+                                            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
                                         >
-                                            <Trash2 class="w-3.5 h-3.5" />
+                                            Aktifkan Semua
                                         </button>
+                                        <Link
+                                            :href="route('admin.pengaturan.hak-akses.index')"
+                                            class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline"
+                                        >
+                                            <ShieldCheck class="w-3.5 h-3.5" aria-hidden="true" />
+                                            <span>Detail Role & Jabatan</span>
+                                        </Link>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-3">
+                                    <div
+                                        v-for="group in groupedFeatureCatalog"
+                                        :key="`${selectedKode}-grp-${group.section}`"
+                                        class="rounded-xl border border-slate-200 overflow-hidden"
+                                    >
+                                        <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                                                {{ group.section }}
+                                            </span>
+                                            <span class="text-[10.5px] text-slate-500 font-medium tabular-nums">
+                                                {{ group.items.filter((i) => form.package_access?.[selectedKode]?.[i.key]).length }}/{{ group.items.length }} aktif
+                                            </span>
+                                        </div>
+
+                                        <div class="divide-y divide-slate-100">
+                                            <label
+                                                v-for="feat in group.items"
+                                                :key="`${selectedKode}-feat-${feat.key}`"
+                                                class="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/80 transition-colors"
+                                            >
+                                                <div class="flex items-start gap-2.5 min-w-0">
+                                                    <input
+                                                        v-model="form.package_access[selectedKode][feat.key]"
+                                                        type="checkbox"
+                                                        class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600/20 cursor-pointer shrink-0"
+                                                    />
+                                                    <span
+                                                        class="text-xs leading-snug"
+                                                        :class="form.package_access?.[selectedKode]?.[feat.key] ? 'font-semibold text-slate-900' : 'text-slate-500'"
+                                                    >
+                                                        {{ feat.label }}
+                                                    </span>
+                                                </div>
+                                                <span
+                                                    class="px-2 py-0.5 rounded text-[10px] font-bold shrink-0"
+                                                    :class="
+                                                        form.package_access?.[selectedKode]?.[feat.key]
+                                                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                                            : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                                    "
+                                                >
+                                                    {{ form.package_access?.[selectedKode]?.[feat.key] ? "Didapat" : "Tidak Termasuk" }}
+                                                </span>
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </section>
+
+                    <!-- Kolom Kanan: Pratinjau Langsung Kartu Pelanggan (Identik dengan Auth/PaketLangganan.vue) -->
+                    <aside class="lg:col-span-5 lg:sticky lg:top-4 space-y-3">
+                        <div class="rounded-xl bg-white border border-slate-200 p-4 sm:p-5 space-y-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                                <div>
+                                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                        Pratinjau Kartu Pengguna
+                                    </p>
+                                    <p class="text-xs text-slate-600 mt-0.5">
+                                        Identik dengan tampilan pilihan paket pengguna
+                                    </p>
+                                </div>
+
+                                <div class="flex items-center gap-2">
+                                    <div
+                                        v-if="selectedKode !== 'free'"
+                                        class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold"
+                                    >
+                                        <button
+                                            type="button"
+                                            @click="previewSiklus = 'bulanan'"
+                                            :class="[
+                                                'px-2.5 py-1 rounded-md transition-colors cursor-pointer',
+                                                previewSiklus === 'bulanan' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
+                                            ]"
+                                        >
+                                            Bulanan
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="previewSiklus = 'tahunan'"
+                                            :class="[
+                                                'px-2.5 py-1 rounded-md transition-colors cursor-pointer',
+                                                previewSiklus === 'tahunan' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
+                                            ]"
+                                        >
+                                            Tahunan
+                                        </button>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        @click="selectedKode = ''"
+                                        class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                                    >
+                                        Lihat 4 Kartu
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Simulated Customer Plan Card (Identik dengan Auth/PaketLangganan.vue) -->
+                            <div
+                                :class="[
+                                    'rounded-xl border-2 p-4 flex flex-col justify-between transition-colors',
+                                    !selectedPaket.is_active
+                                        ? 'border-dashed border-slate-300 bg-slate-50 opacity-75'
+                                        : 'border-blue-600 bg-blue-50/20',
+                                ]"
+                            >
+                                <div class="space-y-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div class="flex items-center gap-2 min-w-0">
+                                            <component :is="packageIcon(selectedKode)" :class="['w-4 h-4 shrink-0', iconColorClass(selectedKode)]" aria-hidden="true" />
+                                            <span class="font-extrabold text-slate-900 text-base truncate">
+                                                {{ (selectedPaket.nama || selectedKode).replace(/^Paket\s+/i, "") }}
+                                            </span>
+                                        </div>
+                                        <span v-if="!selectedPaket.is_active" class="px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 text-[11px] font-bold shrink-0">
+                                            Disembunyikan
+                                        </span>
+                                        <span v-else-if="selectedKode === 'free'" class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold shrink-0">
+                                            Trial
+                                        </span>
+                                        <span v-else-if="selectedPaket.is_popular" class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold shrink-0">
+                                            Rekomendasi
+                                        </span>
+                                    </div>
+
+                                    <p class="text-xs text-slate-600 leading-relaxed">
+                                        {{ selectedPaket.keterangan || "Belum ada deskripsi paket." }}
+                                    </p>
+
+                                    <div class="text-xl font-black text-slate-900 tabular-nums">
+                                        {{ previewPriceLabel }}
+                                        <span
+                                            :class="selectedKode === 'free' ? 'text-xs font-semibold text-blue-800 block mt-0.5' : 'text-xs font-normal text-slate-600'"
+                                        >
+                                            {{ previewCycleSuffix }}
+                                        </span>
+                                    </div>
+
+                                    <p
+                                        v-if="selectedKode !== 'free' && previewSiklus === 'tahunan' && yearlySavingsInfo(selectedKode)?.diff > 0"
+                                        class="text-[11px] font-bold text-emerald-700"
+                                    >
+                                        {{ yearlySavingsInfo(selectedKode).text }}
+                                    </p>
+
+                                    <div class="pt-3 border-t border-slate-200/80 space-y-2.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-[11px] font-bold uppercase tracking-wide text-slate-700">Fitur Didapat</span>
+                                            <span class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold tabular-nums">
+                                                {{ selectedLiveMatrix.included_count }}/{{ selectedLiveMatrix.total_count }} Fitur
+                                            </span>
+                                        </div>
+
+                                        <ul class="space-y-1.5">
+                                            <li
+                                                v-for="item in selectedLiveMatrix.included"
+                                                :key="`prev-inc-${item.key}`"
+                                                class="flex items-start gap-1.5 text-[11.5px] text-slate-800 leading-snug"
+                                            >
+                                                <Check class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5 stroke-[2.5]" aria-hidden="true" />
+                                                <span>{{ item.label }}</span>
+                                            </li>
+                                            <li v-if="selectedLiveMatrix.included.length === 0" class="text-[11px] text-slate-500 italic">
+                                                Belum ada fitur yang diaktifkan.
+                                            </li>
+                                        </ul>
+
+                                        <div v-if="selectedLiveMatrix.excluded.length > 0" class="pt-2 border-t border-dashed border-slate-200 space-y-1.5">
+                                            <span class="block text-[10.5px] font-bold uppercase tracking-wide text-slate-500">
+                                                Tidak Termasuk ({{ selectedLiveMatrix.excluded.length }})
+                                            </span>
+                                            <ul class="space-y-1">
+                                                <li
+                                                    v-for="item in selectedLiveMatrix.excluded"
+                                                    :key="`prev-exc-${item.key}`"
+                                                    class="flex items-start gap-1.5 text-[11px] text-slate-500 leading-snug"
+                                                >
+                                                    <X class="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" aria-hidden="true" />
+                                                    <span>{{ item.label }}</span>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                                    <span class="font-bold text-blue-700">
+                                        {{ !selectedPaket.is_active ? "Paket Disembunyikan" : `Pilih ${(selectedPaket.nama || selectedKode).replace(/^Paket\s+/i, "")}` }}
+                                    </span>
+                                    <Check v-if="selectedPaket.is_active" class="w-4 h-4 text-blue-700 stroke-[3]" aria-hidden="true" />
+                                </div>
+                            </div>
+                        </div>
+                    </aside>
+                </div>
+
+                <!-- Kondisi Awal: Tampilan 4 Kartu Paket Identik Pengguna (Klik Kartu untuk Mengatur) -->
+                <div v-else class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 px-1">
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">
+                                Perbandingan Tampilan Kartu Paket Pengguna
+                            </h2>
+                            <p class="text-xs text-slate-600">
+                                Klik salah satu kartu di bawah atau selector di atas untuk mengubah tarif, keterangan, dan checklist fiturnya.
+                            </p>
+                        </div>
+
+                        <div class="inline-flex items-center p-1 rounded-xl bg-slate-200 border border-slate-300 text-xs font-bold">
+                            <button
+                                type="button"
+                                @click="previewSiklus = 'bulanan'"
+                                :class="[
+                                    'px-3 py-1.5 rounded-lg transition-colors cursor-pointer',
+                                    previewSiklus === 'bulanan' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-700 hover:text-slate-900',
+                                ]"
+                            >
+                                Bulanan
+                            </button>
+                            <button
+                                type="button"
+                                @click="previewSiklus = 'tahunan'"
+                                :class="[
+                                    'px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5',
+                                    previewSiklus === 'tahunan' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-700 hover:text-slate-900',
+                                ]"
+                            >
+                                <span>Tahunan</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">Hemat</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4 items-stretch">
+                        <button
+                            v-for="kode in packageOrder"
+                            :key="`overview-${kode}`"
+                            type="button"
+                            @click="selectedKode = kode"
+                            :class="[
+                                'relative p-4 rounded-xl border-2 transition-colors flex flex-col justify-between text-left h-full cursor-pointer',
+                                !form.pakets[kode].is_active
+                                    ? 'border-dashed border-slate-300 bg-slate-50 opacity-80'
+                                    : form.pakets[kode].is_popular
+                                      ? 'border-blue-600 bg-blue-50/20 hover:bg-blue-50/35'
+                                      : 'border-slate-200 bg-white hover:border-blue-400',
+                            ]"
+                        >
+                            <div class="w-full flex flex-col flex-1">
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <component :is="packageIcon(kode)" :class="['w-4 h-4 shrink-0', iconColorClass(kode)]" aria-hidden="true" />
+                                        <span class="font-extrabold text-slate-900 text-base truncate">
+                                            {{ (form.pakets[kode].nama || kode).replace(/^Paket\s+/i, "") }}
+                                        </span>
+                                    </div>
+                                    <span v-if="!form.pakets[kode].is_active" class="px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 text-[11px] font-bold shrink-0">
+                                        Tersembunyi
+                                    </span>
+                                    <span v-else-if="kode === 'free'" class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold shrink-0">
+                                        Trial
+                                    </span>
+                                    <span v-else-if="form.pakets[kode].is_popular" class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-bold shrink-0">
+                                        Rekomendasi
+                                    </span>
+                                </div>
+
+                                <p class="text-xs text-slate-600 mb-3 leading-relaxed">
+                                    {{ form.pakets[kode].keterangan || "-" }}
+                                </p>
+
+                                <div class="text-xl font-black text-slate-900 tabular-nums">
+                                    {{ cardPriceLabel(kode) }}
+                                    <span
+                                        :class="kode === 'free' ? 'text-xs font-semibold text-blue-800 block mt-0.5' : 'text-xs font-normal text-slate-600'"
+                                    >
+                                        {{ cardCycleSuffix(kode) }}
+                                    </span>
+                                </div>
+
+                                <div class="mt-3.5 pt-3 border-t border-slate-100 space-y-2.5 flex-1">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[11px] font-bold uppercase tracking-wide text-slate-700">Fitur Didapat</span>
+                                        <span class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold tabular-nums">
+                                            {{ liveMatrixFor(kode).included_count }}/{{ liveMatrixFor(kode).total_count }} Fitur
+                                        </span>
+                                    </div>
+
+                                    <ul class="space-y-1.5">
+                                        <li
+                                            v-for="item in liveMatrixFor(kode).included"
+                                            :key="`ov-inc-${kode}-${item.key}`"
+                                            class="flex items-start gap-1.5 text-[11.5px] text-slate-800 leading-snug"
+                                        >
+                                            <Check class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5 stroke-[2.5]" aria-hidden="true" />
+                                            <span>{{ item.label }}</span>
+                                        </li>
+                                    </ul>
+
+                                    <div v-if="liveMatrixFor(kode).excluded.length > 0" class="pt-2 border-t border-dashed border-slate-200 space-y-1.5">
+                                        <span class="block text-[10.5px] font-bold uppercase tracking-wide text-slate-500">
+                                            Tidak Termasuk ({{ liveMatrixFor(kode).excluded.length }})
+                                        </span>
+                                        <ul class="space-y-1">
+                                            <li
+                                                v-for="item in liveMatrixFor(kode).excluded"
+                                                :key="`ov-exc-${kode}-${item.key}`"
+                                                class="flex items-start gap-1.5 text-[11px] text-slate-500 leading-snug"
+                                            >
+                                                <X class="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" aria-hidden="true" />
+                                                <span>{{ item.label }}</span>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs w-full">
+                                <span class="text-slate-600 font-medium tabular-nums">
+                                    {{ packageStats[kode]?.lunas_aktif || 0 }}/{{ packageStats[kode]?.total || 0 }} akun
+                                </span>
+                                <span class="font-bold text-blue-700">
+                                    Ubah Paket →
+                                </span>
+                            </div>
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            <!-- Pengaturan Rekening Tujuan Transfer Manual -->
-            <section class="rounded-2xl bg-white border border-slate-200 shadow-2xs overflow-hidden">
-                <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <!-- Rekening Tujuan Transfer Pembayaran Manual -->
+            <section class="rounded-xl bg-white border border-slate-200 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-2.5">
-                        <div class="p-2 rounded-lg bg-white border border-slate-200 text-slate-800 shrink-0">
-                            <Landmark class="w-4 h-4" />
-                        </div>
+                        <Landmark class="w-4 h-4 text-slate-700 shrink-0" aria-hidden="true" />
                         <div>
                             <h2 class="text-sm font-bold text-slate-900">
-                                Rekening Tujuan Transfer Pembayaran Manual
+                                Rekening Tujuan Transfer ({{ activeBankCount }} aktif dari {{ form.rekening.length }})
                             </h2>
                             <p class="text-xs text-slate-600">
-                                Rekening aktif ditampilkan kepada pengguna sebagai tujuan transfer sebelum mengunggah bukti pembayaran.
+                                Rekening aktif ditampilkan kepada pengguna sebelum mengunggah bukti transfer.
                             </p>
                         </div>
                     </div>
@@ -789,22 +1278,22 @@ function packageIcon(kode) {
                         v-if="form.rekening.length < 5"
                         type="button"
                         @click="addRekening"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600"
+                        class="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
                     >
-                        <Plus class="w-3.5 h-3.5" />
+                        <Plus class="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Tambah Rekening</span>
                     </button>
                 </div>
 
-                <div class="p-4 sm:p-5 space-y-3 text-xs">
+                <div class="divide-y divide-slate-200 text-xs">
                     <div
                         v-for="(bank, bIdx) in form.rekening"
-                        :key="bIdx"
-                        class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+                        :key="`bank-${bIdx}`"
+                        class="p-4 sm:px-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
                     >
                         <div class="sm:col-span-2 space-y-1">
-                            <label :for="`bank-name-${bIdx}`" class="block font-bold text-slate-800">
-                                Nama Bank <span class="text-rose-700">*</span>
+                            <label :for="`bank-name-${bIdx}`" class="block font-semibold text-slate-800">
+                                Bank <span class="text-rose-600">*</span>
                             </label>
                             <input
                                 :id="`bank-name-${bIdx}`"
@@ -812,13 +1301,13 @@ function packageIcon(kode) {
                                 type="text"
                                 maxlength="30"
                                 placeholder="BCA"
-                                class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold uppercase focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-slate-900 font-bold uppercase focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                             />
                         </div>
 
                         <div class="sm:col-span-4 space-y-1">
-                            <label :for="`bank-num-${bIdx}`" class="block font-bold text-slate-800">
-                                Nomor Rekening <span class="text-rose-700">*</span>
+                            <label :for="`bank-num-${bIdx}`" class="block font-semibold text-slate-800">
+                                Nomor Rekening <span class="text-rose-600">*</span>
                             </label>
                             <input
                                 :id="`bank-num-${bIdx}`"
@@ -826,13 +1315,13 @@ function packageIcon(kode) {
                                 type="text"
                                 maxlength="40"
                                 placeholder="8270958258"
-                                class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-mono font-bold focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-slate-900 font-mono font-bold focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                             />
                         </div>
 
                         <div class="sm:col-span-4 space-y-1">
-                            <label :for="`bank-holder-${bIdx}`" class="block font-bold text-slate-800">
-                                Atas Nama Pemilik <span class="text-rose-700">*</span>
+                            <label :for="`bank-holder-${bIdx}`" class="block font-semibold text-slate-800">
+                                Atas Nama Pemilik <span class="text-rose-600">*</span>
                             </label>
                             <input
                                 :id="`bank-holder-${bIdx}`"
@@ -840,19 +1329,19 @@ function packageIcon(kode) {
                                 type="text"
                                 maxlength="100"
                                 placeholder="Nama pemilik rekening"
-                                class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 font-semibold focus:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                class="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-slate-900 font-semibold focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
                             />
                         </div>
 
-                        <div class="sm:col-span-2 flex items-center justify-end gap-1.5">
+                        <div class="sm:col-span-2 flex items-center justify-end gap-2">
                             <button
                                 type="button"
                                 @click="bank.is_active = !bank.is_active"
                                 :class="[
-                                    'flex-1 sm:flex-initial px-3 py-2 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors',
+                                    'flex-1 sm:flex-initial h-10 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors',
                                     bank.is_active
                                         ? 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100'
-                                        : 'bg-slate-200 border-slate-300 text-slate-800 hover:bg-slate-300',
+                                        : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200',
                                 ]"
                             >
                                 {{ bank.is_active ? "Aktif" : "Nonaktif" }}
@@ -863,39 +1352,41 @@ function packageIcon(kode) {
                                 type="button"
                                 @click="removeRekening(bIdx)"
                                 aria-label="Hapus rekening"
-                                class="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-300 text-slate-600 hover:text-rose-700 flex items-center justify-center shrink-0 cursor-pointer"
+                                class="h-10 w-10 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-300 text-slate-600 hover:text-rose-700 flex items-center justify-center shrink-0 cursor-pointer"
                                 title="Hapus rekening ini"
                             >
-                                <Trash2 class="w-4 h-4" />
+                                <Trash2 class="w-4 h-4" aria-hidden="true" />
                             </button>
                         </div>
                     </div>
                 </div>
             </section>
 
-            <!-- Bar Aksi Bawah -->
-            <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div class="flex items-center gap-2 text-xs text-slate-600">
-                    <AlertCircle class="w-4 h-4 text-blue-600 shrink-0" />
-                    <span>Pastikan tarif dan nomor rekening sudah benar sebelum menyimpan perubahan.</span>
+            <!-- Bar Aksi Bawah (hanya muncul menonjol saat ada perubahan belum tersimpan) -->
+            <div
+                v-if="hasUnsavedChanges"
+                class="p-4 rounded-xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+            >
+                <div class="flex items-center gap-2 text-xs text-amber-950 font-medium">
+                    <AlertCircle class="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                    <span>Ada perubahan konfigurasi yang belum disimpan ke sistem.</span>
                 </div>
                 <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
                     <button
-                        v-if="hasUnsavedChanges"
                         type="button"
                         @click="form.reset()"
                         :disabled="form.processing"
-                        class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                        class="min-h-[38px] px-4 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/50 text-xs font-semibold text-slate-800 cursor-pointer"
                     >
-                        Batalkan Edit
+                        Batalkan Perubahan
                     </button>
                     <button
                         type="submit"
                         :disabled="form.processing"
-                        class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                        class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                     >
-                        <Save class="w-4 h-4" />
-                        <span>{{ form.processing ? "Menyimpan..." : "Simpan Pengaturan Paket" }}</span>
+                        <Save class="w-4 h-4" aria-hidden="true" />
+                        <span>{{ form.processing ? "Menyimpan..." : "Simpan Pengaturan" }}</span>
                     </button>
                 </div>
             </div>

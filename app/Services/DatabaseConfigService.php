@@ -3,11 +3,35 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class DatabaseConfigService
 {
+    public static function encryptSecret(string $plain): string
+    {
+        if ($plain === '') {
+            return '';
+        }
+        return str_starts_with($plain, 'enc:') ? $plain : 'enc:' . Crypt::encryptString($plain);
+    }
+
+    public static function decryptSecret(string $stored): string
+    {
+        if ($stored === '') {
+            return '';
+        }
+        if (str_starts_with($stored, 'enc:')) {
+            try {
+                return Crypt::decryptString(substr($stored, 4));
+            } catch (\Throwable) {
+                return '';
+            }
+        }
+        return $stored;
+    }
+
     /**
      * Terapkan konfigurasi koneksi database aktif dari Pengaturan Layanan (database_config.json)
      * agar tidak bergantung pada penulisan ulang ke .env.
@@ -50,10 +74,20 @@ class DatabaseConfigService
                 Config::set("database.connections.{$driver}.username", (string) ($target['username'] ?? ''));
             }
             if (!empty($target['password'])) {
-                Config::set("database.connections.{$driver}.password", (string) $target['password']);
+                $decrypted = self::decryptSecret((string) $target['password']);
+                if ($decrypted !== '') {
+                    Config::set("database.connections.{$driver}.password", $decrypted);
+                }
             }
-            if ($driver === 'pgsql' && !empty($target['sslmode'])) {
-                Config::set('database.connections.pgsql.sslmode', (string) $target['sslmode']);
+            if ($driver === 'pgsql') {
+                if (!empty($target['sslmode'])) {
+                    Config::set('database.connections.pgsql.sslmode', (string) $target['sslmode']);
+                }
+                $effectivePort = $target['port'] ?? config('database.connections.pgsql.port');
+                $emulate = self::shouldEmulatePgsqlPrepares($host, $effectivePort, $target);
+                $options = (array) config('database.connections.pgsql.options', []);
+                $options[\PDO::ATTR_EMULATE_PREPARES] = $emulate;
+                Config::set('database.connections.pgsql.options', $options);
             }
 
             if ($purge && app()->bound('db')) {
@@ -62,5 +96,23 @@ class DatabaseConfigService
         } catch (\Throwable $e) {
             Log::warning('Gagal memuat konfigurasi database dari Pengaturan Layanan: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Tentukan apakah koneksi PostgreSQL harus memakai emulate prepares
+     * (wajib aktif untuk Transaction Pooler seperti Supabase Pooler port 6543 / PgBouncer).
+     */
+    public static function shouldEmulatePgsqlPrepares(string $host, string|int|null $port = null, array $target = []): bool
+    {
+        if (array_key_exists('emulate_prepares', $target)) {
+            return (bool) $target['emulate_prepares'];
+        }
+
+        $envOverride = env('DB_PGSQL_EMULATE_PREPARES');
+        if ($envOverride !== null && $envOverride !== '') {
+            return filter_var($envOverride, FILTER_VALIDATE_BOOLEAN);
+        }
+
+        return (int) $port === 6543 || str_contains(strtolower($host), 'pooler');
     }
 }

@@ -351,6 +351,7 @@ onBeforeUnmount(() => {
             <a
                 :href="`https://www.google.com/maps?q=${latitude},${longitude}`"
                 target="_blank"
+                rel="noopener noreferrer"
                 class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/95 hover:bg-white text-blue-700 text-[10px] sm:text-[10.5px] font-bold shadow-xs border border-slate-200 transition-colors shrink-0"
                 title="Buka titik ini di Google Maps"
             >

@@ -960,7 +960,7 @@ class SystemGuideCatalog
                 'quick_links' => [
                     ['label' => 'Menu Keamanan', 'route' => 'keamanan.index'],
                 ],
-                'role_access' => 'Administrator, Petugas Keamanan, Kepala SPPG, Member',
+                'role_access' => 'Administrator, Kepala SPPG, Keamanan, Member',
                 'prerequisites' => [
                     'Daftar Petugas pada Data Master sudah terisi agar petugas jaga dan pemohon izin keluar tersedia di pilihan.',
                 ],

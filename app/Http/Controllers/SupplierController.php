@@ -494,7 +494,8 @@ class SupplierController extends Controller
         } catch (\InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         } catch (\Throwable $e) {
-            return back()->with('error', 'Gagal memproses file Excel supplier: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::warning('Gagal memproses file Excel supplier: ' . $e->getMessage());
+            return back()->with('error', 'Gagal memproses file Excel supplier. Pastikan format template sesuai.');
         }
 
         if ($result['total_processed'] === 0) {

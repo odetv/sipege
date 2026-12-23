@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use App\Services\DatabaseConfigService;
 use App\Services\MailConfigService;
 use App\Services\StorageConfigService;
@@ -38,7 +39,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        date_default_timezone_set((string) config('app.timezone', 'Asia/Makassar'));
+        \Carbon\Carbon::setLocale((string) config('app.locale', 'id'));
         Vite::prefetch(concurrency: 3);
+
+        Password::defaults(function () {
+            $rule = Password::min(8)->letters()->numbers()->mixedCase();
+
+            return app()->isProduction()
+                ? $rule->symbols()->uncompromised()
+                : $rule;
+        });
 
         if (!app()->runningUnitTests()) {
             MailConfigService::applyConfig();

@@ -999,9 +999,9 @@ onMounted(() => {
 </script>
 
 <template>
-    <Head title="Layanan - Admin SIPEGE" />
+    <Head title="Layanan - SIPEGE" />
 
-    <AppLayout title="Layanan - Admin SIPEGE">
+    <AppLayout title="Layanan">
         <!-- Kontainer Mengikuti Whitespace Penuh Sesuai Rekap Kehadiran -->
         <div class="space-y-3.5 sm:space-y-4 w-full min-w-0 overflow-x-hidden">
             
@@ -1014,7 +1014,7 @@ onMounted(() => {
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2 flex-wrap">
                             <h1 class="text-base sm:text-xl font-bold text-slate-900 tracking-tight leading-tight break-words">
-                                Layanan Sistem & Integrasi
+                                Layanan
                             </h1>
                             <span class="px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
                                 Global Database
@@ -2175,7 +2175,7 @@ onMounted(() => {
                         </div>
                         <ol class="list-decimal list-inside space-y-0.5 text-emerald-900/90 pl-1 text-[11px]">
                             <li>Pastikan Akun Google Anda telah mengaktifkan <strong>Verifikasi 2 Langkah (2-Step Verification)</strong>.</li>
-                            <li>Buka tautan resmi Google: <a href="https://myaccount.google.com/apppasswords" target="_blank" class="underline font-bold text-emerald-800 hover:text-emerald-950 inline-flex items-center gap-0.5">myaccount.google.com/apppasswords <ExternalLink class="h-3 w-3" /></a>.</li>
+                            <li>Buka tautan resmi Google: <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer" class="underline font-bold text-emerald-800 hover:text-emerald-950 inline-flex items-center gap-0.5">myaccount.google.com/apppasswords <ExternalLink class="h-3 w-3" /></a>.</li>
                             <li>Beri nama aplikasi, misal <strong>"SIPEGE"</strong>, lalu klik <strong>Buat (Create)</strong>.</li>
                             <li>Salin <strong>16 karakter sandi aplikasi</strong> yang muncul dan tempelkan ke kolom <em>Sandi Aplikasi Google</em> di atas.</li>
                         </ol>
@@ -2913,7 +2913,7 @@ onMounted(() => {
                                 {{ formFatsecret.errors.client_id }}
                             </p>
                             <p class="text-[10px] text-slate-500">
-                                Didapatkan dari portal developer <a href="https://platform.fatsecret.com/" target="_blank" rel="noopener" class="text-emerald-700 underline hover:text-emerald-800">platform.fatsecret.com</a>
+                                Didapatkan dari portal developer <a href="https://platform.fatsecret.com/" target="_blank" rel="noopener noreferrer" class="text-emerald-700 underline hover:text-emerald-800">platform.fatsecret.com</a>
                             </p>
                         </div>
 

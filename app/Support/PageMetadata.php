@@ -46,6 +46,10 @@ class PageMetadata
             'title' => 'Pilihan Paket Langganan',
             'description' => 'Pemilihan dan aktivasi paket langganan operasional unit SPPG di SIPEGE.',
         ],
+        'paket-langganan.perpanjang' => [
+            'title' => 'Perpanjang Paket Langganan',
+            'description' => 'Perpanjangan masa aktif paket langganan unit SPPG di SIPEGE.',
+        ],
         'onboarding.index' => [
             'title' => 'Aktivasi & Kelengkapan Data SPPG',
             'description' => 'Tahap awal pengisian profil Kepala SPPG dan identitas unit operasional.',
@@ -73,7 +77,7 @@ class PageMetadata
             'description' => 'Pengelolaan daftar dan pencairan pembayaran gaji petugas SPPG.',
         ],
         'petugas.*' => [
-            'title' => 'Daftar Petugas',
+            'title' => 'Petugas',
             'description' => 'Manajemen data personil dan petugas operasional unit SPPG.',
         ],
 
@@ -299,11 +303,11 @@ class PageMetadata
             'description' => 'Arsip dan daftar label distribusi makanan SPPG.',
         ],
         'label.*' => [
-            'title' => 'Label',
+            'title' => 'Label Kemasan',
             'description' => 'Pembuatan dan pencetakan label distribusi makanan SPPG.',
         ],
         'residu.*' => [
-            'title' => 'Residu',
+            'title' => 'Laporan Residu',
             'description' => 'Pencatatan dan pemantauan limbah serta residu harian SPPG.',
         ],
         'keamanan.*' => [
@@ -311,7 +315,7 @@ class PageMetadata
             'description' => 'Laporan mutasi, patroli, dan pemantauan keamanan SPPG.',
         ],
         'persuratan.*' => [
-            'title' => 'Persuratan',
+            'title' => 'Surat',
             'description' => 'Pengelolaan surat masuk, surat keluar, dan disposisi SPPG.',
         ],
 
@@ -373,14 +377,22 @@ class PageMetadata
             'description' => 'Repositori logo, kop dokumen, denah, dan aset digital SPPG.',
         ],
 
-        // Admin Panel
+        // Platform Admin
+        'admin.sppg.*' => [
+            'title' => 'Kelola SPPG',
+            'description' => 'Pengelolaan seluruh Unit SPPG pada platform SIPEGE.',
+        ],
         'admin.pengguna.*' => [
-            'title' => 'Pengguna',
-            'description' => 'Manajemen akun pengguna dan hak akses admin SIPEGE.',
+            'title' => 'Kelola Pengguna',
+            'description' => 'Manajemen akun pengguna dan hak akses platform SIPEGE.',
         ],
         'admin.pengaturan.paket-langganan.*' => [
             'title' => 'Paket Langganan',
             'description' => 'Pengaturan tarif, durasi trial, fitur paket, dan rekening langganan pengguna SIPEGE.',
+        ],
+        'admin.pengaturan.hak-akses.*' => [
+            'title' => 'Hak Akses',
+            'description' => 'Pengaturan hak akses modul dan tindakan berdasarkan role, paket, serta jabatan.',
         ],
         'admin.pengaturan.cadangkan-pulihkan.*' => [
             'title' => 'Cadangkan & Pulihkan',

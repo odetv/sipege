@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { useForm } from "@inertiajs/vue3";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
@@ -35,6 +35,21 @@ const props = defineProps({
     unitSppg: {
         type: Object,
         default: null,
+    },
+    submitUrl: {
+        type: String,
+        default: "/dashboard/unit-sppg",
+    },
+    statusOptions: {
+        type: Array,
+        default: () => [
+            "Operasional",
+            "Belum Operasional",
+            "Suspend Ringan",
+            "Suspend Sedang",
+            "Suspend Berat",
+            "Suspend Permanen",
+        ],
     },
 });
 
@@ -276,12 +291,42 @@ function validateUnitForm() {
     return Object.keys(errs).length === 0;
 }
 
+function syncFormFromUnit(unit) {
+    formUnit.id_sppg = unit?.id_sppg || "";
+    formUnit.kode_sppg = unit?.kode_sppg || "";
+    formUnit.nama = unit?.nama || "";
+    formUnit.email = unit?.email || unit?.setting_kop_dokumen?.email || "";
+    formUnit.nama_yayasan = unit?.nama_yayasan || unit?.setting_kop_dokumen?.nama_instansi_2 || "";
+    formUnit.status = unit?.status || "Operasional";
+    formUnit.tanggal_operasional = unit?.tanggal_operasional
+        ? String(unit.tanggal_operasional).substring(0, 10)
+        : "";
+    formUnit.provinsi = unit?.provinsi || "";
+    formUnit.kabupaten = unit?.kabupaten || "";
+    formUnit.kecamatan = unit?.kecamatan || "";
+    formUnit.desa_kelurahan = unit?.desa_kelurahan || "";
+    formUnit.kode_pos = unit?.kode_pos || "";
+    formUnit.alamat_lengkap = unit?.alamat_lengkap || "";
+    formUnit.latitude = unit?.latitude ? Number(unit.latitude) : null;
+    formUnit.longitude = unit?.longitude ? Number(unit.longitude) : null;
+}
+
+watch(
+    () => props.unitSppg,
+    (newUnit) => {
+        if (!isEditingUnit.value && newUnit) {
+            syncFormFromUnit(newUnit);
+        }
+    },
+    { deep: true }
+);
+
 function submitEditUnit() {
     if (!validateUnitForm()) {
         return;
     }
 
-    formUnit.put("/dashboard/unit-sppg", {
+    formUnit.put(props.submitUrl, {
         preserveScroll: true,
         onSuccess: () => {
             isEditingUnit.value = false;
@@ -717,23 +762,12 @@ async function onUnitDistChange() {
                                         clearUnitError('status')
                                     "
                                 >
-                                    <option value="Operasional">
-                                        Operasional
-                                    </option>
-                                    <option value="Belum Operasional">
-                                        Belum Operasional
-                                    </option>
-                                    <option value="Suspend Ringan">
-                                        Suspend Ringan
-                                    </option>
-                                    <option value="Suspend Sedang">
-                                        Suspend Sedang
-                                    </option>
-                                    <option value="Suspend Berat">
-                                        Suspend Berat
-                                    </option>
-                                    <option value="Suspend Permanen">
-                                        Suspend Permanen
+                                    <option
+                                        v-for="opt in statusOptions"
+                                        :key="opt"
+                                        :value="opt"
+                                    >
+                                        {{ opt }}
                                     </option>
                                 </Select>
                                 <p

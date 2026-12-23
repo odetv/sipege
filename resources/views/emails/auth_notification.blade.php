@@ -154,12 +154,12 @@
 
                 @if(!empty($actionUrl) && !empty($buttonText))
                 <div class="cta-container">
-                    <a href="{{ $actionUrl }}" class="btn-cta" target="_blank">{{ $buttonText }}</a>
+                    <a href="{{ $actionUrl }}" class="btn-cta" target="_blank" rel="noopener noreferrer">{{ $buttonText }}</a>
                 </div>
 
                 <div class="fallback-box">
                     Jika tombol di atas tidak dapat ditekan, salin dan tempelkan tautan berikut ke peramban (browser) Anda:<br>
-                    <a href="{{ $actionUrl }}" target="_blank">{{ $actionUrl }}</a>
+                    <a href="{{ $actionUrl }}" target="_blank" rel="noopener noreferrer">{{ $actionUrl }}</a>
                 </div>
                 @endif
 

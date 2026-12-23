@@ -31,11 +31,13 @@ class PengaturanApiController extends Controller
                 $savedConfigs[$cfg->provider] = [
                     'id' => $cfg->id,
                     'provider' => $cfg->provider,
-                    'api_key' => $cfg->api_key,
+                    'api_key' => '',
+                    'api_key_masked' => !empty($cfg->api_key) ? '••••••••' : '',
+                    'has_api_key' => !empty($cfg->api_key),
                     'model' => $cfg->model,
                     'is_active' => (bool) $cfg->is_active,
                     'status_koneksi' => $cfg->status_koneksi,
-                    'last_tested_at' => $cfg->last_tested_at?->format('d/m/Y H:i'),
+                    'last_tested_at' => \App\Support\WitaDateFormatter::dateTime($cfg->last_tested_at),
                     'pesan_koneksi' => $cfg->pesan_koneksi,
                 ];
             }
@@ -44,7 +46,7 @@ class PengaturanApiController extends Controller
         // Cari konfigurasi yang aktif saat ini, jika belum ada default ke 'gemini'
         $activeProvider = 'gemini';
         foreach ($savedConfigs as $p => $c) {
-            if (!empty($c['is_active']) && !empty($c['api_key'])) {
+            if (!empty($c['is_active']) && !empty($c['has_api_key'])) {
                 $activeProvider = $p;
                 break;
             }

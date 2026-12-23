@@ -41,6 +41,7 @@ export function formatTanggalIndoFull(tgl) {
         const d = new Date(tgl);
         if (isNaN(d.getTime())) return tgl;
         return d.toLocaleDateString('id-ID', {
+            timeZone: 'Asia/Makassar',
             weekday: 'long',
             day: 'numeric',
             month: 'long',
@@ -56,13 +57,16 @@ export function formatDateTimeIndo(dt) {
     try {
         const d = new Date(dt);
         if (isNaN(d.getTime())) return dt;
-        return d.toLocaleDateString('id-ID', {
+        const formatted = d.toLocaleDateString('id-ID', {
+            timeZone: 'Asia/Makassar',
             day: 'numeric',
             month: 'short',
             year: 'numeric',
+            hour12: false,
             hour: '2-digit',
             minute: '2-digit',
-        });
+        }).replace(/(\d{2})\.(\d{2})$/, '$1:$2');
+        return `${formatted} WITA`;
     } catch {
         return dt;
     }
@@ -3922,8 +3926,8 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
 
         return `
             <div style="margin-top: 10px;">
-                <p style="margin: 0 0 4px; font-weight: bold; color: ${color};">${title}</p>
-                ${globalNote ? `<div style="background-color: #fef3c7; color: #78350f; font-style: italic; padding: 4px 8px; margin-bottom: 4px; border-radius: 3px; font-size: 7pt;"><strong>Catatan Global:</strong> ${globalNote}</div>` : ''}
+                <p style="margin: 0 0 4px; font-weight: bold; color: ${color};">${escapeHtml(title)}</p>
+                ${globalNote ? `<div style="background-color: #fef3c7; color: #78350f; font-style: italic; padding: 4px 8px; margin-bottom: 4px; border-radius: 3px; font-size: 7pt;"><strong>Catatan Global:</strong> ${escapeHtml(globalNote)}</div>` : ''}
                 <table>
                     <thead>
                         <tr style="background-color: ${color}; color: #ffffff;">
@@ -3948,7 +3952,7 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
         <html>
         <head>
             <meta charset="utf-8">
-            <title>Laporan Work Order - ${data.noWO}</title>
+            <title>Laporan Work Order - ${escapeHtml(data.noWO)}</title>
             <style>
                 @page { size: A4 landscape; margin: 8mm; }
                 body {
@@ -4043,31 +4047,31 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
                 ${getKopHtmlSnippet()}
                 <div class="banner" style="background-color: #1e3a8a;">
                     <h1>LAPORAN PERENCANAAN PRODUKSI MAKAN BERGIZI GRATIS</h1>
-                    <h2>${sppgName}</h2>
+                    <h2>${escapeHtml(sppgName)}</h2>
                 </div>
                 <div class="sec-head">A. Informasi Perencanaan</div>
                 <table class="info-table">
                     <tr>
                         <td style="width: 22%; font-weight: bold;">No. Perencanaan Produksi</td>
-                        <td style="width: 28%; font-weight: bold;">:  ${data.noWO}</td>
+                        <td style="width: 28%; font-weight: bold;">:  ${escapeHtml(data.noWO)}</td>
                         <td style="width: 22%; font-weight: bold;">Tanggal Distribusi Menu</td>
-                        <td style="width: 28%; font-weight: bold; color: #1e3a8a;">:  ${data.tglDist}</td>
+                        <td style="width: 28%; font-weight: bold; color: #1e3a8a;">:  ${escapeHtml(data.tglDist)}</td>
                     </tr>
                     <tr>
                         <td style="font-weight: bold;">Status Menu</td>
-                        <td><strong style="color: #047857;">:  ${data.statusMenu}</strong></td>
+                        <td><strong style="color: #047857;">:  ${escapeHtml(data.statusMenu)}</strong></td>
                         <td style="font-weight: bold;">Nama Menu Produksi</td>
-                        <td><strong>:  ${data.namaMenu}</strong></td>
+                        <td><strong>:  ${escapeHtml(data.namaMenu)}</strong></td>
                     </tr>
                     <tr>
                         <td style="font-weight: bold;">Metode Work Order</td>
-                        <td><strong style="color: ${data.isManual ? '#b45309' : '#047857'};">:  ${data.metodeWoLabel}</strong></td>
+                        <td><strong style="color: ${data.isManual ? '#b45309' : '#047857'};">:  ${escapeHtml(data.metodeWoLabel)}</strong></td>
                         <td style="font-weight: bold;">Siklus Menu</td>
-                        <td><strong>:  ${data.siklus}</strong></td>
+                        <td><strong>:  ${escapeHtml(data.siklus)}</strong></td>
                     </tr>
                     <tr>
                         <td style="font-weight: bold;">Database Pangan</td>
-                        <td>:  ${data.dbPangan}</td>
+                        <td>:  ${escapeHtml(data.dbPangan)}</td>
                         <td style="font-weight: bold;">Total Sasaran PM</td>
                         <td><strong>:  ${data.totalPM.toLocaleString('id-ID')} PM</strong> (PK: ${data.totalPK.toLocaleString('id-ID')}, PB: ${data.totalPB.toLocaleString('id-ID')})</td>
                     </tr>
@@ -4075,26 +4079,26 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
                         <td style="font-weight: bold; vertical-align: top;">Rincian Sub Menu</td>
                         <td colspan="3" style="vertical-align: top; line-height: 1.3;">
                             ${data.subMenusList && data.subMenusList.length > 0 
-                                ? data.subMenusList.map((sm, idx) => `<div>${idx === 0 ? ':  ' : '&nbsp;&nbsp;&nbsp;'}${idx + 1}. ${sm.nama}</div>`).join('') 
+                                ? data.subMenusList.map((sm, idx) => `<div>${idx === 0 ? ':  ' : '&nbsp;&nbsp;&nbsp;'}${idx + 1}. ${escapeHtml(sm.nama)}</div>`).join('') 
                                 : ':  -'}
                         </td>
                     </tr>
                     <tr>
                         <td style="font-weight: bold;">Menu Pengganti Alergi</td>
-                        <td style="color: ${data.subMenusAlergiStr !== '-' ? '#dc2626' : 'inherit'};">:  ${data.subMenusAlergiStr}</td>
+                        <td style="color: ${data.subMenusAlergiStr !== '-' ? '#dc2626' : 'inherit'};">:  ${escapeHtml(data.subMenusAlergiStr)}</td>
                         <td style="font-weight: bold;">Ringkasan Alergi Sasaran</td>
-                        <td style="color: ${data.activeAllergens.length > 0 ? '#dc2626' : 'inherit'};">:  ${data.activeAllergens.length > 0 ? data.activeAllergens.map(a => `${a.jenis}: ${a.total} PM`).join(', ') : 'Nihil'}</td>
+                        <td style="color: ${data.activeAllergens.length > 0 ? '#dc2626' : 'inherit'};">:  ${data.activeAllergens.length > 0 ? data.activeAllergens.map(a => `${escapeHtml(a.jenis)}: ${Number(a.total) || 0} PM`).join(', ') : 'Nihil'}</td>
                     </tr>
                     <tr>
                         <td style="font-weight: bold;">Riwayat Pembuatan</td>
-                        <td>:  Dibuat ${data.createdAt} • Diperbarui ${data.updatedAt}</td>
+                        <td>:  Dibuat ${escapeHtml(data.createdAt)} • Diperbarui ${escapeHtml(data.updatedAt)}</td>
                         <td style="font-weight: bold;">Status Approval / PO</td>
-                        <td><strong style="color: #047857;">:  ${data.poNo !== '-' ? 'No. PO: ' + data.poNo + ' • ' : ''}${data.disetujuiPada !== '-' ? 'Disetujui: ' + data.disetujuiPada : (data.diajukanPada !== '-' ? 'Diajukan: ' + data.diajukanPada : (data.isManual ? 'Siap Produksi' : 'Draft'))}</strong></td>
+                        <td><strong style="color: #047857;">:  ${data.poNo !== '-' ? 'No. PO: ' + escapeHtml(data.poNo) + ' • ' : ''}${data.disetujuiPada !== '-' ? 'Disetujui: ' + escapeHtml(data.disetujuiPada) : (data.diajukanPada !== '-' ? 'Diajukan: ' + escapeHtml(data.diajukanPada) : (data.isManual ? 'Siap Produksi' : 'Draft'))}</strong></td>
                     </tr>
                     ${data.catatanResep && data.catatanResep !== '-' ? `
                     <tr>
                         <td style="font-weight: bold; vertical-align: top;">Catatan Resep / Masak</td>
-                        <td colspan="3" style="vertical-align: top;">:  ${data.catatanResep}</td>
+                        <td colspan="3" style="vertical-align: top;">:  ${escapeHtml(data.catatanResep)}</td>
                     </tr>` : ''}
                 </table>
                 <div class="sec-head">B. Data Penerima Manfaat Terdistribusi</div>
@@ -4285,12 +4289,12 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
                     <tbody>
                         ${(data.jadwalOperasional || []).map(j => `
                             <tr>
-                                <td style="text-align: center;">${j.no}</td>
-                                <td style="font-weight: bold;">${j.nama}</td>
-                                <td style="text-align: center;">${j.mulai}</td>
-                                <td style="text-align: center;">${j.selesai}</td>
-                                <td style="text-align: center; font-weight: bold; color: #312e81;">${j.mulai} - ${j.selesai}</td>
-                                <td>${j.deskripsi}</td>
+                                <td style="text-align: center;">${escapeHtml(j.no)}</td>
+                                <td style="font-weight: bold;">${escapeHtml(j.nama)}</td>
+                                <td style="text-align: center;">${escapeHtml(j.mulai)}</td>
+                                <td style="text-align: center;">${escapeHtml(j.selesai)}</td>
+                                <td style="text-align: center; font-weight: bold; color: #312e81;">${escapeHtml(j.mulai)} - ${escapeHtml(j.selesai)}</td>
+                                <td>${escapeHtml(j.deskripsi)}</td>
                             </tr>
                         `).join('')}
                     </tbody>
@@ -4301,7 +4305,7 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
                 ${getKopHtmlSnippet()}
                 <div class="banner" style="background-color: #047857;">
                     <h1>${data.isManual ? 'LAPORAN KOMPONEN HIDANGAN & KEBUTUHAN MBG' : 'LAPORAN FORMULA MAKANAN & KEBUTUHAN BELANJA MBG'}</h1>
-                    <h2>${sppgName}</h2>
+                    <h2>${escapeHtml(sppgName)}</h2>
                 </div>
                 ${data.isManual ? `
                     <div class="sec-head">A. Rincian Komponen Hidangan & Ketentuan Work Order Manual</div>
@@ -4321,8 +4325,8 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
                             ${data.subMenusList.map((sm, idx) => `
                                 <tr>
                                     <td style="text-align: center;">${idx + 1}</td>
-                                    <td style="font-weight: bold;">${sm.nama}</td>
-                                    <td style="text-align: center;">${sm.label || `Komponen ${idx + 1}`}</td>
+                                    <td style="font-weight: bold;">${escapeHtml(sm.nama)}</td>
+                                    <td style="text-align: center;">${escapeHtml(sm.label || `Komponen ${idx + 1}`)}</td>
                                     <td style="text-align: center; color: #047857;">Tersaji untuk Seluruh Sasaran Penerima Manfaat</td>
                                 </tr>
                             `).join('')}
@@ -4457,7 +4461,7 @@ export function generateWorkOrderHtml(wo, forPrint = false) {
                 ${getKopHtmlSnippet()}
                 <div class="banner" style="background-color: #065f46;">
                     <h1>CATATAN KERJA TIM PRODUKSI MBG</h1>
-                    <h2>${sppgName}</h2>
+                    <h2>${escapeHtml(sppgName)}</h2>
                 </div>
                 ${renderCatatanTimHtml('1. Catatan Kerja Tim Persiapan (Bahan Mentah, Kupas, Potong & Cuci)', '#047857', data.catatanPersiapan, data.globalPersiapan)}
                 ${renderCatatanTimHtml('2. Catatan Kerja Tim Pengolahan (Memasak, Bumbu & Suhu Masak)', '#b45309', data.catatanPengolahan, data.globalPengolahan)}
@@ -5196,6 +5200,7 @@ export async function printWorkOrder(wo) {
         alert('Mohon izinkan pop-up pada browser untuk mencetak dokumen.');
         return;
     }
+    printWindow.opener = null;
     const html = generateWorkOrderHtml(wo, true);
     printWindow.document.open();
     printWindow.document.write(html);
@@ -6727,10 +6732,10 @@ export async function exportPoPdf(po) {
         return `
         <tr>
             <td style="text-align: center;">${idx + 1}</td>
-            <td style="font-weight: 600;">${it.nama || '-'}</td>
-            <td>${it.kategori || '-'}</td>
-            <td style="font-weight: 600; color: #1e40af;">${supName}</td>
-            <td style="text-align: center;">${trxType}</td>
+            <td style="font-weight: 600;">${escapeHtml(it.nama || '-')}</td>
+            <td>${escapeHtml(it.kategori || '-')}</td>
+            <td style="font-weight: 600; color: #1e40af;">${escapeHtml(supName)}</td>
+            <td style="text-align: center;">${escapeHtml(trxType)}</td>
             <td style="text-align: right;">${gross.toFixed(2)} kg</td>
             <td style="text-align: right; color: #1e40af;">${stok.toFixed(2)} kg</td>
             <td style="text-align: right; font-weight: bold; background-color: #ecfdf5;">${qtyBeli.toFixed(2)} kg</td>
@@ -6755,12 +6760,13 @@ export async function exportPoPdf(po) {
         alert('Mohon izinkan pop-up pada browser untuk mencetak/mengunduh PDF.');
         return;
     }
+    printWindow.opener = null;
 
     const html = `
         <!DOCTYPE html>
         <html>
         <head>
-            <title>Purchase Order - ${po.id}</title>
+            <title>Purchase Order - ${escapeHtml(po.id)}</title>
             <style>
                 @page { size: A4 landscape; margin: 12mm; }
                 body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; font-size: 9.5pt; color: #1e293b; margin: 0; }
@@ -6787,16 +6793,16 @@ export async function exportPoPdf(po) {
 
             <div class="grid-info">
                 <div>
-                    <div><span>Nomor PO:</span> <strong style="font-family: monospace;">${po.id}</strong></div>
-                    <div><span>Ref Work Order:</span> ${po.wo_id}</div>
-                    <div><span>Nama Menu:</span> <strong>${po.menu}</strong></div>
-                    <div><span>Tanggal Distribusi:</span> ${formatTanggalIndoFull(po.tanggal)}</div>
+                    <div><span>Nomor PO:</span> <strong style="font-family: monospace;">${escapeHtml(po.id)}</strong></div>
+                    <div><span>Ref Work Order:</span> ${escapeHtml(po.wo_id)}</div>
+                    <div><span>Nama Menu:</span> <strong>${escapeHtml(po.menu)}</strong></div>
+                    <div><span>Tanggal Distribusi:</span> ${escapeHtml(formatTanggalIndoFull(po.tanggal))}</div>
                 </div>
                 <div>
-                    <div><span>Supplier Rekanan:</span> <strong>${displayVendor}</strong></div>
-                    <div><span>Jenis Transaksi:</span> <strong>${displayTrx}</strong></div>
-                    <div><span>Sasaran PM:</span> ${Number(po.total_porsi || 0).toLocaleString('id-ID')} Porsi (${po.porsi_pk || 0} PK / ${po.porsi_pb || 0} PB)</div>
-                    <div><span>Status Bayar:</span> <span class="badge">${po.status_bayar || 'Belum Bayar'}</span></div>
+                    <div><span>Supplier Rekanan:</span> <strong>${escapeHtml(displayVendor)}</strong></div>
+                    <div><span>Jenis Transaksi:</span> <strong>${escapeHtml(displayTrx)}</strong></div>
+                    <div><span>Sasaran PM:</span> ${Number(po.total_porsi || 0).toLocaleString('id-ID')} Porsi (${Number(po.porsi_pk || 0)} PK / ${Number(po.porsi_pb || 0)} PB)</div>
+                    <div><span>Status Bayar:</span> <span class="badge">${escapeHtml(po.status_bayar || 'Belum Bayar')}</span></div>
                     <div><span>Total Pembelian:</span> <strong style="color: #047857; font-size: 10.5pt;">${formatRupiahNum(po.total_nominal || totalNominal)}</strong></div>
                 </div>
             </div>
@@ -6833,7 +6839,7 @@ export async function exportPoPdf(po) {
 
             <div class="ttd">
                 <div class="ttd-box">
-                    <p>Penyedia / Rekanan:<br><strong>${displayVendor !== '-' ? displayVendor : 'Rekanan Pangan SPPG'}</strong></p>
+                    <p>Penyedia / Rekanan:<br><strong>${escapeHtml(displayVendor !== '-' ? displayVendor : 'Rekanan Pangan SPPG')}</strong></p>
                     <div class="ttd-line"></div>
                 </div>
                 <div class="ttd-box">
@@ -6978,7 +6984,7 @@ export async function exportDaftarMenuTableExcel(menuList, periodInfo = {}) {
     rBanner1.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rBanner1.height = 24;
 
-    const rBanner2 = sheet.addRow([`Periode: ${periodLabel} • Total Menu Terdata: ${menuList.length} Menu • Dicetak: ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`]);
+    const rBanner2 = sheet.addRow([`Periode: ${periodLabel} • Total Menu Terdata: ${menuList.length} Menu • Dicetak: ${new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Makassar', day: 'numeric', month: 'long', year: 'numeric' })}`]);
     sheet.mergeCells(`A${rBanner2.number}:P${rBanner2.number}`);
     rBanner2.getCell(1).font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFD1FAE5' } };
     rBanner2.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF047857' } };
@@ -7256,7 +7262,7 @@ export async function exportDaftarMenuTablePdf(menuList, periodInfo = {}) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7);
     doc.setTextColor(209, 250, 229);
-    doc.text(`Periode: ${periodLabel} • Total Menu Terdata: ${menuList.length} Menu • Dicetak: ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`, pageWidth / 2, y + 7.2, { align: 'center' });
+    doc.text(`Periode: ${periodLabel} • Total Menu Terdata: ${menuList.length} Menu • Dicetak: ${new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Makassar', day: 'numeric', month: 'long', year: 'numeric' })}`, pageWidth / 2, y + 7.2, { align: 'center' });
     doc.setTextColor(0, 0, 0);
 
     let sumPK = 0;

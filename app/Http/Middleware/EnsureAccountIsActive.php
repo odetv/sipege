@@ -20,7 +20,7 @@ class EnsureAccountIsActive
             return $next($request);
         }
 
-        if ($request->routeIs('logout', 'account.deactivated')) {
+        if ($request->routeIs('logout', 'account.deactivated', 'impersonate.leave')) {
             return $next($request);
         }
 

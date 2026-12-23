@@ -56,7 +56,9 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'photo' => null,
-            'role' => 'administrator',
+            'role' => User::ROLE_ADMINISTRATOR,
+            'jabatan' => null,
+            'unit_sppg_id' => null,
             'status_onboarding' => 'selesai',
             'paket_langganan' => User::PAKET_PRO,
             'status_pembayaran' => 'lunas',
@@ -65,6 +67,62 @@ class UserFactory extends Factory
             'is_active' => true,
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /**
+     * Akun Superadmin Platform (khusus tanpa Unit SPPG, tanpa jabatan, dan tanpa paket langganan).
+     */
+    public function superadmin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => User::ROLE_SUPERADMIN,
+            'jabatan' => null,
+            'unit_sppg_id' => null,
+            'status_onboarding' => 'selesai',
+            'status_pembayaran' => null,
+            'paket_langganan' => null,
+            'siklus_langganan' => null,
+            'nominal_langganan' => null,
+            'tgl_pembayaran' => null,
+            'tgl_berakhir_langganan' => null,
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+    }
+
+    /**
+     * Akun Member / Staf Unit dengan jabatan spesifik.
+     */
+    public function member(string $jabatan = 'Admin'): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => User::ROLE_MEMBER,
+            'jabatan' => $jabatan,
+            'status_onboarding' => 'selesai',
+            'status_pembayaran' => 'lunas',
+            'paket_langganan' => User::PAKET_PRO,
+            'tgl_pembayaran' => now()->subDay(),
+            'tgl_berakhir_langganan' => now()->addMonth(),
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+    }
+
+    /**
+     * Akun Guest (baru mendaftar, belum memilih/melunasi langganan).
+     */
+    public function guest(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => User::ROLE_GUEST,
+            'jabatan' => null,
+            'unit_sppg_id' => null,
+            'status_onboarding' => 'belum_mulai',
+            'status_pembayaran' => 'belum_bayar',
+            'tgl_pembayaran' => null,
+            'tgl_berakhir_langganan' => null,
+            'is_active' => true,
+        ]);
     }
 
     /**
@@ -79,10 +137,19 @@ class UserFactory extends Factory
 
     /**
      * Indicate that the user belongs to a newly created Unit SPPG.
+     * Superadmin tidak pernah dibuatkan atau ditautkan ke Unit SPPG.
      */
     public function withUnit(): static
     {
         return $this->afterCreating(function (User $user) {
+            if ($user->isSuperAdmin()) {
+                if ($user->unit_sppg_id !== null) {
+                    $user->forceFill(['unit_sppg_id' => null])->save();
+                }
+
+                return;
+            }
+
             if (!$user->unit_sppg_id) {
                 $unit = \App\Models\UnitSppg::create([
                     'user_id' => $user->id,
@@ -99,7 +166,10 @@ class UserFactory extends Factory
                     'kode_pos' => '81161',
                     'alamat_lengkap' => 'Jl. Pengujian SPPG',
                 ]);
-                $user->forceFill(['unit_sppg_id' => $unit->id])->save();
+                $user->forceFill(array_filter([
+                    'unit_sppg_id' => $unit->id,
+                    'jabatan' => ($user->role === User::ROLE_ADMINISTRATOR && empty($user->jabatan)) ? 'Kepala SPPG' : $user->jabatan,
+                ], fn ($v) => $v !== null))->save();
             }
         });
     }

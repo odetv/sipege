@@ -35,6 +35,7 @@ import {
     ChevronDown,
 } from "lucide-vue-next";
 import { generateSystemGuidePdf } from "@/Services/systemGuidePdfHelper";
+import { usePermissions } from "@/Services/permissions";
 
 const props = defineProps({
     documents: {
@@ -60,10 +61,26 @@ const props = defineProps({
 });
 
 const page = usePage();
+const { can } = usePermissions();
 const user = computed(() => page.props.auth?.user || {});
 const unitSppg = computed(() => page.props.unitSppg || null);
 
-const selectedType = ref(props.activeType || "all");
+const allowedGuideTypes = computed(() => {
+    const out = [];
+    if (can("petunjuk", "menu_sop")) out.push("sop");
+    if (can("petunjuk", "menu_juknis")) out.push("juknis");
+    if (can("petunjuk", "menu_pedoman")) out.push("pedoman");
+    if (can("petunjuk", "menu_sistem")) out.push("sistem");
+    return out;
+});
+
+const selectedType = ref(
+    props.activeType && props.activeType !== "all"
+        ? props.activeType
+        : allowedGuideTypes.value.length === 4
+          ? "all"
+          : (allowedGuideTypes.value[0] || "all"),
+);
 const searchQuery = ref("");
 const selectedCategory = ref("all");
 const viewMode = ref("grid"); // 'grid' | 'list'
@@ -78,38 +95,50 @@ watch(
     },
 );
 
-const typeTabs = computed(() => [
-    {
-        id: "all",
-        label: "Semua Petunjuk",
-        count: props.documents.length,
-        icon: BookOpen,
-    },
-    {
-        id: "sop",
-        label: "SOP",
-        count: props.summary.total_sop ?? props.documents.filter((d) => d.type === "sop").length,
-        icon: FileCheck2,
-    },
-    {
-        id: "juknis",
-        label: "Juknis",
-        count: props.summary.total_juknis ?? props.documents.filter((d) => d.type === "juknis").length,
-        icon: FileText,
-    },
-    {
-        id: "pedoman",
-        label: "Pedoman",
-        count: props.summary.total_pedoman ?? props.documents.filter((d) => d.type === "pedoman").length,
-        icon: BookMarked,
-    },
-    {
-        id: "sistem",
-        label: "Sistem",
-        count: props.summary.total_sistem ?? props.documents.filter((d) => d.type === "sistem").length,
-        icon: Laptop,
-    },
-]);
+const typeTabs = computed(() => {
+    const list = [];
+    if (allowedGuideTypes.value.length > 1) {
+        list.push({
+            id: "all",
+            label: "Semua Petunjuk",
+            count: props.documents.filter((d) => allowedGuideTypes.value.includes(d.type)).length,
+            icon: BookOpen,
+        });
+    }
+    if (can("petunjuk", "menu_sop")) {
+        list.push({
+            id: "sop",
+            label: "SOP",
+            count: props.summary.total_sop ?? props.documents.filter((d) => d.type === "sop").length,
+            icon: FileCheck2,
+        });
+    }
+    if (can("petunjuk", "menu_juknis")) {
+        list.push({
+            id: "juknis",
+            label: "Juknis",
+            count: props.summary.total_juknis ?? props.documents.filter((d) => d.type === "juknis").length,
+            icon: FileText,
+        });
+    }
+    if (can("petunjuk", "menu_pedoman")) {
+        list.push({
+            id: "pedoman",
+            label: "Pedoman",
+            count: props.summary.total_pedoman ?? props.documents.filter((d) => d.type === "pedoman").length,
+            icon: BookMarked,
+        });
+    }
+    if (can("petunjuk", "menu_sistem")) {
+        list.push({
+            id: "sistem",
+            label: "Sistem",
+            count: props.summary.total_sistem ?? props.documents.filter((d) => d.type === "sistem").length,
+            icon: Laptop,
+        });
+    }
+    return list;
+});
 
 function setTypeTab(typeId) {
     selectedType.value = typeId;
@@ -238,6 +267,9 @@ function getTypeIconComponent(type) {
 
 const filteredDocuments = computed(() => {
     return props.documents.filter((doc) => {
+        if (!allowedGuideTypes.value.includes(doc.type)) {
+            return false;
+        }
         const matchesType =
             selectedType.value === "all" || doc.type === selectedType.value;
 
@@ -481,7 +513,7 @@ async function downloadSystemGuidePdf(doc) {
     try {
         await generateSystemGuidePdf(doc);
     } catch {
-        window.open(doc.stream_url, "_blank");
+        window.open(doc.stream_url, "_blank", "noopener,noreferrer");
     } finally {
         isDownloadingPdf.value = false;
     }
@@ -870,6 +902,7 @@ async function downloadSystemGuidePdf(doc) {
                                 <a
                                     :href="doc.stream_url"
                                     target="_blank"
+                                    rel="noopener noreferrer"
                                     class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition"
                                     title="Buka di Tab Baru"
                                 >
@@ -973,6 +1006,7 @@ async function downloadSystemGuidePdf(doc) {
                                         <a
                                             :href="doc.stream_url"
                                             target="_blank"
+                                            rel="noopener noreferrer"
                                             class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition"
                                             title="Buka di Tab Baru"
                                         >
@@ -1141,6 +1175,7 @@ async function downloadSystemGuidePdf(doc) {
                                 <a
                                     :href="activeDoc.stream_url"
                                     target="_blank"
+                                    rel="noopener noreferrer"
                                     class="p-1.5 sm:p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
                                     title="Buka Versi Cetak / Tab Baru"
                                 >

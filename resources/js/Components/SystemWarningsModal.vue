@@ -31,6 +31,10 @@ const missingRequiredLogoSlots = computed(() => {
 });
 
 const warningItems = computed(() => {
+    if (page.props?.auth?.isSuperAdmin || !page.props?.unitSppg?.id) {
+        return [];
+    }
+
     const items = [];
 
     // 1. Peringatan Periode (H-1 / H-0 / Berakhir & Periode Berikutnya Belum Dibuat)

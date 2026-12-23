@@ -30,6 +30,7 @@ class EnsureSubscriptionAndProfileCompleted
         // Pengecualian rute dasar otentikasi agar tidak terjadi redirect loop
         if ($request->routeIs(
             'logout',
+            'impersonate.leave',
             'verification.*',
             'password.*',
             'api.wilayah.*',

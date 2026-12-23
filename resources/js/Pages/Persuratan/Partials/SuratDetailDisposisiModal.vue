@@ -286,6 +286,7 @@ async function downloadGeneratedPdf() {
                                 v-if="fileStreamUrl"
                                 :href="fileStreamUrl"
                                 target="_blank"
+                                rel="noopener noreferrer"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
                             >
                                 <ExternalLink class="w-3.5 h-3.5" />

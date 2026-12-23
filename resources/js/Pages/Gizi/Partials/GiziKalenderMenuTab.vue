@@ -649,13 +649,13 @@ function handleCellClick(cell) {
             ? cell.isInPeriode
             : cell.isCurrentMonth
     ) {
-        router.visit("/gizi/rancang-menu?tanggal=" + cell.dateStr);
+        router.visit("/gizi/rancang-menu/otomatis?tanggal=" + cell.dateStr);
     }
 }
 
 function handleOpenMenuInRancang(item) {
     if (item && (item.uuid || item.db_id)) {
-        router.visit("/gizi/rancang-menu?id=" + (item.uuid || item.db_id));
+        router.visit("/gizi/rancang-menu/otomatis?id=" + (item.uuid || item.db_id));
     } else {
         emit("openRancangMenu");
     }

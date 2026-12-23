@@ -15,7 +15,7 @@ const form = useForm({
 });
 
 const submit = () => {
-    form.post(route('password.confirm'), {
+    form.post(route('password.confirm', undefined, false), {
         onFinish: () => form.reset(),
     });
 };
@@ -40,7 +40,6 @@ const submit = () => {
                         v-model="form.password"
                         required
                         autocomplete="current-password"
-                        autofocus
                     />
                     <button
                         type="button"

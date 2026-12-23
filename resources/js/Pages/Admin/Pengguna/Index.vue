@@ -30,9 +30,16 @@ import {
     User,
     MoreVertical,
     XCircle,
+    LogIn,
+    CornerDownRight,
 } from "lucide-vue-next";
+import { clearTenantClientCaches } from "@/Services/htmlSanitizer";
 
 const props = defineProps({
+    pendingUsers: {
+        type: Array,
+        default: () => [],
+    },
     users: {
         type: Object,
         default: () => ({ data: [], links: [], from: 0, to: 0, total: 0 }),
@@ -70,6 +77,34 @@ function canManageUser(u) {
     return u.role !== "superadmin" && u.role !== "administrator";
 }
 
+const impersonatingUserId = ref(null);
+function canImpersonateUser(u) {
+    return Boolean(
+        isSuperAdmin.value &&
+            u &&
+            !isCurrentUser(u) &&
+            u.role !== "superadmin" &&
+            !page.props.impersonation?.active,
+    );
+}
+
+function impersonateUser(u) {
+    if (!canImpersonateUser(u) || impersonatingUserId.value) return;
+    impersonatingUserId.value = u.id;
+    closeRowActionMenu();
+    closeDetail();
+    clearTenantClientCaches();
+    router.post(
+        route("admin.pengguna.impersonate", u.id, false),
+        {},
+        {
+            onFinish: () => {
+                impersonatingUserId.value = null;
+            },
+        },
+    );
+}
+
 // State Filter
 const search = ref(props.filters.search || "");
 const role = ref(props.filters.role || "");
@@ -101,6 +136,7 @@ const isApprovingSub = ref(false);
 const isRejectingSub = ref(false);
 const showRejectForm = ref(false);
 const rejectReasonInput = ref("");
+const approveRoleInput = ref("member");
 
 // Row Action Dropdown State (Teleported)
 const openActionUserId = ref(null);
@@ -118,12 +154,30 @@ const statusForm = useForm({
 // Form Edit Role & Status
 const editForm = useForm({
     role: "member",
+    jabatan: "",
     paket_langganan: "basic",
     status_pembayaran: "lunas",
     status_onboarding: "selesai",
     tgl_pembayaran: "",
     tgl_berakhir_langganan: "",
 });
+
+const jabatanOptionsList = [
+    "Kepala SPPG",
+    "Pengawas Keuangan",
+    "Pengawas Gizi",
+    "Admin",
+    "Koordinator",
+    "Koordinator Lapangan",
+    "Chef",
+    "Persiapan",
+    "Pengolahan",
+    "Pemorsian",
+    "Pengemudi",
+    "Cuci Ompreng",
+    "Kebersihan",
+    "Keamanan",
+];
 
 // Debounce timer for search
 let searchTimer = null;
@@ -166,11 +220,12 @@ function resetFilters() {
     router.get(route("admin.pengguna.index"), {}, { preserveState: false });
 }
 
-// Role Formatter: Cukup Guest, Member, atau Administrator
+// Role Formatter: Kanonik (guest, member, administrator, superadmin)
 function formatRole(r) {
     if (!r) return "Guest";
     const s = String(r).toLowerCase().trim();
-    if (s === "administrator" || s === "superadmin") return "Administrator";
+    if (s === "superadmin") return "Superadmin";
+    if (s === "administrator") return "Administrator";
     if (s === "member") return "Member";
     return "Guest";
 }
@@ -227,6 +282,7 @@ function openEditRole(u) {
     }
     selectedUser.value = u;
     editForm.role = u.role || "guest";
+    editForm.jabatan = u.jabatan || "";
     editForm.paket_langganan = u.paket_langganan || "basic";
     editForm.status_pembayaran = u.status_pembayaran || "menunggu_pembayaran";
     editForm.status_onboarding = u.status_onboarding || "belum_mulai";
@@ -246,6 +302,7 @@ function resetEditChanges() {
     if (!selectedUser.value) return;
     const u = selectedUser.value;
     editForm.role = u.role || "guest";
+    editForm.jabatan = u.jabatan || "";
     editForm.paket_langganan = u.paket_langganan || "basic";
     editForm.status_pembayaran = u.status_pembayaran || "menunggu_pembayaran";
     editForm.status_onboarding = u.status_onboarding || "belum_mulai";
@@ -290,29 +347,14 @@ const editRoleOptions = computed(() => {
 
     return [
         {
-            value: "staf_gizi",
-            label: "Staf Gizi",
-            hint: "Akses operasional modul Gizi, Menu, dan KPM pada unit SPPG.",
-        },
-        {
-            value: "staf_keuangan",
-            label: "Staf Keuangan",
-            hint: "Akses operasional modul Keuangan, PO, dan Supplier pada unit SPPG.",
-        },
-        {
-            value: "petugas_keamanan",
-            label: "Keamanan",
-            hint: "Akses operasional modul Keamanan dan Mutasi Jaga pada unit SPPG.",
+            value: "guest",
+            label: "Guest",
+            hint: "Akses terbatas / menunggu aktivasi staf unit SPPG.",
         },
         {
             value: "member",
             label: "Member",
-            hint: "Akses operasional staf unit SPPG.",
-        },
-        {
-            value: "guest",
-            label: "Guest",
-            hint: "Akses terbatas / non-operasional.",
+            hint: "Akses operasional staf unit SPPG sesuai jabatan & Hak Akses.",
         },
     ];
 });
@@ -505,11 +547,14 @@ const editChangedFields = computed(() => {
     if (!u) return [];
     const changes = [];
     if (editForm.role !== (u.role || "guest")) changes.push("Role");
-    if (editForm.paket_langganan !== (u.paket_langganan || "basic")) changes.push("Paket");
-    if (editForm.status_pembayaran !== (u.status_pembayaran || "menunggu_pembayaran")) changes.push("Pembayaran");
+    if ((editForm.jabatan || "") !== (u.jabatan || "")) changes.push("Jabatan");
+    if (!u.is_child_account && editForm.role !== "superadmin") {
+        if (editForm.paket_langganan !== (u.paket_langganan || "basic")) changes.push("Paket");
+        if (editForm.status_pembayaran !== (u.status_pembayaran || "menunggu_pembayaran")) changes.push("Pembayaran");
+        if ((editForm.tgl_pembayaran || "") !== (u.tgl_pembayaran_date || "")) changes.push("Tgl Mulai");
+        if ((editForm.tgl_berakhir_langganan || "") !== (u.tgl_berakhir_langganan_date || "")) changes.push("Tgl Berakhir");
+    }
     if (editForm.status_onboarding !== (u.status_onboarding || "belum_mulai")) changes.push("Onboarding");
-    if ((editForm.tgl_pembayaran || "") !== (u.tgl_pembayaran_date || "")) changes.push("Tgl Mulai");
-    if ((editForm.tgl_berakhir_langganan || "") !== (u.tgl_berakhir_langganan_date || "")) changes.push("Tgl Berakhir");
     return changes;
 });
 
@@ -577,6 +622,10 @@ function openApproveSubModal(u) {
     if (!u || isCurrentUser(u)) return;
     userToApproveSub.value = u;
     const isDuplicateTrial = u.paket_langganan === "free" && Boolean(u.has_used_trial);
+    approveRoleInput.value =
+        u.role && u.role !== "guest" && u.role !== "superadmin"
+            ? u.role
+            : "member";
     showRejectForm.value = isDuplicateTrial;
     rejectReasonInput.value = isDuplicateTrial
         ? "Akun ini sudah pernah mengaktifkan Free Trial 3 Hari sebelumnya."
@@ -590,6 +639,7 @@ function closeApproveSubModal() {
     userToApproveSub.value = null;
     showRejectForm.value = false;
     rejectReasonInput.value = "";
+    approveRoleInput.value = "member";
 }
 
 function submitApproveSub() {
@@ -597,7 +647,9 @@ function submitApproveSub() {
     isApprovingSub.value = true;
     router.post(
         route("admin.pengguna.approve-subscription", userToApproveSub.value.id),
-        {},
+        {
+            role: approveRoleInput.value,
+        },
         {
             preserveScroll: true,
             onFinish: () => {
@@ -699,10 +751,10 @@ function formatRp(val) {
 </script>
 
 <template>
-    <AppLayout title="Pengguna - Admin SIPEGE">
-        <Head title="Pengguna - Admin SIPEGE" />
+    <AppLayout title="Kelola Pengguna">
+        <Head title="Kelola Pengguna - SIPEGE" />
 
-        <Deferred :data="['users', 'stats']">
+        <Deferred :data="['pendingUsers', 'users', 'stats']">
             <template #fallback>
                 <DataMasterSkeleton variant="admin-pengguna" />
             </template>
@@ -717,10 +769,10 @@ function formatRp(val) {
                     <div>
                         <div class="flex items-center gap-2 flex-wrap">
                             <h1 class="text-xl font-bold text-slate-900 tracking-tight">
-                                Monitoring & Manajemen Pengguna
+                                Kelola Pengguna
                             </h1>
                             <span class="px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                Admin Panel
+                                Platform Admin
                             </span>
                         </div>
                         <p class="text-xs text-slate-600 mt-0.5">
@@ -838,41 +890,226 @@ function formatRp(val) {
                 </div>
             </div>
 
-            <!-- ─── BANNER PENGAJUAN LANGGANAN MENUNGGU VERIFIKASI ────────── -->
+            <!-- ─── TABEL KHUSUS: PENGAJUAN PERLU DITINJAU ───────────────── -->
             <div
-                v-if="(stats.total_pengajuan_langganan || 0) > 0"
-                class="p-3.5 sm:p-4 rounded-xl bg-amber-50 border border-amber-300 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                v-if="pendingUsers && pendingUsers.length > 0"
+                class="bg-white rounded-xl border border-amber-300 shadow-2xs overflow-hidden"
             >
-                <div class="flex items-start sm:items-center gap-3">
-                    <div class="p-2 rounded-lg bg-amber-100 text-amber-800 shrink-0">
-                        <CreditCard class="w-4 h-4" />
-                    </div>
-                    <div class="text-xs">
-                        <p class="font-bold text-amber-950">
-                            {{ stats.total_pengajuan_langganan }} Pengajuan Langganan Menunggu Persetujuan
-                        </p>
-                        <p class="text-[11px] text-amber-800 mt-0.5">
-                            Ada akun yang telah mengajukan Free Trial 3 Hari atau mengunggah bukti transfer. Periksa detail lalu setujui pada tabel di bawah.
-                        </p>
+                <div class="px-4 py-3.5 bg-amber-50/90 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-start sm:items-center gap-3">
+                        <div class="p-2 rounded-lg bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                            <CreditCard class="w-4 h-4" />
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 class="text-sm font-bold text-amber-950">
+                                    Perlu Ditinjau: Pengajuan Langganan Menunggu Persetujuan
+                                </h2>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white tabular-nums">
+                                    {{ pendingUsers.length }}
+                                </span>
+                            </div>
+                            <p class="text-[11px] text-amber-900 mt-0.5">
+                                Akun di bawah ini mengajukan Free Trial 3 Hari atau telah mengunggah bukti transfer. Periksa detail lalu setujui atau tolak.
+                            </p>
+                        </div>
                     </div>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <button
-                        type="button"
-                        v-if="statusPembayaran !== 'menunggu_pembayaran'"
-                        @click="statusPembayaran = 'menunggu_pembayaran'; applyFilters();"
-                        class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                        Tampilkan Pengajuan ({{ stats.total_pengajuan_langganan }})
-                    </button>
-                    <button
-                        type="button"
-                        v-else
-                        @click="statusPembayaran = ''; applyFilters();"
-                        class="px-3.5 py-2 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                        Tampilkan Semua
-                    </button>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-amber-50/50 border-b border-amber-200/80 text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
+                                <th class="py-3 px-4">Pengguna</th>
+                                <th class="py-3 px-4">Role &amp; Email</th>
+                                <th class="py-3 px-4">Paket &amp; Pengajuan</th>
+                                <th class="py-3 px-4">Unit SPPG</th>
+                                <th class="py-3 px-4">Waktu Diajukan</th>
+                                <th class="py-3 px-4 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-amber-100/80 text-xs text-slate-700">
+                            <tr
+                                v-for="u in pendingUsers"
+                                :key="`pending-${u.id}`"
+                                class="hover:bg-amber-50/40 transition-colors"
+                            >
+                                <!-- Pengguna -->
+                                <td class="py-3 px-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-9 h-9 rounded-full bg-amber-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
+                                            {{ getInitials(u.nama) }}
+                                        </div>
+                                        <div class="min-w-0">
+                                            <button
+                                                v-if="canImpersonateUser(u)"
+                                                type="button"
+                                                @click="impersonateUser(u)"
+                                                :disabled="impersonatingUserId === u.id"
+                                                title="Klik untuk masuk dan melihat tampilan akun ini"
+                                                class="group font-bold text-slate-900 hover:text-blue-700 text-left inline-flex items-center gap-1.5 max-w-full cursor-pointer disabled:opacity-60"
+                                            >
+                                                <span class="truncate group-hover:underline">{{ u.nama_lengkap || u.nama }}</span>
+                                                <LogIn class="w-3.5 h-3.5 text-blue-600 shrink-0 opacity-75 group-hover:opacity-100" aria-hidden="true" />
+                                            </button>
+                                            <p v-else class="font-bold text-slate-900 truncate">
+                                                {{ u.nama_lengkap || u.nama }}
+                                            </p>
+                                            <p class="text-[11px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                                <Mail class="w-3 h-3 text-slate-500 shrink-0" />
+                                                <span>{{ u.email }}</span>
+                                            </p>
+                                            <p v-if="u.telepon" class="text-[10.5px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                                <Phone class="w-3 h-3 text-slate-500 shrink-0" />
+                                                <span>{{ u.telepon }}</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <!-- Role & Email -->
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border"
+                                                :class="
+                                                    formatRole(u.role) === 'Administrator'
+                                                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                                        : formatRole(u.role) === 'Member'
+                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                "
+                                            >
+                                                {{ formatRole(u.role) }}
+                                            </span>
+                                            <span
+                                                v-if="u.jabatan"
+                                                class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200"
+                                            >
+                                                {{ u.jabatan }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[10.5px]">
+                                            <span
+                                                v-if="u.pending_password_setup"
+                                                class="text-amber-800 inline-flex items-center gap-1 font-semibold"
+                                                title="Akun dibuat dari Daftar Petugas, menunggu pengguna membuka tautan aktivasi email &amp; membuat kata sandi"
+                                            >
+                                                <Clock class="w-3 h-3" /> Menunggu Buat Sandi
+                                            </span>
+                                            <span
+                                                v-else-if="u.is_email_verified"
+                                                class="text-emerald-700 inline-flex items-center gap-1 font-semibold"
+                                                :title="u.email_verified_at ? `Terverifikasi: ${u.email_verified_at}` : 'Email terverifikasi'"
+                                            >
+                                                <CheckCircle2 class="w-3 h-3" /> Terverifikasi
+                                            </span>
+                                            <span
+                                                v-else
+                                                class="text-rose-600 inline-flex items-center gap-1 font-medium"
+                                                title="Email belum terverifikasi"
+                                            >
+                                                <AlertCircle class="w-3 h-3" /> Belum Verifikasi
+                                            </span>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <!-- Paket & Bukti -->
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <div class="space-y-1">
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="font-bold text-slate-900 capitalize">{{ u.paket_langganan }}</span>
+                                            <span class="text-[9.5px] px-1.5 py-0.2 rounded font-semibold uppercase bg-slate-100 text-slate-700">
+                                                {{ formatSiklusLangganan(u.siklus_langganan) }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[11px] font-semibold text-slate-700">
+                                            {{ formatRp(u.nominal_langganan) }}
+                                        </div>
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-300">
+                                                <Clock class="w-2.5 h-2.5" />
+                                                {{ u.paket_langganan === 'free' ? 'Pengajuan Trial' : 'Menunggu Verifikasi' }}
+                                            </span>
+                                            <a
+                                                v-if="u.bukti_pembayaran_url"
+                                                :href="u.bukti_pembayaran_url"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="text-[10.5px] font-bold text-indigo-700 hover:underline inline-flex items-center gap-1"
+                                            >
+                                                <ExternalLink class="w-3 h-3" />
+                                                <span>Lihat Bukti</span>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <!-- Unit SPPG -->
+                                <td class="py-3 px-4">
+                                    <div v-if="u.unit_sppg" class="max-w-[220px]">
+                                        <p class="font-bold text-slate-900 truncate">{{ u.unit_sppg.nama }}</p>
+                                        <p class="text-[10.5px] font-mono text-indigo-600 truncate">ID: {{ u.unit_sppg.id_sppg }}</p>
+                                        <p class="text-[10.5px] font-mono text-slate-600 truncate mt-0.5">Kode: {{ u.unit_sppg.kode_sppg || '-' }}</p>
+                                    </div>
+                                    <span v-else class="text-[11px] text-slate-500 italic">Belum didaftarkan</span>
+                                </td>
+
+                                <!-- Waktu Diajukan -->
+                                <td class="py-3 px-4 whitespace-nowrap text-[11px] text-slate-700 font-medium">
+                                    {{ u.pengajuan_langganan_at || u.created_at || '-' }}
+                                </td>
+
+                                <!-- Aksi Tinjau -->
+                                <td class="py-3 px-4 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        <button
+                                            v-if="canImpersonateUser(u)"
+                                            type="button"
+                                            @click="impersonateUser(u)"
+                                            :disabled="impersonatingUserId === u.id"
+                                            aria-label="Masuk ke tampilan akun ini"
+                                            class="h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
+                                            title="Masuk dan lihat tampilan akun pengguna ini"
+                                        >
+                                            <LogIn class="w-3.5 h-3.5 shrink-0" />
+                                            <span>{{ impersonatingUserId === u.id ? 'Membuka...' : 'Masuk' }}</span>
+                                        </button>
+                                        <button
+                                            v-if="isSuperAdmin && !isCurrentUser(u)"
+                                            type="button"
+                                            @click="openApproveSubModal(u)"
+                                            class="h-8 px-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                                        >
+                                            <CheckCircle2 class="w-3.5 h-3.5 shrink-0" />
+                                            <span>Tinjau</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="openDetail(u)"
+                                            aria-label="Lihat detail profil dan SPPG"
+                                            class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-blue-700 hover:bg-blue-50 hover:border-blue-300 transition-colors cursor-pointer"
+                                            title="Lihat Detail Profil & SPPG"
+                                        >
+                                            <Eye class="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click.stop="toggleRowActionMenu(u, $event)"
+                                            :aria-expanded="openActionUserId === u.id"
+                                            aria-label="Menu aksi pengguna"
+                                            class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+                                            title="Pilihan Aksi Pengguna"
+                                        >
+                                            <MoreVertical class="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
 
@@ -982,7 +1219,10 @@ function formatRp(val) {
                                 <th class="py-3 px-4">Pengguna</th>
                                 <th class="py-3 px-4">Role & Email</th>
                                 <th class="py-3 px-4">Paket Langganan</th>
-                                <th class="py-3 px-4">Unit SPPG Operasional</th>
+                                <th class="py-3 px-4">Mulai</th>
+                                <th class="py-3 px-4">Berakhir</th>
+                                <th class="py-3 px-4">Diperpanjang</th>
+                                <th class="py-3 px-4">Unit SPPG</th>
                                 <th class="py-3 px-4">Status Onboarding</th>
                                 <th class="py-3 px-4">Terdaftar</th>
                                 <th class="py-3 px-4 text-right">Aksi</th>
@@ -1003,7 +1243,15 @@ function formatRp(val) {
                             >
                                 <!-- Pengguna Info (Nama, Email, NIK, Telepon) -->
                                 <td class="py-3 px-4">
-                                    <div class="flex items-center gap-3">
+                                    <div
+                                        class="flex items-center gap-2.5"
+                                        :style="(u.tree_level || (u.is_child_account ? 1 : 0)) > 0 ? { paddingLeft: `${Math.min(u.tree_level || 1, 3) * 20}px` } : undefined"
+                                    >
+                                        <span
+                                            v-if="(u.tree_level || (u.is_child_account ? 1 : 0)) > 0"
+                                            class="w-3.5 h-5 border-l-2 border-b-2 border-slate-300 rounded-bl-md shrink-0 -mt-2.5"
+                                            aria-hidden="true"
+                                        ></span>
                                         <div
                                             class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-2xs"
                                             :class="
@@ -1019,8 +1267,21 @@ function formatRp(val) {
                                             {{ getInitials(u.nama) }}
                                         </div>
                                         <div class="min-w-0">
-                                            <p class="font-bold text-slate-900 truncate flex items-center gap-1.5 flex-wrap">
-                                                <span :class="{ 'text-rose-950 line-through decoration-rose-400': !u.is_active }">
+                                            <div class="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                                                <button
+                                                    v-if="canImpersonateUser(u)"
+                                                    type="button"
+                                                    @click="impersonateUser(u)"
+                                                    :disabled="impersonatingUserId === u.id"
+                                                    title="Klik untuk masuk dan melihat tampilan akun ini"
+                                                    class="group inline-flex items-center gap-1.5 text-left hover:text-blue-700 cursor-pointer disabled:opacity-60 max-w-full"
+                                                >
+                                                    <span :class="['truncate group-hover:underline', { 'text-rose-950 line-through decoration-rose-400': !u.is_active }]">
+                                                        {{ u.nama_lengkap || u.nama }}
+                                                    </span>
+                                                    <LogIn class="w-3.5 h-3.5 text-blue-600 shrink-0 opacity-75 group-hover:opacity-100" aria-hidden="true" />
+                                                </button>
+                                                <span v-else :class="{ 'text-rose-950 line-through decoration-rose-400': !u.is_active }">
                                                     {{ u.nama_lengkap || u.nama }}
                                                 </span>
                                                 <span
@@ -1036,7 +1297,7 @@ function formatRp(val) {
                                                 >
                                                     Nonaktif
                                                 </span>
-                                            </p>
+                                            </div>
                                             <p class="text-[11px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
                                                 <Mail class="w-3 h-3 text-slate-500 shrink-0" />
                                                 <span>{{ u.email }}</span>
@@ -1055,11 +1316,11 @@ function formatRp(val) {
                                         <!-- Role Badge Murni: Guest, Member, atau Administrator -->
                                         <div class="flex items-center gap-1.5 flex-wrap">
                                             <span
-                                                v-if="formatRole(u.role) === 'Administrator'"
+                                                v-if="formatRole(u.role) === 'Superadmin' || formatRole(u.role) === 'Administrator'"
                                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
                                             >
                                                 <Shield class="w-3 h-3" />
-                                                Administrator
+                                                {{ formatRole(u.role) }}
                                             </span>
                                             <span
                                                 v-else-if="formatRole(u.role) === 'Member'"
@@ -1077,7 +1338,7 @@ function formatRp(val) {
                                             </span>
 
                                             <span
-                                                v-if="u.jabatan"
+                                                v-if="u.jabatan && u.role !== 'superadmin'"
                                                 class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-sky-50 text-sky-700 border border-sky-200"
                                             >
                                                 {{ u.jabatan }}
@@ -1087,9 +1348,17 @@ function formatRp(val) {
                                         <!-- Email Verified Badge -->
                                         <div class="flex items-center gap-1 text-[10.5px]">
                                             <span
-                                                v-if="u.is_email_verified"
+                                                v-if="u.pending_password_setup"
+                                                class="text-amber-800 flex items-center gap-1 font-semibold"
+                                                title="Akun dibuat dari Daftar Petugas, belum klik tautan aktivasi email &amp; buat kata sandi"
+                                            >
+                                                <Clock class="w-3 h-3" />
+                                                Menunggu Buat Sandi
+                                            </span>
+                                            <span
+                                                v-else-if="u.is_email_verified"
                                                 class="text-emerald-600 flex items-center gap-1 font-semibold"
-                                                :title="`Terverifikasi: ${u.email_verified_at}`"
+                                                :title="u.email_verified_at ? `Terverifikasi: ${u.email_verified_at}` : 'Email terverifikasi'"
                                             >
                                                 <CheckCircle2 class="w-3 h-3" />
                                                 Terverifikasi
@@ -1108,7 +1377,10 @@ function formatRp(val) {
 
                                 <!-- Paket Langganan & Pembayaran -->
                                 <td class="py-3 px-4 whitespace-nowrap">
-                                    <div class="space-y-1">
+                                    <div v-if="u.role === 'superadmin'" class="text-xs text-slate-600 font-medium">
+                                        -
+                                    </div>
+                                    <div v-else class="space-y-1">
                                         <div class="flex items-center gap-1.5">
                                             <span class="font-bold text-slate-800 capitalize">
                                                 {{ u.paket_langganan }}
@@ -1124,8 +1396,20 @@ function formatRp(val) {
                                                 {{ formatSiklusLangganan(u.siklus_langganan) }}
                                             </span>
                                         </div>
-                                        <div class="text-[11px] font-semibold text-slate-600">
-                                            {{ formatRp(u.nominal_langganan) }}
+                                        <div class="text-[11px] font-semibold text-slate-600 flex items-center gap-1.5 flex-wrap">
+                                            <template v-if="u.is_child_account">
+                                                <span
+                                                    v-if="u.parent_user"
+                                                    class="inline-flex items-center gap-1 text-[10.5px] font-medium text-slate-600"
+                                                    :title="`Langganan terhubung ke ${u.parent_user.nama}`"
+                                                >
+                                                    <CornerDownRight class="w-3 h-3 text-blue-600 shrink-0" aria-hidden="true" />
+                                                    <span>{{ u.parent_user.nama }}</span>
+                                                </span>
+                                            </template>
+                                            <template v-else>
+                                                {{ formatRp(u.nominal_langganan) }}
+                                            </template>
                                         </div>
                                         <div class="flex items-center gap-1.5 flex-wrap">
                                             <span
@@ -1172,33 +1456,58 @@ function formatRp(val) {
                                                 Lihat Bukti
                                             </a>
                                         </div>
-                                        <div
-                                            v-if="u.tgl_pembayaran || u.tgl_berakhir_langganan"
-                                            class="text-[10px] text-slate-600 space-y-0.5 pt-0.5"
-                                        >
-                                            <div v-if="u.tgl_pembayaran">
-                                                Mulai: <span class="font-semibold text-slate-800">{{ u.tgl_pembayaran }}</span>
-                                            </div>
-                                            <div v-if="u.tgl_berakhir_langganan" class="flex items-center gap-1">
-                                                <span>Berakhir:</span>
-                                                <span
-                                                    class="font-semibold"
-                                                    :class="
-                                                        u.sisa_hari_langganan !== null && u.sisa_hari_langganan < 0
-                                                            ? 'text-rose-700'
-                                                            : u.sisa_hari_langganan !== null && u.sisa_hari_langganan <= 7
-                                                            ? 'text-amber-700'
-                                                            : 'text-slate-800'
-                                                    "
-                                                >
-                                                    {{ u.tgl_berakhir_langganan }}
-                                                </span>
-                                            </div>
-                                        </div>
                                     </div>
                                 </td>
 
-                                <!-- Unit SPPG Operasional -->
+                                <!-- Kolom Mulai -->
+                                <td class="py-3 px-4 whitespace-nowrap text-[11px] text-slate-700">
+                                    <span v-if="u.role === 'superadmin' || !u.tgl_pembayaran" class="text-slate-400">-</span>
+                                    <span v-else class="font-medium text-slate-800">{{ u.tgl_pembayaran }}</span>
+                                </td>
+
+                                <!-- Kolom Berakhir -->
+                                <td class="py-3 px-4 whitespace-nowrap text-[11px]">
+                                    <span v-if="u.role === 'superadmin' || !u.tgl_berakhir_langganan" class="text-slate-400">-</span>
+                                    <div v-else class="space-y-0.5">
+                                        <span
+                                            class="font-semibold block"
+                                            :class="
+                                                u.sisa_hari_langganan !== null && u.sisa_hari_langganan < 0
+                                                    ? 'text-rose-700'
+                                                    : u.sisa_hari_langganan !== null && u.sisa_hari_langganan <= 7
+                                                    ? 'text-amber-700'
+                                                    : 'text-slate-800'
+                                            "
+                                        >
+                                            {{ u.tgl_berakhir_langganan }}
+                                        </span>
+                                        <span
+                                            v-if="u.sisa_hari_langganan !== null && u.sisa_hari_langganan < 0"
+                                            class="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-[9.5px] font-bold"
+                                        >
+                                            Berakhir
+                                        </span>
+                                        <span
+                                            v-else-if="u.sisa_hari_langganan !== null"
+                                            class="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-semibold"
+                                            :class="
+                                                u.sisa_hari_langganan <= 7
+                                                    ? 'bg-amber-50 border border-amber-200 text-amber-800'
+                                                    : 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                                            "
+                                        >
+                                            Sisa {{ u.sisa_hari_langganan }} hari
+                                        </span>
+                                    </div>
+                                </td>
+
+                                <!-- Kolom Diperpanjang -->
+                                <td class="py-3 px-4 whitespace-nowrap text-[11px] text-slate-700">
+                                    <span v-if="u.role === 'superadmin' || !u.tgl_diperpanjang" class="text-slate-400">-</span>
+                                    <span v-else class="font-medium text-blue-700">{{ u.tgl_diperpanjang }}</span>
+                                </td>
+
+                                <!-- Unit SPPG -->
                                 <td class="py-3 px-4">
                                     <div v-if="u.unit_sppg" class="max-w-[220px]">
                                         <p class="font-bold text-slate-900 truncate">
@@ -1207,9 +1516,12 @@ function formatRp(val) {
                                         <p class="text-[10.5px] font-mono text-indigo-600 truncate">
                                             ID: {{ u.unit_sppg.id_sppg }}
                                         </p>
-                                        <p class="text-[10.5px] text-slate-600 truncate mt-0.5">
-                                            {{ u.unit_sppg.kabupaten || u.unit_sppg.provinsi || '-' }}
+                                        <p class="text-[10.5px] font-mono text-slate-600 truncate mt-0.5">
+                                            Kode: {{ u.unit_sppg.kode_sppg || '-' }}
                                         </p>
+                                    </div>
+                                    <div v-else-if="u.role === 'superadmin'" class="text-xs text-slate-600 font-medium">
+                                        -
                                     </div>
                                     <div v-else class="text-[11px] text-slate-500 italic">
                                         Belum didaftarkan
@@ -1248,9 +1560,23 @@ function formatRp(val) {
                                 <!-- Aksi Buttons -->
                                 <td class="py-3 px-4 text-right whitespace-nowrap">
                                     <div class="inline-flex items-center justify-end gap-1.5">
-                                        <!-- Tombol Tinjau Pengajuan (Muncul hanya jika Menunggu Persetujuan & Superadmin) -->
+                                        <!-- Tombol Masuk ke Tampilan Akun (Khusus Superadmin) -->
                                         <button
-                                            v-if="isSuperAdmin && !isCurrentUser(u) && u.status_pembayaran === 'menunggu_pembayaran'"
+                                            v-if="canImpersonateUser(u)"
+                                            type="button"
+                                            @click="impersonateUser(u)"
+                                            :disabled="impersonatingUserId === u.id"
+                                            aria-label="Masuk ke tampilan akun pengguna ini"
+                                            class="h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                            title="Masuk dan lihat tampilan keseluruhan akun pengguna ini"
+                                        >
+                                            <LogIn class="w-3.5 h-3.5 shrink-0" />
+                                            <span>{{ impersonatingUserId === u.id ? 'Membuka...' : 'Masuk' }}</span>
+                                        </button>
+
+                                        <!-- Tombol Tinjau Pengajuan (Muncul hanya jika Menunggu Persetujuan, bukan cabang, & Superadmin) -->
+                                        <button
+                                            v-if="isSuperAdmin && !isCurrentUser(u) && !u.is_child_account && u.status_pembayaran === 'menunggu_pembayaran'"
                                             type="button"
                                             @click="openApproveSubModal(u)"
                                             aria-label="Tinjau pengajuan langganan"
@@ -1305,7 +1631,7 @@ function formatRp(val) {
                             </tr>
 
                             <tr v-if="!users.data || users.data.length === 0">
-                                <td colspan="7" class="py-12 text-center text-slate-600">
+                                <td colspan="10" class="py-12 text-center text-slate-600">
                                     <div class="flex flex-col items-center justify-center gap-2">
                                         <Users class="w-10 h-10 text-slate-400 stroke-1" />
                                         <p class="font-medium text-sm text-slate-600">Tidak ada data pengguna yang sesuai kriteria pencarian.</p>
@@ -1598,6 +1924,11 @@ function formatRp(val) {
                                 </div>
                             </div>
 
+                            <div v-else-if="selectedUser.role === 'superadmin'" class="text-center py-10 text-slate-600 space-y-2">
+                                <Building2 class="w-10 h-10 text-slate-400 mx-auto stroke-1" />
+                                <p class="font-semibold text-slate-800">Akun Khusus Superadmin</p>
+                                <p class="text-xs text-slate-600">Akun Superadmin beroperasi pada level platform dan tidak terikat pada Unit SPPG.</p>
+                            </div>
                             <div v-else class="text-center py-10 text-slate-400 space-y-2">
                                 <Building2 class="w-12 h-12 text-slate-300 mx-auto stroke-1" />
                                 <p class="font-semibold text-slate-600">Pengguna belum mendaftarkan unit SPPG operasional.</p>
@@ -1627,28 +1958,45 @@ function formatRp(val) {
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
                                     <span class="text-[10px] font-bold uppercase text-slate-600">Paket &amp; Siklus Langganan</span>
-                                    <p class="font-bold text-slate-900 text-sm capitalize">
-                                        {{ selectedUser.paket_langganan }} ({{ formatSiklusLangganan(selectedUser.siklus_langganan) }})
-                                    </p>
-                                    <p class="text-[11px] font-semibold text-indigo-600">
-                                        Tarif: {{ formatRp(selectedUser.nominal_langganan) }}
-                                    </p>
-                                    <p v-if="selectedUser.has_used_trial" class="text-[10.5px] font-semibold text-amber-800 pt-0.5">
-                                        Free Trial: Sudah Pernah Digunakan{{ selectedUser.trial_activated_at ? ` (${selectedUser.trial_activated_at})` : '' }}
-                                    </p>
+                                    <template v-if="selectedUser.role === 'superadmin'">
+                                        <p class="font-bold text-slate-900 text-sm">-</p>
+                                        <p class="text-[11px] text-slate-600">Tidak berlaku untuk akun Superadmin</p>
+                                    </template>
+                                    <template v-else>
+                                        <p class="font-bold text-slate-900 text-sm capitalize">
+                                            {{ selectedUser.paket_langganan }} ({{ formatSiklusLangganan(selectedUser.siklus_langganan) }})
+                                        </p>
+                                        <p class="text-[11px] font-semibold text-indigo-600 flex items-center gap-1">
+                                            <template v-if="selectedUser.is_child_account">
+                                                <CornerDownRight class="w-3 h-3 text-blue-600 shrink-0" aria-hidden="true" />
+                                                <span>{{ selectedUser.parent_user?.nama || '-' }}</span>
+                                            </template>
+                                            <template v-else>
+                                                Tarif: {{ formatRp(selectedUser.nominal_langganan) }}
+                                            </template>
+                                        </p>
+                                        <p v-if="selectedUser.has_used_trial" class="text-[10.5px] font-semibold text-amber-800 pt-0.5">
+                                            Free Trial: Sudah Pernah Digunakan{{ selectedUser.trial_activated_at ? ` (${selectedUser.trial_activated_at})` : '' }}
+                                        </p>
+                                    </template>
                                 </div>
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
                                     <span class="text-[10px] font-bold uppercase text-slate-600">Status Pembayaran</span>
-                                    <p class="font-bold text-slate-900">
-                                        {{ formatStatusPembayaran(selectedUser.status_pembayaran) }}
-                                    </p>
-                                    <p class="text-[11px] text-slate-600">
-                                        Tgl Bayar: {{ selectedUser.tgl_pembayaran || '-' }}
-                                    </p>
+                                    <template v-if="selectedUser.role === 'superadmin'">
+                                        <p class="font-bold text-slate-900">-</p>
+                                    </template>
+                                    <template v-else>
+                                        <p class="font-bold text-slate-900">
+                                            {{ formatStatusPembayaran(selectedUser.status_pembayaran) }}
+                                        </p>
+                                        <p class="text-[11px] text-slate-600">
+                                            Tgl Bayar: {{ selectedUser.tgl_pembayaran || '-' }}
+                                        </p>
+                                    </template>
                                 </div>
 
-                                <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1.5 md:col-span-2">
+                                <div v-if="selectedUser.role !== 'superadmin'" class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1.5 md:col-span-2">
                                     <div class="flex items-center justify-between gap-2 flex-wrap">
                                         <span class="text-[10px] font-bold uppercase text-slate-600">Periode Mulai Aktif &amp; Masa Langganan</span>
                                         <span
@@ -1676,7 +2024,7 @@ function formatRp(val) {
                                             Belum Aktif
                                         </span>
                                     </div>
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                                         <div class="p-2 bg-white rounded-lg border border-slate-200/80">
                                             <span class="block text-[10px] text-slate-500">Tanggal Mulai Aktif</span>
                                             <span class="font-bold text-slate-900">{{ selectedUser.tgl_pembayaran || '-' }}</span>
@@ -1684,6 +2032,10 @@ function formatRp(val) {
                                         <div class="p-2 bg-white rounded-lg border border-slate-200/80">
                                             <span class="block text-[10px] text-slate-500">Tanggal Berakhir Langganan</span>
                                             <span class="font-bold text-slate-900">{{ selectedUser.tgl_berakhir_langganan || '-' }}</span>
+                                        </div>
+                                        <div class="p-2 bg-white rounded-lg border border-slate-200/80">
+                                            <span class="block text-[10px] text-slate-500">Terakhir Diperpanjang</span>
+                                            <span class="font-bold text-blue-700">{{ selectedUser.tgl_diperpanjang || '-' }}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -1727,15 +2079,27 @@ function formatRp(val) {
                     </div>
 
                     <!-- Modal Footer -->
-                    <div class="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+                    <div class="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
                         <span class="text-[11px] text-slate-400 font-mono">ID Pengguna: #{{ selectedUser.id }}</span>
-                        <button
-                            type="button"
-                            @click="closeDetail"
-                            class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-xs transition-colors cursor-pointer"
-                        >
-                            Tutup
-                        </button>
+                        <div class="flex items-center gap-2">
+                            <button
+                                v-if="canImpersonateUser(selectedUser)"
+                                type="button"
+                                @click="impersonateUser(selectedUser)"
+                                :disabled="impersonatingUserId === selectedUser.id"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-60"
+                            >
+                                <LogIn class="w-3.5 h-3.5 shrink-0" />
+                                <span>{{ impersonatingUserId === selectedUser.id ? 'Membuka...' : 'Masuk ke Tampilan Akun' }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="closeDetail"
+                                class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-xs transition-colors cursor-pointer"
+                            >
+                                Tutup
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1845,7 +2209,7 @@ function formatRp(val) {
                                 <div
                                     :class="[
                                         'grid gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200',
-                                        isSuperAdmin ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-5',
+                                        isSuperAdmin ? 'grid-cols-3' : 'grid-cols-2',
                                     ]"
                                     role="radiogroup"
                                     aria-label="Role Pengguna"
@@ -1873,13 +2237,46 @@ function formatRp(val) {
                                 <p class="text-[11px] text-slate-600 leading-snug">
                                     {{ activeRoleHint }}
                                 </p>
+
+                                <div class="pt-1 space-y-1">
+                                    <label
+                                        for="edit-user-jabatan"
+                                        class="block text-[11px] font-bold text-slate-700"
+                                    >
+                                        Jabatan Operasional
+                                    </label>
+                                    <select
+                                        id="edit-user-jabatan"
+                                        v-model="editForm.jabatan"
+                                        class="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                                    >
+                                        <option value="">-- Sesuai Data Petugas / Default --</option>
+                                        <option
+                                            v-for="jab in jabatanOptionsList"
+                                            :key="jab"
+                                            :value="jab"
+                                        >
+                                            {{ jab }}
+                                        </option>
+                                    </select>
+                                </div>
                             </div>
 
                             <template v-if="isSuperAdmin">
                             <div class="border-t border-slate-100"></div>
 
-                            <!-- 2. Paket Langganan (Interactive Cards) -->
-                            <div class="space-y-2">
+                            <div
+                                v-if="selectedUser?.is_child_account && editForm.role !== 'superadmin'"
+                                class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 space-y-1"
+                            >
+                                <p class="font-bold">Status Langganan Terhubung ke Pengelola Unit</p>
+                                <p class="text-[11px] text-blue-800 leading-relaxed">
+                                    Akun ini terhubung dalam satu unit SPPG bersama <strong>{{ selectedUser.parent_user?.nama }}</strong>. Paket, status pembayaran, dan masa aktif otomatis mengikuti akun pengelola tersebut.
+                                </p>
+                            </div>
+
+                            <!-- 2. Paket Langganan (Interactive Cards - Hanya untuk Akun Induk / Mandiri) -->
+                            <div v-if="!selectedUser?.is_child_account || editForm.role === 'superadmin'" class="space-y-2">
                                 <label class="font-bold text-slate-900 flex items-center gap-1.5">
                                     <CreditCard class="w-3.5 h-3.5 text-blue-600 shrink-0" />
                                     <span>Paket Langganan</span>
@@ -1924,12 +2321,12 @@ function formatRp(val) {
                                 </p>
                             </div>
 
-                            <div class="border-t border-slate-100"></div>
+                            <div v-if="!selectedUser?.is_child_account || editForm.role === 'superadmin'" class="border-t border-slate-100"></div>
 
                             <!-- 3. Status Pembayaran & Onboarding -->
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div :class="['grid gap-4', (!selectedUser?.is_child_account || editForm.role === 'superadmin') ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1']">
                                 <!-- Status Pembayaran -->
-                                <div class="space-y-2">
+                                <div v-if="!selectedUser?.is_child_account || editForm.role === 'superadmin'" class="space-y-2">
                                     <label class="block font-bold text-slate-900">Status Pembayaran</label>
                                     <div class="grid grid-cols-3 sm:grid-cols-1 gap-1.5" role="radiogroup" aria-label="Status Pembayaran">
                                         <button
@@ -1991,10 +2388,10 @@ function formatRp(val) {
                                 </div>
                             </div>
 
-                            <div class="border-t border-slate-100"></div>
+                            <div v-if="!selectedUser?.is_child_account || editForm.role === 'superadmin'" class="border-t border-slate-100"></div>
 
                             <!-- 4. Masa Aktif Langganan + Preset Cepat + Indikator Live -->
-                            <div class="space-y-2.5">
+                            <div v-if="!selectedUser?.is_child_account || editForm.role === 'superadmin'" class="space-y-2.5">
                                 <div class="flex items-center justify-between gap-2 flex-wrap">
                                     <label class="font-bold text-slate-900 flex items-center gap-1.5">
                                         <Calendar class="w-3.5 h-3.5 text-blue-600 shrink-0" />
@@ -2128,7 +2525,7 @@ function formatRp(val) {
                                 </button>
                                 <button
                                     type="submit"
-                                    :disabled="editForm.processing || editDurationPreview.isInvalidRange"
+                                    :disabled="editForm.processing || ((!selectedUser?.is_child_account || editForm.role === 'superadmin') && editDurationPreview.isInvalidRange)"
                                     class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-blue-600"
                                 >
                                     <Check class="w-4 h-4 shrink-0" />
@@ -2401,7 +2798,18 @@ function formatRp(val) {
 
                     <div class="py-1 text-xs">
                         <button
-                            v-if="isSuperAdmin && activeActionUser.status_pembayaran === 'menunggu_pembayaran'"
+                            v-if="canImpersonateUser(activeActionUser)"
+                            type="button"
+                            role="menuitem"
+                            @click="impersonateUser(activeActionUser)"
+                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-blue-700 hover:bg-blue-50 transition-colors cursor-pointer text-left"
+                        >
+                            <LogIn class="w-4 h-4 shrink-0 text-blue-600" />
+                            <span>Masuk ke Tampilan Akun</span>
+                        </button>
+
+                        <button
+                            v-if="isSuperAdmin && !activeActionUser.is_child_account && activeActionUser.status_pembayaran === 'menunggu_pembayaran'"
                             type="button"
                             role="menuitem"
                             @click="openApproveSubModal(activeActionUser); closeRowActionMenu()"
@@ -2528,11 +2936,18 @@ function formatRp(val) {
                     <!-- Body -->
                     <div class="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto text-xs">
                         <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                            <div v-if="userToApproveSub.pengajuan_detail?.is_renewal" class="mb-2 px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-[11px] text-blue-900 font-semibold">
+                                Pengajuan Perpanjangan Paket Aktif (Paket saat ini: <span class="uppercase">{{ userToApproveSub.pengajuan_detail.active_paket }}</span> &rarr; Berakhir saat ini: {{ userToApproveSub.tgl_berakhir_langganan || '-' }})
+                            </div>
                             <div class="flex justify-between gap-2">
                                 <span class="text-slate-600">Paket Diajukan:</span>
                                 <span class="font-bold text-slate-900 capitalize">
                                     {{ userToApproveSub.paket_langganan }} ({{ formatSiklusLangganan(userToApproveSub.siklus_langganan) }})
                                 </span>
+                            </div>
+                            <div v-if="userToApproveSub.pengajuan_detail?.estimasi_berakhir_at" class="flex justify-between gap-2">
+                                <span class="text-slate-600">Masa Berlaku Baru:</span>
+                                <span class="font-bold text-emerald-700">{{ userToApproveSub.pengajuan_detail.estimasi_berakhir_at }}</span>
                             </div>
                             <div class="flex justify-between gap-2">
                                 <span class="text-slate-600">Nominal:</span>
@@ -2574,6 +2989,61 @@ function formatRp(val) {
                             <span>
                                 Akun ini sudah pernah mengaktifkan Free Trial 3 Hari sebelumnya dan tidak dapat disetujui ulang untuk paket Free. Anda dapat menolak pengajuan ini agar pengguna memilih paket berbayar.
                             </span>
+                        </div>
+
+                        <!-- Opsi Role Setelah Disetujui -->
+                        <div
+                            v-if="!(userToApproveSub.paket_langganan === 'free' && userToApproveSub.has_used_trial)"
+                            class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+                        >
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <span class="font-bold text-slate-900">Tentukan Role Akun Setelah Disetujui</span>
+                                <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10.5px] font-semibold text-slate-600">
+                                    {{
+                                        userToApproveSub.role && userToApproveSub.role !== 'guest'
+                                            ? `Role sebelumnya: ${formatRole(userToApproveSub.role)}`
+                                            : 'Default: Member'
+                                    }}
+                                </span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Role Akun Setelah Disetujui">
+                                <button
+                                    v-for="opt in [
+                                        {
+                                            value: 'member',
+                                            label: 'Member',
+                                            desc: 'Akses operasional unit sesuai jabatan & hak akses.',
+                                        },
+                                        {
+                                            value: 'administrator',
+                                            label: 'Administrator',
+                                            desc: 'Pengelola & penanggung jawab utama Unit SPPG.',
+                                        },
+                                    ]"
+                                    :key="opt.value"
+                                    type="button"
+                                    role="radio"
+                                    :aria-checked="approveRoleInput === opt.value"
+                                    @click="approveRoleInput = opt.value"
+                                    :class="[
+                                        'p-2.5 rounded-xl border text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
+                                        approveRoleInput === opt.value
+                                            ? 'bg-blue-50 border-blue-600 text-slate-900 ring-1 ring-blue-600'
+                                            : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700',
+                                    ]"
+                                >
+                                    <div class="flex items-center justify-between gap-1.5">
+                                        <span class="font-bold text-xs">{{ opt.label }}</span>
+                                        <Check
+                                            v-if="approveRoleInput === opt.value"
+                                            class="w-3.5 h-3.5 text-blue-600 shrink-0"
+                                        />
+                                    </div>
+                                    <p class="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                                        {{ opt.desc }}
+                                    </p>
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Form Alasan Penolakan -->

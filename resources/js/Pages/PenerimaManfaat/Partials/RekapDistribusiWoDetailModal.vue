@@ -192,6 +192,7 @@ function getDistStatusBadge(status) {
                                     v-if="selectedWo.uuid"
                                     :href="route('work-order.buat', { id: selectedWo.uuid })"
                                     target="_blank"
+                                    rel="noopener noreferrer"
                                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs transition-colors shrink-0"
                                 >
                                     <span>Buka Dokumen WO</span>
@@ -407,6 +408,7 @@ function getDistStatusBadge(status) {
                                     <a
                                         :href="route('work-order.buat', { id: selectedDetail.wo_uuid })"
                                         target="_blank"
+                                        rel="noopener noreferrer"
                                         class="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-800 underline"
                                     >
                                         <span>Rincian Lengkap WO</span>

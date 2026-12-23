@@ -187,6 +187,7 @@ function getCategoryBadge(kategori) {
                                     v-if="item.telepon_pic"
                                     :href="`https://wa.me/${item.telepon_pic.replace(/\D/g, '')}`"
                                     target="_blank"
+                                    rel="noopener noreferrer"
                                     class="text-emerald-700 hover:underline"
                                 >
                                     {{ item.telepon_pic }}

@@ -614,6 +614,9 @@ class WorkOrderController extends Controller
     {
         $user = $request->user();
         $unitSppg = $user?->getCachedUnitSppg();
+        if (!$unitSppg) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
 
         $request->validate([
             'ids' => ['required', 'array', 'min:1'],

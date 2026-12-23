@@ -70,6 +70,10 @@ class PersuratanController extends Controller
             $unitId = $unitSppg?->id;
         }
 
+        if (!$unitId) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
+
         return [$unitSppg, $unitId];
     }
 

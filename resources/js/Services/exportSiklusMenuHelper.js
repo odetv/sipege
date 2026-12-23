@@ -356,6 +356,7 @@ function renderCycleSheet(workbook, sheetName, dates, workOrdersMap, options = {
 
     // Date line above signatures (Sisi Kanan)
     const todayFormatted = new Date().toLocaleDateString("id-ID", {
+        timeZone: "Asia/Makassar",
         day: "numeric",
         month: "long",
         year: "numeric",

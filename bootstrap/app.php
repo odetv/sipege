@@ -17,10 +17,18 @@ return Application::configure(basePath: dirname(__DIR__))
             $proxies = $trustedProxiesRaw === '*'
                 ? '*'
                 : array_values(array_filter(array_map('trim', explode(',', $trustedProxiesRaw))));
-            if (!empty($proxies)) {
-                $middleware->trustProxies(at: $proxies);
-            }
+        } else {
+            // Percayai loopback lokal (seperti cloudflared / reverse proxy pada host yang sama)
+            $proxies = ['127.0.0.1', '::1'];
         }
+
+        if (!empty($proxies)) {
+            $middleware->trustProxies(at: $proxies);
+        }
+
+        $middleware->web(prepend: [
+            \App\Http\Middleware\TrustProxySchemeMiddleware::class,
+        ]);
 
         $middleware->web(append: [
             \App\Http\Middleware\EnsureAccountIsActive::class,
@@ -34,6 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => \App\Http\Middleware\EnsureUserIsAdministrator::class,
             'superadmin' => \App\Http\Middleware\EnsureUserIsSuperAdmin::class,
             'role' => \App\Http\Middleware\EnsureHasRole::class,
+            'module' => \App\Http\Middleware\EnsureModuleAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

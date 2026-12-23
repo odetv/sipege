@@ -1609,7 +1609,7 @@ function openWhatsAppTextOnly() {
     if (!props.workOrder || !activeNarasiText.value) return;
     const textEncoded = encodeURIComponent(activeNarasiText.value);
     const waUrl = `https://api.whatsapp.com/send?text=${textEncoded}`;
-    window.open(waUrl, "_blank");
+    window.open(waUrl, "_blank", "noopener,noreferrer");
 }
 
 function shareToWhatsApp() {

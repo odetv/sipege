@@ -2,8 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\KelompokPenerimaManfaat;
+use App\Models\Petugas;
+use App\Models\TenantFile;
 use App\Models\UnitSppg;
+use App\Models\User;
+use App\Models\WorkOrder;
 use App\Services\TenantFileService;
+use App\Support\WitaDateFormatter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -109,7 +115,7 @@ class DashboardController extends Controller
                           ->orWhere('jabatan', 'like', '%PLOK%');
                     })
                     ->orderByRaw("CASE WHEN status = 'Aktif' THEN 0 ELSE 1 END")
-                    ->get(['id', 'nama', 'jabatan', 'status']);
+                    ->get();
 
                 $pengawasGizi = $pengawasRows->first(function ($p) {
                     $j = str_replace('_', ' ', strtolower((string) $p->jabatan));
@@ -204,6 +210,94 @@ class DashboardController extends Controller
             ];
         };
 
+        $platformStats = null;
+        if ($user->isSuperAdmin()) {
+            $platformStats = function () {
+                $recentUnits = UnitSppg::with('user:id,nama,email,paket_langganan,status_pembayaran')
+                    ->withCount(['users', 'petugas', 'kelompokPenerimaManfaat as kpm_count'])
+                    ->orderByDesc('created_at')
+                    ->limit(30)
+                    ->get([
+                        'id',
+                        'id_sppg',
+                        'kode_sppg',
+                        'nama',
+                        'email',
+                        'nama_yayasan',
+                        'status',
+                        'kabupaten',
+                        'provinsi',
+                        'user_id',
+                        'created_at',
+                    ]);
+
+                $unitIds = $recentUnits->pluck('id')->all();
+                $woCountsByUnit = empty($unitIds)
+                    ? collect()
+                    : WorkOrder::whereIn('unit_sppg_id', $unitIds)
+                        ->selectRaw('unit_sppg_id, COUNT(*) as total')
+                        ->groupBy('unit_sppg_id')
+                        ->pluck('total', 'unit_sppg_id');
+
+                $recentUnits->transform(function (UnitSppg $u) use ($woCountsByUnit) {
+                    $u->setAttribute('work_orders_count', (int) ($woCountsByUnit[$u->id] ?? 0));
+                    return $u;
+                });
+
+                $pendingUsers = User::where('role', '!=', User::ROLE_SUPERADMIN)
+                    ->where('status_pembayaran', 'menunggu_pembayaran')
+                    ->orderByDesc('pengajuan_langganan_at')
+                    ->orderByDesc('updated_at')
+                    ->limit(6)
+                    ->get([
+                        'id',
+                        'nama',
+                        'email',
+                        'paket_langganan',
+                        'siklus_langganan',
+                        'nominal_langganan',
+                        'pengajuan_langganan_at',
+                        'updated_at',
+                    ])
+                    ->map(fn (User $u) => [
+                        'id' => $u->id,
+                        'nama' => $u->nama,
+                        'email' => $u->email,
+                        'paket_langganan' => $u->paket_langganan,
+                        'siklus_langganan' => $u->siklus_langganan,
+                        'nominal_langganan' => (float) ($u->nominal_langganan ?? 0),
+                        'submitted_at' => WitaDateFormatter::dateTime($u->pengajuan_langganan_at ?? $u->updated_at),
+                    ])
+                    ->values()
+                    ->all();
+
+                $nonSuperUsers = User::where('role', '!=', User::ROLE_SUPERADMIN);
+
+                return [
+                    'total_units' => UnitSppg::count(),
+                    'operasional_units' => UnitSppg::where('status', 'Operasional')->count(),
+                    'belum_operasional_units' => UnitSppg::where('status', 'Belum Operasional')->count(),
+                    'suspend_units' => UnitSppg::where(function ($q) {
+                        $q->where('status', 'like', 'Suspend%')->orWhere('status', 'Nonaktif');
+                    })->count(),
+                    'total_users' => (clone $nonSuperUsers)->count(),
+                    'pending_subscriptions' => (clone $nonSuperUsers)->where('status_pembayaran', 'menunggu_pembayaran')->count(),
+                    'paket_counts' => [
+                        'pro' => (clone $nonSuperUsers)->where('paket_langganan', User::PAKET_PRO)->count(),
+                        'standart' => (clone $nonSuperUsers)->where('paket_langganan', User::PAKET_STANDART)->count(),
+                        'basic' => (clone $nonSuperUsers)->where('paket_langganan', User::PAKET_BASIC)->count(),
+                        'free' => (clone $nonSuperUsers)->where('paket_langganan', User::PAKET_FREE)->count(),
+                    ],
+                    'total_petugas' => Petugas::count(),
+                    'total_kpm' => KelompokPenerimaManfaat::count(),
+                    'total_work_orders' => WorkOrder::count(),
+                    'storage_human' => TenantFile::formatBytes((int) TenantFile::sum('size_bytes')),
+                    'pending_users' => $pendingUsers,
+                    'recent_units' => $recentUnits,
+                ];
+            };
+        }
+
         return Inertia::render('Dashboard/Index', [
             'user' => $user,
             'unitSppg' => $unitSppg,
@@ -212,6 +306,7 @@ class DashboardController extends Controller
             'pengawasGizi' => Inertia::defer(fn () => $resolveDashboardPayload()['pengawasGizi']),
             'pengawasKeuangan' => Inertia::defer(fn () => $resolveDashboardPayload()['pengawasKeuangan']),
             'keuanganSummary' => Inertia::defer(fn () => $resolveDashboardPayload()['keuanganSummary']),
+            'platformStats' => $platformStats,
             'needs_onboarding' => !$user->isProfileCompleted(),
         ]);
     }
@@ -223,60 +318,18 @@ class DashboardController extends Controller
     public function updateUserProfile(Request $request): RedirectResponse
     {
         $user = $request->user();
+        $oldEmail = $user->email;
+        $oldNik = $user->nik;
 
-        $validated = $request->validate([
-            'nik' => ['required', 'digits:16', Rule::unique('users', 'nik')->ignore($user->id)],
-            'nip' => ['nullable', 'numeric'],
-            'nama' => ['required', 'string', 'max:255'],
-            'gelar_depan' => ['nullable', 'string', 'max:50'],
-            'gelar_belakang' => ['nullable', 'string', 'max:50'],
-            'agama' => ['required', 'string', 'max:50'],
-            'jenis_kelamin' => ['required', 'in:L,P'],
-            'tempat_lahir' => ['required', 'string', 'max:100'],
-            'tanggal_lahir' => ['required', 'date'],
-            'jenjang_pendidikan' => ['required', 'string', 'max:50'],
-            'bidang_pendidikan' => ['required', 'string', 'max:100'],
-            'status_kawin' => ['required', 'in:Belum Menikah,Menikah,Janda,Duda'],
-            'provinsi_ktp' => ['required', 'string', 'max:100'],
-            'kabupaten_ktp' => ['required', 'string', 'max:100'],
-            'kecamatan_ktp' => ['required', 'string', 'max:100'],
-            'desa_kelurahan_ktp' => ['required', 'string', 'max:100'],
-            'kode_pos_ktp' => ['required', 'numeric', 'digits:5'],
-            'alamat_lengkap_ktp' => ['required', 'string'],
-            'provinsi_domisili' => ['required', 'string', 'max:100'],
-            'kabupaten_domisili' => ['required', 'string', 'max:100'],
-            'kecamatan_domisili' => ['required', 'string', 'max:100'],
-            'desa_kelurahan_domisili' => ['required', 'string', 'max:100'],
-            'kode_pos_domisili' => ['required', 'numeric', 'digits:5'],
-            'alamat_lengkap_domisili' => ['required', 'string'],
-            'latitude_domisili' => ['required', 'numeric'],
-            'longitude_domisili' => ['required', 'numeric'],
-            'telepon' => ['required', 'string', 'regex:/^62[0-9]{8,15}$/'],
-        ], [
-            'nik.required' => 'NIK wajib diisi.',
-            'nik.digits' => 'NIK harus berjumlah tepat 16 digit angka.',
-            'nik.unique' => 'NIK ini sudah terdaftar di sistem.',
-            'nama.required' => 'Nama lengkap wajib diisi.',
-            'agama.required' => 'Pilih salah satu agama.',
-            'jenis_kelamin.required' => 'Pilih jenis kelamin.',
-            'tempat_lahir.required' => 'Tempat lahir wajib diisi.',
-            'tanggal_lahir.required' => 'Tanggal lahir wajib diisi.',
-            'jenjang_pendidikan.required' => 'Pilih jenjang pendidikan.',
-            'bidang_pendidikan.required' => 'Bidang pendidikan / jurusan wajib diisi.',
-            'status_kawin.required' => 'Pilih status perkawinan.',
-            'telepon.required' => 'Nomor telepon wajib diisi.',
-            'telepon.regex' => 'Format nomor telepon tidak valid. Pastikan diawali format Indonesia (62...).',
-            'kode_pos_ktp.digits' => 'Kode pos KTP harus berupa 5 digit angka.',
-            'kode_pos_domisili.digits' => 'Kode pos Domisili harus berupa 5 digit angka.',
-            'latitude_domisili.required' => 'Titik koordinat domisili wajib ditentukan.',
-            'longitude_domisili.required' => 'Titik koordinat domisili wajib ditentukan.',
-        ]);
+        $validated = ProfileController::validateProfilePayload($request, $user);
 
         // Exclude email from mass assignment to ensure it cannot be modified
         unset($validated['email']);
 
         $user->fill($validated);
         $user->save();
+
+        \App\Services\PetugasSyncService::syncExistingPetugasFromUser($user->fresh(), $oldEmail, $oldNik, $user->id);
 
         return redirect()->route('dashboard')->with('success', 'Data Profil Pengguna berhasil diperbarui.');
     }
@@ -287,14 +340,15 @@ class DashboardController extends Controller
     public function updateUnitSppg(Request $request): RedirectResponse
     {
         $user = $request->user();
+        abort_if($user?->isSuperAdmin(), 403, 'Akun Superadmin Platform tidak memiliki Unit SPPG pribadi. Gunakan menu Kelola Unit SPPG.');
         $unitSppg = $user?->getCachedUnitSppg();
 
         if (!$unitSppg) {
             return redirect()->route('dashboard')->with('error', 'Data Unit SPPG tidak ditemukan.');
         }
 
-        if (!$user?->isAdministrator() && (int) $unitSppg->user_id !== (int) $user?->id) {
-            abort(403, 'Hanya pengelola atau Administrator SPPG yang berwenang mengubah profil Unit SPPG.');
+        if (!\App\Services\HakAksesService::can($user, 'dashboard', 'update_unit') && (int) $unitSppg->user_id !== (int) $user?->id) {
+            abort(403, 'Hanya Kepala SPPG, Admin unit, atau pengelola berizin yang berwenang mengubah profil Unit SPPG.');
         }
 
         $validated = $request->validate([
@@ -352,6 +406,7 @@ class DashboardController extends Controller
     public function uploadUnitPhoto(Request $request, TenantFileService $fileService): JsonResponse
     {
         $user = $request->user();
+        abort_if($user?->isSuperAdmin(), 403, 'Akun Superadmin Platform tidak memiliki Unit SPPG pribadi.');
         $unitSppg = $user?->getCachedUnitSppg();
 
         if (!$unitSppg) {
@@ -361,7 +416,7 @@ class DashboardController extends Controller
             ], 404);
         }
 
-        if (!$user?->isAdministrator() && (int) $unitSppg->user_id !== (int) $user?->id) {
+        if (!\App\Services\HakAksesService::can($user, 'dashboard', 'update_unit') && (int) $unitSppg->user_id !== (int) $user?->id) {
             abort(403, 'Hanya pengelola atau Administrator SPPG yang berwenang mengubah foto Unit SPPG.');
         }
 
@@ -424,6 +479,7 @@ class DashboardController extends Controller
     public function deleteUnitPhoto(Request $request, TenantFileService $fileService): JsonResponse
     {
         $user = $request->user();
+        abort_if($user?->isSuperAdmin(), 403, 'Akun Superadmin Platform tidak memiliki Unit SPPG pribadi.');
         $unitSppg = $user?->getCachedUnitSppg();
 
         if (!$unitSppg) {
@@ -433,7 +489,7 @@ class DashboardController extends Controller
             ], 404);
         }
 
-        if (!$user?->isAdministrator() && (int) $unitSppg->user_id !== (int) $user?->id) {
+        if (!\App\Services\HakAksesService::can($user, 'dashboard', 'update_unit') && (int) $unitSppg->user_id !== (int) $user?->id) {
             abort(403, 'Hanya pengelola atau Administrator SPPG yang berwenang menghapus foto Unit SPPG.');
         }
 

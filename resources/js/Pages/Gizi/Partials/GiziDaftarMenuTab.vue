@@ -565,7 +565,7 @@ const filteredDaftarMenu = computed(() => {
 });
 
 function handleNewRancangMenu() {
-    router.visit("/gizi/rancang-menu");
+    router.visit("/gizi/rancang-menu/otomatis");
     emit("openRancangMenu");
 }
 

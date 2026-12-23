@@ -7,6 +7,7 @@ import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import MasterEffectiveDateBox from "@/Components/MasterEffectiveDateBox.vue";
 import MasterHistoryTimelineModal from "@/Components/MasterHistoryTimelineModal.vue";
 import MasterAsOfDateBar from "@/Components/MasterAsOfDateBar.vue";
+import DataMasterExcelModal from "@/Components/DataMasterExcelModal.vue";
 import {
     UserCheck,
     Users,
@@ -37,6 +38,8 @@ import {
     MoreVertical,
     UserPlus,
     Send,
+    Download,
+    Upload,
 } from "lucide-vue-next";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -184,16 +187,15 @@ const presetJamDivisi = {
     },
 };
 
-// Preset Jabatan Options Dropdown
+// Preset Jabatan Options Dropdown (14 Jabatan Kanonik SIPEGE)
 const listOpsiJabatan = [
-    "Admin",
     "Kepala SPPG",
-    "Pengawas Gizi",
     "Pengawas Keuangan",
+    "Pengawas Gizi",
+    "Admin",
     "Koordinator",
     "Koordinator Lapangan",
     "Chef",
-    "Asisten Lapangan",
     "Persiapan",
     "Pengolahan",
     "Pemorsian",
@@ -1122,10 +1124,26 @@ function executeDelete() {
     });
 }
 
-// ─── Modal Buat Akun Login Petugas (Khusus Pengawas Gizi & Pengawas Keuangan) ──
+// ─── Modal Buat Akun Login Petugas (Pengawas, Admin, & Koordinator) ──
 const isAccountModalOpen = ref(false);
+const isImportExcelOpen = ref(false);
 const accountTargetPetugas = ref(null);
 const isResendingId = ref(null);
+
+const petugasPage = usePage();
+const isSuperAdminUser = computed(() => Boolean(petugasPage.props.auth?.isSuperAdmin));
+const canCreateAccount = computed(() =>
+    isSuperAdminUser.value || Boolean(petugasPage.props.auth?.permissions?.data_master?.actions?.create_account)
+);
+const canExportExcel = computed(() =>
+    isSuperAdminUser.value || Boolean(petugasPage.props.auth?.permissions?.data_master?.actions?.export ?? true)
+);
+const canImportExcel = computed(() =>
+    isSuperAdminUser.value || Boolean(petugasPage.props.auth?.permissions?.data_master?.actions?.import ?? true)
+);
+const exportPetugasUrl = computed(() =>
+    route("petugas.export-excel", props.asOfDate ? { tanggal: props.asOfDate } : {})
+);
 
 const accountForm = useForm({});
 
@@ -1135,19 +1153,24 @@ function isEligibleStaffAccount(p) {
         return p.is_account_eligible_role;
     }
     return parseJabatanList(p.jabatan).some((j) => {
-        const low = j.toLowerCase();
+        const low = String(j || "")
+            .replace(/_/g, " ")
+            .replace(/\s+/g, " ")
+            .toLowerCase()
+            .trim();
         return (
             low.includes("pengawas gizi") ||
-            low.includes("pengawas_gizi") ||
             low.includes("pengawas keuangan") ||
-            low.includes("pengawas_keuangan")
+            low.includes("koordinator lapangan") ||
+            /\badmin\b/.test(low) ||
+            /\bkoordinator\b/.test(low)
         );
     });
 }
 
 function openCreateAccountModal(p) {
     if (!p || !isEligibleStaffAccount(p)) {
-        toast.warning("Pembuatan akun login hanya tersedia untuk Pengawas Gizi dan Pengawas Keuangan.");
+        toast.warning("Pembuatan akun login tersedia untuk Pengawas Gizi, Pengawas Keuangan, Admin, Koordinator, dan Koordinator Lapangan.");
         return;
     }
     if ((p.status || "Aktif") !== "Aktif") {
@@ -1212,9 +1235,9 @@ watch(
 </script>
 
 <template>
-    <Head title="Daftar Petugas - SIPEGE" />
+    <Head title="Petugas - SIPEGE" />
 
-    <AppLayout>
+    <AppLayout title="Petugas">
         <Deferred :data="['petugas', 'summary', 'daftarJabatan', 'historyDates']">
             <template #fallback>
                 <DataMasterSkeleton variant="petugas" />
@@ -1239,12 +1262,29 @@ watch(
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2.5 w-full sm:w-auto">
+                <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                    <a
+                        v-if="canExportExcel"
+                        :href="exportPetugasUrl"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors"
+                    >
+                        <Download class="h-3.5 w-3.5 text-emerald-600" />
+                        <span>Export Excel</span>
+                    </a>
+                    <button
+                        v-if="!asOfDate && canImportExcel"
+                        type="button"
+                        @click="isImportExcelOpen = true"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                    >
+                        <Upload class="h-3.5 w-3.5" />
+                        <span>Import Excel</span>
+                    </button>
                     <button
                         v-if="!asOfDate"
                         type="button"
                         @click="openCreateModal"
-                        class="inline-flex items-center justify-center gap-2 px-3.5 py-2 w-full sm:w-auto rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                        class="inline-flex items-center justify-center gap-2 px-3.5 py-2 flex-1 sm:flex-none rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                     >
                         <Plus class="h-4 w-4" />
                         <span>Tambah Petugas</span>
@@ -1616,6 +1656,7 @@ watch(
                                                 v-if="p.no_telp"
                                                 :href="`https://wa.me/${p.no_telp}`"
                                                 target="_blank"
+                                                rel="noopener noreferrer"
                                                 class="inline-flex items-center gap-1.5 text-xs text-slate-700 hover:text-emerald-600 transition-colors font-mono"
                                             >
                                                 <Phone class="h-3 w-3 text-emerald-500 shrink-0" />
@@ -1635,13 +1676,13 @@ watch(
                                                             'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border',
                                                             !p.linked_account.is_active
                                                                 ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                                : p.linked_account.pending_password_setup
+                                                                : p.linked_account.pending_password_setup || !p.linked_account.is_email_verified
                                                                 ? 'bg-amber-50 text-amber-800 border-amber-200'
                                                                 : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                         ]"
-                                                        :title="`Akun Member (${p.linked_account.jabatan}) terhubung ke ${p.linked_account.email}`"
+                                                        :title="`Akun Member (${p.linked_account.jabatan}) terhubung ke ${p.linked_account.email}${p.linked_account.email_verified_at ? ' • Email terverifikasi: ' + p.linked_account.email_verified_at : ' • Email belum diverifikasi'}`"
                                                     >
-                                                        <Clock v-if="p.linked_account.is_active && p.linked_account.pending_password_setup" class="h-3 w-3 shrink-0" />
+                                                        <Clock v-if="p.linked_account.is_active && (p.linked_account.pending_password_setup || !p.linked_account.is_email_verified)" class="h-3 w-3 shrink-0" />
                                                         <CheckCircle2 v-else class="h-3 w-3 shrink-0" />
                                                         <span>
                                                             {{
@@ -1649,12 +1690,14 @@ watch(
                                                                     ? 'Akun Nonaktif'
                                                                     : p.linked_account.pending_password_setup
                                                                     ? 'Menunggu Buat Sandi'
+                                                                    : !p.linked_account.is_email_verified
+                                                                    ? 'Belum Verifikasi Email'
                                                                     : 'Akun Member Aktif'
                                                             }}
                                                         </span>
                                                     </span>
                                                     <button
-                                                        v-if="p.linked_account.is_active && p.linked_account.pending_password_setup"
+                                                        v-if="canCreateAccount && p.linked_account.is_active && p.linked_account.pending_password_setup"
                                                         type="button"
                                                         @click="resendAccountSetupEmail(p)"
                                                         :disabled="isResendingId === p.id"
@@ -1674,7 +1717,7 @@ watch(
                                                     <span>Email Sudah Terpakai</span>
                                                 </span>
                                                 <button
-                                                    v-else-if="p.can_create_account"
+                                                    v-else-if="canCreateAccount && p.can_create_account"
                                                     type="button"
                                                     @click="openCreateAccountModal(p)"
                                                     class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 transition-colors cursor-pointer"
@@ -2686,6 +2729,7 @@ watch(
                                 <a
                                     :href="`https://wa.me/${detailPetugas.no_telp}`"
                                     target="_blank"
+                                    rel="noopener noreferrer"
                                     class="font-bold text-emerald-700 hover:underline text-xs mt-1 flex items-center gap-1 font-mono"
                                 >
                                     <Phone class="h-3.5 w-3.5 text-emerald-600" />
@@ -2956,7 +3000,7 @@ watch(
             @close="historyModalTarget = null"
         />
 
-        <!-- ─── Modal Buat Akun Login Petugas (Pengawas Gizi / Keuangan) ── -->
+        <!-- ─── Modal Buat Akun Login Petugas (Pengawas, Admin & Koordinator) ── -->
         <Teleport to="body">
             <div
                 v-if="isAccountModalOpen && accountTargetPetugas"
@@ -3112,5 +3156,20 @@ watch(
                 </div>
             </div>
         </Teleport>
+
+        <DataMasterExcelModal
+            :show="isImportExcelOpen"
+            title="Import &amp; Sinkronisasi Daftar Petugas"
+            subtitle="Unggah file Excel petugas lengkap (identitas, kontak, jabatan, rekening bank, gaji &amp; status)."
+            :template-url="route('petugas.template-excel')"
+            :import-url="route('petugas.import-excel')"
+            :supports-history="true"
+            :notes="[
+                'Kunci utama sinkronisasi (Upsert) adalah NIK pada Unit SPPG ini.',
+                'Kolom Tanggal Lahir menggunakan format YYYY-MM-DD (misal: 1995-08-17).',
+                'Mendukung jabatan tunggal atau multi-jabatan dipisah koma.'
+            ]"
+            @close="isImportExcelOpen = false"
+        />
     </AppLayout>
 </template>

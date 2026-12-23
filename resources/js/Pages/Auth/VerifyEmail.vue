@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref, watch } from "vue";
-import { Head, Link, useForm, usePage, router } from "@inertiajs/vue3";
+import { computed, watch } from "vue";
+import { Head, Link, useForm, usePage } from "@inertiajs/vue3";
 import { MailCheck, Send, LogOut, ShieldCheck } from "lucide-vue-next";
 import { useToast } from "@/Services/toast";
 
@@ -15,19 +15,9 @@ const page = usePage();
 const userEmail = computed(() => page.props.auth?.user?.email || "email Anda");
 
 const form = useForm({});
-const simulating = ref(false);
 
 const submit = () => {
-    form.post(route("verification.send"));
-};
-
-const simulateVerify = () => {
-    simulating.value = true;
-    router.post(route("verification.simulate"), {}, {
-        onFinish: () => {
-            simulating.value = false;
-        },
-    });
+    form.post(route("verification.send", undefined, false));
 };
 
 const toast = useToast();
@@ -49,7 +39,7 @@ watch(
     <Head title="Verifikasi Alamat Email - SIPEGE" />
 
     <div
-        class="min-h-screen bg-[#f8fafc] flex flex-col justify-center items-center p-4 sm:p-6"
+        class="min-h-screen min-h-[100dvh] w-full overflow-x-clip bg-[#f8fafc] flex flex-col justify-center items-center p-4 sm:p-6"
     >
         <div class="relative w-full max-w-[460px]">
             <div
@@ -104,7 +94,7 @@ watch(
                     </button>
 
                     <Link
-                        :href="route('logout')"
+                        :href="route('logout', undefined, false)"
                         method="post"
                         as="button"
                         class="w-full h-11 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-xl border border-slate-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
@@ -113,19 +103,6 @@ watch(
                         <span>Keluar / Ganti Akun</span>
                     </Link>
                 </form>
-
-                <div class="mt-4 pt-3 border-t border-slate-100">
-                    <form @submit.prevent="simulateVerify">
-                        <button
-                            type="submit"
-                            :disabled="simulating"
-                            class="w-full h-10 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                            <CheckCircle2 class="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                            <span>{{ simulating ? 'Memproses Verifikasi...' : 'Verifikasi Sekarang (Simulasi Demo)' }}</span>
-                        </button>
-                    </form>
-                </div>
             </div>
         </div>
     </div>

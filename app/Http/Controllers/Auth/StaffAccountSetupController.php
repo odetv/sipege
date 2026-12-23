@@ -27,17 +27,11 @@ class StaffAccountSetupController extends Controller
         $isValidToken = $this->hasMatchingSetupToken($user, $token);
         $isNotExpired = $this->isSetupTokenNotExpired($user);
 
-        $isValid = $hasValidSignature && $isValidToken && $isNotExpired && (bool) $user->pending_password_setup;
+        $isValid = $hasValidSignature && $isValidToken && $isNotExpired && (bool) $user->pending_password_setup && $user->isActiveAccount();
 
         $invalidMessage = null;
         if (! $isValid) {
-            if (! $user->pending_password_setup && empty($user->password_setup_token)) {
-                $invalidMessage = 'Tautan aktivasi ini sudah pernah digunakan. Silakan masuk menggunakan email dan kata sandi Anda.';
-            } elseif (! $hasValidSignature || ! $isNotExpired) {
-                $invalidMessage = 'Tautan pembuatan kata sandi sudah kedaluwarsa atau tidak valid. Minta pengelola Unit SPPG mengirim ulang email aktivasi.';
-            } else {
-                $invalidMessage = 'Token aktivasi tidak cocok atau sudah digantikan oleh tautan terbaru.';
-            }
+            $invalidMessage = 'Tautan pembuatan kata sandi tidak valid, sudah kedaluwarsa, atau sudah digunakan.';
         }
 
         $unitNama = $isValid ? ($user->unitSppg?->nama ?? 'Unit SPPG') : null;
@@ -75,12 +69,13 @@ class StaffAccountSetupController extends Controller
         ]);
 
         if (
-            ! $user->pending_password_setup
+            ! $user->isActiveAccount()
+            || ! $user->pending_password_setup
             || ! $this->hasMatchingSetupToken($user, $validated['token'])
             || ! $this->isSetupTokenNotExpired($user)
         ) {
             return back()->withErrors([
-                'token' => 'Tautan pembuatan kata sandi sudah kedaluwarsa, tidak valid, atau sudah digunakan.',
+                'token' => 'Tautan pembuatan kata sandi sudah kedaluwarsa, tidak valid, atau akun sedang dinonaktifkan.',
             ]);
         }
 
@@ -91,7 +86,6 @@ class StaffAccountSetupController extends Controller
             'password_setup_expires_at' => null,
             'email_verified_at' => $user->email_verified_at ?? now(),
             'remember_token' => Str::random(60),
-            'is_active' => true,
         ])->save();
 
         HandleInertiaRequests::forgetUserJabatanCache($user->id);

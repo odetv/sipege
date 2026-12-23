@@ -739,7 +739,7 @@ async function handleDownloadPdf() {
 </script>
 
 <template>
-    <Head title="Laporan Mingguan" />
+    <Head title="Laporan Mingguan - SIPEGE" />
 
     <AppLayout
         title="Laporan Mingguan"

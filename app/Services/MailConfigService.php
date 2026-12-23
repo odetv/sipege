@@ -226,7 +226,7 @@ class MailConfigService
             'max_attachment_mb' => 25,
             'limit_period' => $isUnlimited ? 'Tanpa Batas' : 'Reset Harian (24 Jam)',
             'limit_source' => $limitSource,
-            'last_sent_at' => !empty($usage['last_sent_at']) ? \Carbon\Carbon::parse($usage['last_sent_at'])->format('d/m/Y H:i') : null,
+            'last_sent_at' => !empty($usage['last_sent_at']) ? \App\Support\WitaDateFormatter::dateTime($usage['last_sent_at']) : null,
         ];
     }
 }

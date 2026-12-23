@@ -4,7 +4,7 @@ import { router } from "@inertiajs/vue3";
 import axios from "axios";
 import Badge from "@/Components/ui/Badge.vue";
 import ImageCropModal4x3 from "@/Components/Common/ImageCropModal4x3.vue";
-import { Building2, Camera, Trash2, Loader2, X, ZoomIn, CheckCircle2 } from "lucide-vue-next";
+import { Building2, Camera, Trash2, Loader2, X, ZoomIn } from "lucide-vue-next";
 import { formatTanggalWaktuIndo } from "@/lib/utils";
 import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
 
@@ -164,54 +164,47 @@ async function removeUnitPhoto() {
 </script>
 
 <template>
-    <!-- Welcome Hero Banner -->
     <div
-        class="rounded-2xl bg-gradient-to-br from-sky-100 via-sky-50 to-white border border-sky-200 shadow-2xs p-6 sm:p-8 text-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-6"
+        class="rounded-2xl bg-white border border-slate-200 p-5 sm:p-7 text-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-6"
     >
-        <!-- Sisi Kiri: Info Pengguna & Hak Akses -->
         <div class="flex-1 min-w-0 space-y-4">
-            <div class="space-y-2">
+            <div class="space-y-1.5">
                 <div class="flex flex-wrap items-center gap-2">
-                    <Badge
-                        variant="secondary"
-                        className="bg-white/90 text-blue-700 border border-sky-200 text-xs rounded-md font-semibold"
-                    >
-                        <CheckCircle2 class="h-3 w-3 mr-1 text-blue-600" aria-hidden="true" />
-                        Terverifikasi
-                    </Badge>
                     <Badge
                         :variant="statusVariant"
                         className="text-xs font-semibold rounded-md"
                     >
                         {{ unitSppg?.status || "Belum Operasional" }}
                     </Badge>
+                    <span
+                        v-if="unitSppg?.id_sppg"
+                        class="text-xs font-mono font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md"
+                    >
+                        {{ unitSppg.id_sppg }}
+                    </span>
                 </div>
                 <h1
-                    class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900"
+                    class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900"
                 >
-                    Hai, {{ fullName }}
+                    {{ unitSppg?.nama || "Dashboard Unit SPPG" }}
                 </h1>
-                <p class="text-slate-700 text-sm max-w-2xl leading-relaxed">
-                    Kepala {{ unitSppg?.nama || "Unit SPPG" }}
-                </p>
             </div>
 
-            <!-- Info Hak Akses, Registrasi & Pembaruan -->
             <div
-                class="flex flex-wrap items-start gap-x-6 gap-y-3 pt-3 border-t border-sky-200/80"
+                class="flex flex-wrap items-start gap-x-6 gap-y-3 pt-3 border-t border-slate-200"
             >
                 <div class="shrink-0">
-                    <p class="text-xs text-slate-700 font-medium">
-                        Hak Akses
+                    <p class="text-xs text-slate-600 font-medium">
+                        Role Akun
                     </p>
                     <p
-                        class="text-sm font-bold text-slate-900 mt-0.5 uppercase whitespace-nowrap"
+                        class="text-sm font-bold text-slate-900 mt-0.5 capitalize whitespace-nowrap"
                     >
                         {{ user.role || "-" }}
                     </p>
                 </div>
                 <div class="shrink-0">
-                    <p class="text-xs text-slate-700 font-medium">
+                    <p class="text-xs text-slate-600 font-medium">
                         Terdaftar Pada
                     </p>
                     <p class="text-xs font-semibold text-slate-800 mt-0.5 whitespace-nowrap">
@@ -219,7 +212,7 @@ async function removeUnitPhoto() {
                     </p>
                 </div>
                 <div class="shrink-0">
-                    <p class="text-xs text-slate-700 font-medium">
+                    <p class="text-xs text-slate-600 font-medium">
                         Diperbaharui Pada
                     </p>
                     <p class="text-xs font-semibold text-slate-800 mt-0.5 whitespace-nowrap">
@@ -288,9 +281,9 @@ async function removeUnitPhoto() {
                         <button
                             type="button"
                             @click="openPhotoPreview"
-                            class="pointer-events-auto inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold cursor-pointer hover:bg-slate-800"
+                            class="pointer-events-auto inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer hover:bg-slate-800"
                         >
-                            <ZoomIn class="h-3 w-3" aria-hidden="true" />
+                            <ZoomIn class="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Pratinjau</span>
                         </button>
                         <div class="pointer-events-auto flex items-center gap-1.5">
@@ -298,7 +291,7 @@ async function removeUnitPhoto() {
                                 type="button"
                                 @click="triggerPickFile"
                                 :disabled="isUploading || isDeleting"
-                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                class="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 <Loader2 v-if="isUploading" class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                                 <Camera v-else class="h-3.5 w-3.5 text-blue-700" aria-hidden="true" />
@@ -310,7 +303,7 @@ async function removeUnitPhoto() {
                                 :disabled="isUploading || isDeleting"
                                 title="Hapus Foto Unit SPPG"
                                 aria-label="Hapus Foto Unit SPPG"
-                                class="h-8 w-8 rounded-lg bg-rose-700 hover:bg-rose-800 text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                                class="h-11 w-11 rounded-lg bg-rose-700 hover:bg-rose-800 text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 <Loader2 v-if="isDeleting" class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                                 <Trash2 v-else class="h-3.5 w-3.5" aria-hidden="true" />

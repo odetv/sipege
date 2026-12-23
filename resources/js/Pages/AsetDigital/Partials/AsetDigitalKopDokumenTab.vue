@@ -187,7 +187,7 @@ async function printKopPreview() {
     const req = form.layout_logo === "dual" ? ["kop_kiri", "kop_kanan"] : ["kop_kiri"];
     const confirmed = await confirmLogoWarningIfNeeded(req, "Cetak Template Kop Resmi");
     if (!confirmed) return;
-    window.open(route("aset-digital.kop-dokumen.download-template", { format: "print", orientation: previewOrientation.value }), "_blank");
+    window.open(route("aset-digital.kop-dokumen.download-template", { format: "print", orientation: previewOrientation.value }), "_blank", "noopener,noreferrer");
 }
 
 async function downloadDocxTemplate() {

@@ -73,6 +73,7 @@ class PaketLanggananSettingController extends Controller
         return Inertia::render('Admin/Pengaturan/PaketLangganan', [
             'config' => $config,
             'defaults' => $defaults,
+            'packageFeatures' => PaketLanggananService::getPackageFeatureMatrix(),
             'packageStats' => $packageStats,
             'summaryStats' => $summaryStats,
         ]);
@@ -133,6 +134,7 @@ class PaketLanggananSettingController extends Controller
             'rekening.*.nomor' => ['required', 'string', 'max:40'],
             'rekening.*.atas_nama' => ['required', 'string', 'max:100'],
             'rekening.*.is_active' => ['nullable', 'boolean'],
+            'package_access' => ['nullable', 'array'],
         ], [
             'pakets.*.nama.required' => 'Nama paket wajib diisi.',
             'pakets.free.trial_days.min' => 'Durasi trial minimal 1 hari.',
@@ -162,7 +164,11 @@ class PaketLanggananSettingController extends Controller
 
         PaketLanggananService::saveConfig($validated);
 
-        return back()->with('success', 'Pengaturan paket langganan dan rekening tujuan transfer berhasil diperbarui.');
+        if (is_array($validated['package_access'] ?? null)) {
+            PaketLanggananService::syncHakAksesFromPackageMatrix($validated['package_access']);
+        }
+
+        return back()->with('success', 'Pengaturan paket langganan, akses fitur, dan rekening transfer berhasil diperbarui.');
     }
 
     /**
@@ -172,6 +178,7 @@ class PaketLanggananSettingController extends Controller
     {
         abort_unless($request->user()?->isSuperAdmin(), 403, 'Hanya Superadmin yang dapat mereset konfigurasi paket langganan platform.');
         PaketLanggananService::resetToDefault();
+        PaketLanggananService::resetHakAksesPaketsToDefaults();
 
         return back()->with('success', 'Pengaturan paket langganan dikembalikan ke konfigurasi bawaan.');
     }
@@ -188,11 +195,12 @@ class PaketLanggananSettingController extends Controller
             'meta' => [
                 'app' => 'SIPEGE',
                 'format' => 'sipege-paket-langganan-config',
-                'version' => 1,
+                'version' => 2,
                 'exported_at' => now()->toIso8601String(),
                 'exported_by' => $request->user()?->email,
             ],
             'pakets' => $config['pakets'] ?? [],
+            'package_access' => PaketLanggananService::exportPackageAccessMap(),
             'rekening' => $config['rekening'] ?? [],
         ];
 
@@ -241,6 +249,10 @@ class PaketLanggananSettingController extends Controller
             'pakets' => $paketsPayload,
             'rekening' => $rekeningPayload,
         ]);
+
+        if (is_array($data['package_access'] ?? null)) {
+            PaketLanggananService::syncHakAksesFromPackageMatrix($data['package_access']);
+        }
 
         $importedParts = [];
         if (is_array($data['pakets'] ?? null)) {

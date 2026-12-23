@@ -409,6 +409,9 @@ class AsetDigitalController extends Controller
         bool $download
     ): StreamedResponse {
         $unit = $request->user()?->getCachedUnitSppg();
+        if (!$unit) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
         $tabKey = self::CATEGORY_ALIASES[strtolower($category)] ?? null;
         $tenantCategory = $tabKey ? (self::CATEGORY_MAP[$tabKey] ?? null) : null;
 
@@ -830,6 +833,15 @@ class AsetDigitalController extends Controller
             'visibility.required' => 'Flag visibilitas wajib dipilih.',
             'visibility.in' => 'Flag visibilitas harus Publik atau Pribadi.',
         ]);
+
+        $isSvg = strtolower((string) $file->extension) === 'svg' || str_contains(strtolower((string) $file->mime_type), 'svg');
+        if ($isSvg && $validated['visibility'] === 'public') {
+            $msg = 'Berkas SVG selalu dijaga berstatus Pribadi untuk mencegah risiko eksekusi skrip di domain publik.';
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->back()->withErrors(['visibility' => $msg]);
+        }
 
         try {
             $file = $fileService->updateVisibility($file, $validated['visibility']);
@@ -1258,6 +1270,9 @@ class AsetDigitalController extends Controller
         ]);
 
         $unit = $request->user()?->getCachedUnitSppg();
+        if (!$unit) {
+            abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
+        }
         $position = $request->input('position', 'kiri');
         $file = $request->file('logo');
         $extension = $file->getClientOriginalExtension();
@@ -1550,7 +1565,7 @@ class AsetDigitalController extends Controller
         $trTtd->addCell(Converter::cmToTwip($isLandscape ? 17.0 : 9.5)); // Spacer
         $cTtd = $trTtd->addCell(Converter::cmToTwip(7.5), ['valign' => 'top']);
         $cTtd->addText('Ditetapkan di: ' . ($config->kabupaten ?: '-'), ['name' => 'Times New Roman', 'size' => 10.5], ['alignment' => Jc::CENTER]);
-        $cTtd->addText('Pada tanggal: ' . date('d F Y'), ['name' => 'Times New Roman', 'size' => 10.5], ['alignment' => Jc::CENTER]);
+        $cTtd->addText('Pada tanggal: ' . \App\Support\WitaDateFormatter::fullDate(\App\Support\WitaDateFormatter::now()), ['name' => 'Times New Roman', 'size' => 10.5], ['alignment' => Jc::CENTER]);
         $cTtd->addText('Kepala ' . ($config->nama_unit ?: 'SPPG'), ['name' => 'Times New Roman', 'size' => 10.5, 'bold' => true], ['alignment' => Jc::CENTER, 'spaceAfter' => 800]);
         $cTtd->addText('( .................................................... )', ['name' => 'Times New Roman', 'size' => 10.5, 'bold' => true, 'underline' => 'single'], ['alignment' => Jc::CENTER]);
         $cTtd->addText('NIP. ....................................................', ['name' => 'Times New Roman', 'size' => 10.5], ['alignment' => Jc::CENTER]);
@@ -1666,7 +1681,7 @@ class AsetDigitalController extends Controller
 
         $kontakStr = $esc(!empty($contacts) ? implode(' | ', $contacts) : ($config->email ? 'E-mail: ' . $config->email : ''));
 
-        $dateNow = $esc(date('d F Y'));
+        $dateNow = $esc(\App\Support\WitaDateFormatter::fullDate(\App\Support\WitaDateFormatter::now()));
         $namaUnitEsc = $esc($config->nama_unit ?? '');
         $kabupatenEsc = $esc($config->kabupaten ?? '');
 

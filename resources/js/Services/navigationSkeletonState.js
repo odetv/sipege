@@ -14,6 +14,14 @@ const visitedPageCache = new Map();
 let listenersInitialized = false;
 let lastAuthUserId = undefined;
 let swrTimer = null;
+let skeletonDelayTimer = null;
+
+function clearPendingSkeletonTimer() {
+    if (skeletonDelayTimer !== null) {
+        clearTimeout(skeletonDelayTimer);
+        skeletonDelayTimer = null;
+    }
+}
 
 function clearPendingSwrTimer() {
     if (swrTimer !== null) {
@@ -247,11 +255,29 @@ export function initNavigationSkeletonListeners() {
 
             navigatingTargetPath.value = urlObj.pathname || "/";
             navigatingTargetSearch.value = urlObj.search || "";
-            isRouteNavigating.value = true;
+
+            // Jangan kedip/loncatkan overlay skeleton penuh untuk rute publik/auth ringan atau respon cepat (< 150ms)
+            const targetPathLower = (urlObj.pathname || "/").toLowerCase();
+            if (
+                activeAppLayoutCount.value === 0 &&
+                ["/", "/login", "/register", "/forgot-password"].includes(targetPathLower)
+            ) {
+                return;
+            }
+
+            clearPendingSkeletonTimer();
+            skeletonDelayTimer = setTimeout(() => {
+                skeletonDelayTimer = null;
+                isRouteNavigating.value = true;
+            }, 150);
         } catch {
             navigatingTargetPath.value = window.location.pathname || "/";
             navigatingTargetSearch.value = window.location.search || "";
-            isRouteNavigating.value = true;
+            clearPendingSkeletonTimer();
+            skeletonDelayTimer = setTimeout(() => {
+                skeletonDelayTimer = null;
+                isRouteNavigating.value = true;
+            }, 150);
         }
     });
 
@@ -260,6 +286,7 @@ export function initNavigationSkeletonListeners() {
     });
 
     const clearNavigation = () => {
+        clearPendingSkeletonTimer();
         isRouteNavigating.value = false;
     };
 

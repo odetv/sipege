@@ -7,10 +7,36 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class UnitSppg extends Model
 {
     use HasFactory, HasTenantFiles;
+
+    protected static function booted(): void
+    {
+        static::creating(function (UnitSppg $unit) {
+            if (empty($unit->uuid)) {
+                $unit->uuid = (string) Str::uuid();
+            }
+        });
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'uuid';
+    }
+
+    public function resolveRouteBinding($value, $field = null)
+    {
+        $column = $field ?: $this->getRouteKeyName();
+
+        if ($column === 'uuid' && !Str::isUuid((string) $value)) {
+            return null;
+        }
+
+        return $this->where($column, $value)->first();
+    }
 
     /**
      * The table associated with the model.

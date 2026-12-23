@@ -88,7 +88,6 @@ import {
     Package,
     Sliders,
     SlidersHorizontal,
-    Settings,
     Building,
     FileCheck2,
     ShieldCheck,
@@ -144,19 +143,55 @@ const emit = defineEmits(["update:isMobileOpen", "update:isCollapsed"]);
 
 const page = usePage();
 
-const isPetugasActive = computed(() => {
+const isLaporanPetugasActive = computed(() => {
     try {
-        return route().current("petugas.*");
+        return (
+            route().current("petugas.rekap-kehadiran") ||
+            route().current("petugas.kehadiran") ||
+            route().current("petugas.rekap-bonus") ||
+            route().current("petugas.pembayaran-gaji")
+        );
     } catch {
         return false;
     }
 });
 
-const isPenerimaManfaatActive = computed(() => {
+const isPetugasActive = computed(() => {
+    try {
+        return route().current("petugas.*") && !isLaporanPetugasActive.value;
+    } catch {
+        return false;
+    }
+});
+
+const isKategoriKpmActive = computed(() => {
     try {
         return (
-            route().current("penerima-manfaat.*") ||
+            route().current("penerima-manfaat.kategori-kpm.*") ||
             route().current("pengaturan.kategori-kpm.*")
+        );
+    } catch {
+        return false;
+    }
+});
+
+const isLaporanPmActive = computed(() => {
+    try {
+        return (
+            route().current("penerima-manfaat.rekap-distribusi") ||
+            route().current("penerima-manfaat.pembayaran-insentif*")
+        );
+    } catch {
+        return false;
+    }
+});
+
+const isDaftarKpmActive = computed(() => {
+    try {
+        return (
+            route().current("penerima-manfaat.*") &&
+            !isKategoriKpmActive.value &&
+            !isLaporanPmActive.value
         );
     } catch {
         return false;
@@ -399,18 +434,45 @@ const isPeriodeActive = computed(() => {
 const isDataMasterActive = computed(
     () =>
         isPetugasActive.value ||
-        isPenerimaManfaatActive.value ||
+        isKategoriKpmActive.value ||
+        isDaftarKpmActive.value ||
         isSupplierActive.value ||
         isPeriodeActive.value ||
         isKasBankActive.value,
 );
 
-const isPengaturanActive = computed(() => {
+const isPaketLanggananActive = computed(() => {
+    try {
+        return route().current("admin.pengaturan.paket-langganan.*");
+    } catch {
+        return false;
+    }
+});
+
+const isHakAksesActive = computed(() => {
+    try {
+        return route().current("admin.pengaturan.hak-akses.*");
+    } catch {
+        return false;
+    }
+});
+
+const isLayananActive = computed(() => {
     try {
         return (
-            route().current("admin.pengaturan.*") ||
-            (route().current("pengaturan.*") &&
-                !route().current("pengaturan.kategori-kpm.*"))
+            route().current("admin.pengaturan.layanan.*") ||
+            route().current("pengaturan.layanan.*")
+        );
+    } catch {
+        return false;
+    }
+});
+
+const isPlatformBackupActive = computed(() => {
+    try {
+        return (
+            route().current("admin.pengaturan.cadangkan-pulihkan.*") ||
+            route().current("pengaturan.cadangkan-pulihkan.*")
         );
     } catch {
         return false;
@@ -429,14 +491,9 @@ function getInitialMenu() {
     if (isDataMasterActive.value) return "data-master";
     if (isGiziActive.value) return "gizi";
     if (isKeuanganActive.value) return "keuangan";
-    if (isLaporanSppgActive.value) return "laporan-sppg";
-    if (isPengaturanActive.value) return "pengaturan";
-    return null;
-}
-
-function getInitialDataMasterSubMenu() {
-    if (isPetugasActive.value) return "petugas";
-    if (isPenerimaManfaatActive.value) return "penerima-manfaat";
+    if (isLaporanSppgActive.value) return "laporan-umum";
+    if (isLaporanPetugasActive.value) return "laporan-petugas";
+    if (isLaporanPmActive.value) return "laporan-pm";
     return null;
 }
 
@@ -448,27 +505,23 @@ function getInitialKeuanganSubMenu() {
 
 // Single source of truth: hanya 1 menu accordion yang terbuka dalam satu waktu
 const activeExpandedMenu = ref(getInitialMenu());
-const activeDataMasterSubMenu = ref(getInitialDataMasterSubMenu());
 const activeKeuanganSubMenu = ref(getInitialKeuanganSubMenu());
 
 const isDataMasterExpanded = computed(
     () => activeExpandedMenu.value === "data-master",
-);
-const isPetugasExpanded = computed(
-    () => activeDataMasterSubMenu.value === "petugas",
-);
-const isPenerimaManfaatExpanded = computed(
-    () => activeDataMasterSubMenu.value === "penerima-manfaat",
 );
 const isGiziExpanded = computed(() => activeExpandedMenu.value === "gizi");
 const isKeuanganExpanded = computed(
     () => activeExpandedMenu.value === "keuangan",
 );
 const isLaporanSppgExpanded = computed(
-    () => activeExpandedMenu.value === "laporan-sppg",
+    () => activeExpandedMenu.value === "laporan-umum",
 );
-const isPengaturanExpanded = computed(
-    () => activeExpandedMenu.value === "pengaturan",
+const isLaporanPetugasExpanded = computed(
+    () => activeExpandedMenu.value === "laporan-petugas",
+);
+const isLaporanPmExpanded = computed(
+    () => activeExpandedMenu.value === "laporan-pm",
 );
 
 const isSpjExpanded = computed(() => activeKeuanganSubMenu.value === "spj");
@@ -486,19 +539,13 @@ watch(
         } else if (isKeuanganActive.value) {
             activeExpandedMenu.value = "keuangan";
         } else if (isLaporanSppgActive.value) {
-            activeExpandedMenu.value = "laporan-sppg";
-        } else if (isPengaturanActive.value) {
-            activeExpandedMenu.value = "pengaturan";
+            activeExpandedMenu.value = "laporan-umum";
+        } else if (isLaporanPetugasActive.value) {
+            activeExpandedMenu.value = "laporan-petugas";
+        } else if (isLaporanPmActive.value) {
+            activeExpandedMenu.value = "laporan-pm";
         } else {
             activeExpandedMenu.value = null;
-        }
-
-        if (isPetugasActive.value) {
-            activeDataMasterSubMenu.value = "petugas";
-        } else if (isPenerimaManfaatActive.value) {
-            activeDataMasterSubMenu.value = "penerima-manfaat";
-        } else {
-            activeDataMasterSubMenu.value = null;
         }
 
         if (isSpjActive.value) {
@@ -512,6 +559,9 @@ watch(
         if (isRancangMenuActive.value) {
             isRancangMenuOpen.value = true;
         }
+        if (isPembelanjaanActive.value) {
+            isPembelanjaanOpen.value = true;
+        }
     },
 );
 
@@ -521,18 +571,6 @@ function toggleDataMasterMenu() {
     }
     activeExpandedMenu.value =
         activeExpandedMenu.value === "data-master" ? null : "data-master";
-}
-
-function togglePetugasMenu() {
-    activeDataMasterSubMenu.value =
-        activeDataMasterSubMenu.value === "petugas" ? null : "petugas";
-}
-
-function togglePenerimaManfaatMenu() {
-    activeDataMasterSubMenu.value =
-        activeDataMasterSubMenu.value === "penerima-manfaat"
-            ? null
-            : "penerima-manfaat";
 }
 
 function toggleSpjMenu() {
@@ -561,21 +599,28 @@ function toggleKeuanganMenu() {
         activeExpandedMenu.value === "keuangan" ? null : "keuangan";
 }
 
-
 function toggleLaporanSppgMenu() {
     if (props.isCollapsed) {
         emit("update:isCollapsed", false);
     }
     activeExpandedMenu.value =
-        activeExpandedMenu.value === "laporan-sppg" ? null : "laporan-sppg";
+        activeExpandedMenu.value === "laporan-umum" ? null : "laporan-umum";
 }
 
-function togglePengaturanMenu() {
+function toggleLaporanPetugasMenu() {
     if (props.isCollapsed) {
         emit("update:isCollapsed", false);
     }
     activeExpandedMenu.value =
-        activeExpandedMenu.value === "pengaturan" ? null : "pengaturan";
+        activeExpandedMenu.value === "laporan-petugas" ? null : "laporan-petugas";
+}
+
+function toggleLaporanPmMenu() {
+    if (props.isCollapsed) {
+        emit("update:isCollapsed", false);
+    }
+    activeExpandedMenu.value =
+        activeExpandedMenu.value === "laporan-pm" ? null : "laporan-pm";
 }
 
 const currentUser = computed(() => {
@@ -598,9 +643,27 @@ const isSuperAdmin = computed(() => {
     );
 });
 
+const permissions = computed(() => page.props.auth?.permissions || {});
+
+function canModule(moduleKey, actionKey = null) {
+    if (isSuperAdmin.value) return true;
+    const mod = permissions.value?.[moduleKey];
+    if (!mod || !mod.access) return false;
+    if (!actionKey) return true;
+    return Boolean(mod.actions?.[actionKey]);
+}
+
 const isPenggunaAdminActive = computed(() => {
     try {
         return route().current("admin.pengguna.*");
+    } catch {
+        return false;
+    }
+});
+
+const isSppgAdminActive = computed(() => {
+    try {
+        return route().current("admin.sppg.*");
     } catch {
         return false;
     }
@@ -636,6 +699,7 @@ function closeMobile() {
                 ]"
             >
                 <Link
+                    v-if="canModule('dashboard')"
                     :href="route('dashboard')"
                     :class="[
                         'flex items-center group overflow-hidden gap-3',
@@ -701,6 +765,7 @@ function closeMobile() {
 
                 <!-- 1. Dashboard -->
                 <Link
+                    v-if="canModule('dashboard')"
                     :href="route('dashboard')"
                     :title="isCollapsed ? 'Dashboard' : ''"
                     :class="[
@@ -733,7 +798,7 @@ function closeMobile() {
                 </Link>
 
                 <!-- 2. Menu Data Master (Accordion: Petugas, Penerima Manfaat, Supplier, Periode) -->
-                <div class="space-y-0.5">
+                <div v-if="!isSuperAdmin && canModule('data_master')" class="space-y-0.5">
                     <button
                         type="button"
                         @click="toggleDataMasterMenu"
@@ -785,189 +850,59 @@ function closeMobile() {
                         />
                     </button>
 
-                    <!-- Sub-menu Data Master: Petugas, Penerima Manfaat, Supplier, Periode -->
+                    <!-- Sub-menu Data Master: Petugas, Kategori KPM, Daftar KPM, Supplier, Periode, Kas & Bank -->
                     <div
                         v-if="!isCollapsed && isDataMasterExpanded"
                         class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
                     >
-                        <!-- 1. Petugas (Nested Accordion) -->
-                        <div class="space-y-0.5">
-                            <button
-                                type="button"
-                                @click="togglePetugasMenu"
-                                :class="[
-                                    'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left',
-                                    isPetugasActive
-                                        ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                ]"
-                            >
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <UserCheck class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Petugas</span>
-                                </div>
-                                <ChevronDown
-                                    :class="[
-                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-600',
-                                        isPetugasExpanded ? 'rotate-180 text-primary' : '',
-                                    ]"
-                                />
-                            </button>
-
-                            <div
-                                v-if="isPetugasExpanded"
-                                class="pl-2 space-y-0.5 border-l-2 border-slate-200/80 ml-3.5 my-0.5 animate-in fade-in duration-150"
-                            >
-                                <Link
-                                    :href="route('petugas.index')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        (route().current('petugas.index') || route().current('petugas.*')) &&
-                                        !route().current('petugas.rekap-kehadiran') &&
-                                        !route().current('petugas.kehadiran') &&
-                                        !route().current('petugas.rekap-bonus') &&
-                                        !route().current('petugas.pembayaran-gaji')
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Users class="h-3 w-3 shrink-0" />
-                                    <span class="truncate">Daftar Petugas</span>
-                                </Link>
-
-                                <Link
-                                    :href="route('petugas.rekap-kehadiran')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        route().current('petugas.rekap-kehadiran') ||
-                                        route().current('petugas.kehadiran')
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <CalendarCheck class="h-3 w-3 shrink-0" />
-                                    <span class="truncate">Rekap Kehadiran</span>
-                                </Link>
-
-                                <Link
-                                    :href="route('petugas.rekap-bonus')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        route().current('petugas.rekap-bonus')
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Coins class="h-3 w-3 shrink-0" />
-                                    <span class="truncate">Rekap Bonus</span>
-                                </Link>
-
-                                <Link
-                                    :href="route('petugas.pembayaran-gaji')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        route().current('petugas.pembayaran-gaji')
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <CreditCard class="h-3 w-3 shrink-0" />
-                                    <span class="truncate">Pembayaran Gaji</span>
-                                </Link>
-                            </div>
-                        </div>
-
-                        <!-- 2. Penerima Manfaat (Nested Accordion) -->
-                        <div class="space-y-0.5">
-                            <button
-                                type="button"
-                                @click="togglePenerimaManfaatMenu"
-                                :class="[
-                                    'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left',
-                                    isPenerimaManfaatActive
-                                        ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                ]"
-                            >
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <Users class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Penerima Manfaat</span>
-                                </div>
-                                <ChevronDown
-                                    :class="[
-                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-600',
-                                        isPenerimaManfaatExpanded ? 'rotate-180 text-primary' : '',
-                                    ]"
-                                />
-                            </button>
-
-                            <div
-                                v-if="isPenerimaManfaatExpanded"
-                                class="pl-2 space-y-0.5 border-l-2 border-slate-200/80 ml-3.5 my-0.5 animate-in fade-in duration-150"
-                            >
-                                <Link
-                                    :href="route('penerima-manfaat.daftar-kpm')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        (route().current('penerima-manfaat.daftar-kpm') ||
-                                        route().current('penerima-manfaat.daftar-pm') ||
-                                        ((route().current('penerima-manfaat.index') || route().current('penerima-manfaat.*')) &&
-                                        !route().current('penerima-manfaat.rekap-distribusi') &&
-                                        !route().current('penerima-manfaat.pembayaran-insentif*') &&
-                                        !route().current('penerima-manfaat.kategori-kpm*') &&
-                                        !route().current('pengaturan.kategori-kpm.*')))
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Users class="h-3 w-3 shrink-0" />
-                                    <span class="truncate">Daftar KPM</span>
-                                </Link>
-
-                                <Link
-                                    :href="route().has('penerima-manfaat.kategori-kpm.index') ? route('penerima-manfaat.kategori-kpm.index') : route('pengaturan.kategori-kpm.index')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        (route().current('penerima-manfaat.kategori-kpm.*') ||
-                                        route().current('pengaturan.kategori-kpm.*'))
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Tag class="h-3 w-3 shrink-0" />
-                                    <span class="truncate">Kategori KPM</span>
-                                </Link>
-
-                                <Link
-                                    :href="route('penerima-manfaat.rekap-distribusi')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        route().current('penerima-manfaat.rekap-distribusi')
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Truck class="h-3 w-3 shrink-0" />
-                                    <span class="truncate">Rekap Distribusi</span>
-                                </Link>
-
-                                <Link
-                                    :href="route('penerima-manfaat.pembayaran-insentif')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        route().current('penerima-manfaat.pembayaran-insentif*')
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Coins class="h-3 w-3 shrink-0" />
-                                    <span class="truncate">Pembayaran Insentif</span>
-                                </Link>
-                            </div>
-                        </div>
-
-                        <!-- 3. Supplier -->
+                        <!-- 1. Petugas -->
                         <Link
+                            v-if="canModule('data_master', 'menu_petugas')"
+                            :href="route('petugas.index')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                isPetugasActive
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <UserCheck class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Petugas</span>
+                        </Link>
+
+                        <!-- 2. Kategori KPM -->
+                        <Link
+                            v-if="canModule('data_master', 'menu_kategori_kpm')"
+                            :href="route().has('penerima-manfaat.kategori-kpm.index') ? route('penerima-manfaat.kategori-kpm.index') : route('pengaturan.kategori-kpm.index')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                isKategoriKpmActive
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <Tag class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Kategori KPM</span>
+                        </Link>
+
+                        <!-- 3. Daftar KPM -->
+                        <Link
+                            v-if="canModule('data_master', 'menu_daftar_kpm')"
+                            :href="route('penerima-manfaat.daftar-kpm')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                isDaftarKpmActive
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <Users class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Daftar KPM</span>
+                        </Link>
+
+                        <!-- 4. Supplier -->
+                        <Link
+                            v-if="canModule('data_master', 'menu_supplier')"
                             :href="route('supplier.index')"
                             :title="supplierWarningTooltip || 'Supplier'"
                             :class="[
@@ -999,8 +934,9 @@ function closeMobile() {
                             </span>
                         </Link>
 
-                        <!-- 4. Periode -->
+                        <!-- 5. Periode -->
                         <Link
+                            v-if="canModule('data_master', 'menu_periode')"
                             :href="route('periode.index')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
@@ -1013,8 +949,9 @@ function closeMobile() {
                             <span class="truncate">Periode</span>
                         </Link>
 
-                        <!-- 5. Kas & Bank (Menu Tunggal di dalam Data Master) -->
+                        <!-- 6. Kas & Bank -->
                         <Link
+                            v-if="canModule('data_master', 'menu_kas_bank')"
                             :href="route('kas-bank.index')"
                             :title="rekeningBankWarningTooltip || 'Kas & Bank'"
                             :class="[
@@ -1041,7 +978,10 @@ function closeMobile() {
                 </div>
 
                 <!-- SECTION: OPERASIONAL -->
-                <div :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'">
+                <div
+                    v-if="!isSuperAdmin && (canModule('penerimaan') || canModule('gizi') || canModule('keuangan') || canModule('label') || canModule('keamanan'))"
+                    :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'"
+                >
                     <div
                         v-if="isCollapsed"
                         class="hidden lg:block mx-auto w-8 border-t border-slate-200/90"
@@ -1058,6 +998,7 @@ function closeMobile() {
 
                 <!-- 4b. Menu Penerimaan (Bahan Baku & Operasional) -->
                 <Link
+                    v-if="!isSuperAdmin && canModule('penerimaan')"
                     :href="route('penerimaan.index')"
                     :title="isCollapsed ? 'Penerimaan' : ''"
                     :class="[
@@ -1090,7 +1031,7 @@ function closeMobile() {
                 </Link>
 
                 <!-- 5. Menu Gizi (Accordion with Submenu) -->
-                <div class="space-y-0.5">
+                <div v-if="!isSuperAdmin && canModule('gizi')" class="space-y-0.5">
                     <!-- Parent Gizi Button -->
                     <button
                         type="button"
@@ -1130,6 +1071,7 @@ function closeMobile() {
                     >
                         <!-- Sub-menu 1: Database Pangan -->
                         <Link
+                            v-if="canModule('gizi', 'menu_database_pangan')"
                             :href="route('gizi.database-pangan')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
@@ -1150,6 +1092,7 @@ function closeMobile() {
 
                         <!-- Sub-menu 2: Analisa PM -->
                         <Link
+                            v-if="canModule('gizi', 'menu_analisa_pm')"
                             :href="route('gizi.analisa-pm')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
@@ -1164,24 +1107,8 @@ function closeMobile() {
                             <span class="truncate">Analisa PM</span>
                         </Link>
 
-                        <!-- Sub-menu 3: Daftar Menu -->
-                        <Link
-                            :href="route('gizi.daftar-menu')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('gizi.daftar-menu') ||
-                                (route().current('gizi.index') &&
-                                    page.props.activeTab === 'daftar-menu')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Daftar Menu</span>
-                        </Link>
-
-                        <!-- Sub-menu 4: Rancang Menu (Collapsible Parent) -->
-                        <div class="space-y-0.5">
+                        <!-- Sub-menu 3: Rancang Menu (Collapsible Parent) -->
+                        <div v-if="canModule('gizi', 'menu_rancang_otomatis') || canModule('gizi', 'menu_rancang_manual')" class="space-y-0.5">
                             <button
                                 type="button"
                                 @click="toggleRancangMenu"
@@ -1213,6 +1140,7 @@ function closeMobile() {
                             >
                                 <!-- Anak 1: Rancang Menu Otomatis -->
                                 <Link
+                                    v-if="canModule('gizi', 'menu_rancang_otomatis')"
                                     :href="route('gizi.rancang-menu-otomatis')"
                                     :class="[
                                         'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
@@ -1233,6 +1161,7 @@ function closeMobile() {
 
                                 <!-- Anak 2: Rancang Menu Manual -->
                                 <Link
+                                    v-if="canModule('gizi', 'menu_rancang_manual')"
                                     :href="route('gizi.rancang-menu-manual')"
                                     :class="[
                                         'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
@@ -1249,8 +1178,26 @@ function closeMobile() {
                             </div>
                         </div>
 
+                        <!-- Sub-menu 4: Daftar Menu -->
+                        <Link
+                            v-if="canModule('gizi', 'menu_daftar_menu')"
+                            :href="route('gizi.daftar-menu')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('gizi.daftar-menu') ||
+                                (route().current('gizi.index') &&
+                                    page.props.activeTab === 'daftar-menu')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Daftar Menu</span>
+                        </Link>
+
                         <!-- Sub-menu 6: Kalender Menu -->
                         <Link
+                            v-if="canModule('gizi', 'menu_kalender_menu')"
                             :href="route('gizi.kalender-menu')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
@@ -1267,6 +1214,7 @@ function closeMobile() {
 
                         <!-- Sub-menu 6: Resep Makanan -->
                         <Link
+                            v-if="canModule('gizi', 'menu_resep')"
                             :href="route('gizi.resep-makanan')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
@@ -1286,7 +1234,7 @@ function closeMobile() {
                 </div>
 
                 <!-- 4. Menu Keuangan (Accordion with Submenu) -->
-                <div class="space-y-0.5">
+                <div v-if="!isSuperAdmin && canModule('keuangan')" class="space-y-0.5">
                     <!-- Parent Keuangan Button -->
                     <button
                         type="button"
@@ -1328,6 +1276,7 @@ function closeMobile() {
                     >
                         <!-- 1. Persetujuan (Paling Atas) -->
                         <Link
+                            v-if="canModule('keuangan', 'menu_persetujuan')"
                             :href="route('keuangan.persetujuan')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
@@ -1350,6 +1299,7 @@ function closeMobile() {
 
                         <!-- 2. Penyesuaian -->
                         <Link
+                            v-if="canModule('keuangan', 'menu_penyesuaian')"
                             :href="route('keuangan.penyesuaian')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
@@ -1366,6 +1316,7 @@ function closeMobile() {
 
                         <!-- 3. RAB (Rencana Anggaran Biaya) -->
                         <Link
+                            v-if="canModule('keuangan', 'menu_rab')"
                             :href="route('keuangan.rab')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
@@ -1381,7 +1332,7 @@ function closeMobile() {
                         </Link>
 
                         <!-- 3. Pembelanjaan (Collapsible Parent) -->
-                        <div class="space-y-0.5">
+                        <div v-if="canModule('keuangan', 'menu_pembelanjaan_bahan_baku') || canModule('keuangan', 'menu_pembelanjaan_operasional') || canModule('keuangan', 'menu_pembelanjaan_fasilitas')" class="space-y-0.5">
                             <button
                                 type="button"
                                 @click="togglePembelanjaan"
@@ -1413,7 +1364,8 @@ function closeMobile() {
                             >
                                 <!-- Anak 1: Bahan Baku -->
                                 <Link
-                                    :href="route('keuangan.bp-bahan-baku')"
+                                    v-if="canModule('keuangan', 'menu_pembelanjaan_bahan_baku')"
+                                    :href="route('keuangan.pembelanjaan.bahan-baku')"
                                     :class="[
                                         'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
                                         route().current('keuangan.bp-bahan-baku') ||
@@ -1432,7 +1384,8 @@ function closeMobile() {
 
                                 <!-- Anak 2: Operasional -->
                                 <Link
-                                    :href="route('keuangan.bp-operasional')"
+                                    v-if="canModule('keuangan', 'menu_pembelanjaan_operasional')"
+                                    :href="route('keuangan.pembelanjaan.operasional')"
                                     :class="[
                                         'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
                                         route().current('keuangan.bp-operasional') ||
@@ -1451,7 +1404,8 @@ function closeMobile() {
 
                                 <!-- Anak 3: Insentif Fasilitas -->
                                 <Link
-                                    :href="route('keuangan.bp-fasilitas')"
+                                    v-if="canModule('keuangan', 'menu_pembelanjaan_fasilitas')"
+                                    :href="route('keuangan.pembelanjaan.insentif-fasilitas')"
                                     :class="[
                                         'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
                                         route().current('keuangan.bp-fasilitas') ||
@@ -1473,6 +1427,7 @@ function closeMobile() {
 
                         <!-- 4. Transaksi -->
                         <Link
+                            v-if="canModule('keuangan', 'menu_transaksi')"
                             :href="route('keuangan.transaksi')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
@@ -1490,116 +1445,11 @@ function closeMobile() {
                     </div>
                 </div>
 
-                <!-- 5. Menu Laporan (Accordion with Submenu) -->
-                <div class="space-y-0.5">
-                    <!-- Parent Laporan Button -->
-                    <button
-                        type="button"
-                        @click="toggleLaporanSppgMenu"
-                        :title="laporanHarianWarningTooltip || (isCollapsed ? 'Laporan' : '')"
-                        :class="[
-                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
-                            isLaporanSppgActive
-                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            isCollapsed
-                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                                : 'px-3.5 py-2.5 gap-3',
-                        ]"
-                    >
-                        <div class="relative shrink-0">
-                            <FileText class="h-4 w-4 shrink-0" />
-                            <span
-                                v-if="laporanHarianIncompleteCount > 0"
-                                :class="[
-                                    'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white',
-                                    isCollapsed ? 'hidden lg:inline-block' : 'hidden',
-                                ]"
-                            ></span>
-                        </div>
-                        <span
-                            :class="[
-                                'flex-1 truncate',
-                                isCollapsed ? 'inline lg:hidden' : 'inline',
-                            ]"
-                            >Laporan</span
-                        >
-                        <span
-                            v-if="laporanHarianIncompleteCount > 0 && !isLaporanSppgExpanded"
-                            :title="laporanHarianWarningTooltip"
-                            :class="[
-                                'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0',
-                                isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
-                            ]"
-                        >
-                            <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
-                            <span>{{ laporanHarianIncompleteCount }}</span>
-                        </span>
-                        <ChevronDown
-                            :class="[
-                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
-                                isCollapsed ? 'hidden' : 'block',
-                                isLaporanSppgExpanded
-                                    ? 'rotate-180 text-primary'
-                                    : '',
-                            ]"
-                        />
-                    </button>
-
-                    <!-- Sub-menu Items: Laporan Harian Lintas Sektor -->
-                    <div
-                        v-if="!isCollapsed && isLaporanSppgExpanded"
-                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
-                    >
-                        <!-- Sub-menu 1: Laporan Harian -->
-                        <Link
-                            :href="route('laporan.laporan-harian')"
-                            :title="laporanHarianWarningTooltip || 'Laporan Harian'"
-                            :class="[
-                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('laporan.laporan-harian') ||
-                                route().current('laporan.harian') ||
-                                route().current('laporan.harian-lintas-sektor') ||
-                                route().current('laporan.index')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <div class="flex items-center gap-2 min-w-0">
-                                <ClipboardList class="h-3.5 w-3.5 shrink-0" />
-                                <span class="truncate">Laporan Harian</span>
-                            </div>
-                            <span
-                                v-if="laporanHarianIncompleteCount > 0"
-                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
-                                :title="laporanHarianWarningTooltip"
-                            >
-                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
-                                <span>{{ laporanHarianIncompleteCount }}</span>
-                            </span>
-                        </Link>
-
-                        <!-- Sub-menu 2: Laporan Mingguan -->
-                        <Link
-                            :href="route('laporan.laporan-mingguan')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('laporan.laporan-mingguan*') ||
-                                route().current('laporan.mingguan*')
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <CalendarRange class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Laporan Mingguan</span>
-                        </Link>
-                    </div>
-                </div>
-
-                <!-- 7. Menu Label (Direct Menu Item) -->
+                <!-- 7. Menu Label Kemasan (Direct Menu Item) -->
                 <Link
+                    v-if="!isSuperAdmin && canModule('label')"
                     :href="route('label.index')"
-                    :title="isCollapsed ? 'Label' : ''"
+                    :title="isCollapsed ? 'Label Kemasan' : ''"
                     :class="[
                         'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
                         route().current('label.*')
@@ -1616,7 +1466,7 @@ function closeMobile() {
                             'flex-1 truncate',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
-                        >Label</span
+                        >Label Kemasan</span
                     >
                     <div
                         v-if="route().current('label.*')"
@@ -1629,41 +1479,9 @@ function closeMobile() {
                     ></div>
                 </Link>
 
-                <!-- 8. Menu Residu (Pencatatan Limbah Harian) -->
+                <!-- 8. Menu Keamanan (Laporan Mutasi Keamanan) -->
                 <Link
-                    :href="route('residu.index')"
-                    :title="isCollapsed ? 'Residu' : ''"
-                    :class="[
-                        'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
-                        route().current('residu.*')
-                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                        isCollapsed
-                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                            : 'px-3.5 py-2.5 gap-3',
-                    ]"
-                >
-                    <Trash2 class="h-4 w-4 shrink-0" />
-                    <span
-                        :class="[
-                            'flex-1 truncate',
-                            isCollapsed ? 'inline lg:hidden' : 'inline',
-                        ]"
-                        >Residu</span
-                    >
-                    <div
-                        v-if="route().current('residu.*')"
-                        :class="[
-                            'h-2 w-2 rounded-full bg-primary shrink-0',
-                            isCollapsed
-                                ? 'inline-block lg:hidden'
-                                : 'inline-block',
-                        ]"
-                    ></div>
-                </Link>
-
-                <!-- 9. Menu Keamanan (Laporan Mutasi Keamanan) -->
-                <Link
+                    v-if="!isSuperAdmin && canModule('keamanan')"
                     :href="route('keamanan.index')"
                     :title="isCollapsed ? 'Keamanan' : ''"
                     :class="[
@@ -1695,64 +1513,11 @@ function closeMobile() {
                     ></div>
                 </Link>
 
-                <!-- 10. Menu Persuratan & Disposisi SPPG -->
-                <Link
-                    :href="route('persuratan.index')"
-                    :title="
-                        isCollapsed
-                            ? persuratanWarningTooltip || 'Persuratan'
-                            : persuratanWarningTooltip
-                    "
-                    :class="[
-                        'relative flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
-                        route().current('persuratan.*')
-                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                        isCollapsed
-                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                            : 'px-3.5 py-2.5 gap-3',
-                    ]"
+                <!-- SECTION: LAPORAN -->
+                <div
+                    v-if="!isSuperAdmin && (canModule('laporan') || canModule('laporan_petugas') || canModule('laporan_pm') || canModule('residu'))"
+                    :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'"
                 >
-                    <Mail class="h-4 w-4 shrink-0" />
-                    <span
-                        :class="[
-                            'flex-1 truncate',
-                            isCollapsed ? 'inline lg:hidden' : 'inline',
-                        ]"
-                        >Persuratan</span
-                    >
-                    <span
-                        v-if="persuratanOpenCount > 0"
-                        :class="[
-                            'inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold tabular-nums shrink-0',
-                            persuratanOverdueCount > 0
-                                ? 'bg-rose-500 text-white'
-                                : 'bg-amber-500 text-white',
-                            isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
-                        ]"
-                        >{{ persuratanOpenCount > 99 ? '99+' : persuratanOpenCount }}</span
-                    >
-                    <span
-                        v-if="persuratanOpenCount > 0"
-                        :class="[
-                            'hidden lg:block absolute top-1.5 right-1.5 h-2 w-2 rounded-full ring-2 ring-white',
-                            persuratanOverdueCount > 0 ? 'bg-rose-500' : 'bg-amber-500',
-                            isCollapsed ? 'lg:block' : 'lg:hidden',
-                        ]"
-                    ></span>
-                    <div
-                        v-else-if="route().current('persuratan.*')"
-                        :class="[
-                            'h-2 w-2 rounded-full bg-primary shrink-0',
-                            isCollapsed
-                                ? 'inline-block lg:hidden'
-                                : 'inline-block',
-                        ]"
-                    ></div>
-                </Link>
-
-                <!-- SECTION: LAINNYA -->
-                <div :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'">
                     <div
                         v-if="isCollapsed"
                         class="hidden lg:block mx-auto w-8 border-t border-slate-200/90"
@@ -1763,18 +1528,271 @@ function closeMobile() {
                             isCollapsed ? 'block lg:hidden' : 'block',
                         ]"
                     >
-                        Lainnya
+                        Laporan
                     </p>
                 </div>
 
+                <!-- 1. Laporan Umum (Accordion: Harian, Mingguan) -->
+                <div v-if="!isSuperAdmin && canModule('laporan')" class="space-y-0.5">
+                    <button
+                        type="button"
+                        @click="toggleLaporanSppgMenu"
+                        :title="laporanHarianWarningTooltip || (isCollapsed ? 'Laporan Umum' : '')"
+                        :class="[
+                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
+                            isLaporanSppgActive
+                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            isCollapsed
+                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                : 'px-3.5 py-2.5 gap-3',
+                        ]"
+                    >
+                        <div class="relative shrink-0">
+                            <FileText class="h-4 w-4 shrink-0" />
+                            <span
+                                v-if="laporanHarianIncompleteCount > 0"
+                                :class="[
+                                    'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white',
+                                    isCollapsed ? 'hidden lg:inline-block' : 'hidden',
+                                ]"
+                            ></span>
+                        </div>
+                        <span
+                            :class="[
+                                'flex-1 truncate',
+                                isCollapsed ? 'inline lg:hidden' : 'inline',
+                            ]"
+                            >Laporan Umum</span
+                        >
+                        <span
+                            v-if="laporanHarianIncompleteCount > 0 && !isLaporanSppgExpanded"
+                            :title="laporanHarianWarningTooltip"
+                            :class="[
+                                'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0',
+                                isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
+                            ]"
+                        >
+                            <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                            <span>{{ laporanHarianIncompleteCount }}</span>
+                        </span>
+                        <ChevronDown
+                            :class="[
+                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
+                                isCollapsed ? 'hidden' : 'block',
+                                isLaporanSppgExpanded
+                                    ? 'rotate-180 text-primary'
+                                    : '',
+                            ]"
+                        />
+                    </button>
 
-                <!-- 7. Menu Petunjuk (Menu Tunggal Langsung tanpa Sub-menu) -->
+                    <div
+                        v-if="!isCollapsed && isLaporanSppgExpanded"
+                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                    >
+                        <Link
+                            v-if="canModule('laporan', 'menu_harian')"
+                            :href="route('laporan.laporan-harian')"
+                            :title="laporanHarianWarningTooltip || 'Harian'"
+                            :class="[
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan.laporan-harian') ||
+                                route().current('laporan.harian') ||
+                                route().current('laporan.harian-lintas-sektor') ||
+                                route().current('laporan.index')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <div class="flex items-center gap-2 min-w-0">
+                                <ClipboardList class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">Harian</span>
+                            </div>
+                            <span
+                                v-if="laporanHarianIncompleteCount > 0"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                :title="laporanHarianWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                <span>{{ laporanHarianIncompleteCount }}</span>
+                            </span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('laporan', 'menu_mingguan')"
+                            :href="route('laporan.laporan-mingguan')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('laporan.laporan-mingguan*') ||
+                                route().current('laporan.mingguan*')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <CalendarRange class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Mingguan</span>
+                        </Link>
+                    </div>
+                </div>
+
+                <!-- 2. Laporan Petugas (Accordion: Rekap Kehadiran, Rekap Bonus, Pembayaran Gaji) -->
+                <div v-if="!isSuperAdmin && canModule('laporan_petugas')" class="space-y-0.5">
+                    <button
+                        type="button"
+                        @click="toggleLaporanPetugasMenu"
+                        :title="isCollapsed ? 'Laporan Petugas' : ''"
+                        :class="[
+                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
+                            isLaporanPetugasActive
+                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            isCollapsed
+                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                : 'px-3.5 py-2.5 gap-3',
+                        ]"
+                    >
+                        <UserCheck class="h-4 w-4 shrink-0" />
+                        <span
+                            :class="[
+                                'flex-1 truncate',
+                                isCollapsed ? 'inline lg:hidden' : 'inline',
+                            ]"
+                            >Laporan Petugas</span
+                        >
+                        <ChevronDown
+                            :class="[
+                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
+                                isCollapsed ? 'hidden' : 'block',
+                                isLaporanPetugasExpanded ? 'rotate-180 text-primary' : '',
+                            ]"
+                        />
+                    </button>
+
+                    <div
+                        v-if="!isCollapsed && isLaporanPetugasExpanded"
+                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                    >
+                        <Link
+                            v-if="canModule('laporan_petugas', 'menu_rekap_kehadiran')"
+                            :href="route('petugas.rekap-kehadiran')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('petugas.rekap-kehadiran') ||
+                                route().current('petugas.kehadiran')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <CalendarCheck class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Rekap Kehadiran</span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('laporan_petugas', 'menu_rekap_bonus')"
+                            :href="route('petugas.rekap-bonus')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('petugas.rekap-bonus')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <Coins class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Rekap Bonus</span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('laporan_petugas', 'menu_pembayaran_gaji')"
+                            :href="route('petugas.pembayaran-gaji')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('petugas.pembayaran-gaji')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <CreditCard class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Pembayaran Gaji</span>
+                        </Link>
+                    </div>
+                </div>
+
+                <!-- 3. Laporan PM (Accordion: Rekap Distribusi, Pembayaran Insentif) -->
+                <div v-if="!isSuperAdmin && canModule('laporan_pm')" class="space-y-0.5">
+                    <button
+                        type="button"
+                        @click="toggleLaporanPmMenu"
+                        :title="isCollapsed ? 'Laporan PM' : ''"
+                        :class="[
+                            'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
+                            isLaporanPmActive
+                                ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            isCollapsed
+                                ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                : 'px-3.5 py-2.5 gap-3',
+                        ]"
+                    >
+                        <Users class="h-4 w-4 shrink-0" />
+                        <span
+                            :class="[
+                                'flex-1 truncate',
+                                isCollapsed ? 'inline lg:hidden' : 'inline',
+                            ]"
+                            >Laporan PM</span
+                        >
+                        <ChevronDown
+                            :class="[
+                                'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
+                                isCollapsed ? 'hidden' : 'block',
+                                isLaporanPmExpanded ? 'rotate-180 text-primary' : '',
+                            ]"
+                        />
+                    </button>
+
+                    <div
+                        v-if="!isCollapsed && isLaporanPmExpanded"
+                        class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                    >
+                        <Link
+                            v-if="canModule('laporan_pm', 'menu_rekap_distribusi')"
+                            :href="route('penerima-manfaat.rekap-distribusi')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('penerima-manfaat.rekap-distribusi')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <Truck class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Rekap Distribusi</span>
+                        </Link>
+
+                        <Link
+                            v-if="canModule('laporan_pm', 'menu_pembayaran_insentif')"
+                            :href="route('penerima-manfaat.pembayaran-insentif')"
+                            :class="[
+                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('penerima-manfaat.pembayaran-insentif*')
+                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                            ]"
+                        >
+                            <Coins class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Pembayaran Insentif</span>
+                        </Link>
+                    </div>
+                </div>
+
+                <!-- 4. Laporan Residu -->
                 <Link
-                    :href="route('petunjuk.index')"
-                    :title="isCollapsed ? 'Petunjuk' : ''"
+                    v-if="!isSuperAdmin && canModule('residu')"
+                    :href="route('residu.index')"
+                    :title="isCollapsed ? 'Laporan Residu' : ''"
                     :class="[
                         'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
-                        isPetunjukActive
+                        route().current('residu.*')
                             ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
                             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                         isCollapsed
@@ -1782,16 +1800,16 @@ function closeMobile() {
                             : 'px-3.5 py-2.5 gap-3',
                     ]"
                 >
-                    <BookOpen class="h-4 w-4 shrink-0" :class="isPetunjukActive ? 'text-primary' : ''" />
+                    <Trash2 class="h-4 w-4 shrink-0" />
                     <span
                         :class="[
                             'flex-1 truncate',
                             isCollapsed ? 'inline lg:hidden' : 'inline',
                         ]"
-                        >Petunjuk</span
+                        >Laporan Residu</span
                     >
                     <div
-                        v-if="isPetunjukActive"
+                        v-if="route().current('residu.*')"
                         :class="[
                             'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed
@@ -1801,8 +1819,28 @@ function closeMobile() {
                     ></div>
                 </Link>
 
-                <!-- 8. Menu Aset Digital (Menu Tunggal Langsung) -->
+                <!-- SECTION: ARSIP -->
+                <div
+                    v-if="!isSuperAdmin && (canModule('aset_digital') || canModule('persuratan'))"
+                    :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'"
+                >
+                    <div
+                        v-if="isCollapsed"
+                        class="hidden lg:block mx-auto w-8 border-t border-slate-200/90"
+                    ></div>
+                    <p
+                        :class="[
+                            'px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 transition-opacity',
+                            isCollapsed ? 'block lg:hidden' : 'block',
+                        ]"
+                    >
+                        Arsip
+                    </p>
+                </div>
+
+                <!-- 1. Aset Digital -->
                 <Link
+                    v-if="!isSuperAdmin && canModule('aset_digital')"
                     :href="route('aset-digital.index')"
                     :title="missingRequiredLogoTooltip || (isCollapsed ? 'Aset Digital' : '')"
                     :class="[
@@ -1854,8 +1892,151 @@ function closeMobile() {
                     ></div>
                 </Link>
 
-                <!-- SECTION: ADMIN PANEL (Hanya Role Administrator & Superadmin) -->
-                <template v-if="isAdmin">
+                <!-- 2. Surat -->
+                <Link
+                    v-if="!isSuperAdmin && canModule('persuratan')"
+                    :href="route('persuratan.index')"
+                    :title="
+                        isCollapsed
+                            ? persuratanWarningTooltip || 'Surat'
+                            : persuratanWarningTooltip
+                    "
+                    :class="[
+                        'relative flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                        route().current('persuratan.*')
+                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                        isCollapsed
+                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                            : 'px-3.5 py-2.5 gap-3',
+                    ]"
+                >
+                    <Mail class="h-4 w-4 shrink-0" />
+                    <span
+                        :class="[
+                            'flex-1 truncate',
+                            isCollapsed ? 'inline lg:hidden' : 'inline',
+                        ]"
+                        >Surat</span
+                    >
+                    <span
+                        v-if="persuratanOpenCount > 0"
+                        :class="[
+                            'inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold tabular-nums shrink-0',
+                            persuratanOverdueCount > 0
+                                ? 'bg-rose-500 text-white'
+                                : 'bg-amber-500 text-white',
+                            isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
+                        ]"
+                        >{{ persuratanOpenCount > 99 ? '99+' : persuratanOpenCount }}</span
+                    >
+                    <span
+                        v-if="persuratanOpenCount > 0"
+                        :class="[
+                            'hidden lg:block absolute top-1.5 right-1.5 h-2 w-2 rounded-full ring-2 ring-white',
+                            persuratanOverdueCount > 0 ? 'bg-rose-500' : 'bg-amber-500',
+                            isCollapsed ? 'lg:block' : 'lg:hidden',
+                        ]"
+                    ></span>
+                    <div
+                        v-else-if="route().current('persuratan.*')"
+                        :class="[
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
+                            isCollapsed
+                                ? 'inline-block lg:hidden'
+                                : 'inline-block',
+                        ]"
+                    ></div>
+                </Link>
+
+                <!-- SECTION: LAINNYA -->
+                <div
+                    v-if="!isSuperAdmin && (canModule('petunjuk') || canModule('cadangkan_pulihkan'))"
+                    :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'"
+                >
+                    <div
+                        v-if="isCollapsed"
+                        class="hidden lg:block mx-auto w-8 border-t border-slate-200/90"
+                    ></div>
+                    <p
+                        :class="[
+                            'px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 transition-opacity',
+                            isCollapsed ? 'block lg:hidden' : 'block',
+                        ]"
+                    >
+                        Lainnya
+                    </p>
+                </div>
+
+                <!-- 1. Petunjuk -->
+                <Link
+                    v-if="!isSuperAdmin && canModule('petunjuk')"
+                    :href="route('petunjuk.index')"
+                    :title="isCollapsed ? 'Petunjuk' : ''"
+                    :class="[
+                        'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                        isPetunjukActive
+                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                        isCollapsed
+                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                            : 'px-3.5 py-2.5 gap-3',
+                    ]"
+                >
+                    <BookOpen class="h-4 w-4 shrink-0" :class="isPetunjukActive ? 'text-primary' : ''" />
+                    <span
+                        :class="[
+                            'flex-1 truncate',
+                            isCollapsed ? 'inline lg:hidden' : 'inline',
+                        ]"
+                        >Petunjuk</span
+                    >
+                    <div
+                        v-if="isPetunjukActive"
+                        :class="[
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
+                            isCollapsed
+                                ? 'inline-block lg:hidden'
+                                : 'inline-block',
+                        ]"
+                    ></div>
+                </Link>
+
+                <!-- 2. Menu Cadangkan & Pulihkan (Unit Admin & Kepala SPPG) -->
+                <Link
+                    v-if="!isSuperAdmin && canModule('cadangkan_pulihkan')"
+                    :href="route('cadangkan-pulihkan.index')"
+                    :title="isCollapsed ? 'Cadangkan & Pulihkan' : ''"
+                    :class="[
+                        'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                        route().current('cadangkan-pulihkan.*') || route().current('admin.pengaturan.cadangkan-pulihkan.*') || route().current('pengaturan.cadangkan-pulihkan.*')
+                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                        isCollapsed
+                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                            : 'px-3.5 py-2.5 gap-3',
+                    ]"
+                >
+                    <DatabaseBackup class="h-4 w-4 shrink-0" />
+                    <span
+                        :class="[
+                            'flex-1 truncate',
+                            isCollapsed ? 'inline lg:hidden' : 'inline',
+                        ]"
+                        >Cadangkan &amp; Pulihkan</span
+                    >
+                    <div
+                        v-if="route().current('cadangkan-pulihkan.*') || route().current('admin.pengaturan.cadangkan-pulihkan.*') || route().current('pengaturan.cadangkan-pulihkan.*')"
+                        :class="[
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
+                            isCollapsed
+                                ? 'inline-block lg:hidden'
+                                : 'inline-block',
+                        ]"
+                    ></div>
+                </Link>
+
+                <template v-if="isSuperAdmin">
                     <div :class="isCollapsed ? 'pt-4 lg:py-1' : 'pt-4'">
                         <div
                             v-if="isCollapsed"
@@ -1863,136 +2044,206 @@ function closeMobile() {
                         ></div>
                         <p
                             :class="[
-                                'px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 transition-opacity flex items-center justify-between',
+                                'px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2 transition-opacity',
                                 isCollapsed ? 'block lg:hidden' : 'block',
                             ]"
                         >
-                            <span>Admin Panel</span>
-                            <span class="text-[9px] bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded font-mono font-semibold">ADMIN</span>
+                            Platform Admin
                         </p>
                     </div>
 
                     <div :class="['space-y-1', isCollapsed ? 'lg:space-y-1.5' : '']">
-                        <!-- Menu 1: Pengguna -->
                         <Link
-                            :href="route('admin.pengguna.index')"
-                            :title="isCollapsed ? 'Pengguna' : ''"
+                            :href="route('admin.sppg.index')"
+                            :title="isCollapsed ? 'Kelola SPPG' : ''"
+                            :aria-current="isSppgAdminActive ? 'page' : undefined"
                             :class="[
                                 'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
-                                isPenggunaAdminActive
-                                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-xs'
+                                isSppgAdminActive
+                                    ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                                 isCollapsed
                                     ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
                                     : 'px-3.5 py-2.5 gap-3',
                             ]"
                         >
-                            <Users class="h-4 w-4 shrink-0" :class="isPenggunaAdminActive ? 'text-indigo-600' : ''" />
+                            <Building2 class="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span
                                 :class="[
                                     'flex-1 truncate',
                                     isCollapsed ? 'inline lg:hidden' : 'inline',
                                 ]"
                             >
-                                Pengguna
+                                Kelola SPPG
                             </span>
                             <div
-                                v-if="isPenggunaAdminActive"
+                                v-if="isSppgAdminActive"
                                 :class="[
-                                    'h-2 w-2 rounded-full bg-indigo-600 shrink-0',
-                                    isCollapsed
-                                        ? 'inline-block lg:hidden'
-                                        : 'inline-block',
+                                    'h-2 w-2 rounded-full bg-primary shrink-0',
+                                    isCollapsed ? 'inline-block lg:hidden' : 'inline-block',
                                 ]"
                             ></div>
                         </Link>
 
-                        <!-- Menu 2: Pengaturan (Accordion with Submenu: Backup & Restore, Layanan) -->
-                        <div class="space-y-0.5">
-                            <!-- Parent Pengaturan Button -->
-                            <button
-                                type="button"
-                                @click="togglePengaturanMenu"
-                                :title="isCollapsed ? 'Pengaturan' : ''"
+                        <Link
+                            :href="route('admin.pengguna.index')"
+                            :title="isCollapsed ? 'Kelola Pengguna' : ''"
+                            :aria-current="isPenggunaAdminActive ? 'page' : undefined"
+                            :class="[
+                                'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                                isPenggunaAdminActive
+                                    ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                isCollapsed
+                                    ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                    : 'px-3.5 py-2.5 gap-3',
+                            ]"
+                        >
+                            <Users class="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span
                                 :class="[
-                                    'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
-                                    isPengaturanActive
-                                        ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-xs'
-                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    isCollapsed
-                                        ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
-                                        : 'px-3.5 py-2.5 gap-3',
+                                    'flex-1 truncate',
+                                    isCollapsed ? 'inline lg:hidden' : 'inline',
                                 ]"
                             >
-                                <Settings class="h-4 w-4 shrink-0" :class="isPengaturanActive ? 'text-indigo-600' : ''" />
-                                <span
-                                    :class="[
-                                        'flex-1 truncate',
-                                        isCollapsed ? 'inline lg:hidden' : 'inline',
-                                    ]"
-                                    >Pengaturan</span
-                                >
-                                <ChevronDown
-                                    :class="[
-                                        'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
-                                        isCollapsed ? 'hidden' : 'block',
-                                        isPengaturanExpanded
-                                            ? 'rotate-180 text-indigo-600'
-                                            : '',
-                                    ]"
-                                />
-                            </button>
-
-                            <!-- Sub-menu Items: Layanan, Paket Langganan, Cadangkan & Pulihkan -->
+                                Kelola Pengguna
+                            </span>
                             <div
-                                v-if="!isCollapsed && isPengaturanExpanded"
-                                class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                                v-if="isPenggunaAdminActive"
+                                :class="[
+                                    'h-2 w-2 rounded-full bg-primary shrink-0',
+                                    isCollapsed ? 'inline-block lg:hidden' : 'inline-block',
+                                ]"
+                            ></div>
+                        </Link>
+
+                        <Link
+                            :href="route('admin.pengaturan.paket-langganan.index')"
+                            :title="isCollapsed ? 'Paket Langganan' : ''"
+                            :aria-current="isPaketLanggananActive ? 'page' : undefined"
+                            :class="[
+                                'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                                isPaketLanggananActive
+                                    ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                isCollapsed
+                                    ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                    : 'px-3.5 py-2.5 gap-3',
+                            ]"
+                        >
+                            <CreditCard class="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span
+                                :class="[
+                                    'flex-1 truncate',
+                                    isCollapsed ? 'inline lg:hidden' : 'inline',
+                                ]"
                             >
-                                <!-- Sub-menu 1: Layanan (Platform Config - Superadmin only) -->
-                                <Link
-                                    v-if="isSuperAdmin"
-                                    :href="route('admin.pengaturan.layanan.index')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                        route().current('admin.pengaturan.layanan.*') || route().current('pengaturan.layanan.*')
-                                            ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Server class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Layanan</span>
-                                </Link>
+                                Paket Langganan
+                            </span>
+                            <div
+                                v-if="isPaketLanggananActive"
+                                :class="[
+                                    'h-2 w-2 rounded-full bg-primary shrink-0',
+                                    isCollapsed ? 'inline-block lg:hidden' : 'inline-block',
+                                ]"
+                            ></div>
+                        </Link>
 
-                                <!-- Sub-menu 2: Paket Langganan (Platform Config - Superadmin only) -->
-                                <Link
-                                    v-if="isSuperAdmin"
-                                    :href="route('admin.pengaturan.paket-langganan.index')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                        route().current('admin.pengaturan.paket-langganan.*')
-                                            ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <CreditCard class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Paket Langganan</span>
-                                </Link>
+                        <Link
+                            :href="route('admin.pengaturan.hak-akses.index')"
+                            :title="isCollapsed ? 'Hak Akses' : ''"
+                            :aria-current="isHakAksesActive ? 'page' : undefined"
+                            :class="[
+                                'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                                isHakAksesActive
+                                    ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                isCollapsed
+                                    ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                    : 'px-3.5 py-2.5 gap-3',
+                            ]"
+                        >
+                            <ShieldCheck class="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span
+                                :class="[
+                                    'flex-1 truncate',
+                                    isCollapsed ? 'inline lg:hidden' : 'inline',
+                                ]"
+                            >
+                                Hak Akses
+                            </span>
+                            <div
+                                v-if="isHakAksesActive"
+                                :class="[
+                                    'h-2 w-2 rounded-full bg-primary shrink-0',
+                                    isCollapsed ? 'inline-block lg:hidden' : 'inline-block',
+                                ]"
+                            ></div>
+                        </Link>
 
-                                <!-- Sub-menu 3: Cadangkan & Pulihkan -->
-                                <Link
-                                    :href="route('admin.pengaturan.cadangkan-pulihkan.index')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                        route().current('admin.pengaturan.cadangkan-pulihkan.*') || route().current('pengaturan.cadangkan-pulihkan.*')
-                                            ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <DatabaseBackup class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Cadangkan & Pulihkan</span>
-                                </Link>
-                            </div>
-                        </div>
+                        <Link
+                            :href="route('admin.pengaturan.layanan.index')"
+                            :title="isCollapsed ? 'Layanan' : ''"
+                            :aria-current="isLayananActive ? 'page' : undefined"
+                            :class="[
+                                'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                                isLayananActive
+                                    ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                isCollapsed
+                                    ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                    : 'px-3.5 py-2.5 gap-3',
+                            ]"
+                        >
+                            <Server class="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span
+                                :class="[
+                                    'flex-1 truncate',
+                                    isCollapsed ? 'inline lg:hidden' : 'inline',
+                                ]"
+                            >
+                                Layanan
+                            </span>
+                            <div
+                                v-if="isLayananActive"
+                                :class="[
+                                    'h-2 w-2 rounded-full bg-primary shrink-0',
+                                    isCollapsed ? 'inline-block lg:hidden' : 'inline-block',
+                                ]"
+                            ></div>
+                        </Link>
+
+                        <Link
+                            :href="route('admin.pengaturan.cadangkan-pulihkan.index')"
+                            :title="isCollapsed ? 'Cadangkan & Pulihkan' : ''"
+                            :aria-current="isPlatformBackupActive ? 'page' : undefined"
+                            :class="[
+                                'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                                isPlatformBackupActive
+                                    ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                isCollapsed
+                                    ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                                    : 'px-3.5 py-2.5 gap-3',
+                            ]"
+                        >
+                            <DatabaseBackup class="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span
+                                :class="[
+                                    'flex-1 truncate',
+                                    isCollapsed ? 'inline lg:hidden' : 'inline',
+                                ]"
+                            >
+                                Cadangkan &amp; Pulihkan
+                            </span>
+                            <div
+                                v-if="isPlatformBackupActive"
+                                :class="[
+                                    'h-2 w-2 rounded-full bg-primary shrink-0',
+                                    isCollapsed ? 'inline-block lg:hidden' : 'inline-block',
+                                ]"
+                            ></div>
+                        </Link>
                     </div>
                 </template>
             </div>
@@ -2000,6 +2251,7 @@ function closeMobile() {
 
         <!-- BAWAH: Pusat Work Order -->
         <div
+            v-if="!isSuperAdmin && canModule('gizi')"
             :class="[
                 'border-t border-slate-200 bg-white shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
                 isCollapsed ? 'p-2.5 sm:p-3 lg:px-2 lg:py-3' : 'p-2.5 sm:p-3',

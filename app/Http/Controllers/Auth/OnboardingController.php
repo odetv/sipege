@@ -21,6 +21,12 @@ class OnboardingController extends Controller
     {
         $user = $request->user();
 
+        // Superadmin platform tidak pernah memiliki/mengelola Unit SPPG pribadi
+        if ($user->isSuperAdmin()) {
+            return redirect()->route('dashboard')
+                ->with('info', 'Akun Superadmin Platform tidak memiliki Unit SPPG pribadi.');
+        }
+
         if ($user->isGuest()) {
             return redirect()->route('paket-langganan.index')->with('warning', 'Akun Guest tidak memiliki akses ke tahap onboarding. Silakan aktifkan paket langganan terlebih dahulu.');
         }
@@ -53,6 +59,12 @@ class OnboardingController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
+
+        // Superadmin platform tidak diperbolehkan membuat/memiliki Unit SPPG
+        if ($user->isSuperAdmin()) {
+            return redirect()->route('dashboard')
+                ->with('error', 'Akun Superadmin Platform tidak dapat memiliki Unit SPPG.');
+        }
 
         if (!$user->hasVerifiedEmail()) {
             return redirect()->route('verification.notice')
@@ -193,7 +205,13 @@ class OnboardingController extends Controller
             $user->forceFill([
                 'unit_sppg_id' => $unit->id,
                 'role' => $user->isSuperAdmin() ? User::ROLE_SUPERADMIN : User::ROLE_ADMINISTRATOR,
+                'jabatan' => $user->isSuperAdmin() ? null : \App\Models\Petugas::JABATAN_KEPALA_SPPG,
             ])->save();
+
+            // Pastikan data Petugas Kepala SPPG otomatis terbuat agar langsung terlihat di Daftar Petugas
+            if (!$user->isSuperAdmin()) {
+                \App\Services\PetugasSyncService::syncKepalaSppgFromOwner($unit, $user, $user->id);
+            }
 
             // Seed Kategori KPM standar BGN untuk unit SPPG baru jika belum ada
             if (\App\Models\KategoriKpm::where('unit_sppg_id', $unit->id)->count() === 0) {

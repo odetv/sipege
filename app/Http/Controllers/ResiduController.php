@@ -113,9 +113,10 @@ class ResiduController extends Controller
             }
 
             if ($search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('nama_limbah', 'like', "%{$search}%")
-                      ->orWhere('keterangan', 'like', "%{$search}%");
+                $like = '%' . \App\Support\SqlHelper::escapeLike((string) $search) . '%';
+                $query->where(function ($q) use ($like) {
+                    $q->where('nama_limbah', 'like', $like)
+                      ->orWhere('keterangan', 'like', $like);
                 });
             }
 
@@ -457,7 +458,7 @@ class ResiduController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Terjadi kendala saat memproses: ' . $e->getMessage(),
+                'message' => 'Terjadi kendala saat memproses berkas AI Residu. Periksa format dokumen dan koneksi layanan AI.',
             ], 500);
         }
     }
