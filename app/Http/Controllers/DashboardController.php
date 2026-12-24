@@ -395,7 +395,7 @@ class DashboardController extends Controller
             'kode_sppg' => ['required', 'string', 'max:100'],
             'nama' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
-            'nama_yayasan' => ['nullable', 'string', 'max:255'],
+            'jenis_legalitas' => ['required', 'in:Yayasan,Perseorangan'],
             'status' => ['required', 'in:Belum Operasional,Operasional,Suspend Ringan,Suspend Sedang,Suspend Berat,Suspend Permanen'],
             'tanggal_operasional' => ['nullable', 'date'],
             'provinsi' => ['required', 'string', 'max:100'],
@@ -423,7 +423,6 @@ class DashboardController extends Controller
         // Ensure id_sppg is stored in uppercase
         $validated['id_sppg'] = strtoupper($validated['id_sppg']);
         $validated['email'] = !empty($validated['email']) ? trim((string) $validated['email']) : null;
-        $validated['nama_yayasan'] = !empty($validated['nama_yayasan']) ? trim((string) $validated['nama_yayasan']) : null;
 
         $unitSppg->fill($validated);
         $unitSppg->save();
@@ -552,5 +551,162 @@ class DashboardController extends Controller
         foreach ($unitSppg->users()->pluck('id') as $uid) {
             Cache::forget("unit_sppg_user_{$uid}");
         }
+        \App\Http\Middleware\HandleInertiaRequests::forgetUnitCache((int) $unitSppg->id);
+    }
+
+    private function normalizePhone62(?string $raw): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $raw);
+        if ($digits === '') {
+            return '';
+        }
+        if (str_starts_with($digits, '08')) {
+            return '62' . substr($digits, 1);
+        }
+        if (str_starts_with($digits, '8')) {
+            return '62' . $digits;
+        }
+        if (str_starts_with($digits, '0')) {
+            return '62' . ltrim($digits, '0');
+        }
+        return $digits;
+    }
+
+    /**
+     * Update Identitas Yayasan pada Unit SPPG.
+     */
+    public function updateYayasan(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_if($user?->isSuperAdmin(), 403, 'Akun Superadmin Platform tidak memiliki Unit SPPG pribadi.');
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg) {
+            return redirect()->route('dashboard', ['tab' => 'yayasan'])->with('error', 'Data Unit SPPG tidak ditemukan.');
+        }
+
+        if (!\App\Services\HakAksesService::can($user, 'dashboard', 'update_unit') && (int) $unitSppg->user_id !== (int) $user?->id) {
+            abort(403, 'Hanya Kepala SPPG, Admin unit, atau pengelola berizin yang berwenang mengubah Identitas Yayasan.');
+        }
+
+        $request->merge([
+            'yayasan_no_telp' => $this->normalizePhone62($request->input('yayasan_no_telp')),
+        ]);
+
+        $validated = $request->validate([
+            'yayasan_id' => ['required', 'string', 'max:50'],
+            'yayasan_nama' => ['required', 'string', 'max:255'],
+            'yayasan_nama_ketua' => ['required', 'string', 'max:255'],
+            'yayasan_npwp' => ['required', 'string', 'max:50'],
+            'yayasan_nib' => ['required', 'string', 'max:50'],
+            'yayasan_provinsi' => ['required', 'string', 'max:100'],
+            'yayasan_kabupaten' => ['required', 'string', 'max:100'],
+            'yayasan_kecamatan' => ['required', 'string', 'max:100'],
+            'yayasan_desa_kelurahan' => ['required', 'string', 'max:100'],
+            'yayasan_alamat_lengkap' => ['required', 'string'],
+            'yayasan_kode_pos' => ['required', 'numeric', 'digits:5'],
+            'yayasan_no_telp' => ['required', 'regex:/^628[0-9]{7,13}$/'],
+            'yayasan_email' => ['required', 'email', 'max:255'],
+        ], [
+            'yayasan_id.required' => 'ID Yayasan wajib diisi.',
+            'yayasan_nama.required' => 'Nama Mitra/Yayasan wajib diisi.',
+            'yayasan_nama_ketua.required' => 'Nama Ketua Yayasan wajib diisi.',
+            'yayasan_npwp.required' => 'NPWP Yayasan wajib diisi.',
+            'yayasan_nib.required' => 'NIB Yayasan wajib diisi.',
+            'yayasan_provinsi.required' => 'Provinsi Yayasan wajib dipilih.',
+            'yayasan_kabupaten.required' => 'Kabupaten Yayasan wajib dipilih.',
+            'yayasan_kecamatan.required' => 'Kecamatan Yayasan wajib dipilih.',
+            'yayasan_desa_kelurahan.required' => 'Kelurahan/Desa Yayasan wajib dipilih.',
+            'yayasan_alamat_lengkap.required' => 'Alamat lengkap Yayasan wajib diisi.',
+            'yayasan_kode_pos.required' => 'Kode pos Yayasan wajib diisi.',
+            'yayasan_kode_pos.digits' => 'Kode pos Yayasan harus berupa 5 digit angka.',
+            'yayasan_no_telp.required' => 'No. HP/Telepon Yayasan wajib diisi.',
+            'yayasan_no_telp.regex' => 'No. HP/Telepon Yayasan harus diawali +628 / 628 (contoh: +6281234567890).',
+            'yayasan_email.required' => 'Email Yayasan wajib diisi.',
+            'yayasan_email.email' => 'Format email Yayasan tidak valid.',
+        ]);
+
+        foreach ($validated as $k => $v) {
+            $validated[$k] = trim((string) $v);
+        }
+
+        $unitSppg->fill($validated);
+        if (empty($unitSppg->nama_yayasan)) {
+            $unitSppg->nama_yayasan = $validated['yayasan_nama'];
+        }
+        $unitSppg->save();
+
+        \App\Models\SettingKopDokumen::syncFromUnit($unitSppg);
+        $this->clearUnitSppgCaches($unitSppg, (int) $user->id);
+
+        return redirect()->route('dashboard', ['tab' => 'yayasan'])->with('success', 'Identitas Yayasan berhasil diperbarui.');
+    }
+
+    /**
+     * Update Identitas Mitra SPPG pada Unit SPPG.
+     */
+    public function updateMitra(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_if($user?->isSuperAdmin(), 403, 'Akun Superadmin Platform tidak memiliki Unit SPPG pribadi.');
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg) {
+            return redirect()->route('dashboard', ['tab' => 'mitra'])->with('error', 'Data Unit SPPG tidak ditemukan.');
+        }
+
+        if (!\App\Services\HakAksesService::can($user, 'dashboard', 'update_unit') && (int) $unitSppg->user_id !== (int) $user?->id) {
+            abort(403, 'Hanya Kepala SPPG, Admin unit, atau pengelola berizin yang berwenang mengubah Identitas Mitra.');
+        }
+
+        if (!$unitSppg->isPerseorangan() && count($unitSppg->missingYayasanFields()) > 0) {
+            return redirect()
+                ->route('dashboard', ['tab' => 'yayasan'])
+                ->with('error', 'Silakan lengkapi Identitas Yayasan terlebih dahulu sebelum mengisi Identitas Mitra.');
+        }
+
+        $request->merge([
+            'mitra_no_telp' => $this->normalizePhone62($request->input('mitra_no_telp')),
+        ]);
+
+        $validated = $request->validate([
+            'mitra_jenis_instansi' => ['required', 'in:Yayasan,Perseorangan'],
+            'mitra_nama_instansi' => ['required', 'string', 'max:255'],
+            'mitra_nama_pimpinan' => ['required', 'string', 'max:255'],
+            'mitra_nik' => ['required', 'digits:16'],
+            'mitra_no_telp' => ['required', 'regex:/^628[0-9]{7,13}$/'],
+            'mitra_email' => ['required', 'email', 'max:255'],
+        ], [
+            'mitra_jenis_instansi.required' => 'Jenis Mitra/Instansi wajib dipilih.',
+            'mitra_jenis_instansi.in' => 'Jenis Mitra/Instansi harus Yayasan atau Perseorangan.',
+            'mitra_nama_instansi.required' => 'Nama Mitra/Instansi wajib diisi.',
+            'mitra_nama_pimpinan.required' => 'Nama Pimpinan Mitra wajib diisi.',
+            'mitra_nik.required' => 'NIK Pimpinan Mitra wajib diisi.',
+            'mitra_nik.digits' => 'NIK Pimpinan Mitra harus tepat 16 digit angka.',
+            'mitra_no_telp.required' => 'No. HP/Telepon Mitra wajib diisi.',
+            'mitra_no_telp.regex' => 'No. HP/Telepon Mitra harus diawali +628 / 628 (contoh: +6281234567890).',
+            'mitra_email.required' => 'Email Mitra wajib diisi.',
+            'mitra_email.email' => 'Format email Mitra tidak valid.',
+        ]);
+
+        if ($validated['mitra_jenis_instansi'] === 'Yayasan') {
+            if (empty(trim((string) $unitSppg->yayasan_nama))) {
+                return back()->withErrors([
+                    'mitra_nama_instansi' => 'Nama Yayasan pada tab Identitas Yayasan belum diisi.',
+                ]);
+            }
+            $validated['mitra_nama_instansi'] = trim((string) $unitSppg->yayasan_nama);
+        }
+
+        foreach ($validated as $k => $v) {
+            $validated[$k] = trim((string) $v);
+        }
+
+        $unitSppg->fill($validated);
+        $unitSppg->save();
+
+        $this->clearUnitSppgCaches($unitSppg, (int) $user->id);
+
+        return redirect()->route('dashboard', ['tab' => 'mitra'])->with('success', 'Identitas Mitra SPPG berhasil diperbarui.');
     }
 }

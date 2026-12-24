@@ -33,6 +33,7 @@ import {
     Image as ImageIcon,
     RotateCcw,
     FileDown,
+    Download,
     Copy,
     Check,
     ExternalLink,
@@ -50,7 +51,10 @@ import {
     formatTanggalIndo,
     formatTanggalTanpaHari,
 } from "@/Services/exportLaporanMingguanHelper";
-import { generatePenerimaanHarianPdf } from "@/Services/exportPenerimaanPdfHelper";
+import {
+    generatePenerimaanHarianPdf,
+    generatePenerimaanPdf,
+} from "@/Services/exportPenerimaanPdfHelper";
 import { SATUAN_LIST, SATUAN_VALUES, normalizeSatuan } from "@/Services/satuanConfig";
 
 const MAX_PENERIMAAN_PHOTOS = 10;
@@ -63,6 +67,7 @@ const props = defineProps({
     periodeList: { type: Array, default: () => [] },
     activePeriode: { type: Object, default: null },
     todayDate: { type: String, default: "" },
+    recordedDates: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({}) },
     summary: { type: Object, default: () => ({}) },
     penerimaanList: { type: Array, default: () => [] },
@@ -767,6 +772,7 @@ const deletingItem = ref(null);
 const isDeletingItem = ref(false);
 const selectedPdfDate = ref("");
 const exportingPdfDate = ref("");
+const isExportingRangePdf = ref(false);
 
 const groupedByDate = computed(() => {
     const map = {};
@@ -850,6 +856,33 @@ async function downloadPdfForDate(tanggal) {
         toast.error(err?.response?.data?.message || err?.message || "Gagal membuat PDF laporan penerimaan.");
     } finally {
         exportingPdfDate.value = "";
+    }
+}
+
+async function exportPdfByActiveFilter() {
+    if (isExportingRangePdf.value || exportingPdfDate.value) return;
+    const items = localItems.value || [];
+    if (!items.length) {
+        toast.warning("Tidak ada data penerimaan pada rentang filter saat ini untuk diekspor.");
+        return;
+    }
+
+    isExportingRangePdf.value = true;
+    try {
+        const fileName = await generatePenerimaanPdf({
+            startDate: activeTanggalMulai.value,
+            endDate: activeTanggalSelesai.value,
+            isAllTime: isFilterAllTime.value,
+            items,
+            unitSppg: props.unitSppg,
+            petugasList: props.petugasList,
+        });
+        if (!fileName) return;
+        toast.success(`PDF "${fileName}" berhasil diunduh.`);
+    } catch (err) {
+        toast.error(err?.response?.data?.message || err?.message || "Gagal membuat PDF laporan penerimaan.");
+    } finally {
+        isExportingRangePdf.value = false;
     }
 }
 
@@ -983,7 +1016,7 @@ onBeforeUnmount(() => {
                 <OperationalSkeleton variant="penerimaan" />
             </template>
 
-            <div class="space-y-4 w-full min-w-0 overflow-x-hidden">
+            <div class="space-y-4 w-full min-w-0 overflow-x-clip">
             <!-- Header Page -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs">
                 <div class="flex items-start sm:items-center gap-3 min-w-0">
@@ -1000,14 +1033,28 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    @click="openCreateModal"
-                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
-                >
-                    <Plus class="h-4 w-4" />
-                    <span>Catat Penerimaan</span>
-                </button>
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto shrink-0">
+                    <button
+                        type="button"
+                        @click="exportPdfByActiveFilter"
+                        :disabled="isExportingRangePdf || Boolean(exportingPdfDate)"
+                        title="Export PDF sesuai rentang filter aktif"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 shrink-0"
+                    >
+                        <Loader2 v-if="isExportingRangePdf" class="h-4 w-4 text-emerald-600 animate-spin shrink-0" />
+                        <Download v-else class="h-4 w-4 text-emerald-600 shrink-0" />
+                        <span>{{ isExportingRangePdf ? "Menyiapkan PDF..." : "Export" }}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openCreateModal"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer shrink-0"
+                    >
+                        <Plus class="h-4 w-4" />
+                        <span>Catat Penerimaan</span>
+                    </button>
+                </div>
             </div>
 
             <!-- Kartu Link Unik Formulir Input Penerimaan Publik (HP Petugas Tanpa Login) -->
@@ -1134,6 +1181,7 @@ onBeforeUnmount(() => {
                     :mode="activeMode"
                     :periode-id="activePeriodeId"
                     :is-all-time="isFilterAllTime"
+                    :marked-dates="props.recordedDates"
                     :auto-init="false"
                     compact
                     @change="handleDateFilterChange"
@@ -1224,31 +1272,6 @@ onBeforeUnmount(() => {
                                 :class="mobileViewMode === 'table' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'"
                             >
                                 Tabel
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-                        <!-- Unduh PDF A4 Per Hari (Tanggal Tunggal) -->
-                        <div class="grid grid-cols-1 min-[380px]:grid-cols-[1fr_auto] sm:flex sm:items-center gap-1.5 w-full sm:w-auto">
-                            <span class="text-[11px] font-semibold text-slate-600 hidden sm:inline">Unduh PDF Per Hari:</span>
-                            <input
-                                v-model="selectedPdfDate"
-                                type="date"
-                                aria-label="Pilih tanggal laporan PDF harian"
-                                title="Pilih 1 tanggal tunggal untuk mengunduh laporan PDF harian"
-                                class="w-full sm:w-auto min-w-0 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 focus-visible:outline-none"
-                            />
-                            <button
-                                type="button"
-                                @click="downloadPdfForDate(selectedPdfDate)"
-                                :disabled="Boolean(exportingPdfDate) || !selectedPdfDate"
-                                :title="selectedPdfDate ? `Unduh Laporan Penerimaan Pengadaan ${formatDateDDMMYYYY(selectedPdfDate)}.pdf` : 'Pilih tanggal terlebih dahulu'"
-                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                            >
-                                <Loader2 v-if="exportingPdfDate && exportingPdfDate === selectedPdfDate" class="h-3.5 w-3.5 animate-spin" />
-                                <FileDown v-else class="h-3.5 w-3.5" />
-                                <span>{{ exportingPdfDate ? "Menyiapkan PDF..." : "Unduh PDF (A4)" }}</span>
                             </button>
                         </div>
                     </div>

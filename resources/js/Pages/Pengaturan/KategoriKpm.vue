@@ -4,6 +4,8 @@ import { Deferred, Head, router, useForm } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import DataMasterExcelModal from "@/Components/DataMasterExcelModal.vue";
+import DataMasterExportDropdown from "@/Components/DataMasterExportDropdown.vue";
+import { exportKategoriKpmPdf } from "@/Services/exportDataMasterPdfHelper";
 import {
     Tag,
     Plus,
@@ -40,6 +42,16 @@ const canExport = computed(() => can("data_master", "export"));
 const canImport = computed(() => can("data_master", "import"));
 
 const isImportExcelOpen = ref(false);
+const isExportingPdf = ref(false);
+async function handleExportKategoriPdf() {
+    if (isExportingPdf.value) return;
+    isExportingPdf.value = true;
+    try {
+        await exportKategoriKpmPdf(props.kategoriList, props.unitSppg);
+    } finally {
+        isExportingPdf.value = false;
+    }
+}
 
 const searchQuery = ref("");
 const porsiFilter = ref("semua"); // 'semua' | 'Porsi Kecil' | 'Porsi Besar' | 'Khusus'
@@ -331,14 +343,12 @@ function confirmReset() {
                     </div>
 
                     <div v-if="canExport || canImport || canUpdate || canCreate" class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto shrink-0">
-                        <a
+                        <DataMasterExportDropdown
                             v-if="canExport"
-                            :href="route('penerima-manfaat.kategori-kpm.export-excel')"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap"
-                        >
-                            <Download class="h-3.5 w-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-                            <span>Export Excel</span>
-                        </a>
+                            :excel-url="route('penerima-manfaat.kategori-kpm.export-excel')"
+                            :is-exporting-pdf="isExportingPdf"
+                            @export-pdf="handleExportKategoriPdf"
+                        />
 
                         <button
                             v-if="canImport"

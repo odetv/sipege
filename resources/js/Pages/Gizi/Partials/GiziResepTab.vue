@@ -1,7 +1,11 @@
 <script setup>
 import { ref, computed } from "vue";
-import { router } from "@inertiajs/vue3";
+import { router, usePage } from "@inertiajs/vue3";
 import { useToast } from "@/Services/toast";
+import {
+    exportResepMakananExcel,
+    exportResepMakananPdf,
+} from "@/Services/exportResepHelper";
 import {
     BookOpen,
     Search,
@@ -17,6 +21,9 @@ import {
     CheckCircle2,
     Layers,
     FileText,
+    FileSpreadsheet,
+    Download,
+    Loader2,
     ArrowRight,
     Scale,
     Flame,
@@ -52,6 +59,46 @@ const activeModalResep = ref(null);
 const showDetailModal = ref(false);
 
 const toast = useToast();
+const page = usePage();
+const showExportDropdown = ref(false);
+const isExportingResep = ref(false);
+
+async function handleExportResepExcel() {
+    showExportDropdown.value = false;
+    if (isExportingResep.value) return;
+    const list = filteredReseps.value || [];
+    if (!list.length) {
+        toast.warning("Tidak ada data resep makanan untuk diekspor.");
+        return;
+    }
+    isExportingResep.value = true;
+    try {
+        await exportResepMakananExcel(list, page.props?.unitSppg || null);
+    } catch (err) {
+        toast.error("Gagal export Excel resep: " + (err?.message || "kesalahan sistem"));
+    } finally {
+        isExportingResep.value = false;
+    }
+}
+
+async function handleExportResepPdf() {
+    showExportDropdown.value = false;
+    if (isExportingResep.value) return;
+    const list = filteredReseps.value || [];
+    if (!list.length) {
+        toast.warning("Tidak ada data resep makanan untuk diekspor.");
+        return;
+    }
+    isExportingResep.value = true;
+    try {
+        await exportResepMakananPdf(list, page.props?.unitSppg || null);
+    } catch (err) {
+        toast.error("Gagal export PDF resep: " + (err?.message || "kesalahan sistem"));
+    } finally {
+        isExportingResep.value = false;
+    }
+}
+
 // State Hapus Resep
 const isDeleting = ref(false);
 const recipeToDelete = ref(null);
@@ -273,7 +320,50 @@ function gunakanResepDiRancangMenu(resep) {
                     </p>
                 </div>
 
-                <div class="flex items-center gap-3 flex-wrap">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <div class="relative text-left">
+                        <button
+                            type="button"
+                            @click.stop="showExportDropdown = !showExportDropdown"
+                            :disabled="isExportingResep"
+                            class="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
+                            title="Export Bank Resep Makanan (Excel / PDF)"
+                        >
+                            <Loader2 v-if="isExportingResep" class="h-4 w-4 text-emerald-600 animate-spin shrink-0" />
+                            <Download v-else class="h-4 w-4 text-emerald-600 shrink-0" />
+                            <span>Export</span>
+                            <ChevronDown class="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                        </button>
+
+                        <div
+                            v-if="showExportDropdown"
+                            class="origin-top-right absolute right-0 mt-1.5 w-48 rounded-xl shadow-lg bg-white border border-slate-200 py-1.5 z-50 text-xs"
+                        >
+                            <button
+                                type="button"
+                                @click="handleExportResepExcel"
+                                class="w-full text-left px-3.5 py-2 font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                            >
+                                <FileSpreadsheet class="h-4 w-4 text-emerald-600 shrink-0" />
+                                <span>Export Excel</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="handleExportResepPdf"
+                                class="w-full text-left px-3.5 py-2 font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                            >
+                                <FileText class="h-4 w-4 text-rose-600 shrink-0" />
+                                <span>Export PDF</span>
+                            </button>
+                        </div>
+
+                        <div
+                            v-if="showExportDropdown"
+                            class="fixed inset-0 z-40"
+                            @click="showExportDropdown = false"
+                        ></div>
+                    </div>
+
                     <Button
                         type="button"
                         @click="emit('open-rancang-menu')"

@@ -269,39 +269,6 @@ const isKasBankActive = computed(() => {
     }
 });
 
-const isPembelanjaanActive = computed(() => {
-    try {
-        const tab = page.props.activeTab;
-        return (
-            route().current("keuangan.bp-bahan-baku") ||
-            route().current("keuangan.bp-operasional") ||
-            route().current("keuangan.bp-fasilitas") ||
-            route().current("keuangan.pembelanjaan.*") ||
-            (route().current("keuangan.*") &&
-                [
-                    "bp-bahan-baku",
-                    "bp_bahan_baku",
-                    "bahan-baku",
-                    "bp-operasional",
-                    "bp_operasional",
-                    "operasional",
-                    "bp-fasilitas",
-                    "bp_fasilitas",
-                    "insentif-fasilitas",
-                    "fasilitas",
-                ].includes(tab))
-        );
-    } catch {
-        return false;
-    }
-});
-
-const isPembelanjaanOpen = ref(isPembelanjaanActive.value);
-
-function togglePembelanjaan() {
-    isPembelanjaanOpen.value = !isPembelanjaanOpen.value;
-}
-
 const isKeuanganActive = computed(() => {
     try {
         return route().current("keuangan.*");
@@ -315,6 +282,7 @@ const isSpjActive = computed(() => {
         const tab = page.props.activeTab;
         return (
             route().current("keuangan.transaksi") ||
+    route().current("keuangan.pencatatan-transaksi") ||
             route().current("keuangan.bku") ||
             route().current("keuangan.bp-bank") ||
             route().current("keuangan.bp-petty-cash") ||
@@ -559,9 +527,6 @@ watch(
         if (isRancangMenuActive.value) {
             isRancangMenuOpen.value = true;
         }
-        if (isPembelanjaanActive.value) {
-            isPembelanjaanOpen.value = true;
-        }
     },
 );
 
@@ -678,7 +643,7 @@ function closeMobile() {
     <!-- Sidebar Navigasi Utama (Expand / Collapse) -->
     <aside
         :class="[
-            'fixed inset-y-0 left-0 z-[9999] h-screen h-[100dvh] max-h-[100dvh] bg-white border-r border-slate-200/90 flex flex-col justify-between transition-all duration-300 ease-in-out select-none',
+            'fixed inset-y-0 left-0 z-[9999] h-screen h-[100dvh] max-h-[100dvh] bg-white border-r border-slate-200/90 flex flex-col justify-between transition-all duration-300 ease-in-out select-none print:hidden',
             // Tampilan Mobile: Selalu w-64, slide in/out dengan transform
             'w-64',
             isMobileOpen ? 'translate-x-0' : '-translate-x-full',
@@ -1274,18 +1239,20 @@ function closeMobile() {
                         v-if="!isCollapsed && isKeuanganExpanded"
                         class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
                     >
-                        <!-- 1. Persetujuan (Paling Atas) -->
+                        <!-- 1. Persetujuan Transaksi (Paling Atas) -->
                         <Link
                             v-if="canModule('keuangan', 'menu_persetujuan')"
-                            :href="route('keuangan.persetujuan')"
+                            :href="route('keuangan.persetujuan-transaksi')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('keuangan.persetujuan-transaksi') ||
                                 route().current('keuangan.persetujuan') ||
                                 route().current('keuangan.verifikasi') ||
                                 route().current('keuangan.verifikasi-po') ||
                                 route().current('keuangan.verifikasi_po') ||
                                 (route().current('keuangan.*') &&
-                                    (page.props.activeTab === 'persetujuan' ||
+                                    (page.props.activeTab === 'persetujuan-transaksi' ||
+                                        page.props.activeTab === 'persetujuan' ||
                                         page.props.activeTab === 'verifikasi' ||
                                         page.props.activeTab === 'verifikasi-po' ||
                                         page.props.activeTab === 'verifikasi_po'))
@@ -1294,153 +1261,65 @@ function closeMobile() {
                             ]"
                         >
                             <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Persetujuan</span>
+                            <span class="truncate">Persetujuan Transaksi</span>
                         </Link>
 
-                        <!-- 2. Penyesuaian -->
+                        <!-- 2. Penyesuaian Kas -->
                         <Link
                             v-if="canModule('keuangan', 'menu_penyesuaian')"
-                            :href="route('keuangan.penyesuaian')"
+                            :href="route('keuangan.penyesuaian-kas')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('keuangan.penyesuaian-kas') ||
                                 route().current('keuangan.penyesuaian') ||
                                 (route().current('keuangan.*') &&
-                                    page.props.activeTab === 'penyesuaian')
+                                    (page.props.activeTab === 'penyesuaian-kas' ||
+                                        page.props.activeTab === 'penyesuaian'))
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
                             <SlidersHorizontal class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Penyesuaian</span>
+                            <span class="truncate">Penyesuaian Kas</span>
                         </Link>
 
-                        <!-- 3. RAB (Rencana Anggaran Biaya) -->
+                        <!-- 3. Perencanaan (RAB) -->
                         <Link
                             v-if="canModule('keuangan', 'menu_rab')"
-                            :href="route('keuangan.rab')"
+                            :href="route('keuangan.perencanaan')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('keuangan.perencanaan') ||
                                 route().current('keuangan.rab') ||
                                 (route().current('keuangan.*') &&
-                                    page.props.activeTab === 'rab')
+                                    (page.props.activeTab === 'perencanaan' ||
+                                        page.props.activeTab === 'rab'))
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
                             <Calculator class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">RAB</span>
+                            <span class="truncate">Perencanaan</span>
                         </Link>
 
-                        <!-- 3. Pembelanjaan (Collapsible Parent) -->
-                        <div v-if="canModule('keuangan', 'menu_pembelanjaan_bahan_baku') || canModule('keuangan', 'menu_pembelanjaan_operasional') || canModule('keuangan', 'menu_pembelanjaan_fasilitas')" class="space-y-0.5">
-                            <button
-                                type="button"
-                                @click="togglePembelanjaan"
-                                :class="[
-                                    'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                    isPembelanjaanActive
-                                        ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                ]"
-                            >
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <Package class="h-3.5 w-3.5 shrink-0" />
-                                    <span class="truncate">Pembelanjaan</span>
-                                </div>
-                                <ChevronDown
-                                    :class="[
-                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-600',
-                                        isPembelanjaanOpen
-                                            ? 'rotate-180 text-primary'
-                                            : '',
-                                    ]"
-                                />
-                            </button>
-
-                            <!-- Anak dari Pembelanjaan: Bahan Baku, Operasional, Insentif Fasilitas -->
-                            <div
-                                v-if="isPembelanjaanOpen"
-                                class="pl-2 space-y-0.5 border-l-2 border-slate-200/80 ml-3.5 my-0.5 animate-in fade-in duration-150"
-                            >
-                                <!-- Anak 1: Bahan Baku -->
-                                <Link
-                                    v-if="canModule('keuangan', 'menu_pembelanjaan_bahan_baku')"
-                                    :href="route('keuangan.pembelanjaan.bahan-baku')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        route().current('keuangan.bp-bahan-baku') ||
-                                        route().current('keuangan.pembelanjaan.bahan-baku') ||
-                                        (route().current('keuangan.*') &&
-                                            (page.props.activeTab === 'bp-bahan-baku' ||
-                                                page.props.activeTab === 'bp_bahan_baku' ||
-                                                page.props.activeTab === 'bahan-baku'))
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Package class="h-3 w-3 shrink-0 text-emerald-600" />
-                                    <span class="truncate">Bahan Baku</span>
-                                </Link>
-
-                                <!-- Anak 2: Operasional -->
-                                <Link
-                                    v-if="canModule('keuangan', 'menu_pembelanjaan_operasional')"
-                                    :href="route('keuangan.pembelanjaan.operasional')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        route().current('keuangan.bp-operasional') ||
-                                        route().current('keuangan.pembelanjaan.operasional') ||
-                                        (route().current('keuangan.*') &&
-                                            (page.props.activeTab === 'bp-operasional' ||
-                                                page.props.activeTab === 'bp_operasional' ||
-                                                page.props.activeTab === 'operasional'))
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Sliders class="h-3 w-3 shrink-0 text-amber-600" />
-                                    <span class="truncate">Operasional</span>
-                                </Link>
-
-                                <!-- Anak 3: Insentif Fasilitas -->
-                                <Link
-                                    v-if="canModule('keuangan', 'menu_pembelanjaan_fasilitas')"
-                                    :href="route('keuangan.pembelanjaan.insentif-fasilitas')"
-                                    :class="[
-                                        'flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer',
-                                        route().current('keuangan.bp-fasilitas') ||
-                                        route().current('keuangan.pembelanjaan.insentif-fasilitas') ||
-                                        (route().current('keuangan.*') &&
-                                            (page.props.activeTab === 'bp-fasilitas' ||
-                                                page.props.activeTab === 'bp_fasilitas' ||
-                                                page.props.activeTab === 'insentif-fasilitas' ||
-                                                page.props.activeTab === 'fasilitas'))
-                                            ? 'bg-primary/10 text-primary font-bold'
-                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                                    ]"
-                                >
-                                    <Building class="h-3 w-3 shrink-0 text-sky-600" />
-                                    <span class="truncate">Insentif Fasilitas</span>
-                                </Link>
-                            </div>
-                        </div>
-
-                        <!-- 4. Transaksi -->
+                        <!-- 4. Pencatatan Transaksi -->
                         <Link
                             v-if="canModule('keuangan', 'menu_transaksi')"
-                            :href="route('keuangan.transaksi')"
+                            :href="route('keuangan.pencatatan-transaksi')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                route().current('keuangan.pencatatan-transaksi') ||
                                 route().current('keuangan.transaksi') ||
                                 (route().current('keuangan.*') &&
-                                    (page.props.activeTab === 'transaksi' ||
+                                    (page.props.activeTab === 'pencatatan-transaksi' ||
+                                        page.props.activeTab === 'transaksi' ||
                                         !page.props.activeTab))
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
                             <CreditCard class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Transaksi</span>
+                            <span class="truncate">Pencatatan Transaksi</span>
                         </Link>
                     </div>
                 </div>
@@ -1810,6 +1689,40 @@ function closeMobile() {
                     >
                     <div
                         v-if="route().current('residu.*')"
+                        :class="[
+                            'h-2 w-2 rounded-full bg-primary shrink-0',
+                            isCollapsed
+                                ? 'inline-block lg:hidden'
+                                : 'inline-block',
+                        ]"
+                    ></div>
+                </Link>
+
+                <!-- 5. Laporan Penggunaan Dana -->
+                <Link
+                    v-if="!isSuperAdmin && canModule('laporan_penggunaan_dana')"
+                    :href="route('laporan-penggunaan-dana.index')"
+                    :title="isCollapsed ? 'Laporan Penggunaan Dana' : ''"
+                    :class="[
+                        'flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer',
+                        route().current('laporan-penggunaan-dana.*')
+                            ? 'bg-primary/10 text-primary border border-primary/20 shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                        isCollapsed
+                            ? 'px-3.5 py-2.5 gap-3 lg:justify-center lg:p-2.5 lg:h-10 lg:w-full lg:gap-0'
+                            : 'px-3.5 py-2.5 gap-3',
+                    ]"
+                >
+                    <FileSpreadsheet class="h-4 w-4 shrink-0" />
+                    <span
+                        :class="[
+                            'flex-1 truncate',
+                            isCollapsed ? 'inline lg:hidden' : 'inline',
+                        ]"
+                        >Laporan Penggunaan Dana</span
+                    >
+                    <div
+                        v-if="route().current('laporan-penggunaan-dana.*')"
                         :class="[
                             'h-2 w-2 rounded-full bg-primary shrink-0',
                             isCollapsed

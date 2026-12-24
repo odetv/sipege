@@ -203,6 +203,8 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('module:dashboard,view')->name('dashboard');
     Route::put('/dashboard/user-profile', [DashboardController::class, 'updateUserProfile'])->middleware('module:dashboard,update_profile')->name('dashboard.user.update');
     Route::put('/dashboard/unit-sppg', [DashboardController::class, 'updateUnitSppg'])->middleware('module:dashboard,update_unit')->name('dashboard.unit.update');
+    Route::put('/dashboard/yayasan', [DashboardController::class, 'updateYayasan'])->middleware('module:dashboard,update_unit')->name('dashboard.yayasan.update');
+    Route::put('/dashboard/mitra', [DashboardController::class, 'updateMitra'])->middleware('module:dashboard,update_unit')->name('dashboard.mitra.update');
     Route::post('/dashboard/unit-sppg/photo', [DashboardController::class, 'uploadUnitPhoto'])->middleware('module:dashboard,update_unit')->name('dashboard.unit.photo.upload');
     Route::delete('/dashboard/unit-sppg/photo', [DashboardController::class, 'deleteUnitPhoto'])->middleware('module:dashboard,update_unit')->name('dashboard.unit.photo.delete');
 
@@ -333,14 +335,17 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     });
     Route::redirect('/kas-bank', '/data-master/kas-bank');
 
-    // Keuangan SPPG (Sub-menu terperinci: Persetujuan, Penyesuaian, RAB, Pembelanjaan, Transaksi)
+    // Keuangan SPPG (Sub-menu terperinci: Persetujuan Transaksi, Penyesuaian Kas, Perencanaan, Pencatatan Transaksi)
     Route::prefix('keuangan')->middleware('module:keuangan')->name('keuangan.')->group(function () {
         Route::get('/', [KeuanganController::class, 'index'])->name('index');
-        Route::get('/persetujuan', [KeuanganController::class, 'persetujuan'])->middleware('module:keuangan,menu_persetujuan')->name('persetujuan');
-        Route::get('/rab', [KeuanganController::class, 'rab'])->middleware('module:keuangan,menu_rab')->name('rab');
+        Route::get('/persetujuan-transaksi', [KeuanganController::class, 'persetujuan'])->middleware('module:keuangan,menu_persetujuan')->name('persetujuan-transaksi');
+        Route::get('/persetujuan', fn () => redirect()->route('keuangan.persetujuan-transaksi'))->middleware('module:keuangan,menu_persetujuan')->name('persetujuan');
+        Route::get('/perencanaan', [KeuanganController::class, 'rab'])->middleware('module:keuangan,menu_rab')->name('perencanaan');
+        Route::get('/rab', fn () => redirect()->route('keuangan.perencanaan'))->middleware('module:keuangan,menu_rab')->name('rab');
         Route::post('/rab', [KeuanganController::class, 'storeRab'])->middleware('module:keuangan,menu_rab+create')->name('rab.store');
         Route::delete('/rab/{id}', [KeuanganController::class, 'destroyRab'])->middleware('module:keuangan,menu_rab+delete')->name('rab.destroy');
-        Route::get('/penyesuaian', [KeuanganController::class, 'penyesuaian'])->middleware('module:keuangan,menu_penyesuaian')->name('penyesuaian');
+        Route::get('/penyesuaian-kas', [KeuanganController::class, 'penyesuaian'])->middleware('module:keuangan,menu_penyesuaian')->name('penyesuaian-kas');
+        Route::get('/penyesuaian', fn () => redirect()->route('keuangan.penyesuaian-kas'))->middleware('module:keuangan,menu_penyesuaian')->name('penyesuaian');
         Route::post('/saldo-awal', [KeuanganController::class, 'storeSaldoAwal'])->middleware('module:keuangan,menu_penyesuaian+create')->name('saldo-awal.store');
         Route::put('/saldo-awal', [KeuanganController::class, 'updateSaldoAwal'])->middleware('module:keuangan,menu_penyesuaian+update')->name('saldo-awal.update');
         Route::delete('/saldo-awal', [KeuanganController::class, 'destroySaldoAwal'])->middleware('module:keuangan,menu_penyesuaian+delete')->name('saldo-awal.destroy');
@@ -350,7 +355,8 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/verifikasi', [KeuanganController::class, 'verifikasiPoIndex'])->middleware('module:keuangan,menu_persetujuan')->name('verifikasi');
         Route::get('/verifikasi-po', [KeuanganController::class, 'verifikasiPoIndex'])->middleware('module:keuangan,menu_persetujuan')->name('verifikasi-po');
         Route::get('/verifikasi_po', [KeuanganController::class, 'verifikasiPoIndex'])->middleware('module:keuangan,menu_persetujuan')->name('verifikasi_po');
-        Route::get('/transaksi', [KeuanganController::class, 'transaksi'])->middleware('module:keuangan,menu_transaksi')->name('transaksi');
+        Route::get('/pencatatan-transaksi', [KeuanganController::class, 'transaksi'])->middleware('module:keuangan,menu_transaksi')->name('pencatatan-transaksi');
+        Route::get('/transaksi', fn () => redirect()->route('keuangan.pencatatan-transaksi'))->middleware('module:keuangan,menu_transaksi')->name('transaksi');
         Route::post('/transaksi', [KeuanganController::class, 'storeTransaksi'])->middleware('module:keuangan,menu_transaksi+create')->name('transaksi.store');
         Route::post('/transaksi/batch', [KeuanganController::class, 'storeTransaksiBatch'])->middleware('module:keuangan,menu_transaksi+create')->name('transaksi.store-batch');
         Route::post('/transaksi/bulk-destroy', [KeuanganController::class, 'bulkDestroyTransaksi'])->middleware('module:keuangan,menu_transaksi+delete')->name('transaksi.bulk-destroy');
@@ -401,6 +407,8 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/supplier/export-excel', [SupplierController::class, 'exportExcel'])->middleware('module:data_master,menu_supplier+export')->name('supplier.export-excel');
         Route::post('/supplier/import-excel', [SupplierController::class, 'importExcel'])->middleware('module:data_master,menu_supplier+import')->name('supplier.import-excel');
         Route::patch('/supplier/{id}/toggle-status', [SupplierController::class, 'toggleStatus'])->middleware('module:data_master,menu_supplier+update')->name('supplier.toggle-status');
+        Route::post('/supplier/{supplier}/upload-pks', [SupplierController::class, 'uploadPks'])->middleware('module:data_master,menu_supplier+update')->name('supplier.upload-pks');
+        Route::delete('/supplier/{supplier}/pks', [SupplierController::class, 'deletePks'])->middleware('module:data_master,menu_supplier+update')->name('supplier.delete-pks');
         Route::get('/supplier', [SupplierController::class, 'index'])->name('supplier.index');
         Route::post('/supplier', [SupplierController::class, 'store'])->middleware('module:data_master,menu_supplier+create')->name('supplier.store');
         Route::match(['put', 'patch'], '/supplier/{supplier}', [SupplierController::class, 'update'])->middleware('module:data_master,menu_supplier+update')->name('supplier.update');
@@ -540,6 +548,12 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
     Route::redirect('/laporan/laporan-mingguan', '/laporan-umum/mingguan');
     Route::redirect('/laporan/mingguan', '/laporan-umum/mingguan');
     Route::redirect('/laporan', '/laporan-umum/harian');
+
+    // Laporan Penggunaan Dana BGN TA 2026 (Lampiran IX.a, IX.b, IX.c, X.a)
+    Route::prefix('laporan-penggunaan-dana')->middleware('module:laporan_penggunaan_dana')->name('laporan-penggunaan-dana.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\LaporanPenggunaanDanaController::class, 'index'])->name('index');
+        Route::get('/data', [\App\Http\Controllers\LaporanPenggunaanDanaController::class, 'data'])->name('data');
+    });
 
     // Periode Operasional SPPG (/data-master/periode)
     Route::middleware('module:data_master,menu_periode')->prefix('data-master')->group(function () {

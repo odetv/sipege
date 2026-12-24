@@ -286,8 +286,12 @@ async function fetchUrlAsPngOrJpegDataUrl(url) {
                     el.onerror = reject;
                     el.src = objUrl;
                 });
-                const w = Math.max(1, img.naturalWidth || img.width || 512);
-                const h = Math.max(1, img.naturalHeight || img.height || 512);
+                const natW = Math.max(1, img.naturalWidth || img.width || 512);
+                const natH = Math.max(1, img.naturalHeight || img.height || 512);
+                const maxDim = 180;
+                const scale = Math.min(1, maxDim / Math.max(natW, natH));
+                const w = Math.max(1, Math.round(natW * scale));
+                const h = Math.max(1, Math.round(natH * scale));
                 const canvas = document.createElement("canvas");
                 canvas.width = w;
                 canvas.height = h;

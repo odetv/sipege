@@ -56,6 +56,10 @@ const props = defineProps({
         type: Boolean,
         default: true,
     },
+    markedDates: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const emit = defineEmits([
@@ -178,7 +182,10 @@ function computeInitialState() {
         let resolvedStart = props.modelValue.start || "";
         let resolvedEnd = props.modelValue.end || resolvedStart || "";
 
-        if (!resolvedStart && resolvedMode === "periode" && resolvedPeriodeId) {
+        if (!resolvedStart && resolvedMode === "hari_ini") {
+            resolvedStart = today;
+            resolvedEnd = today;
+        } else if (!resolvedStart && resolvedMode === "periode" && resolvedPeriodeId) {
             const p = allPeriodes.value.find((item) => String(item.id) === String(resolvedPeriodeId));
             if (p && p.tanggal_mulai && p.tanggal_selesai) {
                 resolvedStart = String(p.tanggal_mulai).substring(0, 10);
@@ -214,7 +221,10 @@ function computeInitialState() {
         let resolvedStart = props.startDate || "";
         let resolvedEnd = props.endDate || props.startDate || "";
 
-        if (!resolvedStart && resolvedMode === "periode" && resolvedPeriodeId) {
+        if (!resolvedStart && resolvedMode === "hari_ini") {
+            resolvedStart = today;
+            resolvedEnd = today;
+        } else if (!resolvedStart && resolvedMode === "periode" && resolvedPeriodeId) {
             const p = allPeriodes.value.find((item) => String(item.id) === String(resolvedPeriodeId));
             if (p && p.tanggal_mulai && p.tanggal_selesai) {
                 resolvedStart = String(p.tanggal_mulai).substring(0, 10);
@@ -642,6 +652,7 @@ onMounted(() => {
                     <DateRangePicker
                         v-model="datePickerRange"
                         :isOpen="isDatePickerOpen"
+                        :marked-dates="markedDates"
                         @apply="onApplyDateRange"
                         @close="isDatePickerOpen = false"
                     />

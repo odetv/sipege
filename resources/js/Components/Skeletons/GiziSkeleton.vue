@@ -39,15 +39,24 @@ defineProps({
 
         <!-- Gizi Bank Resep -->
         <template v-else-if="activeTab === 'resep' || activeTab === 'resep-makanan'">
-            <div class="p-6 rounded-2xl bg-slate-800/90 border border-slate-700 space-y-4">
-                <div class="space-y-2">
-                    <div class="h-7 w-48 rounded-lg bg-slate-700"></div>
-                    <div class="h-4 w-80 max-w-full rounded bg-slate-700/70"></div>
+            <div class="p-6 sm:p-8 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-6">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div class="space-y-2 flex-1">
+                        <div class="h-7 w-64 max-w-full rounded-lg bg-slate-200/90"></div>
+                        <div class="h-4 w-96 max-w-full rounded bg-slate-100"></div>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <div class="h-10 w-28 rounded-xl bg-slate-100 border border-slate-200/80"></div>
+                        <div class="h-10 w-40 rounded-xl bg-slate-200/80"></div>
+                    </div>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div v-for="i in 3" :key="i" class="p-3.5 rounded-xl bg-slate-700/60 space-y-1.5">
-                        <div class="h-3 w-24 rounded bg-slate-600"></div>
-                        <div class="h-6 w-16 rounded bg-slate-500"></div>
+                <div class="pt-6 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div v-for="i in 3" :key="i" class="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                        <div class="w-10 h-10 rounded-xl bg-slate-200/80 shrink-0"></div>
+                        <div class="space-y-1.5 flex-1">
+                            <div class="h-3 w-28 rounded bg-slate-200/80"></div>
+                            <div class="h-6 w-16 rounded bg-slate-200"></div>
+                        </div>
                     </div>
                 </div>
             </div>

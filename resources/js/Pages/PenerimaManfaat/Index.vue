@@ -9,6 +9,8 @@ import CardTitle from "@/Components/ui/CardTitle.vue";
 import CardDescription from "@/Components/ui/CardDescription.vue";
 import CardContent from "@/Components/ui/CardContent.vue";
 import DataMasterExcelModal from "@/Components/DataMasterExcelModal.vue";
+import DataMasterExportDropdown from "@/Components/DataMasterExportDropdown.vue";
+import { exportDaftarKpmPdf } from "@/Services/exportDataMasterPdfHelper";
 import {
     Users,
     Plus,
@@ -536,6 +538,16 @@ function executeDelete() {
     );
 }
 const isImportKpmOpen = ref(false);
+const isExportingPdf = ref(false);
+async function handleExportDaftarKpmPdf() {
+    if (isExportingPdf.value) return;
+    isExportingPdf.value = true;
+    try {
+        await exportDaftarKpmPdf(props.kelompokList, props.unitSppg, props.asOfDate);
+    } finally {
+        isExportingPdf.value = false;
+    }
+}
 </script>
 
 <template>
@@ -624,14 +636,13 @@ const isImportKpmOpen = ref(false);
                     </div>
 
                     <div class="shrink-0 w-full sm:w-auto flex items-center gap-2 flex-wrap">
-                        <a
+                        <DataMasterExportDropdown
                             v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.export ?? true)"
-                            :href="route('penerima-manfaat.export-excel', asOfDate ? { tanggal: asOfDate } : {})"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 flex-1 sm:flex-none text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-colors"
-                        >
-                            <Download class="h-3.5 w-3.5 text-emerald-600" />
-                            <span>Export Excel</span>
-                        </a>
+                            :excel-url="route('penerima-manfaat.export-excel', asOfDate ? { tanggal: asOfDate } : {})"
+                            :is-exporting-pdf="isExportingPdf"
+                            class="flex-1 sm:flex-none"
+                            @export-pdf="handleExportDaftarKpmPdf"
+                        />
                         <button
                             v-if="!asOfDate && ($page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.import ?? true))"
                             type="button"

@@ -75,6 +75,8 @@ class HakAksesService
                     actions: [
                         'view' => ['label' => 'Halaman Utama & Ringkasan Statistik Dashboard', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'tab_overview' => ['label' => 'Tab: Data Unit SPPG', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'tab_yayasan' => ['label' => 'Tab: Data Yayasan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'tab_mitra' => ['label' => 'Tab: Data Mitra', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'tab_profile' => ['label' => 'Tab: Data Kepala SPPG', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'tab_pengawas_gizi' => ['label' => 'Tab: Data Pengawas Gizi', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'tab_pengawas_keuangan' => ['label' => 'Tab: Data Pengawas Keuangan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
@@ -162,13 +164,13 @@ class HakAksesService
                     jabatans: [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG],
                     superadminOnly: false,
                     actions: [
-                        'menu_persetujuan' => ['label' => 'Sub-menu: Persetujuan & Verifikasi PO', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
-                        'menu_penyesuaian' => ['label' => 'Sub-menu: Penyesuaian & Saldo Awal', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
-                        'menu_rab' => ['label' => 'Sub-menu: RAB, Survei Harga & Dokumen Keuangan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
+                        'menu_persetujuan' => ['label' => 'Sub-menu: Persetujuan Transaksi', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
+                        'menu_penyesuaian' => ['label' => 'Sub-menu: Penyesuaian Kas', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
+                        'menu_rab' => ['label' => 'Sub-menu: Perencanaan, Survei Harga & Dokumen Keuangan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
                         'menu_pembelanjaan_bahan_baku' => ['label' => 'Sub-menu: Pembelanjaan > Bahan Baku', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
                         'menu_pembelanjaan_operasional' => ['label' => 'Sub-menu: Pembelanjaan > Operasional', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
                         'menu_pembelanjaan_fasilitas' => ['label' => 'Sub-menu: Pembelanjaan > Insentif Fasilitas', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
-                        'menu_transaksi' => ['label' => 'Sub-menu: Transaksi & Buku Pembantu', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
+                        'menu_transaksi' => ['label' => 'Sub-menu: Pencatatan Transaksi & Buku Pembantu', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
                         'create' => ['label' => 'Buat Transaksi / RAB / PO / Survei Harga', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
                         'update' => ['label' => 'Ubah Transaksi / Penyesuaian / Saldo / PO', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
                         'delete' => ['label' => 'Hapus Transaksi / RAB / PO / Penyesuaian', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $standartUpPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_PENGAWAS_KEUANGAN, Petugas::JABATAN_KEPALA_SPPG]],
@@ -230,6 +232,21 @@ class HakAksesService
                         'create' => ['label' => 'Simpan Desain Menu Harian & Unggah Dokumentasi', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'delete' => ['label' => 'Hapus Dokumentasi Laporan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => false, 'jabatans' => [Petugas::JABATAN_KEPALA_SPPG, Petugas::JABATAN_ADMIN, Petugas::JABATAN_PENGAWAS_GIZI]],
                         'print' => ['label' => 'Cetak / Export Laporan', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                    ]
+                ),
+                'laporan_penggunaan_dana' => self::buildModuleDefault(
+                    key: 'laporan_penggunaan_dana',
+                    label: 'Laporan Penggunaan Dana',
+                    description: 'Pembuatan Laporan Harian (IX.a), 2 Mingguan (IX.b), Bulanan (IX.c), & Rekapitulasi Porsi (X.a) TA 2026.',
+                    group: 'laporan',
+                    roles: [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER],
+                    pakets: $allPakets,
+                    allJabatan: true,
+                    jabatans: $allJabatans,
+                    superadminOnly: false,
+                    actions: [
+                        'view' => ['label' => 'Lihat & Susun Laporan (IX.a, IX.b, IX.c, X.a)', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'print' => ['label' => 'Cetak / Simpan PDF Laporan Resmi', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                     ]
                 ),
                 'laporan_petugas' => self::buildModuleDefault(

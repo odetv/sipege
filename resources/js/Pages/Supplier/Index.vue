@@ -7,6 +7,9 @@ import MasterEffectiveDateBox from "@/Components/MasterEffectiveDateBox.vue";
 import MasterHistoryTimelineModal from "@/Components/MasterHistoryTimelineModal.vue";
 import MasterAsOfDateBar from "@/Components/MasterAsOfDateBar.vue";
 import DataMasterExcelModal from "@/Components/DataMasterExcelModal.vue";
+import SupplierPksModal from "@/Pages/Supplier/Partials/SupplierPksModal.vue";
+import DataMasterExportDropdown from "@/Components/DataMasterExportDropdown.vue";
+import { exportSupplierPdf } from "@/Services/exportDataMasterPdfHelper";
 import {
     Store,
     Plus,
@@ -33,6 +36,8 @@ import {
     ExternalLink,
     Download,
     Upload,
+    FileSignature,
+    FileCheck2,
 } from "lucide-vue-next";
 import {
     getProvinces,
@@ -52,8 +57,17 @@ const props = defineProps({
     summary: { type: Object, default: () => ({}) },
     historyDates: { type: Object, default: () => ({}) },
     unitSppg: { type: Object, default: null },
+    kopConfig: { type: Object, default: null },
+    kepalaSppg: { type: String, default: "" },
     asOfDate: { type: String, default: null },
 });
+
+const pksModalSupplierId = ref(null);
+const pksModalTarget = computed(
+    () =>
+        (props.suppliers || []).find((s) => s.id === pksModalSupplierId.value) ||
+        null,
+);
 
 function todayIso() {
     const now = new Date();
@@ -170,7 +184,9 @@ const allKomoditasList = computed(() => {
 // ─── Kelengkapan Kolom Wajib Supplier ──────────────────────────────────────────
 const REQUIRED_SUPPLIER_FIELDS = [
     { key: "jenis_supplier", label: "Jenis Supplier" },
+    { key: "jenis_usaha", label: "Jenis Usaha" },
     { key: "nama_usaha", label: "Nama Usaha" },
+    { key: "nik_pemilik", label: "NIK Pemilik" },
     { key: "nib", label: "NIB" },
     { key: "nib_file_uuid", label: "File PDF NIB" },
     { key: "nama_sesuai_nib", label: "Nama Sesuai NIB" },
@@ -179,6 +195,7 @@ const REQUIRED_SUPPLIER_FIELDS = [
     { key: "nama_bank", label: "Bank" },
     { key: "nomor_rekening", label: "No. Rekening" },
     { key: "nama_pemilik_rekening", label: "Pemilik Rekening" },
+    { key: "pks_file_uuid", label: "File PDF PKS Tertandatangan" },
 ];
 
 function getMissingSupplierFields(sup) {
@@ -205,7 +222,9 @@ const filteredSuppliers = computed(() => {
         const matchesQuery =
             !query ||
             (s.nama_usaha && s.nama_usaha.toLowerCase().includes(query)) ||
+            (s.jenis_usaha && s.jenis_usaha.toLowerCase().includes(query)) ||
             (s.nama_pemilik && s.nama_pemilik.toLowerCase().includes(query)) ||
+            (s.nik_pemilik && s.nik_pemilik.toLowerCase().includes(query)) ||
             (s.no_telp && s.no_telp.toLowerCase().includes(query)) ||
             (s.nib && s.nib.toLowerCase().includes(query)) ||
             (s.nama_sesuai_nib &&
@@ -321,8 +340,10 @@ const compressingPdfState = ref({
 const form = useForm({
     is_aktif: true,
     jenis_supplier: "",
+    jenis_usaha: "",
     nama_usaha: "",
     nama_pemilik: "",
+    nik_pemilik: "",
     no_telp: "",
     nib: "",
     nib_file: null,
@@ -515,8 +536,10 @@ function openCreateModal() {
     // Default semua field KOSONG 100%
     form.is_aktif = true;
     form.jenis_supplier = "";
+    form.jenis_usaha = "";
     form.nama_usaha = "";
     form.nama_pemilik = "";
+    form.nik_pemilik = "";
     form.no_telp = "";
     form.nib = "";
     form.nib_file = null;
@@ -566,8 +589,10 @@ async function openEditModal(supplier) {
 
     form.is_aktif = supplier.is_aktif !== false && supplier.is_aktif !== 0;
     form.jenis_supplier = supplier.jenis_supplier || "KDMP";
+    form.jenis_usaha = supplier.jenis_usaha || "";
     form.nama_usaha = supplier.nama_usaha || "";
     form.nama_pemilik = supplier.nama_pemilik || "";
+    form.nik_pemilik = supplier.nik_pemilik || "";
     form.nib = supplier.nib || "";
     form.nib_file = null;
     form.nama_sesuai_nib = supplier.nama_sesuai_nib || "";
@@ -812,9 +837,20 @@ function validateRequiredFields() {
     if (!String(form.jenis_supplier || "").trim()) {
         errs.jenis_supplier = "Jenis supplier wajib dipilih.";
     }
+    if (!String(form.jenis_usaha || "").trim()) {
+        errs.jenis_usaha = "Jenis usaha wajib dipilih.";
+    }
     if (!String(form.nama_usaha || "").trim()) {
         errs.nama_usaha = "Nama dagang toko / usaha wajib diisi.";
     }
+
+    const nikPemilikVal = String(form.nik_pemilik || "").trim();
+    if (!nikPemilikVal) {
+        errs.nik_pemilik = "NIK Pemilik wajib diisi.";
+    } else if (!digitsOnly.test(nikPemilikVal) || nikPemilikVal.length !== 16) {
+        errs.nik_pemilik = "NIK Pemilik harus terdiri dari 16 digit angka.";
+    }
+
     if (rawPhone.value && !digitsOnly.test(String(rawPhone.value).trim())) {
         errs.no_telp = "No. Telp / WhatsApp hanya boleh berisi angka.";
     }
@@ -956,6 +992,16 @@ const isImportModalOpen = ref(false);
 const exportExcelUrl = computed(() =>
     route("supplier.export-excel", props.asOfDate ? { tanggal: props.asOfDate } : {}),
 );
+const isExportingPdf = ref(false);
+async function handleExportSupplierPdf() {
+    if (isExportingPdf.value) return;
+    isExportingPdf.value = true;
+    try {
+        await exportSupplierPdf(props.suppliers, props.unitSppg, props.asOfDate, props.kopConfig);
+    } finally {
+        isExportingPdf.value = false;
+    }
+}
 
 function openImportModal() {
     isImportModalOpen.value = true;
@@ -1015,7 +1061,7 @@ onUnmounted(() => {
             <div class="space-y-5 pb-16">
             <!-- ─── 1. HERO HEADER BANNER ────────────────────────────────────── -->
             <div
-                class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden"
+                class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 relative"
             >
                 <div class="flex items-start gap-3.5 max-w-2xl">
                     <div
@@ -1038,13 +1084,11 @@ onUnmounted(() => {
                 </div>
 
                 <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 w-full md:w-auto">
-                    <a
-                        :href="exportExcelUrl"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                        <Download class="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                        <span>Export Excel</span>
-                    </a>
+                    <DataMasterExportDropdown
+                        :excel-url="exportExcelUrl"
+                        :is-exporting-pdf="isExportingPdf"
+                        @export-pdf="handleExportSupplierPdf"
+                    />
                     <button
                         v-if="!asOfDate"
                         type="button"
@@ -1503,6 +1547,12 @@ onUnmounted(() => {
                                                     />
                                                     {{ sup.nama_pemilik }}
                                                 </span>
+                                                <span
+                                                    v-if="sup.nik_pemilik"
+                                                    class="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-slate-500"
+                                                >
+                                                    NIK: {{ sup.nik_pemilik }}
+                                                </span>
                                                 <a
                                                     v-if="sup.no_telp"
                                                     :href="`https://wa.me/${sup.no_telp.replace(/[^0-9]/g, '')}`"
@@ -1540,6 +1590,12 @@ onUnmounted(() => {
                                         ></span>
                                         {{ sup.jenis_supplier }}
                                     </span>
+                                    <div
+                                        v-if="sup.jenis_usaha"
+                                        class="mt-1.5 text-[11px] font-semibold text-slate-500 whitespace-nowrap"
+                                    >
+                                        {{ sup.jenis_usaha }}
+                                    </div>
                                 </td>
 
                                 <!-- Legalitas & Rekening -->
@@ -1749,8 +1805,24 @@ onUnmounted(() => {
                                 <td class="py-4 px-4 align-top text-right">
                                     <div
                                         v-if="!asOfDate"
-                                        class="inline-flex items-center justify-end gap-1.5"
+                                        class="inline-flex items-center justify-end gap-1.5 flex-nowrap"
                                     >
+                                        <button
+                                            type="button"
+                                            aria-label="Kelola PKS supplier"
+                                            @click="pksModalSupplierId = sup.id"
+                                            :class="[
+                                                'h-8 px-2.5 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer text-[11px] font-bold whitespace-nowrap',
+                                                sup.pks_file
+                                                    ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                                    : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100',
+                                            ]"
+                                            :title="sup.pks_file ? 'Lihat / Buat Ulang PKS (PDF)' : 'Unduh / Unggah PKS Supplier (PDF)'"
+                                        >
+                                            <FileCheck2 v-if="sup.pks_file" class="w-3.5 h-3.5 shrink-0" />
+                                            <FileSignature v-else class="w-3.5 h-3.5 shrink-0" />
+                                            <span>PKS</span>
+                                        </button>
                                         <button
                                             type="button"
                                             aria-label="Riwayat perubahan supplier"
@@ -1874,6 +1946,12 @@ onUnmounted(() => {
                                             {{ sup.jenis_supplier }}
                                         </span>
                                         <span
+                                            v-if="sup.jenis_usaha"
+                                            class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600"
+                                        >
+                                            {{ sup.jenis_usaha }}
+                                        </span>
+                                        <span
                                             :class="[
                                                 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border',
                                                 sup.is_aktif !== false &&
@@ -1896,7 +1974,7 @@ onUnmounted(() => {
 
                         <!-- Pemilik & WhatsApp -->
                         <div
-                            v-if="sup.nama_pemilik || sup.no_telp"
+                            v-if="sup.nama_pemilik || sup.nik_pemilik || sup.no_telp"
                             class="flex flex-wrap items-center gap-2 text-xs text-slate-600"
                         >
                             <span
@@ -1905,6 +1983,12 @@ onUnmounted(() => {
                             >
                                 <User class="w-3.5 h-3.5 text-slate-400" />
                                 {{ sup.nama_pemilik }}
+                            </span>
+                            <span
+                                v-if="sup.nik_pemilik"
+                                class="inline-flex items-center font-mono text-[11px] font-semibold text-slate-500"
+                            >
+                                NIK: {{ sup.nik_pemilik }}
                             </span>
                             <a
                                 v-if="sup.no_telp"
@@ -2072,6 +2156,20 @@ onUnmounted(() => {
                             v-if="!asOfDate"
                             class="grid grid-cols-2 sm:flex sm:items-center gap-2 pt-1"
                         >
+                            <button
+                                type="button"
+                                @click="pksModalTarget = sup"
+                                :class="[
+                                    'col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer',
+                                    sup.pks_file
+                                        ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                        : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100',
+                                ]"
+                            >
+                                <FileCheck2 v-if="sup.pks_file" class="w-3.5 h-3.5" />
+                                <FileSignature v-else class="w-3.5 h-3.5" />
+                                <span>{{ sup.pks_file ? "Berkas PKS" : "PKS (Unduh / Unggah)" }}</span>
+                            </button>
                             <button
                                 type="button"
                                 @click="openHistoryModal(sup)"
@@ -2345,6 +2443,44 @@ onUnmounted(() => {
                                         </p>
                                     </div>
 
+                                    <!-- Jenis Usaha (Wajib Dropdown) -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            Jenis Usaha
+                                            <span class="text-rose-500">*</span>
+                                        </label>
+                                        <select
+                                            v-model="form.jenis_usaha"
+                                            @change="
+                                                clearClientError('jenis_usaha')
+                                            "
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 transition-all',
+                                                getFieldError('jenis_usaha')
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-200 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
+                                        >
+                                            <option value="" disabled>
+                                                -- Pilih Jenis Usaha --
+                                            </option>
+                                            <option value="Badan Usaha">
+                                                Badan Usaha
+                                            </option>
+                                            <option value="Perorangan">
+                                                Perorangan
+                                            </option>
+                                        </select>
+                                        <p
+                                            v-if="getFieldError('jenis_usaha')"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ getFieldError("jenis_usaha") }}
+                                        </p>
+                                    </div>
+
                                     <!-- Nama Dagang Usaha / Toko -->
                                     <div class="space-y-1.5">
                                         <label
@@ -2393,6 +2529,46 @@ onUnmounted(() => {
                                             class="text-[11px] font-medium text-rose-600"
                                         >
                                             {{ form.errors.nama_pemilik }}
+                                        </p>
+                                    </div>
+
+                                    <!-- NIK Pemilik (Wajib 16 Digit) -->
+                                    <div class="space-y-1.5">
+                                        <label
+                                            class="block text-xs font-bold text-slate-700"
+                                        >
+                                            NIK Pemilik
+                                            <span class="text-rose-500">*</span>
+                                        </label>
+                                        <input
+                                            :value="form.nik_pemilik"
+                                            @input="
+                                                (e) => {
+                                                    form.nik_pemilik =
+                                                        e.target.value
+                                                            .replace(/\D/g, '')
+                                                            .slice(0, 16);
+                                                    clearClientError(
+                                                        'nik_pemilik',
+                                                    );
+                                                }
+                                            "
+                                            type="text"
+                                            inputmode="numeric"
+                                            maxlength="16"
+                                            placeholder="16 digit NIK Pemilik Usaha"
+                                            :class="[
+                                                'w-full rounded-xl border py-2.5 px-3 text-xs sm:text-sm font-mono font-medium text-slate-800 focus:bg-white focus-visible:outline-none focus:ring-2 transition-all',
+                                                getFieldError('nik_pemilik')
+                                                    ? 'border-rose-400 bg-rose-50/40 focus:ring-rose-200 focus:border-rose-500'
+                                                    : 'border-slate-200 bg-slate-50/60 focus:ring-primary/20 focus:border-primary',
+                                            ]"
+                                        />
+                                        <p
+                                            v-if="getFieldError('nik_pemilik')"
+                                            class="text-[11px] font-medium text-rose-600"
+                                        >
+                                            {{ getFieldError("nik_pemilik") }}
                                         </p>
                                     </div>
 
@@ -3485,6 +3661,16 @@ onUnmounted(() => {
                 'Kunci Upsert mencocokkan Nama Dagang / Usaha atau NIB pada Unit SPPG aktif.',
             ]"
             @close="isImportModalOpen = false"
+        />
+
+        <!-- Modal Dokumen PKS Supplier -->
+        <SupplierPksModal
+            :show="Boolean(pksModalTarget)"
+            :supplier="pksModalTarget"
+            :unit-sppg="unitSppg"
+            :kop-config="kopConfig"
+            :kepala-sppg="kepalaSppg"
+            @close="pksModalSupplierId = null"
         />
     </AppLayout>
 </template>

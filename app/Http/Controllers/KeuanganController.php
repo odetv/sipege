@@ -36,9 +36,6 @@ class KeuanganController extends Controller
             'menu_persetujuan' => 'verifikasi-po',
             'menu_penyesuaian' => 'penyesuaian',
             'menu_rab' => 'rab',
-            'menu_pembelanjaan_bahan_baku' => 'bp-bahan-baku',
-            'menu_pembelanjaan_operasional' => 'bp-operasional',
-            'menu_pembelanjaan_fasilitas' => 'bp-fasilitas',
             'menu_transaksi' => 'transaksi',
         ];
 
@@ -330,7 +327,7 @@ class KeuanganController extends Controller
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
             'tanggal_pesanan' => ['nullable', 'date'],
-            'kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Dana Bantuan Pemerintah'],
+            'kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah'],
             'arus' => ['required', 'string', 'in:Masuk,Keluar'],
             'nama_transaksi' => ['required', 'string', 'max:255'],
             'volume' => ['nullable', 'numeric', 'min:0'],
@@ -345,7 +342,7 @@ class KeuanganController extends Controller
             'metode_bayar' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Dana Bantuan Pemerintah']);
+        $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah']);
 
         if (!$isSimplified) {
             if (empty($validated['supplier_id'])) {
@@ -436,7 +433,7 @@ class KeuanganController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.tanggal' => ['required', 'date'],
             'items.*.tanggal_pesanan' => ['nullable', 'date'],
-            'items.*.kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Dana Bantuan Pemerintah'],
+            'items.*.kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah'],
             'items.*.arus' => ['required', 'string', 'in:Masuk,Keluar'],
             'items.*.nama_transaksi' => ['required', 'string', 'max:255'],
             'items.*.volume' => ['nullable', 'numeric', 'min:0'],
@@ -461,7 +458,7 @@ class KeuanganController extends Controller
 
         \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $user, $unitSppg, $suppliersModels, $validWoIds, &$countToday) {
             foreach ($validated['items'] as $item) {
-                $isSimplified = in_array($item['kategori'], ['Insentif Fasilitas', 'Dana Bantuan Pemerintah']);
+                $isSimplified = in_array($item['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah']);
                 $supplierSnapshot = null;
 
                 if ($isSimplified) {
@@ -539,7 +536,7 @@ class KeuanganController extends Controller
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
             'tanggal_pesanan' => ['nullable', 'date'],
-            'kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Dana Bantuan Pemerintah'],
+            'kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah'],
             'arus' => ['required', 'string', 'in:Masuk,Keluar'],
             'nama_transaksi' => ['required', 'string', 'max:255'],
             'volume' => ['nullable', 'numeric', 'min:0'],
@@ -554,7 +551,7 @@ class KeuanganController extends Controller
             'metode_bayar' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Dana Bantuan Pemerintah']);
+        $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah']);
 
         if (!$isSimplified) {
             if (empty($validated['supplier_id'])) {

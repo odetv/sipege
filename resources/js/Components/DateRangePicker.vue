@@ -11,9 +11,25 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    markedDates: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const emit = defineEmits(["update:modelValue", "apply", "close"]);
+
+const markedDateSet = computed(() => {
+    return new Set(
+        (props.markedDates || [])
+            .map((d) => String(d || "").substring(0, 10))
+            .filter(Boolean)
+    );
+});
+
+function hasMarkedRecord(dateStr) {
+    return markedDateSet.value.has(dateStr);
+}
 
 const monthNames = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -329,6 +345,7 @@ const selectedDaysCount = computed(() => {
                         :key="idx"
                         type="button"
                         class="relative h-9 flex items-center justify-center cursor-pointer group"
+                        :title="hasMarkedRecord(item.dateStr) ? 'Ada pencatatan pada tanggal ini' : undefined"
                         @mouseenter="hoverDate = item.dateStr"
                         @mouseleave="hoverDate = ''"
                         @click="selectDate(item.dateStr)"
@@ -355,17 +372,30 @@ const selectedDaysCount = computed(() => {
                         <!-- Date Pill Endpoint / Number -->
                         <div
                             :class="[
-                                'relative z-10 w-8 h-8 flex items-center justify-center text-xs transition-all select-none',
+                                'relative z-10 w-8 h-8 flex flex-col items-center justify-center text-xs transition-all select-none',
                                 isStart(item.dateStr) || isEnd(item.dateStr)
                                     ? 'bg-[#0e1f38] text-white font-black rounded-lg shadow-xs scale-105'
                                     : isStrictMiddle(item.dateStr)
-                                    ? 'text-slate-900 font-bold'
+                                    ? (hasMarkedRecord(item.dateStr) ? 'text-emerald-800 font-bold' : 'text-slate-900 font-bold')
+                                    : hasMarkedRecord(item.dateStr)
+                                    ? (item.isCurrentMonth
+                                        ? 'bg-emerald-50/90 text-emerald-900 ring-1 ring-emerald-300/80 hover:bg-emerald-100 rounded-lg font-bold'
+                                        : 'bg-emerald-50/50 text-emerald-700 hover:bg-emerald-100/70 rounded-lg font-medium')
                                     : item.isCurrentMonth
                                     ? 'text-slate-800 hover:bg-slate-200/80 rounded-lg font-medium'
                                     : 'text-slate-500 font-normal hover:bg-slate-100 rounded-lg',
                             ]"
                         >
-                            {{ item.dayNum }}
+                            <span class="leading-none">{{ item.dayNum }}</span>
+                            <span
+                                v-if="hasMarkedRecord(item.dateStr)"
+                                :class="[
+                                    'mt-0.5 w-1.5 h-1.5 rounded-full',
+                                    isStart(item.dateStr) || isEnd(item.dateStr)
+                                        ? 'bg-emerald-400'
+                                        : 'bg-emerald-500',
+                                ]"
+                            ></span>
                         </div>
                     </button>
                 </div>
@@ -429,6 +459,7 @@ const selectedDaysCount = computed(() => {
                         :key="idx"
                         type="button"
                         class="relative h-9 flex items-center justify-center cursor-pointer group"
+                        :title="hasMarkedRecord(item.dateStr) ? 'Ada pencatatan pada tanggal ini' : undefined"
                         @mouseenter="hoverDate = item.dateStr"
                         @mouseleave="hoverDate = ''"
                         @click="selectDate(item.dateStr)"
@@ -455,17 +486,30 @@ const selectedDaysCount = computed(() => {
                         <!-- Date Pill Endpoint / Number -->
                         <div
                             :class="[
-                                'relative z-10 w-8 h-8 flex items-center justify-center text-xs transition-all select-none',
+                                'relative z-10 w-8 h-8 flex flex-col items-center justify-center text-xs transition-all select-none',
                                 isStart(item.dateStr) || isEnd(item.dateStr)
                                     ? 'bg-[#0e1f38] text-white font-black rounded-lg shadow-xs scale-105'
                                     : isStrictMiddle(item.dateStr)
-                                    ? 'text-slate-900 font-bold'
+                                    ? (hasMarkedRecord(item.dateStr) ? 'text-emerald-800 font-bold' : 'text-slate-900 font-bold')
+                                    : hasMarkedRecord(item.dateStr)
+                                    ? (item.isCurrentMonth
+                                        ? 'bg-emerald-50/90 text-emerald-900 ring-1 ring-emerald-300/80 hover:bg-emerald-100 rounded-lg font-bold'
+                                        : 'bg-emerald-50/50 text-emerald-700 hover:bg-emerald-100/70 rounded-lg font-medium')
                                     : item.isCurrentMonth
                                     ? 'text-slate-800 hover:bg-slate-200/80 rounded-lg font-medium'
                                     : 'text-slate-500 font-normal hover:bg-slate-100 rounded-lg',
                             ]"
                         >
-                            {{ item.dayNum }}
+                            <span class="leading-none">{{ item.dayNum }}</span>
+                            <span
+                                v-if="hasMarkedRecord(item.dateStr)"
+                                :class="[
+                                    'mt-0.5 w-1.5 h-1.5 rounded-full',
+                                    isStart(item.dateStr) || isEnd(item.dateStr)
+                                        ? 'bg-emerald-400'
+                                        : 'bg-emerald-500',
+                                ]"
+                            ></span>
                         </div>
                     </button>
                 </div>
@@ -475,7 +519,7 @@ const selectedDaysCount = computed(() => {
         <!-- ─── FOOTER BAR (AKSI) ────────────────────────────── -->
         <div class="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <!-- Status Info -->
-            <div class="flex items-center justify-between sm:justify-start gap-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between sm:justify-start gap-2.5 text-xs">
                 <div class="flex items-center gap-1.5">
                     <span class="text-slate-600 font-medium">Rentang:</span>
                     <span
@@ -486,6 +530,13 @@ const selectedDaysCount = computed(() => {
                     </span>
                     <span v-else class="text-slate-600 italic">Pilih tanggal awal &amp; akhir</span>
                 </div>
+                <span
+                    v-if="markedDates && markedDates.length > 0"
+                    class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-800 bg-emerald-50/70 border border-emerald-200/70 px-2 py-0.5 rounded-md"
+                >
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span>Ada pencatatan</span>
+                </span>
             </div>
 
                 <!-- Action Buttons (Icon Saja) -->

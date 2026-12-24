@@ -8,6 +8,8 @@ import MasterEffectiveDateBox from "@/Components/MasterEffectiveDateBox.vue";
 import MasterHistoryTimelineModal from "@/Components/MasterHistoryTimelineModal.vue";
 import MasterAsOfDateBar from "@/Components/MasterAsOfDateBar.vue";
 import DataMasterExcelModal from "@/Components/DataMasterExcelModal.vue";
+import DataMasterExportDropdown from "@/Components/DataMasterExportDropdown.vue";
+import { exportPetugasPdf } from "@/Services/exportDataMasterPdfHelper";
 import {
     UserCheck,
     Users,
@@ -1171,6 +1173,16 @@ const canImportExcel = computed(() =>
 const exportPetugasUrl = computed(() =>
     route("petugas.export-excel", props.asOfDate ? { tanggal: props.asOfDate } : {})
 );
+const isExportingPdf = ref(false);
+async function handleExportPetugasPdf() {
+    if (isExportingPdf.value) return;
+    isExportingPdf.value = true;
+    try {
+        await exportPetugasPdf(props.petugas, props.unitSppg, props.asOfDate);
+    } finally {
+        isExportingPdf.value = false;
+    }
+}
 
 const accountForm = useForm({});
 
@@ -1290,14 +1302,12 @@ watch(
                 </div>
 
                 <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-                    <a
+                    <DataMasterExportDropdown
                         v-if="canExportExcel"
-                        :href="exportPetugasUrl"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap"
-                    >
-                        <Download class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                        <span>Export Excel</span>
-                    </a>
+                        :excel-url="exportPetugasUrl"
+                        :is-exporting-pdf="isExportingPdf"
+                        @export-pdf="handleExportPetugasPdf"
+                    />
                     <button
                         v-if="!asOfDate && canImportExcel"
                         type="button"

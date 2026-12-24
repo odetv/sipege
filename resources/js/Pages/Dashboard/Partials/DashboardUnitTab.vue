@@ -81,7 +81,7 @@ const formUnit = useForm({
     kode_sppg: props.unitSppg?.kode_sppg || "",
     nama: props.unitSppg?.nama || "",
     email: props.unitSppg?.email || props.unitSppg?.setting_kop_dokumen?.email || "",
-    nama_yayasan: props.unitSppg?.nama_yayasan || props.unitSppg?.setting_kop_dokumen?.nama_instansi_2 || "",
+    jenis_legalitas: props.unitSppg?.jenis_legalitas || "Yayasan",
     status: props.unitSppg?.status || "Operasional",
     tanggal_operasional: props.unitSppg?.tanggal_operasional
         ? String(props.unitSppg.tanggal_operasional).substring(0, 10)
@@ -154,7 +154,7 @@ async function startEditUnit() {
     formUnit.kode_sppg = props.unitSppg?.kode_sppg || "";
     formUnit.nama = props.unitSppg?.nama || "";
     formUnit.email = props.unitSppg?.email || props.unitSppg?.setting_kop_dokumen?.email || "";
-    formUnit.nama_yayasan = props.unitSppg?.nama_yayasan || props.unitSppg?.setting_kop_dokumen?.nama_instansi_2 || "";
+    formUnit.jenis_legalitas = props.unitSppg?.jenis_legalitas || "Yayasan";
     formUnit.status = props.unitSppg?.status || "Operasional";
     formUnit.tanggal_operasional = props.unitSppg?.tanggal_operasional
         ? String(props.unitSppg.tanggal_operasional).substring(0, 10)
@@ -299,7 +299,7 @@ function syncFormFromUnit(unit) {
     formUnit.kode_sppg = unit?.kode_sppg || "";
     formUnit.nama = unit?.nama || "";
     formUnit.email = unit?.email || unit?.setting_kop_dokumen?.email || "";
-    formUnit.nama_yayasan = unit?.nama_yayasan || unit?.setting_kop_dokumen?.nama_instansi_2 || "";
+    formUnit.jenis_legalitas = unit?.jenis_legalitas || "Yayasan";
     formUnit.status = unit?.status || "Operasional";
     formUnit.tanggal_operasional = unit?.tanggal_operasional
         ? String(unit.tanggal_operasional).substring(0, 10)
@@ -535,11 +535,11 @@ async function onUnitDistChange() {
                         >
                             <span
                                 class="text-xs text-slate-500 font-medium block"
-                                >Nama Yayasan / Mitra</span
+                                >Kerjasama Legalitas</span
                             >
                             <span
                                 class="text-sm font-semibold text-slate-800"
-                                >{{ unitSppg?.nama_yayasan || unitSppg?.setting_kop_dokumen?.nama_instansi_2 || "-" }}</span
+                                >{{ unitSppg?.jenis_legalitas || "Yayasan" }}</span
                             >
                         </div>
 
@@ -742,18 +742,19 @@ async function onUnitDistChange() {
                             </div>
 
                             <div class="space-y-1.5">
-                                <Label for="edit_unit_yayasan"
-                                    >Nama Yayasan / Mitra</Label
+                                <Label for="edit_unit_legalitas" :required="true"
+                                    >Kerjasama Legalitas</Label
                                 >
-                                <Input
-                                    id="edit_unit_yayasan"
-                                    v-model="formUnit.nama_yayasan"
-                                    autocomplete="off"
-                                    placeholder="Contoh: YAYASAN MAJU BERSAMA"
-                                    @input="clearUnitError('nama_yayasan')"
-                                />
+                                <Select
+                                    id="edit_unit_legalitas"
+                                    v-model="formUnit.jenis_legalitas"
+                                    @change="clearUnitError('jenis_legalitas')"
+                                >
+                                    <option value="Yayasan">Yayasan</option>
+                                    <option value="Perseorangan">Perseorangan</option>
+                                </Select>
                                 <p class="text-[11px] text-slate-500">
-                                    Otomatis dipakai pada kop surat, RAB, dan dokumen resmi
+                                    Yayasan mewajibkan Identitas Yayasan &amp; Mitra; Perseorangan hanya mewajibkan Identitas Mitra.
                                 </p>
                             </div>
 

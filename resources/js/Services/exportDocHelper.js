@@ -52,6 +52,24 @@ export function formatTanggalIndoFull(tgl) {
     }
 }
 
+export function formatDateIndo(tgl) {
+    if (!tgl) return '-';
+    try {
+        const s = String(tgl).trim();
+        const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00+08:00`) : new Date(s);
+        if (isNaN(d.getTime())) return tgl;
+        return d.toLocaleDateString('id-ID', {
+            timeZone: 'Asia/Makassar',
+            weekday: 'long',
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+        });
+    } catch {
+        return tgl;
+    }
+}
+
 export function formatDateTimeIndo(dt) {
     if (!dt) return '-';
     try {
@@ -868,12 +886,56 @@ export async function exportWorkOrderExcel(wo) {
     const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Work Order Excel");
     if (!confirmed) return false;
     const data = buildWorkOrderFullExportData(wo);
-    const sppgName = data.sppgName;
-    const filename = `${data.noWO}_${(data.namaMenu || 'Menu').replace(/[^a-zA-Z0-9]/g, '_')}.xlsx`;
+    const rawTgl = String(wo?.tanggal || wo?.tanggal_distribusi || "").substring(0, 10);
+    const tglParts = rawTgl.split("-");
+    const tglDdMmYyyy = tglParts.length === 3 ? `${tglParts[2]}-${tglParts[1]}-${tglParts[0]}` : new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Makassar", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date()).replace(/\//g, "-");
+    const safeSppg = String(data.sppgName || "SPPG").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "SPPG";
+    const filename = `Daftar Menu ${safeSppg} ${tglDdMmYyyy}.xlsx`;
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'SIPEGE SPPG';
     workbook.created = new Date();
+
+    let logoBgnId = null;
+    let logoYayasanId = null;
+    try {
+        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null), "Work Order Excel");
+        if (kopLogos.kiri?.rawBase64 && !kopLogos.kiri?.isBlank) {
+            logoBgnId = workbook.addImage({
+                base64: kopLogos.kiri.rawBase64,
+                extension: kopLogos.kiri.extension || 'png',
+            });
+        }
+        if (kopLogos.kanan?.rawBase64 && !kopLogos.kanan?.isBlank) {
+            logoYayasanId = workbook.addImage({
+                base64: kopLogos.kanan.rawBase64,
+                extension: kopLogos.kanan.extension || 'png',
+            });
+        }
+    } catch (e) {
+        console.warn('Gagal memuat logo ke workbook Excel:', e);
+    }
+
+    const sheet = workbook.addWorksheet('Work Order', {
+        views: [{ showGridLines: true }],
+    });
+    appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId, logoYayasanId);
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+export function appendWorkOrderToExcelSheet(workbook, sheet, wo, logoBgnId = null, logoYayasanId = null) {
+    const data = buildWorkOrderFullExportData(wo);
+    const sppgName = data.sppgName;
 
     // Reusable styles
     const borderThin = {
@@ -888,27 +950,6 @@ export async function exportWorkOrderExcel(wo) {
         pattern: 'solid',
         fgColor: { argb: 'FFF1F5F9' },
     };
-
-    // Embed Logos (cek Pribadi -> Publik)
-    let logoBgnId = null;
-    let logoYayasanId = null;
-    try {
-        const kopLogos = await resolveKopLogosForExport(getActiveKopConfig(), "Rekap Daftar Menu Gizi PDF");
-        if (kopLogos.kiri?.rawBase64) {
-            logoBgnId = workbook.addImage({
-                base64: kopLogos.kiri.rawBase64,
-                extension: kopLogos.kiri.extension || 'png',
-            });
-        }
-        if (kopLogos.kanan?.rawBase64) {
-            logoYayasanId = workbook.addImage({
-                base64: kopLogos.kanan.rawBase64,
-                extension: kopLogos.kanan.extension || 'png',
-            });
-        }
-    } catch (e) {
-        console.warn('Gagal memuat logo ke workbook Excel:', e);
-    }
 
     // Helper terpadu render Kop Surat Excel (Sheet 1, Sheet 2, Sheet 3)
     // Logo BGN rata kiri (sejajar tepi kiri kolom A), Logo Yayasan rata kanan (sejajar tepi kanan kolom terakhir)
@@ -1001,48 +1042,61 @@ export async function exportWorkOrderExcel(wo) {
     }
 
     // =========================================================
-    // SHEET 1: PERENCANAAN PRODUKSI
+    // BAGIAN 1: PERENCANAAN PRODUKSI (1 SHEET GABUNGAN)
     // =========================================================
-    const sheet1 = workbook.addWorksheet('Perencanaan Produksi', {
-        views: [{ showGridLines: true }],
-    });
+    const sheet1 = sheet;
 
-    sheet1.columns = [
-        { width: 14 },  // A: No / Label 1
-        { width: 16 },  // B: Status / Label 1
-        { width: 34 },  // C: Nama KPM / Value 1
-        { width: 22 },  // D: Kategori / Value 1
-        { width: 16 },  // E: Jumlah PK / Label 2
-        { width: 16 },  // F: Jumlah PB / Label 2
-        { width: 16 },  // G: Total PM / Value 2
-        { width: 38 },  // H: Keterangan Alergi / Value 2
-    ];
-    for (let c = 9; c <= 25; c++) {
-        sheet1.getColumn(c).width = 20;
-    }
-
-    // Auto-expand kolom C (Nama KPM) bila ada nama sekolah/lembaga panjang
     let maxLenKpm = 28;
     [...(data.kpmMenerima || []), ...(data.kpmTidakMenerima || [])].forEach(k => {
         if (k.nama && k.nama.length > maxLenKpm) maxLenKpm = k.nama.length;
     });
-    sheet1.getColumn(3).width = Math.min(maxLenKpm + 4, 48);
 
-    // Render Kop Sheet 1 (8 kolom: A - H)
-    applyWorkOrderKop(sheet1, 8, logoBgnId, logoYayasanId);
+    let maxLenB = 26;
+    let maxLenC = 36;
+    let maxLenD = 24;
+    let maxLenQ = 24;
+    data.formattedItems.forEach(it => {
+        if (it.sub_menu && it.sub_menu.length > maxLenB) maxLenB = it.sub_menu.length;
+        if (it.bahan_master && it.bahan_master.length > maxLenC) maxLenC = it.bahan_master.length;
+        if (it.nama_po && it.nama_po.length > maxLenD) maxLenD = it.nama_po.length;
+        if (it.keterangan && it.keterangan.length > maxLenQ) maxLenQ = it.keterangan.length;
+    });
+
+    sheet1.columns = [
+        { width: 14 },                                                     // A
+        { width: Math.min(Math.max(20, maxLenB + 4), 44) },                // B
+        { width: Math.min(Math.max(34, maxLenKpm + 4, maxLenC + 4), 55) }, // C
+        { width: Math.min(Math.max(24, maxLenD + 4), 38) },                // D
+        { width: 16 },                                                     // E
+        { width: 16 },                                                     // F
+        { width: 32 },                                                     // G
+        { width: 42 },                                                     // H
+        { width: 14 },                                                     // I
+        { width: 14 },                                                     // J
+        { width: 14 },                                                     // K
+        { width: 10 },                                                     // L
+        { width: 10 },                                                     // M
+        { width: 16 },                                                     // N
+        { width: 16 },                                                     // O
+        { width: 18 },                                                     // P
+        { width: Math.max(34, Math.min(maxLenQ + 4, 52)) },                // Q
+    ];
+
+    // Render Kop Surat (17 kolom: A - Q)
+    applyWorkOrderKop(sheet1, 17, logoBgnId, logoYayasanId);
 
     sheet1.addRow([]); // Gap Baris Kosong (Row 5)
 
-    // Title Banner Sheet 1
+    // Title Banner Bagian 1 (lebar penuh A - Q)
     const rowBanner1 = sheet1.addRow(['LAPORAN PERENCANAAN PRODUKSI MAKAN BERGIZI GRATIS']);
-    sheet1.mergeCells(`A${rowBanner1.number}:H${rowBanner1.number}`);
+    sheet1.mergeCells(`A${rowBanner1.number}:Q${rowBanner1.number}`);
     rowBanner1.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
     rowBanner1.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
     rowBanner1.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rowBanner1.height = 24;
 
     const rowBanner2 = sheet1.addRow([sppgName]);
-    sheet1.mergeCells(`A${rowBanner2.number}:H${rowBanner2.number}`);
+    sheet1.mergeCells(`A${rowBanner2.number}:Q${rowBanner2.number}`);
     rowBanner2.getCell(1).font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFE0E7FF' } };
     rowBanner2.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
     rowBanner2.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -1585,53 +1639,11 @@ export async function exportWorkOrderExcel(wo) {
 
 
     // =========================================================
-    // SHEET 2: FORMULA MAKANAN
+    // BAGIAN 2: FORMULA MAKANAN (LANJUTAN DALAM 1 SHEET)
     // =========================================================
-    const sheet2 = workbook.addWorksheet('Formula Makanan', {
-        views: [{ showGridLines: true }],
-    });
-
-    // 17 Kolom: Berat Bersih & Berat Kotor masing-masing pisah kolom PK dan PB
-    sheet2.columns = [
-        { width: 6 },   // A: No
-        { width: 28 },  // B: Sub Menu (lega, tidak terpotong)
-        { width: 38 },  // C: Bahan Pangan Master (sangat lega, muat nama master panjang)
-        { width: 26 },  // D: Nama PO (lega untuk nama dagang PO)
-        { width: 14 },  // E: Satuan / Energi (kkal)
-        { width: 14 },  // F: Jenis / Protein (g)
-        { width: 16 },  // G: Peruntukan Porsi / Lemak (g)
-        { width: 16 },  // H: Berat Bersih PK (g) / Karbohidrat (g)
-        { width: 14 },  // I: Berat Bersih PB (g) / Serat (g)
-        { width: 14 },  // J: Berat Kotor PK (kg)
-        { width: 14 },  // K: Berat Kotor PB (kg)
-        { width: 10 },  // L: BDD (%)
-        { width: 10 },  // M: Buffer (%)
-        { width: 16 },  // N: Kebutuhan (PO)
-        { width: 16 },  // O: Harga/Satuan
-        { width: 18 },  // P: Subtotal
-        { width: 36 },  // Q: Keterangan (lega agar tidak terpotong)
-    ];
-
-    // Auto-expand kolom B, C, D, Q bila ada nama menu/bahan/keterangan yang lebih panjang dari standar
-    let maxLenB = 26;
-    let maxLenC = 36;
-    let maxLenD = 24;
-    let maxLenQ = 24;
-    data.formattedItems.forEach(it => {
-        if (it.sub_menu && it.sub_menu.length > maxLenB) maxLenB = it.sub_menu.length;
-        if (it.bahan_master && it.bahan_master.length > maxLenC) maxLenC = it.bahan_master.length;
-        if (it.nama_po && it.nama_po.length > maxLenD) maxLenD = it.nama_po.length;
-        if (it.keterangan && it.keterangan.length > maxLenQ) maxLenQ = it.keterangan.length;
-    });
-    sheet2.getColumn(2).width = Math.min(maxLenB + 4, 44);
-    sheet2.getColumn(3).width = Math.min(maxLenC + 4, 55);
-    sheet2.getColumn(4).width = Math.min(maxLenD + 4, 38);
-    sheet2.getColumn(17).width = Math.max(34, Math.min(maxLenQ + 4, 52));
-
-    // Render Kop Sheet 2 (17 kolom: A - Q)
-    applyWorkOrderKop(sheet2, 17, logoBgnId, logoYayasanId);
-
-    sheet2.addRow([]); // Gap Baris Kosong (Row 5)
+    const sheet2 = sheet1;
+    sheet2.addRow([]);
+    sheet2.addRow([]);
 
     // Title Banner Sheet 2
     const rowBanner1_s2 = sheet2.addRow(['LAPORAN FORMULA MAKANAN & KEBUTUHAN BELANJA MBG']);
@@ -2211,9 +2223,9 @@ export async function exportWorkOrderExcel(wo) {
     rTtdName.getCell(6).alignment = { horizontal: 'center' };
 
     // =========================================================
-    // SHEET 3: CATATAN KERJA TIM PRODUKSI
+    // BAGIAN 3: CATATAN KERJA TIM PRODUKSI (LANJUTAN DALAM 1 SHEET)
     // =========================================================
-    const rawCatatan = wo.catatan || (wo.raw && wo.raw.catatan) || null;
+    const rawCatatan = wo.catatan_produksi || wo.catatan || (wo.raw && (wo.raw.catatan_produksi || wo.raw.catatan)) || null;
     let parsedCatatan = rawCatatan;
     if (typeof rawCatatan === 'string') {
         try { parsedCatatan = JSON.parse(rawCatatan); } catch (e) { parsedCatatan = null; }
@@ -2225,60 +2237,20 @@ export async function exportWorkOrderExcel(wo) {
     const globalPengolahan = parsedCatatan?.catatan_global?.pengolahan || '';
     const globalPemorsian  = parsedCatatan?.catatan_global?.pemorsian  || '';
 
-    const sheet3 = workbook.addWorksheet('Catatan Kerja', {
-        views: [{ showGridLines: true }],
-    });
+    const sheet3 = sheet1;
+    sheet3.addRow([]);
+    sheet3.addRow([]);
 
-    sheet3.columns = [
-        { width: 6  },  // A: No
-        { width: 30 },  // B: Nama Menu
-        { width: 32 },  // C: Bahan Baku
-        { width: 22 },  // D: Kuantitas (diperlebar agar tidak terpotong)
-        { width: 14 },  // E: Waktu Mulai
-        { width: 14 },  // F: Waktu Selesai
-        { width: 36 },  // G: Perlakuan / Teknik
-        { width: 48 },  // H: Keterangan
-    ];
-
-    // Auto-expand kolom B, C, D, G, H bila ada teks yang lebih panjang dari standar
-    let maxLenB_s3 = 26;
-    let maxLenC_s3 = 28;
-    let maxLenD_s3 = 18;
-    let maxLenG_s3 = 32;
-    let maxLenH_s3 = 40;
-    const allCatatanItems = [...catatanPersiapan, ...catatanPengolahan, ...catatanPemorsian];
-    allCatatanItems.forEach(item => {
-        if (item.nama_menu && item.nama_menu.length > maxLenB_s3) maxLenB_s3 = item.nama_menu.length;
-        if (item.bahan_baku && item.bahan_baku.length > maxLenC_s3) maxLenC_s3 = item.bahan_baku.length;
-        if (item.kuantitas) {
-            String(item.kuantitas).split(/\r?\n/).forEach(l => {
-                if (l.trim().length > maxLenD_s3) maxLenD_s3 = l.trim().length;
-            });
-        }
-        if (item.perlakuan && item.perlakuan.length > maxLenG_s3) maxLenG_s3 = item.perlakuan.length;
-        if (item.keterangan && item.keterangan.length > maxLenH_s3) maxLenH_s3 = item.keterangan.length;
-    });
-    sheet3.getColumn(2).width = Math.min(maxLenB_s3 + 4, 44);
-    sheet3.getColumn(3).width = Math.min(maxLenC_s3 + 4, 46);
-    sheet3.getColumn(4).width = Math.min(Math.max(22, maxLenD_s3 + 4), 34);
-    sheet3.getColumn(7).width = Math.min(maxLenG_s3 + 4, 54);
-    sheet3.getColumn(8).width = Math.min(maxLenH_s3 + 4, 64);
-
-    // Render Kop Sheet 3 (8 kolom: A - H)
-    applyWorkOrderKop(sheet3, 8, logoBgnId, logoYayasanId);
-
-    sheet3.addRow([]); // Gap Baris Kosong (Row 5)
-
-    // --- Banner dua baris ---
+    // --- Banner dua baris (lebar penuh A - Q) ---
     const rowBannerS3a = sheet3.addRow(['CATATAN KERJA TIM PRODUKSI MBG']);
-    sheet3.mergeCells(`A${rowBannerS3a.number}:H${rowBannerS3a.number}`);
+    sheet3.mergeCells(`A${rowBannerS3a.number}:Q${rowBannerS3a.number}`);
     rowBannerS3a.getCell(1).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
     rowBannerS3a.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
     rowBannerS3a.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rowBannerS3a.height = 24;
 
     const rowBannerS3b = sheet3.addRow([sppgName]);
-    sheet3.mergeCells(`A${rowBannerS3b.number}:H${rowBannerS3b.number}`);
+    sheet3.mergeCells(`A${rowBannerS3b.number}:Q${rowBannerS3b.number}`);
     rowBannerS3b.getCell(1).font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFD1FAE5' } };
     rowBannerS3b.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
     rowBannerS3b.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -2288,7 +2260,7 @@ export async function exportWorkOrderExcel(wo) {
 
     // --- Info WO ---
     const rInfoHeadS3 = sheet3.addRow([`No. WO: ${data.noWO}   |   Menu: ${data.namaMenu}   |   Tanggal Distribusi: ${data.tglDist}`]);
-    sheet3.mergeCells(`A${rInfoHeadS3.number}:H${rInfoHeadS3.number}`);
+    sheet3.mergeCells(`A${rInfoHeadS3.number}:Q${rInfoHeadS3.number}`);
     rInfoHeadS3.getCell(1).font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF475569' } };
     rInfoHeadS3.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
     rInfoHeadS3.height = 16;
@@ -2452,18 +2424,6 @@ export async function exportWorkOrderExcel(wo) {
     rTtdNameS3.getCell(2).alignment = { horizontal: 'center' };
     rTtdNameS3.getCell(4).alignment = { horizontal: 'center' };
     rTtdNameS3.getCell(6).alignment = { horizontal: 'center' };
-
-    // Export to ArrayBuffer and Download as .xlsx
-    const buffer = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
 }
 
 // -------------------------------------------------------------
@@ -4480,8 +4440,11 @@ export async function exportWorkOrderPdf(wo) {
     const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Work Order PDF");
     if (!confirmed) return false;
     const data = buildWorkOrderFullExportData(wo);
-    const sppgName = data.sppgName;
-    const filename = `${data.noWO}_${(data.namaMenu || 'Menu').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+    const rawTgl = String(wo?.tanggal || wo?.tanggal_distribusi || "").substring(0, 10);
+    const tglParts = rawTgl.split("-");
+    const tglDdMmYyyy = tglParts.length === 3 ? `${tglParts[2]}-${tglParts[1]}-${tglParts[0]}` : new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Makassar", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date()).replace(/\//g, "-");
+    const safeSppg = String(data.sppgName || "SPPG").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "SPPG";
+    const filename = `Daftar Menu ${safeSppg} ${tglDdMmYyyy}.pdf`;
 
     const activeKopPdf = getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null);
     const kopLogos = await resolveKopLogosForExport(activeKopPdf, "Work Order PDF");
@@ -4490,13 +4453,27 @@ export async function exportWorkOrderPdf(wo) {
         orientation: 'landscape',
         unit: 'mm',
         format: 'a4',
+        compress: true,
     });
+
+    appendWorkOrderToPdfDoc(doc, wo, kopLogos, true);
+    doc.save(filename);
+}
+
+export function appendWorkOrderToPdfDoc(doc, wo, kopLogos = {}, isFirstMenu = true) {
+    const data = buildWorkOrderFullExportData(wo);
+    const sppgName = data.sppgName;
+    const activeKopPdf = getActiveKopConfig(wo?.unit_sppg || wo?.unitSppg || null);
+
+    if (!isFirstMenu) {
+        doc.addPage('a4', 'landscape');
+    }
 
     function drawKop(yStart) {
         // Logo Kiri (kosong / clear bila belum diisi)
         if (kopLogos.kiri?.dataUrl && !kopLogos.kiri?.isBlank) {
             try {
-                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 20, yStart, 16, 16);
+                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || 'PNG', 20, yStart, 16, 16, 'kop_kiri', 'FAST');
             } catch (e) {}
         }
 
@@ -4521,7 +4498,7 @@ export async function exportWorkOrderPdf(wo) {
         // Logo Kanan (kosong / clear bila belum diisi)
         if (kopLogos.kanan?.dataUrl && !kopLogos.kanan?.isBlank) {
             try {
-                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 261, yStart, 16, 16);
+                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || 'PNG', 261, yStart, 16, 16, 'kop_kanan', 'FAST');
             } catch (e) {}
         }
 
@@ -4585,13 +4562,13 @@ export async function exportWorkOrderPdf(wo) {
         ],
     });
 
-    y = doc.lastAutoTable.finalY + 3;
+    y = doc.lastAutoTable.finalY + 8;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.text('B. Data Penerima Manfaat Terdistribusi', 10, y);
     doc.setFontSize(7.5);
     doc.setTextColor(4, 120, 87);
-    doc.text('Tabel 1. Data Penerima Manfaat yang Menerima Menu', 10, y + 3.5);
+    doc.text('Tabel 1. Data Penerima Manfaat yang Menerima Menu', 10, y + 4.2);
     doc.setTextColor(0, 0, 0);
 
     const bodyT1 = data.penerimaMenerimaList.map((row, idx) => [
@@ -4606,11 +4583,17 @@ export async function exportWorkOrderPdf(wo) {
     ]);
 
     autoTable(doc, {
-        startY: y + 5,
+        startY: y + 6.5,
         margin: { left: 10, right: 10 },
         head: [['No', 'Status', 'Nama KPM', 'Kategori', 'Jumlah PK', 'Jumlah PB', 'Total PM', 'Keterangan Alergi (Menu Ini)']],
         body: bodyT1,
-        foot: [['Rekap Total (Menerima):', '', '', '', String(data.totalPK), String(data.totalPB), `${data.totalPM.toLocaleString('id-ID')} PM`, '']],
+        foot: [[
+            { content: 'Rekap Total (Menerima):', colSpan: 4, styles: { halign: 'right' } },
+            String(data.totalPK),
+            String(data.totalPB),
+            `${data.totalPM.toLocaleString('id-ID')} PM`,
+            ''
+        ]],
         theme: 'grid',
         styles: { font: 'helvetica', fontSize: 6.8, cellPadding: 1, lineColor: [203, 213, 225], lineWidth: 0.15 },
         headStyles: { fillColor: [220, 252, 231], textColor: [21, 128, 61], fontStyle: 'bold', halign: 'center' },
@@ -4655,7 +4638,12 @@ export async function exportWorkOrderPdf(wo) {
         margin: { left: 10, right: 10 },
         head: [['No', 'Status', 'Nama KPM', 'Jumlah PK', 'Jumlah PB', 'Total PM']],
         body: bodyT2,
-        foot: [['Rekap Total (Tidak Menerima):', '', '', '0', '0', '0 PM']],
+        foot: [[
+            { content: 'Rekap Total (Tidak Menerima):', colSpan: 3, styles: { halign: 'right' } },
+            '0',
+            '0',
+            '0 PM'
+        ]],
         theme: 'grid',
         styles: { font: 'helvetica', fontSize: 7, cellPadding: 1.2, lineColor: [203, 213, 225], lineWidth: 0.15 },
         headStyles: { fillColor: [254, 226, 226], textColor: [185, 28, 28], fontStyle: 'bold', halign: 'center' },
@@ -4670,7 +4658,8 @@ export async function exportWorkOrderPdf(wo) {
         }
     });
 
-    let yP2 = doc.lastAutoTable.finalY + 5;
+    let yP2 = doc.lastAutoTable.finalY + 10;
+    if (yP2 > 168) { doc.addPage('a4', 'landscape'); yP2 = 16; }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.text('Tabel 3. Ringkasan Sasaran Porsi Normal dan Alergi', 10, yP2);
@@ -4702,20 +4691,27 @@ export async function exportWorkOrderPdf(wo) {
         headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold' }
     });
 
-    yP2 = doc.lastAutoTable.finalY + 5;
+    yP2 = doc.lastAutoTable.finalY + 10;
+    if (yP2 > 160) { doc.addPage('a4', 'landscape'); yP2 = 16; }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.text('Tabel 4. Batas Pagu Anggaran Operasional dan Bahan Pangan', 10, yP2);
 
     autoTable(doc, {
-        startY: yP2 + 2,
+        startY: yP2 + 2.5,
         margin: { left: 10, right: 10 },
         head: [['No', 'Kategori Sasaran PM', 'Alokasi Sasaran', 'Pagu Satuan (Rp)', 'Rumus / Estimasi', 'Total Pagu Anggaran (Rp)']],
         body: [
-            ['1', 'Porsi Kecil (PK - PAUD, TK, RA, SD 1-3)', `${data.totalPK.toLocaleString('id-ID')} PM`, formatRupiahNum(data.paguRatePK), `${data.totalPK.toLocaleString('id-ID')} Ã— Rp 8.000`, formatRupiahNum(data.paguNominalPK)],
-            ['2', 'Porsi Besar (PB - SD 4-6, SMP, SMA, Tendik)', `${data.totalPB.toLocaleString('id-ID')} PM`, formatRupiahNum(data.paguRatePB), `${data.totalPB.toLocaleString('id-ID')} Ã— Rp 10.000`, formatRupiahNum(data.paguNominalPB)],
+            ['1', 'Porsi Kecil (PK - PAUD, TK, RA, SD 1-3)', `${data.totalPK.toLocaleString('id-ID')} PM`, formatRupiahNum(data.paguRatePK), `${data.totalPK.toLocaleString('id-ID')} × Rp 8.000`, formatRupiahNum(data.paguNominalPK)],
+            ['2', 'Porsi Besar (PB - SD 4-6, SMP, SMA, Tendik)', `${data.totalPB.toLocaleString('id-ID')} PM`, formatRupiahNum(data.paguRatePB), `${data.totalPB.toLocaleString('id-ID')} × Rp 10.000`, formatRupiahNum(data.paguNominalPB)],
         ],
-        foot: [['Total Batas Pagu Anggaran MBG:', '', `${data.totalPM.toLocaleString('id-ID')} PM`, '', 'Pagu PK + Pagu PB', formatRupiahNum(data.paguTotal)]],
+        foot: [[
+            { content: 'Total Batas Pagu Anggaran MBG:', colSpan: 2, styles: { halign: 'right' } },
+            `${data.totalPM.toLocaleString('id-ID')} PM`,
+            '',
+            'Pagu PK + Pagu PB',
+            formatRupiahNum(data.paguTotal)
+        ]],
         theme: 'grid',
         styles: { font: 'helvetica', fontSize: 7.2, cellPadding: 1.5, lineColor: [203, 213, 225], lineWidth: 0.15 },
         headStyles: { fillColor: [219, 234, 254], textColor: [30, 58, 138], fontStyle: 'bold' },
@@ -4730,7 +4726,8 @@ export async function exportWorkOrderPdf(wo) {
         }
     });
 
-    let yP2_pt = doc.lastAutoTable.finalY + 5;
+    let yP2_pt = doc.lastAutoTable.finalY + 10;
+    if (yP2_pt > 152) { doc.addPage('a4', 'landscape'); yP2_pt = 16; }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.setTextColor(180, 83, 9);
@@ -4738,7 +4735,7 @@ export async function exportWorkOrderPdf(wo) {
     doc.setTextColor(0, 0, 0);
 
     autoTable(doc, {
-        startY: yP2_pt + 2,
+        startY: yP2_pt + 2.5,
         margin: { left: 10, right: 10 },
         head: [['No', 'Kategori Porsi Tambahan', 'Peruntukan & Deskripsi', 'Porsi Kecil (PK)', 'Porsi Besar (PB)', 'Total Tambahan', 'Keterangan Anggaran']],
         body: [
@@ -4747,8 +4744,20 @@ export async function exportWorkOrderPdf(wo) {
             ['3', 'Buffer / Cadangan Distribusi', 'Antisipasi ceceran/tumpah saat pengantaran & pemorsian di lapangan', `${data.porsiTambahan.buffer.pk} Porsi`, `${data.porsiTambahan.buffer.pb} Porsi`, `${data.porsiTambahan.buffer.total} Porsi`, 'Di luar pagu'],
         ],
         foot: [
-            ['Total Porsi Tambahan Non-Sasaran:', '', '', `${data.porsiTambahan.totalPK} Porsi`, `${data.porsiTambahan.totalPB} Porsi`, `${data.porsiTambahan.grandTotal} Porsi`, ''],
-            ['Total Produksi Dapur (Sasaran + Tambahan):', '', '', `${data.porsiTambahan.totalProduksiPK.toLocaleString('id-ID')} Porsi`, `${data.porsiTambahan.totalProduksiPB.toLocaleString('id-ID')} Porsi`, `${data.porsiTambahan.grandTotalProduksi.toLocaleString('id-ID')} Porsi`, 'Total Matang'],
+            [
+                { content: 'Total Porsi Tambahan Non-Sasaran:', colSpan: 3, styles: { halign: 'right' } },
+                `${data.porsiTambahan.totalPK} Porsi`,
+                `${data.porsiTambahan.totalPB} Porsi`,
+                `${data.porsiTambahan.grandTotal} Porsi`,
+                ''
+            ],
+            [
+                { content: 'Total Produksi Dapur (Sasaran + Tambahan):', colSpan: 3, styles: { halign: 'right' } },
+                `${data.porsiTambahan.totalProduksiPK.toLocaleString('id-ID')} Porsi`,
+                `${data.porsiTambahan.totalProduksiPB.toLocaleString('id-ID')} Porsi`,
+                `${data.porsiTambahan.grandTotalProduksi.toLocaleString('id-ID')} Porsi`,
+                'Total Matang'
+            ],
         ],
         theme: 'grid',
         styles: { font: 'helvetica', fontSize: 6.8, cellPadding: 1.2, lineColor: [203, 213, 225], lineWidth: 0.15 },
@@ -4765,7 +4774,8 @@ export async function exportWorkOrderPdf(wo) {
         }
     });
 
-    let yP2_jd = doc.lastAutoTable.finalY + 5;
+    let yP2_jd = doc.lastAutoTable.finalY + 10;
+    if (yP2_jd > 145) { doc.addPage('a4', 'landscape'); yP2_jd = 16; }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.setTextColor(49, 46, 129);
@@ -4829,11 +4839,15 @@ export async function exportWorkOrderPdf(wo) {
         ]);
 
         autoTable(doc, {
-            startY: doc.lastAutoTable.finalY + 3,
+            startY: doc.lastAutoTable.finalY + 6,
             margin: { left: 10, right: 10 },
             head: [['No', 'Komponen Sub Menu', 'Kategori Hidangan', 'Status Distribusi']],
             body: manualSmBody,
-            foot: [['Total Batas Pagu Anggaran MBG:', `${data.totalPM.toLocaleString('id-ID')} PM Sasaran`, '', formatRupiahNum(data.paguTotal)]],
+            foot: [[
+                { content: 'Total Batas Pagu Anggaran MBG:', colSpan: 2, styles: { halign: 'right' } },
+                `${data.totalPM.toLocaleString('id-ID')} PM Sasaran`,
+                formatRupiahNum(data.paguTotal)
+            ]],
             theme: 'grid',
             styles: { font: 'helvetica', fontSize: 7.2, cellPadding: 1.5, lineColor: [203, 213, 225], lineWidth: 0.15 },
             headStyles: { fillColor: [220, 252, 231], textColor: [4, 120, 87], fontStyle: 'bold' },
@@ -5040,11 +5054,11 @@ export async function exportWorkOrderPdf(wo) {
         });
     }
 
-    let yP4 = (doc.lastAutoTable ? doc.lastAutoTable.finalY : 14) + 5;
+    let yP4 = (doc.lastAutoTable ? doc.lastAutoTable.finalY : 14) + 10;
     // Cek jika halaman tidak cukup untuk Kandungan Gizi + TTD, pindah ke halaman baru bersama-sama
-    if (yP4 > 115 || data.isManual) {
-        if (!data.isManual) doc.addPage('a4', 'landscape');
-        yP4 = 14;
+    if (yP4 > 115) {
+        doc.addPage('a4', 'landscape');
+        yP4 = drawKop(7) + 2;
     }
 
     doc.setFont('helvetica', 'bold');
@@ -5185,8 +5199,6 @@ export async function exportWorkOrderPdf(wo) {
     let yTim = drawCatatanTimPdf('1. Catatan Kerja Tim Persiapan (Bahan Mentah, Kupas, Potong & Cuci)', [4, 120, 87], data.catatanPersiapan, data.globalPersiapan, yS5);
     yTim = drawCatatanTimPdf('2. Catatan Kerja Tim Pengolahan (Memasak, Bumbu & Suhu Masak)', [180, 83, 9], data.catatanPengolahan, data.globalPengolahan, yTim);
     drawCatatanTimPdf('3. Catatan Kerja Tim Pemorsian (Plating Ompreng & Kontrol Porsi)', [67, 56, 202], data.catatanPemorsian, data.globalPemorsian, yTim);
-
-    doc.save(filename);
 }
 
 // -------------------------------------------------------------
@@ -7184,7 +7196,15 @@ export async function exportDaftarMenuTableExcel(menuList, periodInfo = {}) {
     rTtd3.getCell(12).alignment = { horizontal: 'center' };
 
     const buffer = await workbook.xlsx.writeBuffer();
-    saveAs(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename);
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // -------------------------------------------------------------
@@ -7208,6 +7228,7 @@ export async function exportDaftarMenuTablePdf(menuList, periodInfo = {}) {
         orientation: 'landscape',
         unit: 'mm',
         format: 'a4',
+        compress: true,
     });
 
     const pageWidth = doc.internal.pageSize.getWidth();

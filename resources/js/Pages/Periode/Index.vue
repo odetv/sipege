@@ -4,6 +4,8 @@ import { Head, useForm, router, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import PeriodeCalendarPicker from "@/Components/PeriodeCalendarPicker.vue";
 import DataMasterExcelModal from "@/Components/DataMasterExcelModal.vue";
+import DataMasterExportDropdown from "@/Components/DataMasterExportDropdown.vue";
+import { exportPeriodePdf } from "@/Services/exportDataMasterPdfHelper";
 import {
     CalendarRange,
     Plus,
@@ -39,6 +41,16 @@ const props = defineProps({
 });
 
 const isImportPeriodeOpen = ref(false);
+const isExportingPdf = ref(false);
+async function handleExportPeriodePdf() {
+    if (isExportingPdf.value) return;
+    isExportingPdf.value = true;
+    try {
+        await exportPeriodePdf(props.periodes, props.unitSppg);
+    } finally {
+        isExportingPdf.value = false;
+    }
+}
 const periodePage = usePage();
 const canExportPeriode = computed(() =>
     Boolean(periodePage.props.auth?.isSuperAdmin) || Boolean(periodePage.props.auth?.permissions?.data_master?.actions?.export ?? true)
@@ -424,14 +436,12 @@ function doDelete() {
                 </p>
             </div>
             <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:flex-wrap w-full sm:w-auto">
-                <a
+                <DataMasterExportDropdown
                     v-if="canExportPeriode"
-                    :href="route('periode.export-excel')"
-                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-3 py-2 text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap"
-                >
-                    <Download class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                    <span>Export Excel</span>
-                </a>
+                    :excel-url="route('periode.export-excel')"
+                    :is-exporting-pdf="isExportingPdf"
+                    @export-pdf="handleExportPeriodePdf"
+                />
                 <button
                     v-if="canImportPeriode"
                     type="button"

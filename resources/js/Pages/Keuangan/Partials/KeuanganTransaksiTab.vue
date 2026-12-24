@@ -35,6 +35,11 @@ import {
     Layers,
     Check,
     MoreHorizontal,
+    Utensils,
+    Wallet,
+    Users,
+    UserCheck,
+    Landmark,
 } from "lucide-vue-next";
 import jsPDF from "jspdf";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
@@ -341,9 +346,29 @@ function onJenisOperasionalChange() {
     // Tetap kosongkan / jangan otomatis isi nama_transaksi agar diisi secara manual oleh pengguna
 }
 
-// Kategori yang disederhanakan: Insentif Fasilitas & Dana Bantuan Pemerintah
+const TRANSAKSI_CATEGORIES = [
+    "Bahan Baku",
+    "Operasional",
+    "Insentif Fasilitas",
+    "Gaji Pengawas Gizi",
+    "Gaji Pengawas Keuangan",
+    "Gaji Relawan",
+    "Insentif PIC PM",
+    "Dana Bantuan Pemerintah",
+];
+
+const SIMPLIFIED_CATEGORIES = [
+    "Insentif Fasilitas",
+    "Gaji Pengawas Gizi",
+    "Gaji Pengawas Keuangan",
+    "Gaji Relawan",
+    "Insentif PIC PM",
+    "Dana Bantuan Pemerintah",
+];
+
+// Kategori yang disederhanakan (tanpa supplier/volume/satuan/WO/NPO wajib)
 const isSimplifiedCategory = computed(() => {
-    return ["Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(manualForm.value.kategori);
+    return SIMPLIFIED_CATEGORIES.includes(manualForm.value.kategori);
 });
 
 // Penyesuaian otomatis ketika kategori berubah
@@ -356,7 +381,7 @@ watch(
         if (newKat === "Dana Bantuan Pemerintah" && !isEditing.value) {
             manualForm.value.arus = "Masuk";
         }
-        if (["Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(newKat)) {
+        if (SIMPLIFIED_CATEGORIES.includes(newKat)) {
             manualForm.value.perlu_npo = false;
             manualForm.value.tanggal_pesanan = manualForm.value.tanggal;
             manualForm.value.work_order_id = "manual";
@@ -468,7 +493,7 @@ const multiRows = ref([]);
 function createNewMultiRow(overrides = {}) {
     const tgl = overrides.tanggal || multiBatchDefaults.value.tanggal || getTodayStr();
     const kat = overrides.kategori || multiBatchDefaults.value.kategori || "Bahan Baku";
-    const isSimp = ["Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(kat);
+    const isSimp = SIMPLIFIED_CATEGORIES.includes(kat);
 
     const rowArus = overrides.arus || (kat === "Dana Bantuan Pemerintah" ? "Masuk" : (multiBatchDefaults.value.arus || "Keluar"));
 
@@ -508,7 +533,7 @@ function onMultiRowCategoryChange(row) {
     if (row.kategori !== "Operasional") {
         row.jenis_transaksi = "";
     }
-    if (["Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(row.kategori)) {
+    if (SIMPLIFIED_CATEGORIES.includes(row.kategori)) {
         row.perlu_npo = false;
         row.tanggal_pesanan = row.tanggal;
         row.work_order_id = "manual";
@@ -529,7 +554,7 @@ function onMultiRowJenisOperasionalChange(row) {
 }
 
 function onMultiRowDateChange(row) {
-    if (!row.perlu_npo || ["Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(row.kategori)) {
+    if (!row.perlu_npo || SIMPLIFIED_CATEGORIES.includes(row.kategori)) {
         row.tanggal_pesanan = row.tanggal;
     }
 }
@@ -569,7 +594,7 @@ function resetMultiRows() {
 function applyDefaultsToAllRows() {
     if (multiRows.value.length === 0) return;
     const def = multiBatchDefaults.value;
-    const isSimp = ["Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(def.kategori);
+    const isSimp = SIMPLIFIED_CATEGORIES.includes(def.kategori);
 
     multiRows.value.forEach((row) => {
         row.tanggal = def.tanggal;
@@ -737,7 +762,7 @@ function parsePastedMultiText(text) {
                 tgl = `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
             }
 
-            if (["Bahan Baku", "Operasional", "Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(cells[1])) {
+            if (TRANSAKSI_CATEGORIES.includes(cells[1])) {
                 kategori = cells[1];
             }
 
@@ -854,7 +879,7 @@ function submitMultiTransactions() {
     for (let i = 0; i < filledRows.length; i++) {
         const row = filledRows[i];
         const rowNum = i + 1;
-        const isSimp = ["Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(row.kategori);
+        const isSimp = SIMPLIFIED_CATEGORIES.includes(row.kategori);
 
         if (!row.tanggal) {
             toast.error(`Baris #${rowNum}: Tanggal pembayaran wajib diisi.`);
@@ -896,7 +921,7 @@ function submitMultiTransactions() {
     }
 
     const payloadItems = filledRows.map((r) => {
-        const isSimp = ["Insentif Fasilitas", "Dana Bantuan Pemerintah"].includes(r.kategori);
+        const isSimp = SIMPLIFIED_CATEGORIES.includes(r.kategori);
         let supName = r.vendor;
         if (!isSimp && r.supplier_id) {
             const foundSup = (props.suppliers || []).find((s) => String(s.id) === String(r.supplier_id));
@@ -1433,10 +1458,115 @@ function calculateCategoryStats(kategoriName) {
     };
 }
 
-const totalBahanBaku = computed(() => calculateCategoryStats("Bahan Baku"));
-const totalOperasional = computed(() => calculateCategoryStats("Operasional"));
-const totalInsentifFasilitas = computed(() => calculateCategoryStats("Insentif Fasilitas"));
-const totalDanaBantuanPemerintah = computed(() => calculateCategoryStats("Dana Bantuan Pemerintah"));
+const CATEGORY_CARD_META = [
+    {
+        key: "Bahan Baku",
+        desc: "Pengadaan bahan pangan mentah, sembako & bumbu dapur",
+        icon: Package,
+        activeBg: "bg-emerald-700 text-white border-emerald-800 shadow-sm ring-2 ring-emerald-600/40",
+        idleBg: "bg-white hover:bg-emerald-50 border-slate-200 hover:border-emerald-300 text-slate-800",
+        activeSub: "text-emerald-100",
+        idleLabel: "text-emerald-700",
+        idleIconBg: "bg-emerald-100/80 text-emerald-700 group-hover:bg-emerald-200/80",
+        idleNominal: "text-emerald-700",
+        badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    },
+    {
+        key: "Operasional",
+        desc: "Biaya gas LPG, utilitas dapur, kebersihan & logistik",
+        icon: Sliders,
+        activeBg: "bg-blue-700 text-white border-blue-800 shadow-sm ring-2 ring-blue-600/40",
+        idleBg: "bg-white hover:bg-blue-50 border-slate-200 hover:border-blue-300 text-slate-800",
+        activeSub: "text-blue-100",
+        idleLabel: "text-indigo-700",
+        idleIconBg: "bg-indigo-100/80 text-indigo-700 group-hover:bg-indigo-200/80",
+        idleNominal: "text-indigo-700",
+        badgeClass: "bg-indigo-50 text-indigo-800 border-indigo-200",
+    },
+    {
+        key: "Insentif Fasilitas",
+        desc: "Sewa sarpras, fasilitas unit SPPG & pemeliharaan alat",
+        icon: Building2,
+        activeBg: "bg-sky-700 text-white border-sky-800 shadow-sm ring-2 ring-sky-600/40",
+        idleBg: "bg-white hover:bg-sky-50 border-slate-200 hover:border-sky-300 text-slate-800",
+        activeSub: "text-sky-100",
+        idleLabel: "text-sky-700",
+        idleIconBg: "bg-sky-100/80 text-sky-700 group-hover:bg-sky-200/80",
+        idleNominal: "text-sky-700",
+        badgeClass: "bg-sky-50 text-sky-800 border-sky-200",
+    },
+    {
+        key: "Gaji Pengawas Gizi",
+        desc: "Pembayaran gaji pengawas gizi unit SPPG",
+        icon: Utensils,
+        activeBg: "bg-teal-700 text-white border-teal-800 shadow-sm ring-2 ring-teal-600/40",
+        idleBg: "bg-white hover:bg-teal-50 border-slate-200 hover:border-teal-300 text-slate-800",
+        activeSub: "text-teal-100",
+        idleLabel: "text-teal-700",
+        idleIconBg: "bg-teal-100/80 text-teal-700 group-hover:bg-teal-200/80",
+        idleNominal: "text-teal-700",
+        badgeClass: "bg-teal-50 text-teal-800 border-teal-200",
+    },
+    {
+        key: "Gaji Pengawas Keuangan",
+        desc: "Pembayaran gaji pengawas keuangan unit SPPG",
+        icon: Wallet,
+        activeBg: "bg-amber-700 text-white border-amber-800 shadow-sm ring-2 ring-amber-600/40",
+        idleBg: "bg-white hover:bg-amber-50 border-slate-200 hover:border-amber-300 text-slate-800",
+        activeSub: "text-amber-100",
+        idleLabel: "text-amber-700",
+        idleIconBg: "bg-amber-100/80 text-amber-700 group-hover:bg-amber-200/80",
+        idleNominal: "text-amber-700",
+        badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+    },
+    {
+        key: "Gaji Relawan",
+        desc: "Pembayaran honor / gaji harian relawan dapur SPPG",
+        icon: Users,
+        activeBg: "bg-cyan-700 text-white border-cyan-800 shadow-sm ring-2 ring-cyan-600/40",
+        idleBg: "bg-white hover:bg-cyan-50 border-slate-200 hover:border-cyan-300 text-slate-800",
+        activeSub: "text-cyan-100",
+        idleLabel: "text-cyan-700",
+        idleIconBg: "bg-cyan-100/80 text-cyan-700 group-hover:bg-cyan-200/80",
+        idleNominal: "text-cyan-700",
+        badgeClass: "bg-cyan-50 text-cyan-800 border-cyan-200",
+    },
+    {
+        key: "Insentif PIC PM",
+        desc: "Pembayaran insentif PIC Penerima Manfaat",
+        icon: UserCheck,
+        activeBg: "bg-rose-700 text-white border-rose-800 shadow-sm ring-2 ring-rose-600/40",
+        idleBg: "bg-white hover:bg-rose-50 border-slate-200 hover:border-rose-300 text-slate-800",
+        activeSub: "text-rose-100",
+        idleLabel: "text-rose-700",
+        idleIconBg: "bg-rose-100/80 text-rose-700 group-hover:bg-rose-200/80",
+        idleNominal: "text-rose-700",
+        badgeClass: "bg-rose-50 text-rose-800 border-rose-200",
+    },
+    {
+        key: "Dana Bantuan Pemerintah",
+        desc: "Penerimaan / pembiayaan bantuan pemerintah unit SPPG",
+        icon: Landmark,
+        activeBg: "bg-slate-800 text-white border-slate-900 shadow-sm ring-2 ring-slate-600/40",
+        idleBg: "bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300 text-slate-800",
+        activeSub: "text-purple-100",
+        idleLabel: "text-purple-700",
+        idleIconBg: "bg-purple-100/80 text-purple-700 group-hover:bg-purple-200/80",
+        idleNominal: "text-purple-700",
+        badgeClass: "bg-purple-50 text-purple-800 border-purple-200",
+    },
+];
+
+const categoryCards = computed(() =>
+    CATEGORY_CARD_META.map((meta) => ({
+        ...meta,
+        stats: calculateCategoryStats(meta.key),
+    })),
+);
+
+function getCategoryBadgeClass(kategori) {
+    return CATEGORY_CARD_META.find((c) => c.key === kategori)?.badgeClass || "bg-blue-50 text-blue-800 border-blue-200";
+}
 
 // Toggle filter kategori via Banner Card
 function toggleCategoryFilter(cat) {
@@ -1937,27 +2067,25 @@ onUnmounted(() => {
     <div class="space-y-6">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <button
+                v-for="card in categoryCards"
+                :key="card.key"
                 type="button"
-                @click="toggleCategoryFilter('Bahan Baku')"
-                :aria-pressed="kategoriFilter === 'Bahan Baku'"
+                @click="toggleCategoryFilter(card.key)"
+                :aria-pressed="kategoriFilter === card.key"
                 class="relative p-5 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs"
-                :class="[
-                    kategoriFilter === 'Bahan Baku'
-                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm ring-2 ring-emerald-600/40'
-                        : 'bg-white hover:bg-emerald-50 border-slate-200 hover:border-emerald-300 text-slate-800'
-                ]"
+                :class="kategoriFilter === card.key ? card.activeBg : card.idleBg"
             >
                 <div class="flex items-start justify-between">
                     <div>
                         <div class="flex items-center gap-2">
                             <span
                                 class="text-[11px] font-extrabold uppercase tracking-wider"
-                                :class="kategoriFilter === 'Bahan Baku' ? 'text-emerald-100' : 'text-emerald-700'"
+                                :class="kategoriFilter === card.key ? card.activeSub : card.idleLabel"
                             >
                                 Kategori Transaksi
                             </span>
                             <span
-                                v-if="kategoriFilter === 'Bahan Baku'"
+                                v-if="kategoriFilter === card.key"
                                 class="px-1.5 py-0.2 rounded text-[10px] font-black bg-white/20 text-white"
                             >
                                 Filter Aktif
@@ -1965,385 +2093,72 @@ onUnmounted(() => {
                         </div>
                         <h4
                             class="text-base sm:text-lg font-black mt-1"
-                            :class="kategoriFilter === 'Bahan Baku' ? 'text-white' : 'text-slate-900'"
+                            :class="kategoriFilter === card.key ? 'text-white' : 'text-slate-900'"
                         >
-                            Bahan Baku
+                            {{ card.key }}
                         </h4>
                     </div>
                     <div
                         class="p-2.5 rounded-xl transition-colors shrink-0"
-                        :class="[
-                            kategoriFilter === 'Bahan Baku'
-                                ? 'bg-white/20 text-white'
-                                : 'bg-emerald-100/80 text-emerald-700 group-hover:bg-emerald-200/80'
-                        ]"
+                        :class="kategoriFilter === card.key ? 'bg-white/20 text-white' : card.idleIconBg"
                     >
-                        <Package class="h-5 w-5" />
+                        <component :is="card.icon" class="h-5 w-5" />
                     </div>
                 </div>
 
-                <div class="mt-4 pt-3 border-t" :class="kategoriFilter === 'Bahan Baku' ? 'border-white/20' : 'border-slate-100'">
+                <div class="mt-4 pt-3 border-t" :class="kategoriFilter === card.key ? 'border-white/20' : 'border-slate-100'">
                     <div class="flex items-baseline justify-between gap-2">
                         <span
                             class="text-xl sm:text-2xl font-black tracking-tight"
-                            :class="kategoriFilter === 'Bahan Baku' ? 'text-white' : 'text-emerald-700'"
+                            :class="kategoriFilter === card.key ? 'text-white' : card.idleNominal"
                         >
-                            {{ formatRupiah(totalBahanBaku.nominal) }}
+                            {{ formatRupiah(card.stats.nominal) }}
                         </span>
                         <span
                             class="text-xs font-bold shrink-0"
-                            :class="kategoriFilter === 'Bahan Baku' ? 'text-emerald-100' : 'text-slate-500'"
+                            :class="kategoriFilter === card.key ? card.activeSub : 'text-slate-500'"
                         >
-                            {{ totalBahanBaku.count }} Transaksi
+                            {{ card.stats.count }} Transaksi
                         </span>
                     </div>
 
                     <!-- Rincian Arus Masuk & Keluar -->
-                    <div class="grid grid-cols-2 gap-2 mt-2.5 pt-2 border-t" :class="kategoriFilter === 'Bahan Baku' ? 'border-white/15' : 'border-slate-100'">
+                    <div class="grid grid-cols-2 gap-2 mt-2.5 pt-2 border-t" :class="kategoriFilter === card.key ? 'border-white/15' : 'border-slate-100'">
                         <div
                             class="p-1.5 px-2 rounded-xl flex items-center justify-between gap-1 text-[11px]"
-                            :class="kategoriFilter === 'Bahan Baku'
+                            :class="kategoriFilter === card.key
                                 ? 'bg-white/15 text-white'
                                 : 'bg-emerald-50 text-emerald-800 border border-emerald-100/80'"
                         >
-                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === 'Bahan Baku' ? 'text-emerald-100' : 'text-emerald-700'">
+                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === card.key ? 'text-emerald-100' : 'text-emerald-700'">
                                 <ArrowDownLeft class="w-3 h-3 text-emerald-500" />
                                 Masuk:
                             </span>
-                            <span class="font-black truncate" :title="formatRupiah(totalBahanBaku.masuk)">
-                                {{ formatRupiah(totalBahanBaku.masuk) }}
+                            <span class="font-black truncate" :title="formatRupiah(card.stats.masuk)">
+                                {{ formatRupiah(card.stats.masuk) }}
                             </span>
                         </div>
                         <div
                             class="p-1.5 px-2 rounded-xl flex items-center justify-between gap-1 text-[11px]"
-                            :class="kategoriFilter === 'Bahan Baku'
+                            :class="kategoriFilter === card.key
                                 ? 'bg-white/15 text-white'
                                 : 'bg-rose-50 text-rose-800 border border-rose-100/80'"
                         >
-                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === 'Bahan Baku' ? 'text-rose-100' : 'text-rose-700'">
+                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === card.key ? 'text-rose-100' : 'text-rose-700'">
                                 <ArrowUpRight class="w-3 h-3 text-rose-500" />
                                 Keluar:
                             </span>
-                            <span class="font-black truncate" :title="formatRupiah(totalBahanBaku.keluar)">
-                                {{ formatRupiah(totalBahanBaku.keluar) }}
+                            <span class="font-black truncate" :title="formatRupiah(card.stats.keluar)">
+                                {{ formatRupiah(card.stats.keluar) }}
                             </span>
                         </div>
                     </div>
 
                     <p
                         class="text-xs mt-2 font-medium"
-                        :class="kategoriFilter === 'Bahan Baku' ? 'text-emerald-100' : 'text-slate-600'"
+                        :class="kategoriFilter === card.key ? card.activeSub : 'text-slate-600'"
                     >
-                        Pengadaan bahan pangan mentah, sembako & bumbu dapur
-                    </p>
-                </div>
-            </button>
-
-            <button
-                type="button"
-                @click="toggleCategoryFilter('Operasional')"
-                :aria-pressed="kategoriFilter === 'Operasional'"
-                class="relative p-5 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs"
-                :class="[
-                    kategoriFilter === 'Operasional'
-                        ? 'bg-blue-700 text-white border-blue-800 shadow-sm ring-2 ring-blue-600/40'
-                        : 'bg-white hover:bg-blue-50 border-slate-200 hover:border-blue-300 text-slate-800'
-                ]"
-            >
-                <div class="flex items-start justify-between">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span
-                                class="text-[11px] font-extrabold uppercase tracking-wider"
-                                :class="kategoriFilter === 'Operasional' ? 'text-indigo-100' : 'text-indigo-700'"
-                            >
-                                Kategori Transaksi
-                            </span>
-                            <span
-                                v-if="kategoriFilter === 'Operasional'"
-                                class="px-1.5 py-0.2 rounded text-[10px] font-black bg-white/20 text-white"
-                            >
-                                Filter Aktif
-                            </span>
-                        </div>
-                        <h4
-                            class="text-base sm:text-lg font-black mt-1"
-                            :class="kategoriFilter === 'Operasional' ? 'text-white' : 'text-slate-900'"
-                        >
-                            Operasional
-                        </h4>
-                    </div>
-                    <div
-                        class="p-2.5 rounded-xl transition-colors shrink-0"
-                        :class="[
-                            kategoriFilter === 'Operasional'
-                                ? 'bg-white/20 text-white'
-                                : 'bg-indigo-100/80 text-indigo-700 group-hover:bg-indigo-200/80'
-                        ]"
-                    >
-                        <Sliders class="h-5 w-5" />
-                    </div>
-                </div>
-
-                <div class="mt-4 pt-3 border-t" :class="kategoriFilter === 'Operasional' ? 'border-white/20' : 'border-slate-100'">
-                    <div class="flex items-baseline justify-between gap-2">
-                        <span
-                            class="text-xl sm:text-2xl font-black tracking-tight"
-                            :class="kategoriFilter === 'Operasional' ? 'text-white' : 'text-indigo-700'"
-                        >
-                            {{ formatRupiah(totalOperasional.nominal) }}
-                        </span>
-                        <span
-                            class="text-xs font-bold shrink-0"
-                            :class="kategoriFilter === 'Operasional' ? 'text-indigo-100' : 'text-slate-500'"
-                        >
-                            {{ totalOperasional.count }} Transaksi
-                        </span>
-                    </div>
-
-                    <!-- Rincian Arus Masuk & Keluar -->
-                    <div class="grid grid-cols-2 gap-2 mt-2.5 pt-2 border-t" :class="kategoriFilter === 'Operasional' ? 'border-white/15' : 'border-slate-100'">
-                        <div
-                            class="p-1.5 px-2 rounded-xl flex items-center justify-between gap-1 text-[11px]"
-                            :class="kategoriFilter === 'Operasional'
-                                ? 'bg-white/15 text-white'
-                                : 'bg-emerald-50 text-emerald-800 border border-emerald-100/80'"
-                        >
-                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === 'Operasional' ? 'text-emerald-100' : 'text-emerald-700'">
-                                <ArrowDownLeft class="w-3 h-3 text-emerald-500" />
-                                Masuk:
-                            </span>
-                            <span class="font-black truncate" :title="formatRupiah(totalOperasional.masuk)">
-                                {{ formatRupiah(totalOperasional.masuk) }}
-                            </span>
-                        </div>
-                        <div
-                            class="p-1.5 px-2 rounded-xl flex items-center justify-between gap-1 text-[11px]"
-                            :class="kategoriFilter === 'Operasional'
-                                ? 'bg-white/15 text-white'
-                                : 'bg-rose-50 text-rose-800 border border-rose-100/80'"
-                        >
-                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === 'Operasional' ? 'text-rose-100' : 'text-rose-700'">
-                                <ArrowUpRight class="w-3 h-3 text-rose-500" />
-                                Keluar:
-                            </span>
-                            <span class="font-black truncate" :title="formatRupiah(totalOperasional.keluar)">
-                                {{ formatRupiah(totalOperasional.keluar) }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <p
-                        class="text-xs mt-2 font-medium"
-                        :class="kategoriFilter === 'Operasional' ? 'text-blue-100' : 'text-slate-600'"
-                    >
-                        Biaya gas LPG, utilitas dapur, kebersihan &amp; logistik
-                    </p>
-                </div>
-            </button>
-
-            <button
-                type="button"
-                @click="toggleCategoryFilter('Insentif Fasilitas')"
-                :aria-pressed="kategoriFilter === 'Insentif Fasilitas'"
-                class="relative p-5 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs"
-                :class="[
-                    kategoriFilter === 'Insentif Fasilitas'
-                        ? 'bg-blue-700 text-white border-blue-800 shadow-sm ring-2 ring-blue-600/40'
-                        : 'bg-white hover:bg-blue-50 border-slate-200 hover:border-blue-300 text-slate-800'
-                ]"
-            >
-                <div class="flex items-start justify-between">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span
-                                class="text-[11px] font-extrabold uppercase tracking-wider"
-                                :class="kategoriFilter === 'Insentif Fasilitas' ? 'text-blue-100' : 'text-blue-700'"
-                            >
-                                Kategori Transaksi
-                            </span>
-                            <span
-                                v-if="kategoriFilter === 'Insentif Fasilitas'"
-                                class="px-1.5 py-0.2 rounded text-[10px] font-black bg-white/20 text-white"
-                            >
-                                Filter Aktif
-                            </span>
-                        </div>
-                        <h4
-                            class="text-base sm:text-lg font-black mt-1"
-                            :class="kategoriFilter === 'Insentif Fasilitas' ? 'text-white' : 'text-slate-900'"
-                        >
-                            Insentif Fasilitas
-                        </h4>
-                    </div>
-                    <div
-                        class="p-2.5 rounded-xl transition-colors shrink-0"
-                        :class="[
-                            kategoriFilter === 'Insentif Fasilitas'
-                                ? 'bg-white/20 text-white'
-                                : 'bg-blue-100/80 text-blue-700 group-hover:bg-blue-200/80'
-                        ]"
-                    >
-                        <Building2 class="h-5 w-5" />
-                    </div>
-                </div>
-
-                <div class="mt-4 pt-3 border-t" :class="kategoriFilter === 'Insentif Fasilitas' ? 'border-white/20' : 'border-slate-100'">
-                    <div class="flex items-baseline justify-between gap-2">
-                        <span
-                            class="text-xl sm:text-2xl font-black tracking-tight"
-                            :class="kategoriFilter === 'Insentif Fasilitas' ? 'text-white' : 'text-blue-700'"
-                        >
-                            {{ formatRupiah(totalInsentifFasilitas.nominal) }}
-                        </span>
-                        <span
-                            class="text-xs font-bold shrink-0"
-                            :class="kategoriFilter === 'Insentif Fasilitas' ? 'text-blue-100' : 'text-slate-500'"
-                        >
-                            {{ totalInsentifFasilitas.count }} Transaksi
-                        </span>
-                    </div>
-
-                    <!-- Rincian Arus Masuk & Keluar -->
-                    <div class="grid grid-cols-2 gap-2 mt-2.5 pt-2 border-t" :class="kategoriFilter === 'Insentif Fasilitas' ? 'border-white/15' : 'border-slate-100'">
-                        <div
-                            class="p-1.5 px-2 rounded-xl flex items-center justify-between gap-1 text-[11px]"
-                            :class="kategoriFilter === 'Insentif Fasilitas'
-                                ? 'bg-white/15 text-white'
-                                : 'bg-emerald-50 text-emerald-800 border border-emerald-100/80'"
-                        >
-                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === 'Insentif Fasilitas' ? 'text-emerald-100' : 'text-emerald-700'">
-                                <ArrowDownLeft class="w-3 h-3 text-emerald-500" />
-                                Masuk:
-                            </span>
-                            <span class="font-black truncate" :title="formatRupiah(totalInsentifFasilitas.masuk)">
-                                {{ formatRupiah(totalInsentifFasilitas.masuk) }}
-                            </span>
-                        </div>
-                        <div
-                            class="p-1.5 px-2 rounded-xl flex items-center justify-between gap-1 text-[11px]"
-                            :class="kategoriFilter === 'Insentif Fasilitas'
-                                ? 'bg-white/15 text-white'
-                                : 'bg-rose-50 text-rose-800 border border-rose-100/80'"
-                        >
-                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === 'Insentif Fasilitas' ? 'text-rose-100' : 'text-rose-700'">
-                                <ArrowUpRight class="w-3 h-3 text-rose-500" />
-                                Keluar:
-                            </span>
-                            <span class="font-black truncate" :title="formatRupiah(totalInsentifFasilitas.keluar)">
-                                {{ formatRupiah(totalInsentifFasilitas.keluar) }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <p
-                        class="text-xs mt-2 font-medium"
-                        :class="kategoriFilter === 'Insentif Fasilitas' ? 'text-blue-100' : 'text-slate-600'"
-                    >
-                        Sewa sarpras, fasilitas unit SPPG & pemeliharaan alat
-                    </p>
-                </div>
-            </button>
-
-            <button
-                type="button"
-                @click="toggleCategoryFilter('Dana Bantuan Pemerintah')"
-                :aria-pressed="kategoriFilter === 'Dana Bantuan Pemerintah'"
-                class="relative p-5 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs"
-                :class="[
-                    kategoriFilter === 'Dana Bantuan Pemerintah'
-                        ? 'bg-slate-800 text-white border-slate-900 shadow-sm ring-2 ring-slate-600/40'
-                        : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300 text-slate-800'
-                ]"
-            >
-                <div class="flex items-start justify-between">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span
-                                class="text-[11px] font-extrabold uppercase tracking-wider"
-                                :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'text-purple-100' : 'text-purple-700'"
-                            >
-                                Kategori Transaksi
-                            </span>
-                            <span
-                                v-if="kategoriFilter === 'Dana Bantuan Pemerintah'"
-                                class="px-1.5 py-0.2 rounded text-[10px] font-black bg-white/20 text-white"
-                            >
-                                Filter Aktif
-                            </span>
-                        </div>
-                        <h4
-                            class="text-base sm:text-lg font-black mt-1"
-                            :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'text-white' : 'text-slate-900'"
-                        >
-                            Dana Bantuan Pemerintah
-                        </h4>
-                    </div>
-                    <div
-                        class="p-2.5 rounded-xl transition-colors shrink-0"
-                        :class="[
-                            kategoriFilter === 'Dana Bantuan Pemerintah'
-                                ? 'bg-white/20 text-white'
-                                : 'bg-purple-100/80 text-purple-700 group-hover:bg-purple-200/80'
-                        ]"
-                    >
-                        <Building2 class="h-5 w-5" />
-                    </div>
-                </div>
-
-                <div class="mt-4 pt-3 border-t" :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'border-white/20' : 'border-slate-100'">
-                    <div class="flex items-baseline justify-between gap-2">
-                        <span
-                            class="text-xl sm:text-2xl font-black tracking-tight"
-                            :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'text-white' : 'text-purple-700'"
-                        >
-                            {{ formatRupiah(totalDanaBantuanPemerintah.nominal) }}
-                        </span>
-                        <span
-                            class="text-xs font-bold shrink-0"
-                            :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'text-purple-100' : 'text-slate-500'"
-                        >
-                            {{ totalDanaBantuanPemerintah.count }} Transaksi
-                        </span>
-                    </div>
-
-                    <!-- Rincian Arus Masuk & Keluar -->
-                    <div class="grid grid-cols-2 gap-2 mt-2.5 pt-2 border-t" :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'border-white/15' : 'border-slate-100'">
-                        <div
-                            class="p-1.5 px-2 rounded-xl flex items-center justify-between gap-1 text-[11px]"
-                            :class="kategoriFilter === 'Dana Bantuan Pemerintah'
-                                ? 'bg-white/15 text-white'
-                                : 'bg-emerald-50 text-emerald-800 border border-emerald-100/80'"
-                        >
-                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'text-emerald-100' : 'text-emerald-700'">
-                                <ArrowDownLeft class="w-3 h-3 text-emerald-500" />
-                                Masuk:
-                            </span>
-                            <span class="font-black truncate" :title="formatRupiah(totalDanaBantuanPemerintah.masuk)">
-                                {{ formatRupiah(totalDanaBantuanPemerintah.masuk) }}
-                            </span>
-                        </div>
-                        <div
-                            class="p-1.5 px-2 rounded-xl flex items-center justify-between gap-1 text-[11px]"
-                            :class="kategoriFilter === 'Dana Bantuan Pemerintah'
-                                ? 'bg-white/15 text-white'
-                                : 'bg-rose-50 text-rose-800 border border-rose-100/80'"
-                        >
-                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'text-rose-100' : 'text-rose-700'">
-                                <ArrowUpRight class="w-3 h-3 text-rose-500" />
-                                Keluar:
-                            </span>
-                            <span class="font-black truncate" :title="formatRupiah(totalDanaBantuanPemerintah.keluar)">
-                                {{ formatRupiah(totalDanaBantuanPemerintah.keluar) }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <p
-                        class="text-xs mt-2 font-medium"
-                        :class="kategoriFilter === 'Dana Bantuan Pemerintah' ? 'text-slate-200' : 'text-slate-600'"
-                    >
-                        Penerimaan / pembiayaan bantuan pemerintah unit SPPG
+                        {{ card.desc }}
                     </p>
                 </div>
             </button>
@@ -2364,67 +2179,23 @@ onUnmounted(() => {
         <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
             <!-- Sisi Kiri: Filter Status & Kategori -->
             <div class="flex flex-wrap items-center gap-2">
-                <!-- Filter Status Transaksi: Cukup teks saja tanpa icon (Tinggi diselaraskan h-10) -->
-                <div class="inline-flex flex-wrap sm:flex-nowrap items-center min-h-[40px] rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs max-w-full">
+                <!-- Filter Status Transaksi: Cukup teks saja tanpa icon (Tinggi diselaraskan 40px: p-1 + h-8) -->
+                <div class="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs max-w-full">
                     <button
-                        type="button"
-                        @click="statusFilter = 'semua'"
-                        class="h-full px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center select-none"
-                        :class="[
-                            statusFilter === 'semua'
-                                ? 'bg-white text-slate-900 shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
+                        v-for="st in [
+                            { value: 'semua', label: 'Semua Status', active: 'bg-white text-slate-900 shadow-xs' },
+                            { value: 'Disetujui', label: 'Disetujui', active: 'bg-emerald-600 text-white shadow-xs' },
+                            { value: 'Ditunda', label: 'Ditunda', active: 'bg-amber-500 text-white shadow-xs' },
+                            { value: 'Ditolak', label: 'Ditolak', active: 'bg-rose-600 text-white shadow-xs' },
+                            { value: 'Dibatalkan', label: 'Dibatalkan', active: 'bg-slate-700 text-white shadow-xs' },
                         ]"
-                    >
-                        Semua Status
-                    </button>
-                    <button
+                        :key="'st-' + st.value"
                         type="button"
-                        @click="statusFilter = 'Disetujui'"
-                        class="h-full px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center select-none"
-                        :class="[
-                            statusFilter === 'Disetujui'
-                                ? 'bg-emerald-600 text-white shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                        ]"
+                        @click="statusFilter = st.value"
+                        class="h-8 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer inline-flex items-center justify-center select-none whitespace-nowrap"
+                        :class="statusFilter === st.value ? st.active : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'"
                     >
-                        Disetujui
-                    </button>
-                    <button
-                        type="button"
-                        @click="statusFilter = 'Ditunda'"
-                        class="h-full px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center select-none"
-                        :class="[
-                            statusFilter === 'Ditunda'
-                                ? 'bg-amber-500 text-white shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                        ]"
-                    >
-                        Ditunda
-                    </button>
-                    <button
-                        type="button"
-                        @click="statusFilter = 'Ditolak'"
-                        class="h-full px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center select-none"
-                        :class="[
-                            statusFilter === 'Ditolak'
-                                ? 'bg-rose-600 text-white shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                        ]"
-                    >
-                        Ditolak
-                    </button>
-                    <button
-                        type="button"
-                        @click="statusFilter = 'Dibatalkan'"
-                        class="h-full px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center select-none"
-                        :class="[
-                            statusFilter === 'Dibatalkan'
-                                ? 'bg-slate-700 text-white shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                        ]"
-                    >
-                        Dibatalkan
+                        {{ st.label }}
                     </button>
                 </div>
 
@@ -2435,10 +2206,7 @@ onUnmounted(() => {
                         class="h-10 pl-3.5 pr-9 text-xs font-bold rounded-xl border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer shadow-2xs appearance-none min-w-[190px]"
                     >
                         <option value="semua">Semua Kategori</option>
-                        <option value="Bahan Baku">Bahan Baku</option>
-                        <option value="Operasional">Operasional</option>
-                        <option value="Insentif Fasilitas">Insentif Fasilitas</option>
-                        <option value="Dana Bantuan Pemerintah">Dana Bantuan Pemerintah</option>
+                        <option v-for="cat in TRANSAKSI_CATEGORIES" :key="'flt-' + cat" :value="cat">{{ cat }}</option>
                     </select>
                     <ChevronDown class="h-3.5 w-3.5 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
@@ -2751,7 +2519,7 @@ onUnmounted(() => {
 
                             <!-- 4b. Volume & Satuan -->
                             <td class="p-3.5 text-center whitespace-nowrap font-bold text-slate-700">
-                                <span v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(trx.kategori) && (trx.volume || trx.qty)">
+                                <span v-if="!SIMPLIFIED_CATEGORIES.includes(trx.kategori) && (trx.volume || trx.qty)">
                                     {{ trx.volume || trx.qty }} {{ trx.satuan && trx.satuan !== '-' ? trx.satuan : 'Kg' }}
                                 </span>
                                 <span v-else class="text-slate-300">-</span>
@@ -2762,13 +2530,7 @@ onUnmounted(() => {
                                 <span
                                     :class="[
                                         'px-2.5 py-0.5 text-[10.5px] font-bold rounded-full border inline-block',
-                                        trx.kategori === 'Bahan Baku'
-                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                            : trx.kategori === 'Operasional'
-                                            ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
-                                            : trx.kategori === 'Dana Bantuan Pemerintah'
-                                            ? 'bg-purple-50 text-purple-800 border-purple-200'
-                                            : 'bg-blue-50 text-blue-800 border-blue-200'
+                                        getCategoryBadgeClass(trx.kategori)
                                     ]"
                                 >
                                     {{ trx.kategori }}
@@ -2814,7 +2576,7 @@ onUnmounted(() => {
 
                             <!-- 8. Supplier -->
                             <td class="p-3.5 text-slate-600 max-w-[140px] truncate" :title="trx.vendor">
-                                <span v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(trx.kategori)">
+                                <span v-if="!SIMPLIFIED_CATEGORIES.includes(trx.kategori)">
                                     {{ trx.vendor || '-' }}
                                 </span>
                                 <span v-else class="text-slate-300">-</span>
@@ -2961,10 +2723,7 @@ onUnmounted(() => {
                                     v-model="multiBatchDefaults.kategori"
                                     class="h-8 px-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"
                                 >
-                                    <option value="Bahan Baku">Bahan Baku</option>
-                                    <option value="Operasional">Operasional</option>
-                                    <option value="Insentif Fasilitas">Insentif Fasilitas</option>
-                                    <option value="Dana Bantuan Pemerintah">Dana Bantuan Pemerintah</option>
+                                    <option v-for="cat in TRANSAKSI_CATEGORIES" :key="'def-' + cat" :value="cat">{{ cat }}</option>
                                 </select>
                             </div>
 
@@ -3208,10 +2967,7 @@ onUnmounted(() => {
                                         @change="onMultiRowCategoryChange(row)"
                                         class="h-8 w-full px-2 text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
                                     >
-                                        <option value="Bahan Baku">Bahan Baku</option>
-                                        <option value="Operasional">Operasional</option>
-                                        <option value="Insentif Fasilitas">Insentif Fasilitas</option>
-                                        <option value="Dana Bantuan Pemerintah">Dana Bantuan Pemerintah</option>
+                                        <option v-for="cat in TRANSAKSI_CATEGORIES" :key="'row-' + cat" :value="cat">{{ cat }}</option>
                                     </select>
                                 </td>
 
@@ -3264,7 +3020,7 @@ onUnmounted(() => {
 
                                 <!-- 4. PO (Perlu Nota PO)? -->
                                 <td class="p-2 text-center">
-                                    <div v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(row.kategori)" class="inline-flex rounded-lg bg-slate-200/80 p-0.5 border border-slate-300">
+                                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(row.kategori)" class="inline-flex rounded-lg bg-slate-200/80 p-0.5 border border-slate-300">
                                         <button
                                             type="button"
                                             @click="row.perlu_npo = true"
@@ -3290,7 +3046,7 @@ onUnmounted(() => {
                                 <!-- 5. Tanggal Pesanan -->
                                 <td class="p-2">
                                     <input
-                                        v-if="row.perlu_npo && !['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(row.kategori)"
+                                        v-if="row.perlu_npo && !SIMPLIFIED_CATEGORIES.includes(row.kategori)"
                                         v-model="row.tanggal_pesanan"
                                         type="date"
                                         class="h-8 w-full px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -3303,7 +3059,7 @@ onUnmounted(() => {
                                 <!-- 6. Sandingkan Work Order -->
                                 <td class="p-2">
                                     <select
-                                        v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(row.kategori)"
+                                        v-if="!SIMPLIFIED_CATEGORIES.includes(row.kategori)"
                                         v-model="row.work_order_id"
                                         class="h-8 w-full px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
                                     >
@@ -3327,7 +3083,7 @@ onUnmounted(() => {
                                         v-model="row.nama_transaksi"
                                         type="text"
                                         required
-                                        :placeholder="['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(row.kategori) ? 'Uraian transaksi...' : (row.kategori === 'Operasional' ? 'Nama barang / bahan / uraian...' : 'Nama barang / bahan...')"
+                                        :placeholder="SIMPLIFIED_CATEGORIES.includes(row.kategori) ? 'Uraian transaksi...' : (row.kategori === 'Operasional' ? 'Nama barang / bahan / uraian...' : 'Nama barang / bahan...')"
                                         class="h-8 w-full px-2.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder:text-slate-300"
                                     />
                                 </td>
@@ -3335,7 +3091,7 @@ onUnmounted(() => {
                                 <!-- 8. Volume (Mendukung Desimal seperti 0,1) -->
                                 <td class="p-2">
                                     <input
-                                        v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(row.kategori)"
+                                        v-if="!SIMPLIFIED_CATEGORIES.includes(row.kategori)"
                                         v-model.number="row.volume"
                                         type="number"
                                         step="0.1"
@@ -3351,7 +3107,7 @@ onUnmounted(() => {
                                 <!-- 9. Satuan (Hanya Singkatan Saja Tanpa Kurung) -->
                                 <td class="p-2">
                                     <select
-                                        v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(row.kategori)"
+                                        v-if="!SIMPLIFIED_CATEGORIES.includes(row.kategori)"
                                         v-model="row.satuan"
                                         class="h-8 w-full px-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
                                     >
@@ -3367,7 +3123,7 @@ onUnmounted(() => {
                                 <!-- 10. Supplier -->
                                 <td class="p-2">
                                     <select
-                                        v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(row.kategori)"
+                                        v-if="!SIMPLIFIED_CATEGORIES.includes(row.kategori)"
                                         v-model="row.supplier_id"
                                         required
                                         class="h-8 w-full px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -3502,10 +3258,7 @@ onUnmounted(() => {
                                 class="w-full h-[34px] px-3 py-1.5 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-bold text-slate-800"
                             >
                                 <option value="" disabled>-- Pilih Kategori --</option>
-                                <option value="Bahan Baku">Bahan Baku</option>
-                                <option value="Operasional">Operasional</option>
-                                <option value="Insentif Fasilitas">Insentif Fasilitas</option>
-                                <option value="Dana Bantuan Pemerintah">Dana Bantuan Pemerintah</option>
+                                <option v-for="cat in TRANSAKSI_CATEGORIES" :key="'man-' + cat" :value="cat">{{ cat }}</option>
                             </select>
                         </div>
 
@@ -3966,11 +3719,11 @@ onUnmounted(() => {
                 <div class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
                     <div class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">
-                            {{ ['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(selectedTrx.kategori) ? 'Uraian Transaksi:' : 'Nama Barang/Bahan:' }}
+                            {{ SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) ? 'Uraian Transaksi:' : 'Nama Barang/Bahan:' }}
                         </span>
                         <span class="font-bold text-slate-900">{{ selectedTrx.nama_transaksi }}</span>
                     </div>
-                    <div v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(selectedTrx.kategori)" class="flex items-center justify-between py-1 border-b border-slate-100">
+                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori)" class="flex items-center justify-between py-1 border-b border-slate-100">
                         <span class="text-slate-500 font-semibold">Sandingan Work Order:</span>
                         <span v-if="selectedTrx.work_order" class="font-bold text-indigo-700">
                             {{ selectedTrx.work_order.nomor_wo }} - {{ selectedTrx.work_order.nama_menu }}
@@ -3979,7 +3732,7 @@ onUnmounted(() => {
                             Manual (Tanpa Work Order)
                         </span>
                     </div>
-                    <div v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(selectedTrx.kategori) && (selectedTrx.volume || selectedTrx.qty)" class="flex items-center justify-between">
+                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && (selectedTrx.volume || selectedTrx.qty)" class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Volume & Satuan:</span>
                         <span class="font-bold text-slate-800">{{ selectedTrx.volume || selectedTrx.qty }} {{ selectedTrx.satuan && selectedTrx.satuan !== '-' ? selectedTrx.satuan : 'Kg' }}</span>
                     </div>
@@ -3987,7 +3740,7 @@ onUnmounted(() => {
                         <span class="text-slate-500 font-semibold">Tanggal Pembayaran:</span>
                         <span class="font-bold text-slate-800">{{ formatTanggalIndo(selectedTrx.tanggal) }}</span>
                     </div>
-                    <div v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(selectedTrx.kategori) && selectedTrx.tanggal_pesanan" class="flex items-center justify-between">
+                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && selectedTrx.tanggal_pesanan" class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Tanggal Pesanan:</span>
                         <span class="font-bold text-slate-800">{{ formatTanggalIndo(selectedTrx.tanggal_pesanan) }}</span>
                     </div>
@@ -4027,7 +3780,7 @@ onUnmounted(() => {
                             {{ selectedTrx.status }}
                         </span>
                     </div>
-                    <div v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(selectedTrx.kategori)" class="flex items-center justify-between">
+                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori)" class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Perlu NPO (Nota PO):</span>
                         <span class="font-bold" :class="selectedTrx.perlu_npo ? 'text-emerald-700' : 'text-slate-500'">
                             {{ selectedTrx.perlu_npo ? 'Ya' : 'Tidak' }}
@@ -4039,7 +3792,7 @@ onUnmounted(() => {
                             {{ selectedTrx.source_type === 'manual' ? 'Pencatatan Manual' : 'PO Rancang Menu Otomatis' }}
                         </span>
                     </div>
-                    <div v-if="!['Insentif Fasilitas', 'Dana Bantuan Pemerintah'].includes(selectedTrx.kategori)" class="flex items-center justify-between">
+                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori)" class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Supplier:</span>
                         <span class="font-bold text-slate-800">{{ selectedTrx.vendor || '-' }}</span>
                     </div>

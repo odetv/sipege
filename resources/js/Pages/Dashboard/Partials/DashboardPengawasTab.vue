@@ -124,8 +124,27 @@ function cancelEditPetugas() {
     formPetugas.clearErrors();
 }
 
+function normalizePhone62(raw) {
+    const digits = String(raw || "").replace(/\D+/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("08")) return "62" + digits.slice(1);
+    if (digits.startsWith("8")) return "62" + digits;
+    if (digits.startsWith("62")) return digits;
+    return "62" + digits.replace(/^0+/, "");
+}
+
+function formatPlus62(raw) {
+    const norm = normalizePhone62(raw);
+    return norm ? `+${norm}` : "";
+}
+
+function handlePengawasPhoneInput(e) {
+    formPetugas.no_telp = normalizePhone62(e?.target?.value ?? "");
+}
+
 function submitEditPetugas() {
     if (!props.assignUrl) return;
+    formPetugas.no_telp = normalizePhone62(formPetugas.no_telp);
     formPetugas.action_type = "update_petugas";
     formPetugas.put(props.assignUrl, {
         preserveScroll: true,
@@ -355,7 +374,14 @@ function formatRupiah(val) {
                             </div>
                             <div class="space-y-1.5">
                                 <label :for="`pengawas_telp_${type}`" class="font-semibold text-slate-800 block">Nomor Telepon</label>
-                                <input :id="`pengawas_telp_${type}`" v-model="formPetugas.no_telp" type="text" class="w-full h-10 px-3 rounded-lg border border-slate-300 text-slate-900" />
+                                <input
+                                    :id="`pengawas_telp_${type}`"
+                                    :value="formatPlus62(formPetugas.no_telp)"
+                                    @input="handlePengawasPhoneInput"
+                                    type="text"
+                                    placeholder="+6281234567890"
+                                    class="w-full h-10 px-3 rounded-lg border border-slate-300 text-slate-900"
+                                />
                             </div>
                             <div class="space-y-1.5">
                                 <label :for="`pengawas_jk_${type}`" class="font-semibold text-slate-800 block">Jenis Kelamin</label>
@@ -438,7 +464,7 @@ function formatRupiah(val) {
                         <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-100">
                             <span class="text-slate-500 font-medium block">Nomor Telepon</span>
                             <span class="text-sm font-semibold text-slate-900">
-                                {{ petugas.no_telp ? (String(petugas.no_telp).startsWith('+') ? petugas.no_telp : `+${petugas.no_telp}`) : "-" }}
+                                {{ formatPlus62(petugas.no_telp) || "-" }}
                             </span>
                         </div>
 

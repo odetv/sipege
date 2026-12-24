@@ -171,10 +171,38 @@ export async function generatePenerimaanHarianPdf({
     petugasList = [],
     onProgress = null,
 }) {
-    if (!tanggal) throw new Error("Tanggal penerimaan tidak valid.");
+    return generatePenerimaanPdf({
+        startDate: tanggal,
+        endDate: tanggal,
+        isAllTime: false,
+        items,
+        unitSppg,
+        petugasList,
+        onProgress,
+    });
+}
+
+export async function generatePenerimaanPdf({
+    startDate = "",
+    endDate = "",
+    isAllTime = false,
+    items = [],
+    unitSppg = null,
+    petugasList = [],
+    onProgress = null,
+}) {
     if (!items || !items.length) {
-        throw new Error(`Tidak ada data penerimaan pada tanggal ${formatTanggalTanpaHari(tanggal)}.`);
+        throw new Error("Tidak ada data penerimaan pada rentang filter yang dipilih.");
     }
+    const cleanStart = String(startDate || "").substring(0, 10);
+    const cleanEnd = String(endDate || "").substring(0, 10);
+    const isSingleDay = Boolean(!isAllTime && cleanStart && cleanEnd && cleanStart === cleanEnd);
+    const tanggal = cleanEnd || cleanStart || new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Makassar",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(new Date());
 
     const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Laporan Penerimaan Pengadaan PDF");
     if (!confirmed) {
@@ -293,12 +321,26 @@ export async function generatePenerimaanHarianPdf({
     doc.setFont("times", "bold");
     doc.setFontSize(11.5);
     doc.text(
-        "LAPORAN HARIAN PENERIMAAN BAHAN BAKU & BARANG OPERASIONAL",
+        isSingleDay
+            ? "LAPORAN HARIAN PENERIMAAN BAHAN BAKU & BARANG OPERASIONAL"
+            : "LAPORAN PENERIMAAN BAHAN BAKU & BARANG OPERASIONAL",
         centerX,
         y,
         { align: "center" },
     );
-    y += 5.5;
+    y += 4.8;
+    doc.setFont("times", "normal");
+    doc.setFontSize(9.2);
+    doc.setTextColor(51, 65, 85);
+    const periodeLabel = isAllTime
+        ? "Periode: Semua Waktu"
+        : isSingleDay
+            ? `Hari / Tanggal: ${formatTanggalIndo(cleanStart)}`
+            : cleanStart && cleanEnd
+                ? `Periode: ${formatTanggalTanpaHari(cleanStart)} s.d. ${formatTanggalTanpaHari(cleanEnd)}`
+                : `Tanggal: ${formatTanggalTanpaHari(tanggal)}`;
+    doc.text(periodeLabel, centerX, y, { align: "center" });
+    y += 4.5;
 
     const totalItems = items.length;
     const totalBahanBaku = items.filter((i) => i.kategori === "Bahan Baku").length;
@@ -311,6 +353,9 @@ export async function generatePenerimaanHarianPdf({
 
     // ─── 3. PRELOAD FOTO & HITUNG LAYOUT ADAPTIF PER BARIS ───────────────────
     const sortedItems = [...items].sort((a, b) => {
+        const da = String(a.tanggal_terima || "");
+        const db = String(b.tanggal_terima || "");
+        if (da !== db) return da.localeCompare(db);
         const ta = String(a.waktu_terima || "");
         const tb = String(b.waktu_terima || "");
         if (ta !== tb) return ta.localeCompare(tb);
@@ -612,6 +657,13 @@ export async function generatePenerimaanHarianPdf({
         return `${dd.padStart(2, "0")}-${mm.padStart(2, "0")}-${yyyy}`;
     };
     const formattedDateDDMMYYYY = formatTanggalDDMMYYYY(tanggal);
+    const rangeTag = isAllTime
+        ? "Semua Waktu"
+        : isSingleDay
+            ? formatTanggalDDMMYYYY(cleanStart)
+            : (cleanStart && cleanEnd)
+                ? `${formatTanggalDDMMYYYY(cleanStart)} sd ${formatTanggalDDMMYYYY(cleanEnd)}`
+                : formattedDateDDMMYYYY;
 
     // ─── 6. FOOTER NOMOR HALAMAN ─────────────────────────────────────────────
     const totalPages = doc.getNumberOfPages();
@@ -621,7 +673,7 @@ export async function generatePenerimaanHarianPdf({
         doc.setFontSize(7.8);
         doc.setTextColor(100, 116, 139);
         doc.text(
-            `${instansi1} • Laporan Penerimaan Pengadaan (${formattedDateDDMMYYYY})`,
+            `${instansi1} • Laporan Penerimaan Pengadaan (${rangeTag})`,
             marginX,
             pageHeight - 7,
         );
@@ -633,7 +685,7 @@ export async function generatePenerimaanHarianPdf({
         );
     }
 
-    const fileName = `Laporan Penerimaan Pengadaan ${formattedDateDDMMYYYY}.pdf`;
+    const fileName = `Laporan Penerimaan Pengadaan ${rangeTag}.pdf`;
     doc.save(fileName);
     return fileName;
 }

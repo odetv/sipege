@@ -140,10 +140,10 @@ const props = defineProps({
 });
 
 const normalizeTab = (tab) => {
-    if (tab === "rab" || tab === "rab-anggaran" || tab === "rencana-anggaran-biaya") return "rab";
-    if (tab === "penyesuaian" || tab === "penyesuaian-keuangan" || tab === "saldo-awal") return "penyesuaian";
-    if (tab === "persetujuan" || tab === "verifikasi" || tab === "verifikasi-po" || tab === "verifikasi_po") return "verifikasi_po";
-    if (tab === "transaksi" || tab === "arus_kas") return "transaksi";
+    if (tab === "rab" || tab === "perencanaan" || tab === "rab-anggaran" || tab === "rencana-anggaran-biaya") return "rab";
+    if (tab === "penyesuaian" || tab === "penyesuaian-kas" || tab === "penyesuaian-keuangan" || tab === "saldo-awal") return "penyesuaian";
+    if (tab === "persetujuan" || tab === "persetujuan-transaksi" || tab === "verifikasi" || tab === "verifikasi-po" || tab === "verifikasi_po") return "verifikasi_po";
+    if (tab === "transaksi" || tab === "pencatatan-transaksi" || tab === "arus_kas") return "transaksi";
     if (tab === "daftar-po" || tab === "daftar_po") return "daftar_po";
     if (tab === "ringkasan" || tab === "anggaran") return "anggaran";
     if (tab === "bku") return "bku";
@@ -349,20 +349,20 @@ function formatTanggalIndo(tgl) {
 const pageTitle = computed(() => {
     switch (activeTab.value) {
         case "rab":
-            return "RAB - SIPEGE";
+            return "Perencanaan - SIPEGE";
         case "penyesuaian":
-            return "Penyesuaian Keuangan - SIPEGE";
+            return "Penyesuaian Kas - SIPEGE";
         case "anggaran":
             return "Anggaran - SIPEGE";
         case "verifikasi_po":
         case "verifikasi":
-            return "Verifikasi - SIPEGE";
+            return "Persetujuan Transaksi - SIPEGE";
         case "daftar_po":
             return "Daftar PO - SIPEGE";
         case "survei_harga":
             return "Survei Harga Pasar - SIPEGE";
         case "transaksi":
-            return "Transaksi - SIPEGE";
+            return "Pencatatan Transaksi - SIPEGE";
         case "bku":
             return "BKU - SIPEGE";
         case "bp_bank":

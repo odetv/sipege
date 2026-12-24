@@ -26,9 +26,10 @@ const EXACT_ROUTE_META = [
     // Operasional -> Menu Utama
     { match: "penerimaan.*", trail: ["Penerimaan"], title: "Penerimaan", description: "Pencatatan penerimaan bahan baku dan barang operasional SPPG." },
 
-    // Laporan Umum
+    // Laporan Umum & Penggunaan Dana
     { match: ["laporan.laporan-mingguan*", "laporan.mingguan*"], trail: ["Laporan Umum", "Mingguan"], title: "Laporan Mingguan", description: "Kompilasi dokumentasi dan laporan operasional mingguan SPPG." },
     { match: "laporan.*", trail: ["Laporan Umum", "Harian"], title: "Laporan Harian", description: "Laporan harian penyaluran Program Makan Bergizi Gratis (MBG)." },
+    { match: "laporan-penggunaan-dana.*", trail: ["Laporan", "Laporan Penggunaan Dana"], title: "Laporan Penggunaan Dana", description: "Pembuatan Laporan Harian (IX.a), 2 Mingguan (IX.b), Bulanan (IX.c), & Rekap Porsi (X.a) TA 2026." },
 
     // Operasional, Laporan Residu & Arsip Surat
     { match: "label.buat", trail: ["Label Kemasan", "Buat Label"], title: "Buat Label Kemasan", description: "Pembuatan label kemasan dan distribusi makanan SPPG." },
@@ -94,13 +95,17 @@ const KEUANGAN_TAB_META = {
     bp_fasilitas: { trail: ["Keuangan", "Pembelanjaan", "Insentif Fasilitas"], title: "Pembelanjaan Insentif Fasilitas", description: "Buku pembantu pencatatan belanja insentif fasilitas SPPG." },
     "insentif-fasilitas": { trail: ["Keuangan", "Pembelanjaan", "Insentif Fasilitas"], title: "Pembelanjaan Insentif Fasilitas", description: "Buku pembantu pencatatan belanja insentif fasilitas SPPG." },
     fasilitas: { trail: ["Keuangan", "Pembelanjaan", "Insentif Fasilitas"], title: "Pembelanjaan Insentif Fasilitas", description: "Buku pembantu pencatatan belanja insentif fasilitas SPPG." },
-    persetujuan: { trail: ["Keuangan", "Persetujuan"], title: "Persetujuan", description: "Persetujuan Purchase Order dan pengajuan anggaran SPPG." },
-    verifikasi: { trail: ["Keuangan", "Persetujuan"], title: "Persetujuan", description: "Verifikasi dan persetujuan Purchase Order SPPG." },
-    "verifikasi-po": { trail: ["Keuangan", "Persetujuan"], title: "Persetujuan", description: "Verifikasi dan persetujuan Purchase Order SPPG." },
-    verifikasi_po: { trail: ["Keuangan", "Persetujuan"], title: "Persetujuan", description: "Verifikasi dan persetujuan Purchase Order SPPG." },
-    penyesuaian: { trail: ["Keuangan", "Penyesuaian"], title: "Penyesuaian", description: "Penyesuaian saldo dan pencatatan keuangan SPPG." },
-    rab: { trail: ["Keuangan", "RAB"], title: "RAB", description: "Rencana Anggaran Biaya (RAB) operasional SPPG." },
-    transaksi: { trail: ["Keuangan", "Transaksi"], title: "Transaksi", description: "Pencatatan transaksi penerimaan dan pengeluaran kas SPPG." },
+    persetujuan: { trail: ["Keuangan", "Persetujuan Transaksi"], title: "Persetujuan Transaksi", description: "Persetujuan Purchase Order dan pengajuan transaksi SPPG." },
+    "persetujuan-transaksi": { trail: ["Keuangan", "Persetujuan Transaksi"], title: "Persetujuan Transaksi", description: "Persetujuan Purchase Order dan pengajuan transaksi SPPG." },
+    verifikasi: { trail: ["Keuangan", "Persetujuan Transaksi"], title: "Persetujuan Transaksi", description: "Verifikasi dan persetujuan Purchase Order SPPG." },
+    "verifikasi-po": { trail: ["Keuangan", "Persetujuan Transaksi"], title: "Persetujuan Transaksi", description: "Verifikasi dan persetujuan Purchase Order SPPG." },
+    verifikasi_po: { trail: ["Keuangan", "Persetujuan Transaksi"], title: "Persetujuan Transaksi", description: "Verifikasi dan persetujuan Purchase Order SPPG." },
+    penyesuaian: { trail: ["Keuangan", "Penyesuaian Kas"], title: "Penyesuaian Kas", description: "Penyesuaian kas dan pencatatan saldo keuangan SPPG." },
+    "penyesuaian-kas": { trail: ["Keuangan", "Penyesuaian Kas"], title: "Penyesuaian Kas", description: "Penyesuaian kas dan pencatatan saldo keuangan SPPG." },
+    rab: { trail: ["Keuangan", "Perencanaan"], title: "Perencanaan", description: "Perencanaan anggaran biaya operasional SPPG." },
+    perencanaan: { trail: ["Keuangan", "Perencanaan"], title: "Perencanaan", description: "Perencanaan anggaran biaya operasional SPPG." },
+    transaksi: { trail: ["Keuangan", "Pencatatan Transaksi"], title: "Pencatatan Transaksi", description: "Pencatatan transaksi penerimaan dan pengeluaran kas SPPG." },
+    "pencatatan-transaksi": { trail: ["Keuangan", "Pencatatan Transaksi"], title: "Pencatatan Transaksi", description: "Pencatatan transaksi penerimaan dan pengeluaran kas SPPG." },
     anggaran: { trail: ["Keuangan", "Anggaran"], title: "Anggaran", description: "Pemantauan pagu dan realisasi anggaran SPPG." },
     "daftar-po": { trail: ["Keuangan", "Daftar PO"], title: "Daftar PO", description: "Daftar Purchase Order pengadaan SPPG." },
     daftar_po: { trail: ["Keuangan", "Daftar PO"], title: "Daftar PO", description: "Daftar Purchase Order pengadaan SPPG." },

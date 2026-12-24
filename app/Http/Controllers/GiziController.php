@@ -928,7 +928,7 @@ class GiziController extends Controller
             $needsWorkOrders = in_array($activeTab, ['daftar-menu', 'kalender-menu', 'rancang-menu', 'rancang-menu-otomatis', 'rancang-menu-manual', 'buat-menu'], true);
             $needsReseps = in_array($activeTab, ['resep', 'resep-makanan', 'rancang-menu', 'rancang-menu-otomatis', 'rancang-menu-manual', 'buat-menu'], true);
             $needsFullTkpi = in_array($activeTab, ['database-pangan', 'tkpi', 'rancang-menu', 'rancang-menu-otomatis', 'rancang-menu-manual', 'buat-menu', 'resep', 'resep-makanan'], true);
-            $needsPeriodes = in_array($activeTab, ['kalender-menu', 'rancang-menu', 'rancang-menu-otomatis', 'rancang-menu-manual', 'buat-menu'], true);
+            $needsPeriodes = in_array($activeTab, ['daftar-menu', 'kalender-menu', 'rancang-menu', 'rancang-menu-otomatis', 'rancang-menu-manual', 'buat-menu'], true);
             $needsPejabat = ($activeTab === 'kalender-menu');
 
             $kelompokList = collect();

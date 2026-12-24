@@ -1,5 +1,8 @@
 import ExcelJS from "exceljs";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import { applyKopSurat, colToLetter } from "@/Services/exportPetugasHelper";
+import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
 import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 
 const DAYS_INDO = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
@@ -583,9 +586,17 @@ export async function exportSiklusMenuExcel({
     }
 
     // Trigger Download
+    const fmtDdMmYyyy = (s) => {
+        const p = String(s || "").substring(0, 10).split("-");
+        return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : "";
+    };
+    const safeSppg = String(unitSppg?.nama || "SPPG").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "SPPG";
+    const d1 = fmtDdMmYyyy(datesToExport[0]);
+    const d2 = fmtDdMmYyyy(datesToExport[datesToExport.length - 1]);
+    const dateRange = d1 && d2 ? (d1 === d2 ? d1 : `${d1} sd ${d2}`) : d1;
     const filename =
         customFilename ||
-        `Siklus_Menu_MBG_${(datesToExport[0] || "periode").replace(/-/g, "")}_sd_${(datesToExport[datesToExport.length - 1] || "").replace(/-/g, "")}.xlsx`;
+        `Kalender Menu ${safeSppg} ${dateRange}.xlsx`;
 
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], {
@@ -598,4 +609,267 @@ export async function exportSiklusMenuExcel({
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(link.href);
+}
+
+/**
+ * Export Siklus Menu ke PDF (.pdf) Landscape A4 (terbagi per halaman minggu seperti Excel).
+ */
+export async function exportSiklusMenuPdf({
+    unitSppg = null,
+    periode = null,
+    workOrdersList = [],
+    selectedDates = [],
+    title = "SIKLUS MENU MAKAN BERGIZI GRATIS (MBG)",
+    subtitle = "",
+    pejabatSppg = {},
+    customFilename = null,
+}) {
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Export Siklus Menu PDF");
+    if (!confirmed) return false;
+
+    const workOrdersMap = {};
+    (workOrdersList || []).forEach((wo) => {
+        const dStr = wo.tanggal_distribusi ? String(wo.tanggal_distribusi).substring(0, 10) : "";
+        if (dStr) {
+            if (!workOrdersMap[dStr]) workOrdersMap[dStr] = [];
+            workOrdersMap[dStr].push(wo);
+        }
+    });
+
+    const datesToExport =
+        selectedDates && selectedDates.length > 0
+            ? [...selectedDates].sort()
+            : Object.keys(workOrdersMap).sort();
+
+    if (datesToExport.length === 0) {
+        throw new Error("Tidak ada tanggal atau jadwal menu yang dipilih untuk di-export.");
+    }
+
+    const activeKop = getActiveKopConfig(unitSppg);
+    const instansi1 = (
+        activeKop?.nama_instansi_1 ||
+        activeKop?.nama_unit ||
+        unitSppg?.nama ||
+        "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)"
+    ).toUpperCase();
+    const instansi2 = (activeKop?.nama_instansi_2 || unitSppg?.nama_yayasan || "").toUpperCase();
+    const alamatKop = activeKop?.alamat_lengkap || unitSppg?.alamat_lengkap || "";
+    const emailKop = activeKop?.email ? `E-mail: ${activeKop.email}` : "";
+    const kopLogos = await resolveKopLogosForExport(activeKop, "Export Siklus Menu PDF");
+
+    const weeks = [];
+    let currentWeek = [];
+    datesToExport.forEach((dStr) => {
+        const d = new Date(dStr + "T00:00:00");
+        const dayOfWeek = d.getDay();
+        if (dayOfWeek === 1 && currentWeek.length > 0) {
+            weeks.push(currentWeek);
+            currentWeek = [];
+        }
+        currentWeek.push(dStr);
+        if (currentWeek.length >= 5 || dayOfWeek === 5) {
+            weeks.push(currentWeek);
+            currentWeek = [];
+        }
+    });
+    if (currentWeek.length > 0) {
+        weeks.push(currentWeek);
+    }
+
+    const defaultSubtitle =
+        subtitle ||
+        (periode
+            ? `Periode ${periode.nomor_periode} (${formatHeaderDateIndo(datesToExport[0])} s.d. ${formatHeaderDateIndo(datesToExport[datesToExport.length - 1])})`
+            : `Siklus Menu: ${formatHeaderDateIndo(datesToExport[0])} s.d. ${formatHeaderDateIndo(datesToExport[datesToExport.length - 1])}`);
+
+    const pagesToRender =
+        weeks.length <= 1 || (selectedDates && selectedDates.length <= 7)
+            ? [{ dates: datesToExport, sub: defaultSubtitle }]
+            : weeks.map((wkDates, wkIdx) => ({
+                  dates: wkDates,
+                  sub: `${defaultSubtitle} • Minggu ${wkIdx + 1} (${formatHeaderDateIndo(wkDates[0])} s.d. ${formatHeaderDateIndo(wkDates[wkDates.length - 1])})`,
+              }));
+
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+
+    function drawKop(topY = 7) {
+        if (kopLogos.kiri?.dataUrl && !kopLogos.kiri?.isBlank) {
+            try {
+                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || "PNG", 20, topY, 16, 16, "kop_kiri", "FAST");
+            } catch {}
+        }
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(11);
+        doc.setTextColor(0, 0, 0);
+        doc.text(instansi1, 148.5, topY + 4, { align: "center" });
+
+        doc.setFontSize(9.5);
+        if (instansi2) {
+            doc.text(instansi2, 148.5, topY + 8.5, { align: "center" });
+        }
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(7.5);
+        if (alamatKop) {
+            doc.text(alamatKop, 148.5, topY + 12.5, { align: "center" });
+        }
+        if (emailKop) {
+            doc.text(emailKop, 148.5, topY + 16, { align: "center" });
+        }
+
+        if (kopLogos.kanan?.dataUrl && !kopLogos.kanan?.isBlank) {
+            try {
+                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || "PNG", 261, topY, 16, 16, "kop_kanan", "FAST");
+            } catch {}
+        }
+
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.6);
+        doc.line(10, topY + 18, 287, topY + 18);
+        doc.setLineWidth(0.2);
+        doc.line(10, topY + 19, 287, topY + 19);
+        return topY + 21;
+    }
+
+    pagesToRender.forEach((pg, pgIdx) => {
+        if (pgIdx > 0) doc.addPage("a4", "landscape");
+
+        let y = drawKop(7);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(11);
+        doc.setTextColor(30, 58, 95);
+        doc.text(title, pageWidth / 2, y + 4, { align: "center" });
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(71, 85, 105);
+        doc.text(pg.sub, pageWidth / 2, y + 8.5, { align: "center" });
+
+        const dayDataList = pg.dates.map((d) => {
+            const wo = (workOrdersMap[d] && workOrdersMap[d][0]) || null;
+            return extractMenuCycleData(wo);
+        });
+
+        const allExtraAlergiKeys = new Set();
+        dayDataList.forEach((dd) => {
+            Object.keys(dd.extraAlergi || {}).forEach((k) => allExtraAlergiKeys.add(k));
+        });
+
+        const categories = [
+            { label: "Nama Menu", key: "namaMenu", isHeaderRow: true },
+            { label: "Karbohidrat", key: "karbohidrat" },
+            { label: "Protein Hewani", key: "proteinHewani" },
+            { label: "Protein Nabati", key: "proteinNabati" },
+            { label: "Serat / Sayur", key: "seratSayur" },
+            { label: "Buah", key: "buah" },
+            { label: "Susu", key: "susu" },
+            { label: "Alergi Nasi", key: "alergiNasi" },
+            { label: "Alergi Ayam/Telur/Ikan Pindang", key: "alergiHewani" },
+        ];
+        allExtraAlergiKeys.forEach((k) => {
+            categories.push({ label: k, key: `__extra__${k}` });
+        });
+
+        const head = [["Kategori / Kebutuhan", ...pg.dates.map((d) => formatHeaderDateIndo(d))]];
+        const body = categories.map((cat) => [
+            cat.label,
+            ...dayDataList.map((dd) => {
+                if (cat.key.startsWith("__extra__")) {
+                    const k = cat.key.replace("__extra__", "");
+                    return dd.extraAlergi?.[k] || "-";
+                }
+                return dd[cat.key] || "-";
+            }),
+        ]);
+
+        const contentW = pageWidth - 20;
+        const catColW = 44;
+        const dateColW = (contentW - catColW) / Math.max(1, pg.dates.length);
+        const colStyles = { 0: { cellWidth: catColW, fontStyle: "bold" } };
+        pg.dates.forEach((_, idx) => {
+            colStyles[idx + 1] = { cellWidth: dateColW, halign: "center" };
+        });
+
+        autoTable(doc, {
+            startY: y + 12,
+            margin: { left: 10, right: 10, bottom: 14 },
+            head,
+            body,
+            theme: "grid",
+            styles: {
+                font: "helvetica",
+                fontSize: 7.2,
+                cellPadding: 1.8,
+                lineColor: [203, 213, 225],
+                lineWidth: 0.2,
+                valign: "middle",
+                textColor: [15, 23, 42],
+            },
+            headStyles: {
+                fillColor: [35, 73, 109],
+                textColor: 255,
+                fontStyle: "bold",
+                halign: "center",
+            },
+            columnStyles: colStyles,
+            didParseCell: (data) => {
+                if (data.section === "body" && data.row.index === 0) {
+                    data.cell.styles.fillColor = [168, 162, 158];
+                    data.cell.styles.fontStyle = "bold";
+                }
+            },
+        });
+
+        let ttdY = (doc.lastAutoTable?.finalY || y + 60) + 10;
+        if (ttdY > pageHeight - 30) {
+            doc.addPage("a4", "landscape");
+            ttdY = 25;
+        }
+
+        const kota = pejabatSppg?.kota || unitSppg?.kabupaten || "Buleleng";
+        const tglCetak = pejabatSppg?.tanggal_cetak || formatLongDateIndo(datesToExport[0]);
+        const jabKiri = pejabatSppg?.jabatan_kiri || "Pengawas Gizi";
+        const namaKiri = pejabatSppg?.nama_kiri || "( ............................................ )";
+        const jabKanan = pejabatSppg?.jabatan_kanan || "Kepala SPPG";
+        const namaKanan = pejabatSppg?.nama_kanan || "( ............................................ )";
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(15, 23, 42);
+        doc.text(`${kota}, ${tglCetak}`, pageWidth - 55, ttdY, { align: "center" });
+
+        doc.text(jabKiri, 55, ttdY + 5, { align: "center" });
+        doc.text(jabKanan, pageWidth - 55, ttdY + 5, { align: "center" });
+
+        doc.setFont("helvetica", "bold");
+        doc.text(namaKiri, 55, ttdY + 23, { align: "center" });
+        doc.text(namaKanan, pageWidth - 55, ttdY + 23, { align: "center" });
+    });
+
+    const totalPages = doc.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        doc.setFont("helvetica", "italic");
+        doc.setFontSize(7);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`${instansi1} • Siklus Menu MBG`, 10, pageHeight - 6);
+        doc.text(`Halaman ${p} dari ${totalPages}`, pageWidth - 10, pageHeight - 6, { align: "right" });
+    }
+
+    const fmtDdMmYyyy = (s) => {
+        const p = String(s || "").substring(0, 10).split("-");
+        return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : "";
+    };
+    const safeSppg = String(unitSppg?.nama || activeKop?.nama_instansi_1 || "SPPG").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "SPPG";
+    const d1 = fmtDdMmYyyy(datesToExport[0]);
+    const d2 = fmtDdMmYyyy(datesToExport[datesToExport.length - 1]);
+    const dateRange = d1 && d2 ? (d1 === d2 ? d1 : `${d1} sd ${d2}`) : d1;
+    const filename =
+        customFilename ||
+        `Kalender Menu ${safeSppg} ${dateRange}.pdf`;
+    doc.save(filename);
+    return true;
 }

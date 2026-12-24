@@ -23,7 +23,7 @@ defineProps({
 
 <template>
     <footer
-        class="border-t border-slate-200/80 bg-white py-3.5 px-4 sm:px-6 lg:px-8 text-xs text-slate-600 shrink-0"
+        class="border-t border-slate-200/80 bg-white py-3.5 px-4 sm:px-6 lg:px-8 text-xs text-slate-600 shrink-0 print:hidden"
     >
         <div
             class="flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left"

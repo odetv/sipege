@@ -38,8 +38,68 @@ class KeamananController extends Controller
         $unitId = $unitSppg?->id;
         $kopConfig = $unitSppg?->settingKopDokumen ?: ($unitId ? SettingKopDokumen::getActiveConfig($unitId) : null);
 
-        // Tanggal yang sedang aktif dilihat / diinput (default hari ini)
-        $tanggal = $request->input('tanggal', Carbon::today()->toDateString());
+        $periodeList = $unitId
+            ? Periode::getUntukDropdown($unitId)
+                ->sortByDesc('nomor_periode')
+                ->values()
+                ->map(fn ($p) => [
+                    'id' => $p->id,
+                    'nomor_periode' => $p->nomor_periode,
+                    'tanggal_mulai' => $p->tanggal_mulai?->format('Y-m-d'),
+                    'tanggal_selesai' => $p->tanggal_selesai?->format('Y-m-d'),
+                    'label' => $this->formatPeriodeLabelIndo($p),
+                    'status' => $p->status,
+                ])
+            : collect();
+
+        $todayStr = Carbon::now('Asia/Makassar')->format('Y-m-d');
+        $isAllTime = filter_var($request->query('is_all_time') ?? $request->query('isAllTime'), FILTER_VALIDATE_BOOLEAN);
+        $requestedPeriodeId = $request->query('periode_id');
+        $hasExplicitStart = $request->filled('tanggal_mulai') || $request->filled('start_date');
+        $mode = $request->query('mode');
+        if (!$mode) {
+            if ($requestedPeriodeId && $requestedPeriodeId !== 'all') {
+                $mode = 'periode';
+            } elseif ($hasExplicitStart) {
+                $mode = 'rentang';
+            } else {
+                $mode = 'hari_ini';
+            }
+        }
+
+        $activePeriode = null;
+        if ($requestedPeriodeId && $requestedPeriodeId !== 'all') {
+            $activePeriode = $periodeList->firstWhere('id', (int) $requestedPeriodeId);
+        }
+        if (!$activePeriode && $mode === 'periode') {
+            $activePeriode = $periodeList->first();
+        }
+
+        $startDate = $request->query('tanggal_mulai') ?: $request->query('start_date');
+        $endDate = $request->query('tanggal_selesai') ?: $request->query('end_date');
+
+        if ($isAllTime) {
+            $startDate = null;
+            $endDate = null;
+        } elseif ($mode === 'hari_ini') {
+            $startDate = $todayStr;
+            $endDate = $todayStr;
+            $activePeriode = null;
+        } elseif ($mode === 'rentang') {
+            $startDate = $startDate ?: ($activePeriode ? $activePeriode['tanggal_mulai'] : $todayStr);
+            $endDate = $endDate ?: ($activePeriode ? $activePeriode['tanggal_selesai'] : $todayStr);
+        } elseif ($activePeriode) {
+            $mode = 'periode';
+            $startDate = $activePeriode['tanggal_mulai'];
+            $endDate = $activePeriode['tanggal_selesai'];
+        } else {
+            $mode = 'hari_ini';
+            $startDate = $todayStr;
+            $endDate = $todayStr;
+        }
+
+        // Tanggal yang sedang aktif dilihat / diinput (default dari filter tanggal_mulai atau hari ini)
+        $tanggal = $request->input('tanggal') ?: ($startDate ?: $todayStr);
         $shift = $request->input('shift', '24 Jam');
 
         $hariPertama = $tanggal;
@@ -70,7 +130,7 @@ class KeamananController extends Controller
             : ($unitSppg?->token_keamanan ? route('keamanan.public-monitoring', ['token' => $unitSppg->token_keamanan]) : null);
 
         $memo = null;
-        $resolve = function () use (&$memo, $request, $user, $unitSppg, $unitId, $tanggal, $shift, $hariPertama, $hariKedua): array {
+        $resolve = function () use (&$memo, $request, $user, $unitSppg, $unitId, $tanggal, $shift, $hariPertama, $hariKedua, $isAllTime, $startDate, $endDate): array {
             if ($memo !== null) {
                 return $memo;
             }
@@ -102,7 +162,9 @@ class KeamananController extends Controller
             $riwayatQuery = MutasiKeamanan::with(['petugas', 'details', 'izins'])
                 ->where('unit_sppg_id', $unitId);
 
-            if ($request->filled('start_date') && $request->filled('end_date')) {
+            if (!$isAllTime && $startDate && $endDate) {
+                $riwayatQuery->whereBetween('tanggal', [$startDate, $endDate]);
+            } elseif ($request->filled('start_date') && $request->filled('end_date')) {
                 $riwayatQuery->whereBetween('tanggal', [$request->start_date, $request->end_date]);
             }
 
@@ -139,24 +201,22 @@ class KeamananController extends Controller
             ];
         };
 
-        $periodeList = $unitId
-            ? Periode::getUntukDropdown($unitId)
-                ->sortByDesc('nomor_periode')
-                ->values()
-                ->map(fn ($p) => [
-                    'id' => $p->id,
-                    'nomor_periode' => $p->nomor_periode,
-                    'tanggal_mulai' => $p->tanggal_mulai?->format('Y-m-d'),
-                    'tanggal_selesai' => $p->tanggal_selesai?->format('Y-m-d'),
-                    'label' => $this->formatPeriodeLabelIndo($p),
-                    'status' => $p->status,
-                ])
-            : collect();
+        $recordedDates = MutasiKeamanan::query()
+            ->when($unitId, fn ($q) => $q->where('unit_sppg_id', $unitId))
+            ->selectRaw('DATE(tanggal) as tgl')
+            ->distinct()
+            ->orderBy('tgl')
+            ->pluck('tgl')
+            ->filter()
+            ->map(fn ($d) => Carbon::parse($d)->format('Y-m-d'))
+            ->values();
 
         return Inertia::render('Keamanan/Index', [
             'unitSppg' => $unitSppg,
             'kopConfig' => $kopConfig,
             'periodeList' => $periodeList,
+            'todayDate' => $todayStr,
+            'recordedDates' => $recordedDates,
             'bgnLogoUrl' => $unitId ? $this->resolveBgnLogoUrl($unitId) : asset('images/logo/BGN_LOGO_MAIN.png'),
             'selectedTanggal' => $tanggal,
             'hariPertama' => $hariPertama,
@@ -171,7 +231,18 @@ class KeamananController extends Controller
             'tokenKeamanan' => $unitSppg?->token_keamanan,
             'tokenMonitoring' => $unitSppg?->token_monitoring,
             'riwayatList' => Inertia::defer(fn () => $resolve()['riwayatList']),
-            'filters' => $request->only(['tanggal', 'shift', 'start_date', 'end_date']),
+            'filters' => [
+                'tanggal' => $tanggal,
+                'shift' => $shift,
+                'tanggal_mulai' => $startDate ?? '',
+                'tanggal_selesai' => $endDate ?? '',
+                'start_date' => $startDate ?? '',
+                'end_date' => $endDate ?? '',
+                'mode' => $mode,
+                'periode_id' => $activePeriode['id'] ?? ($requestedPeriodeId ?: ''),
+                'is_all_time' => $isAllTime,
+                'isAllTime' => $isAllTime,
+            ],
             'stats' => Inertia::defer(fn () => $resolve()['stats']),
             'pejabatSppg' => Inertia::defer(fn () => $resolve()['pejabatSppg']),
         ]);

@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from "vue";
-import { Link, router } from "@inertiajs/vue3";
+import { Link, router, usePage } from "@inertiajs/vue3";
 import { useToast } from "@/Services/toast";
 import Card from "@/Components/ui/Card.vue";
 import CardHeader from "@/Components/ui/CardHeader.vue";
@@ -15,12 +15,12 @@ import GiziWorkOrderDetailModal from "./GiziWorkOrderDetailModal.vue";
 import WorkOrderManualEditModal from "@/Pages/WorkOrder/Partials/WorkOrderManualEditModal.vue";
 import {
     exportWorkOrderExcel,
-    exportWorkOrderWord,
     exportWorkOrderPdf,
-    printWorkOrder,
+} from "@/Services/exportDocHelper";
+import {
     exportDaftarMenuTableExcel,
     exportDaftarMenuTablePdf,
-} from "@/Services/exportDocHelper";
+} from "@/Services/exportDaftarMenuHelper";
 import {
     FileSpreadsheet,
     Users,
@@ -31,8 +31,6 @@ import {
     CheckCircle2,
     Clock,
     FileText,
-    FilePenLine,
-    Printer,
     Send,
     Eye,
     Edit3,
@@ -139,23 +137,48 @@ const isDuplicating = ref(false);
 
 // State dropdown unduh rekap toolbar
 const showRekapDropdown = ref(false);
+const page = usePage();
 
 function handleExportRekapExcel() {
     showRekapDropdown.value = false;
+    if (!filteredDaftarMenu.value || filteredDaftarMenu.value.length === 0) {
+        toast.warning("Tidak ada data menu pada rentang filter saat ini untuk di-export.");
+        return;
+    }
     let periodLabel = "Semua Periode";
     if (filterStartDate.value && filterEndDate.value) {
         periodLabel = `${filterStartDate.value} s/d ${filterEndDate.value}`;
     }
-    exportDaftarMenuTableExcel(filteredDaftarMenu.value, { periodLabel });
+    const unitSppg = page.props?.unitSppg || filteredDaftarMenu.value[0]?.unit_sppg || null;
+    exportDaftarMenuTableExcel(filteredDaftarMenu.value, {
+        periodLabel,
+        startDate: isFilterAllTime.value ? "" : filterStartDate.value,
+        endDate: isFilterAllTime.value ? "" : filterEndDate.value,
+        isAllTime: isFilterAllTime.value,
+        unitSppg,
+        sppgName: unitSppg?.nama || "",
+    });
 }
 
 function handleExportRekapPdf() {
     showRekapDropdown.value = false;
+    if (!filteredDaftarMenu.value || filteredDaftarMenu.value.length === 0) {
+        toast.warning("Tidak ada data menu pada rentang filter saat ini untuk di-export.");
+        return;
+    }
     let periodLabel = "Semua Periode";
     if (filterStartDate.value && filterEndDate.value) {
         periodLabel = `${filterStartDate.value} s/d ${filterEndDate.value}`;
     }
-    exportDaftarMenuTablePdf(filteredDaftarMenu.value, { periodLabel });
+    const unitSppg = page.props?.unitSppg || filteredDaftarMenu.value[0]?.unit_sppg || null;
+    exportDaftarMenuTablePdf(filteredDaftarMenu.value, {
+        periodLabel,
+        startDate: isFilterAllTime.value ? "" : filterStartDate.value,
+        endDate: isFilterAllTime.value ? "" : filterEndDate.value,
+        isAllTime: isFilterAllTime.value,
+        unitSppg,
+        sppgName: unitSppg?.nama || "",
+    });
 }
 
 // State dropdown aksi (Lihat, Edit, Duplikat, Hapus) per baris
@@ -1088,50 +1111,40 @@ function executeDuplicateWo() {
                 </div>
             </div>
 
-            <!-- Tombol Aksi Toolbar: Unduh Rekap & Rancang Menu -->
+            <!-- Tombol Aksi Toolbar: Export & Rancang Menu -->
             <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <!-- Dropdown Unduh Rekap -->
+                <!-- Dropdown Export -->
                 <div class="relative flex-1 sm:flex-initial text-left">
                     <button
                         type="button"
                         @click.stop="showRekapDropdown = !showRekapDropdown"
                         class="w-full sm:w-auto bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs px-3.5 py-2.5 rounded-xl shadow-2xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                        title="Unduh rekapitulasi seluruh daftar menu yang sesuai filter"
+                        title="Export daftar menu sesuai rentang filter (per tanggal)"
                     >
                         <Download class="h-3.5 w-3.5 text-emerald-600" />
-                        <span>Unduh Rekap</span>
+                        <span>Export</span>
                         <ChevronDown class="h-3 w-3 text-slate-400" />
                     </button>
 
                     <div
                         v-if="showRekapDropdown"
-                        class="origin-top-right absolute right-0 mt-1.5 w-52 rounded-xl shadow-lg bg-white ring-1 ring-black/5 divide-y divide-slate-100 z-50 text-xs py-1"
+                        class="origin-top-right absolute right-0 mt-1.5 w-48 rounded-xl shadow-lg bg-white border border-slate-200 py-1.5 z-50 text-xs"
                     >
-                        <div class="px-3 py-1.5 bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
-                            <span>Format Rekap</span>
-                            <span class="text-[9.5px] font-mono text-emerald-600 font-semibold">{{ filteredDaftarMenu.length }} Menu</span>
-                        </div>
                         <button
                             type="button"
                             @click="handleExportRekapExcel"
-                            class="w-full text-left px-3 py-2 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                            class="w-full text-left px-3.5 py-2 font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2.5 transition-colors cursor-pointer"
                         >
                             <FileSpreadsheet class="h-4 w-4 text-emerald-600 shrink-0" />
-                            <div>
-                                <div class="font-bold">Excel (.xlsx)</div>
-                                <div class="text-[10px] text-slate-500">Tabel data rekapitulasi lengkap</div>
-                            </div>
+                            <span>Export Excel</span>
                         </button>
                         <button
                             type="button"
                             @click="handleExportRekapPdf"
-                            class="w-full text-left px-3 py-2 text-slate-700 hover:bg-rose-50 hover:text-rose-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                            class="w-full text-left px-3.5 py-2 font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-800 flex items-center gap-2.5 transition-colors cursor-pointer"
                         >
                             <FileText class="h-4 w-4 text-rose-600 shrink-0" />
-                            <div>
-                                <div class="font-bold">PDF (.pdf)</div>
-                                <div class="text-[10px] text-slate-500">Dokumen rekap & lembar pengesahan</div>
-                            </div>
+                            <span>Export PDF</span>
                         </button>
                     </div>
 
@@ -1425,26 +1438,16 @@ function executeDuplicateWo() {
                                     <div class="relative shrink-0">
                                         <button
                                             type="button"
-                                            aria-label="Unduh dokumen menu (Excel, Word, PDF)"
+                                            aria-label="Export dokumen menu (Excel, PDF)"
                                             @click.stop="toggleDownloadMenu(menu, $event)"
                                             class="h-9 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1 shadow-2xs transition-colors cursor-pointer shrink-0"
                                             :class="{ 'bg-slate-200 text-slate-900 border-slate-400': openDownloadMenuId === menu.id }"
-                                            title="Unduh Dokumen (Excel, Word, PDF)"
+                                            title="Export Dokumen (Excel, PDF)"
                                         >
                                             <Download class="h-3.5 w-3.5" aria-hidden="true" />
                                             <ChevronDown class="h-3 w-3 opacity-70" aria-hidden="true" />
                                         </button>
                                     </div>
-
-                                    <button
-                                        type="button"
-                                        aria-label="Cetak menu langsung"
-                                        @click="printWorkOrder(menu)"
-                                        class="h-9 w-9 shrink-0 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
-                                        title="Cetak Menu Langsung (Print Preview)"
-                                    >
-                                        <Printer class="h-3.5 w-3.5" aria-hidden="true" />
-                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -1848,24 +1851,13 @@ function executeDuplicateWo() {
                         right: `${downloadDropdownPos.right}px`,
                     }"
                 >
-                    <div class="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                        Unduh Format:
-                    </div>
                     <button
                         type="button"
                         @click="exportWorkOrderExcel(activeMenuForDownload); closeDownloadMenu()"
                         class="w-full flex items-center gap-2.5 px-3 py-2.5 text-[11.5px] font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer text-left"
                     >
                         <FileSpreadsheet class="h-3.5 w-3.5 shrink-0" />
-                        Excel (.xlsx)
-                    </button>
-                    <button
-                        type="button"
-                        @click="exportWorkOrderWord(activeMenuForDownload); closeDownloadMenu()"
-                        class="w-full flex items-center gap-2.5 px-3 py-2.5 text-[11.5px] font-semibold text-indigo-700 hover:bg-indigo-50 transition-colors cursor-pointer text-left"
-                    >
-                        <FilePenLine class="h-3.5 w-3.5 shrink-0" />
-                        Word (.docx)
+                        Export Excel
                     </button>
                     <button
                         type="button"
@@ -1873,7 +1865,7 @@ function executeDuplicateWo() {
                         class="w-full flex items-center gap-2.5 px-3 py-2.5 text-[11.5px] font-semibold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer text-left"
                     >
                         <FileText class="h-3.5 w-3.5 shrink-0" />
-                        PDF (.pdf)
+                        Export PDF
                     </button>
                 </div>
             </template>

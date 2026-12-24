@@ -4,9 +4,10 @@ import { router } from "@inertiajs/vue3";
 import axios from "axios";
 import Badge from "@/Components/ui/Badge.vue";
 import ImageCropModal4x3 from "@/Components/Common/ImageCropModal4x3.vue";
-import { Building2, Camera, Trash2, Loader2, X, ZoomIn } from "lucide-vue-next";
+import { Building2, Camera, Trash2, Loader2, X, ZoomIn, Download } from "lucide-vue-next";
 import { formatTanggalWaktuIndo } from "@/lib/utils";
 import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
+import { exportProfilSppgPdf } from "@/Services/exportDataMasterPdfHelper";
 
 const {
     markMediaLoaded,
@@ -32,7 +33,36 @@ const props = defineProps({
         type: String,
         default: "secondary",
     },
+    pengawasGizi: {
+        type: Object,
+        default: null,
+    },
+    pengawasKeuangan: {
+        type: Object,
+        default: null,
+    },
+    kelompokList: {
+        type: Array,
+        default: () => [],
+    },
 });
+
+const isDownloadingProfile = ref(false);
+async function handleDownloadProfilPdf() {
+    if (isDownloadingProfile.value || !props.unitSppg) return;
+    isDownloadingProfile.value = true;
+    try {
+        await exportProfilSppgPdf({
+            unitSppg: props.unitSppg,
+            user: props.user,
+            pengawasGizi: props.pengawasGizi,
+            pengawasKeuangan: props.pengawasKeuangan,
+            kelompokList: props.kelompokList,
+        });
+    } finally {
+        isDownloadingProfile.value = false;
+    }
+}
 
 const fileInputRef = ref(null);
 const cropModalOpen = ref(false);
@@ -165,8 +195,20 @@ async function removeUnitPhoto() {
 
 <template>
     <div
-        class="rounded-2xl bg-gradient-to-br from-sky-50/90 via-white to-blue-50/75 border border-sky-200/80 shadow-2xs p-5 sm:p-7 text-slate-900 flex flex-col lg:flex-row-reverse lg:items-center justify-between gap-6 mb-6"
+        class="relative rounded-2xl bg-gradient-to-br from-sky-50/90 via-white to-blue-50/75 border border-sky-200/80 shadow-2xs p-5 sm:p-7 text-slate-900 flex flex-col lg:flex-row-reverse lg:items-center justify-between gap-6 mb-6"
     >
+        <button
+            v-if="unitSppg"
+            type="button"
+            @click="handleDownloadProfilPdf"
+            :disabled="isDownloadingProfile"
+            title="Download Profil Lengkap SPPG (PDF A4)"
+            aria-label="Download Profil Lengkap SPPG (PDF A4)"
+            class="absolute bottom-3.5 right-3.5 sm:bottom-5 sm:right-5 w-9 h-9 rounded-xl bg-white/80 hover:bg-white text-slate-500 hover:text-blue-700 border border-sky-200/80 shadow-2xs flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60 z-10"
+        >
+            <Loader2 v-if="isDownloadingProfile" class="h-4 w-4 animate-spin" aria-hidden="true" />
+            <Download v-else class="h-4 w-4" aria-hidden="true" />
+        </button>
         <div class="flex-1 min-w-0 space-y-4">
             <div class="space-y-1.5">
                 <div class="flex flex-wrap items-center gap-2">

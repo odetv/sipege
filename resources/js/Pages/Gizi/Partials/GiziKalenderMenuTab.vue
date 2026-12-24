@@ -32,7 +32,7 @@ import {
     FileSpreadsheet,
     Download,
 } from "lucide-vue-next";
-import { exportSiklusMenuExcel } from "@/Services/exportSiklusMenuHelper";
+import { exportSiklusMenuExcel, exportSiklusMenuPdf } from "@/Services/exportSiklusMenuHelper";
 
 const props = defineProps({
     workOrdersList: {
@@ -663,6 +663,32 @@ function handleOpenMenuInRancang(item) {
 
 // ─── Export Siklus Menu Excel State & Methods ───
 const showDownloadModal = ref(false);
+const showExportDropdown = ref(false);
+const exportFormat = ref("excel");
+const selectedMobileDateStr = ref("");
+
+const selectedMobileCell = computed(() => {
+    const days = displayedDays.value || [];
+    if (!days.length) return null;
+    if (selectedMobileDateStr.value) {
+        const found = days.find((d) => d.dateStr === selectedMobileDateStr.value);
+        if (found) return found;
+    }
+    const todayCell = days.find(
+        (d) => d.isToday && (viewMode.value === "periode" ? d.isInPeriode : d.isCurrentMonth)
+    );
+    if (todayCell) return todayCell;
+    const firstMenuCell = days.find(
+        (d) => d.hasMenu && (viewMode.value === "periode" ? d.isInPeriode : d.isCurrentMonth)
+    );
+    if (firstMenuCell) return firstMenuCell;
+    return days.find((d) => (viewMode.value === "periode" ? d.isInPeriode : d.isCurrentMonth)) || days[0];
+});
+
+function selectMobileCalendarCell(cell) {
+    if (viewMode.value === "periode" && !cell.isInPeriode) return;
+    selectedMobileDateStr.value = cell.dateStr;
+}
 const isExporting = ref(false);
 const downloadScope = ref("selected_week"); // 'selected_week', 'full_periode', 'current_month'
 const selectedWeekOption = ref(0);
@@ -671,7 +697,7 @@ const selectedWeekOption = ref(0);
 const formTtd = ref({
     kota: "",
     tanggalCetak: "",
-    jabatanKiri: "Tim / Pengawas Gizi SPPG",
+    jabatanKiri: "Pengawas Gizi",
     namaKiri: "",
     jabatanKanan: "Kepala SPPG",
     namaKanan: "",
@@ -688,7 +714,7 @@ function initTtdData() {
         month: "long",
         year: "numeric",
     });
-    formTtd.value.jabatanKiri = "Tim / Pengawas Gizi SPPG";
+    formTtd.value.jabatanKiri = "Pengawas Gizi";
     formTtd.value.namaKiri = props.pejabatSppg?.pengawas_gizi || "";
     formTtd.value.jabatanKanan = "Kepala SPPG";
     formTtd.value.namaKanan =
@@ -729,7 +755,9 @@ const availableWeeksInPeriode = computed(() => {
     }));
 });
 
-function openDownloadModal() {
+function openDownloadModal(format = "excel") {
+    showExportDropdown.value = false;
+    exportFormat.value = format === "pdf" ? "pdf" : "excel";
     initTtdData();
     const foundIdx = availableWeeksInPeriode.value.findIndex((w) => w.menuCount > 0);
     if (foundIdx !== -1) {
@@ -793,7 +821,7 @@ async function handleDownloadExcel() {
             return;
         }
 
-        const ok = await exportSiklusMenuExcel({
+        const payload = {
             unitSppg: props.unitSppg,
             periode: currentPeriode.value,
             workOrdersList: props.workOrdersList,
@@ -807,12 +835,20 @@ async function handleDownloadExcel() {
                 jabatan_kanan: formTtd.value.jabatanKanan,
                 nama_kanan: formTtd.value.namaKanan,
             },
-        });
+        };
+
+        const ok =
+            exportFormat.value === "pdf"
+                ? await exportSiklusMenuPdf(payload)
+                : await exportSiklusMenuExcel(payload);
 
         if (ok === false) return;
         showDownloadModal.value = false;
     } catch (err) {
-        toast.error("Gagal membuat file Excel: " + (err?.message || "kesalahan sistem"));
+        toast.error(
+            `Gagal membuat file ${exportFormat.value === "pdf" ? "PDF" : "Excel"}: ` +
+                (err?.message || "kesalahan sistem")
+        );
     } finally {
         isExporting.value = false;
     }
@@ -876,32 +912,63 @@ async function handleDownloadExcel() {
                         <!-- Summary Badges -->
                         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <span
-                                class="w-full sm:w-auto justify-center px-3 py-1.5 text-xs font-bold rounded-xl bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs flex items-center gap-1.5"
+                                class="w-full sm:w-auto justify-center h-[38px] px-3.5 text-xs font-bold rounded-xl bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs flex items-center gap-1.5 whitespace-nowrap"
                             >
-                                <Utensils class="h-3.5 w-3.5 text-blue-600" />
+                                <Utensils class="h-3.5 w-3.5 text-blue-600 shrink-0" />
                                 <span>{{ displayedStats.totalMenus }} Menu Terjadwal</span>
                             </span>
                             <span
                                 v-if="displayedStats.totalPorsi > 0"
-                                class="px-3 py-1.5 text-xs font-bold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs flex items-center gap-1.5"
+                                class="h-[38px] px-3.5 text-xs font-bold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs flex items-center gap-1.5 whitespace-nowrap"
                             >
-                                <Users class="h-3.5 w-3.5 text-emerald-600" />
+                                <Users class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                                 <span>
                                     {{ displayedStats.totalPorsi.toLocaleString("id-ID") }} Porsi
                                 </span>
                             </span>
                         </div>
 
-                        <!-- Tombol Download Siklus Menu -->
-                        <button
-                            type="button"
-                            @click="openDownloadModal"
-                            class="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
-                            title="Download Jadwal Siklus Menu Format Excel"
-                        >
-                            <FileSpreadsheet class="h-4 w-4" />
-                            <span>Download Siklus Menu (Excel)</span>
-                        </button>
+                        <!-- Dropdown Export Siklus Menu -->
+                        <div class="relative w-full sm:w-auto text-left">
+                            <button
+                                type="button"
+                                @click.stop="showExportDropdown = !showExportDropdown"
+                                class="w-full sm:w-auto h-[38px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                                title="Export Jadwal Siklus Menu (Excel / PDF)"
+                            >
+                                <Download class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                                <span>Export</span>
+                                <ChevronDown class="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                            </button>
+
+                            <div
+                                v-if="showExportDropdown"
+                                class="origin-top-right absolute right-0 mt-1.5 w-48 rounded-xl shadow-lg bg-white border border-slate-200 py-1.5 z-50 text-xs"
+                            >
+                                <button
+                                    type="button"
+                                    @click="openDownloadModal('excel')"
+                                    class="w-full text-left px-3.5 py-2 font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                >
+                                    <FileSpreadsheet class="h-4 w-4 text-emerald-600 shrink-0" />
+                                    <span>Export Excel</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="openDownloadModal('pdf')"
+                                    class="w-full text-left px-3.5 py-2 font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                >
+                                    <FileText class="h-4 w-4 text-rose-600 shrink-0" />
+                                    <span>Export PDF</span>
+                                </button>
+                            </div>
+
+                            <div
+                                v-if="showExportDropdown"
+                                class="fixed inset-0 z-40"
+                                @click="showExportDropdown = false"
+                            ></div>
+                        </div>
                     </div>
                 </div>
             </CardHeader>
@@ -943,11 +1010,13 @@ async function handleDownloadExcel() {
                                         Terbaru
                                     </span>
                                 </div>
-                                <p class="text-xs sm:text-sm text-slate-500 font-medium flex items-center gap-1.5 mt-0.5">
-                                    <Calendar class="h-3.5 w-3.5 text-slate-400" />
-                                    <span>{{ formatPeriodeRange(currentPeriode?.tanggal_mulai, currentPeriode?.tanggal_selesai) }}</span>
+                                <p class="text-xs sm:text-sm text-slate-500 font-medium flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1">
+                                    <span class="inline-flex items-center gap-1 whitespace-nowrap">
+                                        <Calendar class="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                        <span>{{ formatPeriodeRange(currentPeriode?.tanggal_mulai, currentPeriode?.tanggal_selesai) }}</span>
+                                    </span>
                                     <span class="text-slate-300">•</span>
-                                    <span class="text-primary font-bold">{{ currentPeriodeStats.totalHari }} Hari ({{ Math.round(currentPeriodeStats.totalHari / 7) }} Minggu)</span>
+                                    <span class="text-primary font-bold whitespace-nowrap">{{ currentPeriodeStats.totalHari }} Hari ({{ Math.round(currentPeriodeStats.totalHari / 7) }} Minggu)</span>
                                 </p>
                             </div>
                         </div>
@@ -1072,33 +1141,155 @@ async function handleDownloadExcel() {
 
                 <!-- Petunjuk Legend Visual -->
                 <div
-                    class="flex items-center gap-4 text-xs text-slate-500 flex-wrap pt-1"
+                    class="flex items-center gap-x-3 gap-y-1.5 text-[11px] sm:text-xs text-slate-500 flex-wrap pt-1"
                 >
                     <div class="flex items-center gap-1.5">
                         <span
-                            class="h-3 w-3 rounded-md bg-white border-2 border-primary shadow-2xs"
+                            class="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0"
                         ></span>
                         <span class="font-medium"
-                            >Ada Jadwal Menu (Klik untuk Review)</span
+                            >Ada Jadwal Menu</span
                         >
                     </div>
                     <div class="flex items-center gap-1.5">
                         <span
-                            class="h-3 w-3 rounded-md border border-slate-300 bg-[repeating-linear-gradient(45deg,#f8fafc,#f8fafc_3px,#e2e8f0_3px,#e2e8f0_6px)]"
+                            class="h-2.5 w-2.5 rounded-md border border-slate-300 bg-slate-100 shrink-0"
                         ></span>
-                        <span class="font-medium">Belum Ada Menu (Klik untuk Buat Menu)</span>
+                        <span class="font-medium">Belum Ada Menu</span>
                     </div>
                     <div class="flex items-center gap-1.5">
                         <span
-                            class="h-3 w-3 rounded-md bg-blue-100 border border-blue-400"
+                            class="h-2.5 w-2.5 rounded-md bg-blue-100 border border-blue-500 shrink-0"
                         ></span>
                         <span class="font-medium">Hari Ini</span>
                     </div>
                 </div>
 
-                <!-- Grid Kalender (7 Kolom: Senin - Minggu) -->
+                <!-- ─── KALENDER MINI COMPACT (TAMPILAN HP / LAYAR KECIL) ─── -->
+                <div class="md:hidden space-y-3">
+                    <div class="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-2xs p-2.5">
+                        <div class="grid grid-cols-7 text-center pb-1.5 border-b border-slate-100">
+                            <div
+                                v-for="(dayName, dIdx) in DAY_NAMES"
+                                :key="dIdx"
+                                :class="[
+                                    'text-[11px] font-bold py-1',
+                                    dIdx >= 5 ? 'text-rose-600' : 'text-slate-600',
+                                ]"
+                            >
+                                {{ dayName.substring(0, 3) }}
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-7 gap-1 pt-2">
+                            <button
+                                v-for="(cell, cIdx) in displayedDays"
+                                :key="`mob-${cIdx}`"
+                                type="button"
+                                @click="selectMobileCalendarCell(cell)"
+                                :disabled="viewMode === 'periode' && !cell.isInPeriode"
+                                :class="[
+                                    'h-10 rounded-xl flex flex-col items-center justify-center text-xs transition-all relative',
+                                    viewMode === 'periode' && !cell.isInPeriode
+                                        ? 'opacity-25 text-slate-300 cursor-default'
+                                        : selectedMobileCell?.dateStr === cell.dateStr
+                                          ? 'bg-slate-900 text-white font-black shadow-xs'
+                                          : cell.isToday
+                                            ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-500 font-black'
+                                            : cell.hasMenu
+                                              ? 'bg-emerald-50/90 text-emerald-900 ring-1 ring-emerald-300/80 font-bold'
+                                              : viewMode === 'bulanan' && !cell.isCurrentMonth
+                                                ? 'text-slate-300 font-normal'
+                                                : 'text-slate-700 hover:bg-slate-100 font-medium',
+                                ]"
+                            >
+                                <span class="leading-none">{{ cell.dayNumber }}</span>
+                                <span
+                                    v-if="cell.hasMenu && !(viewMode === 'periode' && !cell.isInPeriode)"
+                                    :class="[
+                                        'mt-1 w-1.5 h-1.5 rounded-full',
+                                        selectedMobileCell?.dateStr === cell.dateStr
+                                            ? 'bg-emerald-400'
+                                            : 'bg-emerald-500',
+                                    ]"
+                                ></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Detail Tanggal Terpilih di HP -->
+                    <div
+                        v-if="selectedMobileCell"
+                        class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2.5"
+                    >
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-extrabold text-slate-900">
+                                    {{ DAY_NAMES[(selectedMobileCell.date.getDay() + 6) % 7] }}, {{ selectedMobileCell.dayNumber }} {{ selectedMobileCell.monthName }} {{ selectedMobileCell.year }}
+                                </span>
+                                <span
+                                    v-if="selectedMobileCell.isToday"
+                                    class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold"
+                                >
+                                    Hari Ini
+                                </span>
+                            </div>
+                            <span
+                                v-if="selectedMobileCell.hasMenu"
+                                class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold"
+                            >
+                                Siklus {{ selectedMobileCell.menus[0]?.siklusKe }} • {{ selectedMobileCell.menus[0]?.status }}
+                            </span>
+                            <span
+                                v-else
+                                class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold"
+                            >
+                                Kosong
+                            </span>
+                        </div>
+
+                        <template v-if="selectedMobileCell.hasMenu">
+                            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                                <p class="text-xs font-bold text-slate-900">
+                                    {{ selectedMobileCell.menus[0]?.namaMenu }}
+                                </p>
+                                <div class="flex items-center gap-3 text-[11px] text-slate-600">
+                                    <span class="font-semibold text-amber-700">
+                                        {{ Math.round(selectedMobileCell.menus[0]?.kaloriPK || selectedMobileCell.menus[0]?.kaloriPB || 0) }} kkal
+                                    </span>
+                                    <span v-if="selectedMobileCell.menus[0]?.subMenus?.length">
+                                        {{ selectedMobileCell.menus[0].subMenus.length }} Sub Menu
+                                    </span>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="handleCellClick(selectedMobileCell)"
+                                class="w-full py-2 px-3 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                                <Eye class="h-3.5 w-3.5" />
+                                <span>Lihat Detail &amp; Review Menu</span>
+                            </button>
+                        </template>
+                        <template v-else>
+                            <p class="text-xs text-slate-500">
+                                Belum ada jadwal menu yang tercatat pada tanggal ini.
+                            </p>
+                            <button
+                                type="button"
+                                @click="handleCellClick(selectedMobileCell)"
+                                class="w-full py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                                <Plus class="h-3.5 w-3.5" />
+                                <span>Buat Menu Tanggal Ini</span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Grid Kalender (7 Kolom: Senin - Minggu) — Tablet & Desktop -->
                 <div
-                    class="border border-slate-200 rounded-2xl overflow-x-auto shadow-2xs bg-slate-100/60"
+                    class="hidden md:block border border-slate-200 rounded-2xl overflow-x-auto shadow-2xs bg-slate-100/60"
                 >
                     <div class="min-w-[960px]">
                     <!-- Header Hari -->
@@ -1639,7 +1830,7 @@ async function handleDownloadExcel() {
         <Modal
             :show="showDownloadModal"
             @close="showDownloadModal = false"
-            maxWidth="md"
+            maxWidth="lg"
         >
             <div
                 class="bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 text-slate-800 flex flex-col max-h-[90dvh]"
@@ -1658,7 +1849,7 @@ async function handleDownloadExcel() {
                             <h3
                                 class="text-base font-black text-slate-900 leading-tight"
                             >
-                                Download Siklus Menu (Excel)
+                                {{ exportFormat === "pdf" ? "Export Siklus Menu (PDF)" : "Export Siklus Menu (Excel)" }}
                             </h3>
                             <p class="text-xs text-slate-500 mt-0.5">
                                 Format tabel rotasi menu sesuai standar BGN & SPPG
@@ -1676,26 +1867,6 @@ async function handleDownloadExcel() {
                 </div>
 
                 <div class="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
-                    <div
-                        class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1"
-                    >
-                        <div
-                            class="font-bold flex items-center gap-1.5 text-xs"
-                        >
-                            <FileSpreadsheet class="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                            <span>Kop Resmi & Format Standar Excel (.xlsx)</span>
-                        </div>
-                        <p
-                            class="text-[11.5px] leading-relaxed text-emerald-800/90"
-                        >
-                            File Excel dilengkapi Kop Surat resmi Unit SPPG (Logo
-                            BGN & Logo Yayasan), nama instansi, baris Nama Menu,
-                            kategori Karbohidrat, Protein Hewani, Protein
-                            Nabati, Serat / Sayur, Buah, Susu, Alergi Nasi, dan
-                            Alergi Ayam/Telur/Ikan Pindang.
-                        </p>
-                    </div>
-
                     <!-- Pilihan Rentang Download -->
                     <div class="space-y-2">
                         <label class="font-bold text-slate-700 block text-xs">
@@ -1723,7 +1894,7 @@ async function handleDownloadExcel() {
                                     v-model="downloadScope"
                                     class="mt-0.5 text-primary focus:ring-primary"
                                 />
-                                <div class="flex-1 space-y-1.5">
+                                <div class="flex-1 min-w-0 space-y-1.5">
                                     <div
                                         class="font-bold text-slate-900 text-xs"
                                     >
@@ -1737,7 +1908,7 @@ async function handleDownloadExcel() {
                                         v-if="downloadScope === 'selected_week'"
                                         v-model="selectedWeekOption"
                                         @click.stop
-                                        class="w-full mt-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-800"
+                                        class="w-full mt-1.5 pl-3 pr-8 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary text-slate-800 truncate"
                                     >
                                         <option
                                             v-for="wk in availableWeeksInPeriode"
@@ -1825,125 +1996,6 @@ async function handleDownloadExcel() {
                             </label>
                         </div>
                     </div>
-
-                    <!-- Pengaturan Tanda Tangan Dokumen (Dinamis) -->
-                    <div class="pt-3 border-t border-slate-200/80 space-y-3">
-                        <div class="flex items-center justify-between">
-                            <span
-                                class="font-bold text-slate-800 text-xs flex items-center gap-1.5"
-                            >
-                                <Users class="h-3.5 w-3.5 text-primary" />
-                                <span
-                                    >Pejabat Penandatangan Dokumen
-                                    (Dinamis)</span
-                                >
-                            </span>
-                            <span class="text-[11px] text-slate-400 font-medium"
-                                >Otomatis dari Sistem SPPG</span
-                            >
-                        </div>
-
-                        <!-- Kota & Tanggal Cetak -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div>
-                                <label
-                                    class="text-[11px] font-semibold text-slate-600 block mb-1"
-                                >
-                                    Kota Dokumen:
-                                </label>
-                                <input
-                                    v-model="formTtd.kota"
-                                    type="text"
-                                    class="w-full text-xs font-medium rounded-lg border border-slate-200 bg-white py-1.5 px-2.5 focus:ring-1 focus:ring-primary focus:border-primary text-slate-800"
-                                    placeholder="Contoh: Kota / Kabupaten Unit"
-                                />
-                            </div>
-                            <div>
-                                <label
-                                    class="text-[11px] font-semibold text-slate-600 block mb-1"
-                                >
-                                    Tanggal Cetak:
-                                </label>
-                                <input
-                                    v-model="formTtd.tanggalCetak"
-                                    type="text"
-                                    class="w-full text-xs font-medium rounded-lg border border-slate-200 bg-white py-1.5 px-2.5 focus:ring-1 focus:ring-primary focus:border-primary text-slate-800"
-                                    placeholder="Contoh: 22 November 2026"
-                                />
-                            </div>
-                        </div>
-
-                        <!-- 2 Kolom: Kiri (Pengawas/Tim Gizi) & Kanan (Kepala SPPG) -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <!-- Kiri: Tim Gizi -->
-                            <div
-                                class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
-                            >
-                                <span
-                                    class="font-bold text-slate-700 block text-[11px]"
-                                >
-                                    Sisi Kiri (Tim / Ahli Gizi):
-                                </span>
-                                <div>
-                                    <label
-                                        class="text-[10px] text-slate-500 block mb-0.5"
-                                        >Jabatan:</label
-                                    >
-                                    <input
-                                        v-model="formTtd.jabatanKiri"
-                                        type="text"
-                                        class="w-full text-xs font-semibold rounded-lg border border-slate-200 bg-white py-1 px-2 focus:ring-1 focus:ring-primary"
-                                    />
-                                </div>
-                                <div>
-                                    <label
-                                        class="text-[10px] text-slate-500 block mb-0.5"
-                                        >Nama Lengkap:</label
-                                    >
-                                    <input
-                                        v-model="formTtd.namaKiri"
-                                        type="text"
-                                        class="w-full text-xs font-bold rounded-lg border border-slate-200 bg-white py-1 px-2 focus:ring-1 focus:ring-primary text-slate-900"
-                                        placeholder="Nama Pengawas/Ahli Gizi"
-                                    />
-                                </div>
-                            </div>
-
-                            <!-- Kanan: Kepala SPPG -->
-                            <div
-                                class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
-                            >
-                                <span
-                                    class="font-bold text-slate-700 block text-[11px]"
-                                >
-                                    Sisi Kanan (Kepala SPPG):
-                                </span>
-                                <div>
-                                    <label
-                                        class="text-[10px] text-slate-500 block mb-0.5"
-                                        >Jabatan:</label
-                                    >
-                                    <input
-                                        v-model="formTtd.jabatanKanan"
-                                        type="text"
-                                        class="w-full text-xs font-semibold rounded-lg border border-slate-200 bg-white py-1 px-2 focus:ring-1 focus:ring-primary"
-                                    />
-                                </div>
-                                <div>
-                                    <label
-                                        class="text-[10px] text-slate-500 block mb-0.5"
-                                        >Nama Lengkap:</label
-                                    >
-                                    <input
-                                        v-model="formTtd.namaKanan"
-                                        type="text"
-                                        class="w-full text-xs font-bold rounded-lg border border-slate-200 bg-white py-1 px-2 focus:ring-1 focus:ring-primary text-slate-900"
-                                        placeholder="Nama Kepala SPPG"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
                 </div>
 
                 <!-- Footer -->
@@ -1961,13 +2013,23 @@ async function handleDownloadExcel() {
                         type="button"
                         @click="handleDownloadExcel"
                         :disabled="isExporting"
-                        class="w-full sm:w-auto px-5 py-2.5 sm:py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        :class="[
+                            'w-full sm:w-auto px-5 py-2.5 sm:py-2 text-xs font-black text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50',
+                            exportFormat === 'pdf'
+                                ? 'bg-rose-600 hover:bg-rose-700'
+                                : 'bg-emerald-600 hover:bg-emerald-700',
+                        ]"
                     >
-                        <FileSpreadsheet class="h-4 w-4" />
+                        <FileText v-if="exportFormat === 'pdf'" class="h-4 w-4" />
+                        <FileSpreadsheet v-else class="h-4 w-4" />
                         <span>{{
                             isExporting
-                                ? "Membuat Excel..."
-                                : "Download Excel (.xlsx)"
+                                ? exportFormat === "pdf"
+                                    ? "Membuat PDF..."
+                                    : "Membuat Excel..."
+                                : exportFormat === "pdf"
+                                ? "Export PDF (.pdf)"
+                                : "Export Excel (.xlsx)"
                         }}</span>
                     </button>
                 </div>

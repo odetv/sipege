@@ -1,5 +1,5 @@
 <script setup>
-import { Building2, User, Map } from "lucide-vue-next";
+import { Building2, User, Map, Landmark, Handshake } from "lucide-vue-next";
 import { usePermissions } from "@/Services/permissions";
 
 const { can } = usePermissions();
@@ -8,6 +8,10 @@ defineProps({
     activeTab: {
         type: String,
         required: true,
+    },
+    isPerseorangan: {
+        type: Boolean,
+        default: false,
     },
 });
 
@@ -40,6 +44,40 @@ function selectTab(tab) {
         >
             <Building2 class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Data Unit SPPG</span>
+        </button>
+
+        <button
+            v-if="can('dashboard', 'tab_yayasan') && !isPerseorangan"
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'yayasan'"
+            @click="selectTab('yayasan')"
+            :class="[
+                'px-3.5 py-2.5 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
+                activeTab === 'yayasan'
+                    ? 'bg-white text-blue-700 border border-slate-300'
+                    : 'text-slate-700 hover:text-slate-900 hover:bg-white/70',
+            ]"
+        >
+            <Landmark class="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Data Yayasan</span>
+        </button>
+
+        <button
+            v-if="can('dashboard', 'tab_mitra')"
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'mitra'"
+            @click="selectTab('mitra')"
+            :class="[
+                'px-3.5 py-2.5 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-start text-left gap-2 shrink-0 whitespace-nowrap',
+                activeTab === 'mitra'
+                    ? 'bg-white text-blue-700 border border-slate-300'
+                    : 'text-slate-700 hover:text-slate-900 hover:bg-white/70',
+            ]"
+        >
+            <Handshake class="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Data Mitra</span>
         </button>
 
         <button

@@ -209,6 +209,16 @@ class PenerimaanController extends Controller
             ? route('penerimaan.public-form', ['token' => $unitSppg->token_penerimaan])
             : null;
 
+        $recordedDates = Penerimaan::query()
+            ->when(!$user?->isSuperAdmin() || $unitId, fn ($q) => $q->where('unit_sppg_id', $unitId ?: -1))
+            ->selectRaw('DATE(tanggal_terima) as tgl')
+            ->distinct()
+            ->orderBy('tgl')
+            ->pluck('tgl')
+            ->filter()
+            ->map(fn ($d) => Carbon::parse($d)->format('Y-m-d'))
+            ->values();
+
         return Inertia::render('Penerimaan/Index', [
             'unitSppg' => $unitSppg,
             'tokenPenerimaan' => $unitSppg?->token_penerimaan,
@@ -216,6 +226,7 @@ class PenerimaanController extends Controller
             'periodeList' => $periodeList,
             'activePeriode' => $activePeriode,
             'todayDate' => $todayStr,
+            'recordedDates' => $recordedDates,
             'filters' => [
                 'tanggal_mulai' => $startDate ?? '',
                 'tanggal_selesai' => $endDate ?? '',

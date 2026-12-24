@@ -250,16 +250,16 @@ export async function compressPdfToMaxBytes(
     const stem = (file.name || "dokumen").replace(/\.pdf$/i, "");
 
     const presets = [
-        { scale: 1.45, quality: 0.76, grayscale: false },
-        { scale: 1.2, quality: 0.64, grayscale: false },
-        { scale: 1.0, quality: 0.52, grayscale: false },
-        { scale: 0.85, quality: 0.42, grayscale: false },
-        { scale: 0.72, quality: 0.32, grayscale: false },
-        { scale: 0.6, quality: 0.24, grayscale: false },
-        { scale: 0.48, quality: 0.22, grayscale: true },
-        { scale: 0.36, quality: 0.18, grayscale: true },
-        { scale: 0.26, quality: 0.14, grayscale: true },
-        { scale: 0.18, quality: 0.1, grayscale: true },
+        { scale: 1.5, quality: 0.78, grayscale: false },
+        { scale: 1.35, quality: 0.62, grayscale: false },
+        { scale: 1.25, quality: 0.48, grayscale: true },
+        { scale: 1.15, quality: 0.38, grayscale: true },
+        { scale: 1.05, quality: 0.3, grayscale: true },
+        { scale: 0.95, quality: 0.25, grayscale: true },
+        { scale: 0.8, quality: 0.22, grayscale: true },
+        { scale: 0.65, quality: 0.18, grayscale: true },
+        { scale: 0.48, quality: 0.15, grayscale: true },
+        { scale: 0.32, quality: 0.12, grayscale: true },
     ];
 
     // Untuk dokumen > 4 halaman, ukur dulu rata-rata byte per halaman pada maksimal 3 halaman sampel

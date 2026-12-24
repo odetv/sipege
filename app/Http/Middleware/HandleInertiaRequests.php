@@ -270,6 +270,13 @@ class HandleInertiaRequests extends Middleware
             'supplierWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_supplier_warn_{$unitId}", 300, fn () => $this->getSupplierWarning($unitId))
                 : null,
+            'yayasanMitraWarning' => fn () => (!$skipUnitContext && $user && $unitSppg)
+                ? [
+                    'missing_yayasan' => $unitSppg->missingYayasanFields(),
+                    'missing_mitra' => $unitSppg->missingMitraFields(),
+                    'has_warning' => count($unitSppg->missingYayasanFields()) > 0 || count($unitSppg->missingMitraFields()) > 0,
+                ]
+                : null,
             'persuratanWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_persuratan_warn_{$unitId}", 180, fn () => $this->getPersuratanWarning($unitId))
                 : null,
@@ -361,23 +368,31 @@ class HandleInertiaRequests extends Middleware
                     'nama_bank',
                     'nomor_rekening',
                     'nama_pemilik_rekening',
+                    'pks_file_uuid',
                 ]);
 
             $totalCount = $suppliers->count();
             $incompleteNames = [];
+            $missingPksNames = [];
             foreach ($suppliers as $supplier) {
                 if (count(\App\Models\Supplier::missingRequiredFieldsFor($supplier)) > 0) {
                     $incompleteNames[] = trim((string) ($supplier->nama_usaha ?: ('Supplier #' . $supplier->id)));
                 }
+                if (trim((string) ($supplier->pks_file_uuid ?? '')) === '') {
+                    $missingPksNames[] = trim((string) ($supplier->nama_usaha ?: ('Supplier #' . $supplier->id)));
+                }
             }
             $incompleteCount = count($incompleteNames);
+            $missingPksCount = count($missingPksNames);
 
             return [
-                'has_warning' => ($totalCount === 0 || $incompleteCount > 0),
+                'has_warning' => ($totalCount === 0 || $incompleteCount > 0 || $missingPksCount > 0),
                 'is_empty' => ($totalCount === 0),
                 'total_count' => $totalCount,
                 'incomplete_count' => $incompleteCount,
                 'incomplete_names' => array_slice($incompleteNames, 0, 5),
+                'missing_pks_count' => $missingPksCount,
+                'missing_pks_names' => array_slice($missingPksNames, 0, 5),
             ];
         } catch (\Throwable) {
             return null;

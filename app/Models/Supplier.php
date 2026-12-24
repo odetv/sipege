@@ -21,6 +21,7 @@ class Supplier extends Model
     protected $casts = [
         'is_aktif' => 'boolean',
         'komoditas' => 'array',
+        'pks_uploaded_at' => 'datetime',
     ];
 
     /**
@@ -30,7 +31,9 @@ class Supplier extends Model
      */
     public const REQUIRED_FIELD_LABELS = [
         'jenis_supplier' => 'Jenis Supplier',
+        'jenis_usaha' => 'Jenis Usaha',
         'nama_usaha' => 'Nama Usaha',
+        'nik_pemilik' => 'NIK Pemilik',
         'nib' => 'NIB',
         'nib_file_uuid' => 'File PDF NIB',
         'nama_sesuai_nib' => 'Nama Sesuai NIB',
@@ -39,6 +42,7 @@ class Supplier extends Model
         'nama_bank' => 'Bank Rekening',
         'nomor_rekening' => 'Nomor Rekening',
         'nama_pemilik_rekening' => 'Nama Pemilik Rekening',
+        'pks_file_uuid' => 'File PDF PKS Tertandatangan',
     ];
 
     /**

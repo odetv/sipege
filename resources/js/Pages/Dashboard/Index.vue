@@ -16,6 +16,8 @@ import DashboardHeroBanner from "@/Pages/Dashboard/Partials/DashboardHeroBanner.
 import DashboardKeuanganSummaryBar from "@/Pages/Dashboard/Partials/DashboardKeuanganSummaryBar.vue";
 import DashboardNavTabs from "@/Pages/Dashboard/Partials/DashboardNavTabs.vue";
 import DashboardUnitTab from "@/Pages/Dashboard/Partials/DashboardUnitTab.vue";
+import DashboardYayasanTab from "@/Pages/Dashboard/Partials/DashboardYayasanTab.vue";
+import DashboardMitraTab from "@/Pages/Dashboard/Partials/DashboardMitraTab.vue";
 import DashboardProfileTab from "@/Pages/Dashboard/Partials/DashboardProfileTab.vue";
 import DashboardPengawasTab from "@/Pages/Dashboard/Partials/DashboardPengawasTab.vue";
 import DashboardMapTab from "@/Pages/Dashboard/Partials/DashboardMapTab.vue";
@@ -64,6 +66,8 @@ const { can, firstAllowedTab } = usePermissions();
 const isSuperAdmin = computed(() => Boolean(page.props.auth?.isSuperAdmin));
 const dashboardTabConfigs = [
     { action: "tab_overview", tab: "overview" },
+    { action: "tab_yayasan", tab: "yayasan" },
+    { action: "tab_mitra", tab: "mitra" },
     { action: "tab_profile", tab: "profile" },
     { action: "tab_pengawas_gizi", tab: "pengawas_gizi" },
     { action: "tab_pengawas_keuangan", tab: "pengawas_keuangan" },
@@ -761,6 +765,9 @@ function switchTab(tab) {
             :unit-sppg="unitSppg"
             :full-name="fullName"
             :status-variant="statusVariant"
+            :pengawas-gizi="pengawasGizi"
+            :pengawas-keuangan="pengawasKeuangan"
+            :kelompok-list="kelompokList"
         />
 
         <Deferred :data="['kelompokList', 'pengawasGizi', 'pengawasKeuangan', 'keuanganSummary']">
@@ -775,11 +782,22 @@ function switchTab(tab) {
 
         <DashboardNavTabs
             v-model:activeTab="activeTab"
+            :is-perseorangan="unitSppg?.jenis_legalitas === 'Perseorangan'"
             @tab-change="switchTab"
         />
 
         <DashboardUnitTab
             v-show="activeTab === 'overview' && can('dashboard', 'tab_overview')"
+            :unit-sppg="unitSppg"
+        />
+
+        <DashboardYayasanTab
+            v-show="activeTab === 'yayasan' && can('dashboard', 'tab_yayasan') && unitSppg?.jenis_legalitas !== 'Perseorangan'"
+            :unit-sppg="unitSppg"
+        />
+
+        <DashboardMitraTab
+            v-show="activeTab === 'mitra' && can('dashboard', 'tab_mitra')"
             :unit-sppg="unitSppg"
         />
 

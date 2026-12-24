@@ -51,6 +51,8 @@ import {
     Camera,
 } from 'lucide-vue-next';
 import { exportKeamananPdf } from '@/Services/exportKeamananPdfHelper';
+import PeriodDateFilterBar from '@/Components/PeriodDateFilterBar.vue';
+import SimplePagination from '@/Components/SimplePagination.vue';
 import KeamananMapModal from './Partials/KeamananMapModal.vue';
 import KeamananPrintModal from './Partials/KeamananPrintModal.vue';
 import KeamananIzinModal from './Partials/KeamananIzinModal.vue';
@@ -140,6 +142,14 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    todayDate: {
+        type: String,
+        default: '',
+    },
+    recordedDates: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const {
@@ -166,9 +176,29 @@ const activeTab = ref(
     ),
 );
 
-// Filter & Pilihan Tanggal
+// Filter & Pilihan Tanggal (Sinkron PeriodDateFilterBar)
 const filterTanggal = ref(props.selectedTanggal);
 const filterShift = ref(props.selectedShift);
+const activeTanggalMulai = ref(props.filters?.tanggal_mulai || props.todayDate || props.selectedTanggal || '');
+const activeTanggalSelesai = ref(props.filters?.tanggal_selesai || props.todayDate || props.selectedTanggal || '');
+const activeMode = ref(props.filters?.mode || 'hari_ini');
+const activePeriodeId = ref(props.filters?.periode_id ? String(props.filters.periode_id) : '');
+const isFilterAllTime = ref(Boolean(props.filters?.is_all_time || props.filters?.isAllTime));
+
+watch(
+    () => props.filters,
+    (f) => {
+        if (!f) return;
+        activeTanggalMulai.value = f.tanggal_mulai || '';
+        activeTanggalSelesai.value = f.tanggal_selesai || '';
+        activeMode.value = f.mode || 'hari_ini';
+        activePeriodeId.value = f.periode_id ? String(f.periode_id) : '';
+        isFilterAllTime.value = Boolean(f.is_all_time || f.isAllTime);
+        if (f.tanggal) filterTanggal.value = f.tanggal;
+        if (f.shift) filterShift.value = f.shift;
+    },
+    { deep: true },
+);
 
 // 24 Interval Jam Patroli Siklus 24 Jam (06.00 WITA Hari Pertama s/d 06.00 WITA Hari Berikutnya)
 const FIXED_24_INTERVALS = [
@@ -859,13 +889,52 @@ function deleteIzin(id) {
 }
 
 // Perubahan Filter Tanggal / Shift
+function buildFilterParams(extra = {}) {
+    const params = {
+        mode: activeMode.value,
+        periode_id: activePeriodeId.value,
+        shift: filterShift.value,
+        ...extra,
+    };
+    if (isFilterAllTime.value) {
+        params.is_all_time = 1;
+    } else {
+        if (activeTanggalMulai.value) params.tanggal_mulai = activeTanggalMulai.value;
+        if (activeTanggalSelesai.value) params.tanggal_selesai = activeTanggalSelesai.value;
+    }
+    if (filterTanggal.value) {
+        params.tanggal = filterTanggal.value;
+    }
+    return params;
+}
+
+function handleDateFilterChange(payload) {
+    if (!payload) return;
+    activeTanggalMulai.value = payload.start || '';
+    activeTanggalSelesai.value = payload.end || '';
+    activeMode.value = payload.mode || 'hari_ini';
+    activePeriodeId.value = payload.periodeId || '';
+    isFilterAllTime.value = Boolean(payload.isAllTime);
+    if (!payload.isAllTime && payload.start) {
+        filterTanggal.value = payload.start;
+    }
+    router.get(route('keamanan.index'), buildFilterParams(), {
+        preserveState: false,
+        preserveScroll: true,
+    });
+}
+
 function onFilterChange() {
+    activeMode.value = 'rentang';
+    activeTanggalMulai.value = filterTanggal.value;
+    activeTanggalSelesai.value = filterTanggal.value;
+    isFilterAllTime.value = false;
     router.get(
         route('keamanan.index'),
-        {
+        buildFilterParams({
             tanggal: filterTanggal.value,
             shift: filterShift.value,
-        },
+        }),
         { preserveState: false, preserveScroll: true }
     );
 }
@@ -1118,6 +1187,38 @@ const kembaliJagasHariIni = computed(() => {
     });
 });
 
+// ─── PAGINATION SEMUA TAB LAPORAN ──────────────────────────────────────────
+const REPORT_PER_PAGE = 10;
+const pageJurnal = ref(1);
+const pageSerahTerima = ref(1);
+const pageIzin = ref(1);
+const pageKembaliJaga = ref(1);
+
+function slicePaged(items, page) {
+    const arr = Array.isArray(items) ? items : [];
+    const totalPages = Math.max(1, Math.ceil(arr.length / REPORT_PER_PAGE));
+    const safePage = Math.min(Math.max(1, page || 1), totalPages);
+    const offset = (safePage - 1) * REPORT_PER_PAGE;
+    return {
+        items: arr.slice(offset, offset + REPORT_PER_PAGE),
+        offset,
+        total: arr.length,
+    };
+}
+
+const paginatedJurnal = computed(() => slicePaged(form.value.details, pageJurnal.value));
+const paginatedSerahTerima = computed(() => slicePaged(props.serahTerimasHariIni, pageSerahTerima.value));
+const paginatedKeluarJaga = computed(() => slicePaged(keluarJagasHariIni.value, pageIzin.value));
+const paginatedKembaliJaga = computed(() => slicePaged(kembaliJagasHariIni.value, pageKembaliJaga.value));
+
+function goToRiwayatPage(page) {
+    router.get(
+        route('keamanan.index'),
+        buildFilterParams({ page }),
+        { preserveState: true, preserveScroll: true }
+    );
+}
+
 function getDistanceFromSppg(lat, lng) {
     if (!lat || !lng) return null;
     const sppgLat = props.unitSppg?.latitude ? Number(props.unitSppg.latitude) : null;
@@ -1300,13 +1401,13 @@ onBeforeUnmount(() => {
                             type="button"
                             @click.stop="showDownloadDropdown = !showDownloadDropdown"
                             :disabled="isDownloadingPdf"
-                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-                            title="Pilih opsi Download Laporan Mutasi Keamanan (PDF)"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                            title="Export Laporan Mutasi Keamanan (PDF)"
                         >
-                            <Download class="h-4 w-4 shrink-0" />
-                            <span>{{ isDownloadingPdf ? (pdfProgressLabel || 'Menyiapkan...') : 'Download' }}</span>
+                            <Download class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <span>{{ isDownloadingPdf ? (pdfProgressLabel || 'Menyiapkan...') : 'Export' }}</span>
                             <ChevronDown
-                                class="h-3.5 w-3.5 shrink-0 transition-transform duration-150"
+                                class="h-3.5 w-3.5 text-slate-400 shrink-0 transition-transform duration-150"
                                 :class="showDownloadDropdown ? 'rotate-180' : ''"
                             />
                         </button>
@@ -1514,10 +1615,31 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
 
-                <!-- TABS & FILTER BAR -->
-                <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3">
-                    <!-- Tab Switcher (Single-row clean horizontal scroll on smaller viewports) -->
-                    <div class="w-full 2xl:w-auto overflow-x-auto pb-0.5">
+                <!-- FILTER BAR & TABS -->
+                <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-3">
+                    <!-- Baris 1: Filter Tanggal (Kiri 50%) & Info Siklus 24 Jam (Kanan 50%) -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 items-stretch">
+                        <PeriodDateFilterBar
+                            :periodes="periodeList"
+                            :start-date="activeTanggalMulai"
+                            :end-date="activeTanggalSelesai"
+                            :mode="activeMode"
+                            :periode-id="activePeriodeId"
+                            :is-all-time="isFilterAllTime"
+                            :marked-dates="props.recordedDates"
+                            :auto-init="false"
+                            compact
+                            class="h-full"
+                            @change="handleDateFilterChange"
+                        />
+                        <div class="h-full flex items-center gap-2.5 px-3.5 py-2.5 sm:px-4 rounded-2xl text-xs font-bold bg-sky-50/80 text-sky-800 border border-sky-200 shadow-2xs">
+                            <Clock class="h-4 w-4 text-sky-600 shrink-0" />
+                            <span class="leading-snug">Siklus 24 Jam: {{ formattedHariPertama }} (06.00) s/d {{ formattedHariKedua }} (06.00)</span>
+                        </div>
+                    </div>
+
+                    <!-- Baris 2: Tab Switcher (Single-row clean horizontal scroll on smaller viewports) -->
+                    <div class="pt-3 border-t border-slate-100 w-full overflow-x-auto pb-0.5">
                         <div class="inline-flex flex-nowrap items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200 text-xs shadow-2xs gap-1 whitespace-nowrap">
                             <!-- 1. TAB PENGECEKAN -->
                             <button
@@ -1602,26 +1724,6 @@ onBeforeUnmount(() => {
                                 <Calendar class="h-3.5 w-3.5 text-blue-600 shrink-0" />
                                 <span>Riwayat ({{ riwayatList.total || riwayatList.data?.length || 0 }})</span>
                             </button>
-                        </div>
-                    </div>
-
-                    <!-- Filter Tanggal & Info Siklus -->
-                    <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-                        <div class="flex items-center justify-between sm:justify-start gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-                            <div class="flex items-center gap-1.5">
-                                <Calendar class="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                                <span class="text-xs text-slate-500 font-medium">Tanggal Shift:</span>
-                            </div>
-                            <input
-                                type="date"
-                                v-model="filterTanggal"
-                                @change="onFilterChange"
-                                class="border-none bg-transparent text-xs font-bold text-slate-800 p-0 focus:ring-0 cursor-pointer"
-                            />
-                        </div>
-                        <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
-                            <Clock class="h-3.5 w-3.5 text-sky-600 shrink-0" />
-                            <span class="leading-tight">Siklus 24 Jam: {{ formattedHariPertama }} (06.00) s/d {{ formattedHariKedua }} (06.00)</span>
                         </div>
                     </div>
                 </div>
@@ -1863,15 +1965,15 @@ onBeforeUnmount(() => {
                     <!-- Mobile Card View Jurnal 24 Jam -->
                     <div class="md:hidden divide-y divide-slate-200">
                         <div
-                            v-for="(it, idx) in form.details"
-                            :key="'mob-jurnal-' + idx"
+                            v-for="(it, idx) in paginatedJurnal.items"
+                            :key="'mob-jurnal-' + it.jam"
                             class="p-3.5 space-y-2.5"
                             :class="it.is_reported ? (it.kondisi === 'Tidak Aman' ? 'bg-rose-50/40' : 'bg-white') : 'bg-slate-50/50 text-slate-500'"
                         >
                             <div class="flex items-start justify-between gap-2">
                                 <div class="space-y-1 min-w-0">
                                     <div class="flex items-center gap-1.5 flex-wrap">
-                                        <span class="text-[11px] font-black text-slate-400">#{{ idx + 1 }}</span>
+                                        <span class="text-[11px] font-black text-slate-400">#{{ paginatedJurnal.offset + idx + 1 }}</span>
                                         <span class="inline-block px-2 py-0.5 rounded-lg bg-slate-100 font-mono font-bold text-slate-900 text-[11px] border border-slate-200">
                                             {{ it.jam }}
                                         </span>
@@ -2068,8 +2170,8 @@ onBeforeUnmount(() => {
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-800">
                                 <tr
-                                    v-for="(it, idx) in form.details"
-                                    :key="idx"
+                                    v-for="(it, idx) in paginatedJurnal.items"
+                                    :key="it.jam"
                                     :class="[
                                         'transition-colors',
                                         it.is_reported
@@ -2079,7 +2181,7 @@ onBeforeUnmount(() => {
                                 >
                                     <!-- No -->
                                     <td class="py-3 px-3 text-center font-bold text-slate-500 align-top">
-                                        {{ idx + 1 }}
+                                        {{ paginatedJurnal.offset + idx + 1 }}
                                     </td>
 
                                     <!-- Rentang Jam & Waktu Pengecekan Realtime -->
@@ -2536,7 +2638,14 @@ onBeforeUnmount(() => {
                         </table>
                     </div>
 
-                    <!-- Footer Tabel Log -->
+                    <!-- Pagination & Footer Tabel Log -->
+                    <SimplePagination
+                        :current-page="pageJurnal"
+                        :total-items="paginatedJurnal.total"
+                        :per-page="REPORT_PER_PAGE"
+                        item-label="jam pengecekan"
+                        @update:current-page="pageJurnal = $event"
+                    />
                     <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                         <div class="flex items-center gap-2.5 flex-wrap">
                             <span>Siklus: <strong>24 Baris Mutlak</strong></span>
@@ -2573,7 +2682,7 @@ onBeforeUnmount(() => {
                     <!-- Mobile Card View Serah Terima -->
                     <div class="md:hidden divide-y divide-slate-200">
                         <div
-                            v-for="(st, idx) in serahTerimasHariIni"
+                            v-for="(st, idx) in paginatedSerahTerima.items"
                             :key="'mob-st-' + (st.id || idx)"
                             class="p-3.5 space-y-2.5"
                         >
@@ -2653,12 +2762,12 @@ onBeforeUnmount(() => {
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-800">
                                 <tr
-                                    v-for="(st, idx) in serahTerimasHariIni"
+                                    v-for="(st, idx) in paginatedSerahTerima.items"
                                     :key="st.id || idx"
                                     class="hover:bg-slate-50/80 transition-colors"
                                 >
                                     <td class="py-3 px-3 text-center font-bold text-slate-500">
-                                        {{ idx + 1 }}
+                                        {{ paginatedSerahTerima.offset + idx + 1 }}
                                     </td>
                                     <td class="py-3 px-3 font-mono font-bold text-slate-900">
                                         {{ st.waktu }}
@@ -2737,6 +2846,14 @@ onBeforeUnmount(() => {
                             </tbody>
                         </table>
                     </div>
+
+                    <SimplePagination
+                        :current-page="pageSerahTerima"
+                        :total-items="paginatedSerahTerima.total"
+                        :per-page="REPORT_PER_PAGE"
+                        item-label="laporan serah terima"
+                        @update:current-page="pageSerahTerima = $event"
+                    />
                 </div>
             </div>
 
@@ -2769,14 +2886,14 @@ onBeforeUnmount(() => {
                     <!-- Mobile Card View Izin Keluar -->
                     <div class="md:hidden divide-y divide-slate-200">
                         <div
-                            v-for="(iz, izIdx) in keluarJagasHariIni"
+                            v-for="(iz, izIdx) in paginatedKeluarJaga.items"
                             :key="'mob-iz-' + iz.id"
                             class="p-3.5 space-y-2.5"
                             :class="iz.status === 'Sedang Keluar' ? 'bg-amber-50/40' : 'bg-white'"
                         >
                             <div class="flex items-start justify-between gap-2">
                                 <div>
-                                    <div class="font-bold text-slate-900 text-xs">{{ izIdx + 1 }}. {{ iz.petugas_nama }}</div>
+                                    <div class="font-bold text-slate-900 text-xs">{{ paginatedKeluarJaga.offset + izIdx + 1 }}. {{ iz.petugas_nama }}</div>
                                     <div class="text-[10.5px] text-slate-500 mt-0.5">Keluar: <span class="font-mono font-bold text-amber-800">{{ iz.waktu_keluar }}</span></div>
                                 </div>
                                 <span
@@ -2873,14 +2990,14 @@ onBeforeUnmount(() => {
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-800">
                                 <tr
-                                    v-for="(iz, izIdx) in keluarJagasHariIni"
+                                    v-for="(iz, izIdx) in paginatedKeluarJaga.items"
                                     :key="iz.id"
                                     :class="iz.status === 'Sedang Keluar' ? 'bg-amber-50/40 hover:bg-amber-50/70' : 'hover:bg-slate-50/80'"
                                     class="transition-colors"
                                 >
                                     <!-- No -->
                                     <td class="py-3 px-3 text-center font-bold text-slate-500">
-                                        {{ izIdx + 1 }}
+                                        {{ paginatedKeluarJaga.offset + izIdx + 1 }}
                                     </td>
 
                                     <!-- Petugas Jaga -->
@@ -3049,6 +3166,14 @@ onBeforeUnmount(() => {
                             </tbody>
                         </table>
                     </div>
+
+                    <SimplePagination
+                        :current-page="pageIzin"
+                        :total-items="paginatedKeluarJaga.total"
+                        :per-page="REPORT_PER_PAGE"
+                        item-label="izin keluar jaga"
+                        @update:current-page="pageIzin = $event"
+                    />
                 </div>
             </div>
 
@@ -3075,13 +3200,13 @@ onBeforeUnmount(() => {
                     <!-- Mobile Card View Kembali Jaga -->
                     <div class="md:hidden divide-y divide-slate-200">
                         <div
-                            v-for="(kj, kjIdx) in kembaliJagasHariIni"
+                            v-for="(kj, kjIdx) in paginatedKembaliJaga.items"
                             :key="'mob-kj-' + (kj.id || kjIdx)"
                             class="p-3.5 space-y-2.5"
                         >
                             <div class="flex items-start justify-between gap-2">
                                 <div>
-                                    <div class="font-bold text-slate-900 text-xs">{{ kjIdx + 1 }}. {{ kj.petugas_nama }}</div>
+                                    <div class="font-bold text-slate-900 text-xs">{{ paginatedKembaliJaga.offset + kjIdx + 1 }}. {{ kj.petugas_nama }}</div>
                                     <div class="text-[10.5px] text-emerald-800 font-mono font-bold mt-0.5">
                                         {{ kj.waktu_kembali || '-' }} ({{ kj.tanggal_kembali || filterTanggal }})
                                     </div>
@@ -3154,13 +3279,13 @@ onBeforeUnmount(() => {
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-800">
                                 <tr
-                                    v-for="(kj, kjIdx) in kembaliJagasHariIni"
+                                    v-for="(kj, kjIdx) in paginatedKembaliJaga.items"
                                     :key="kj.id || kjIdx"
                                     class="hover:bg-slate-50/80 transition-colors"
                                 >
                                     <!-- No -->
                                     <td class="py-3 px-3 text-center font-bold text-slate-500">
-                                        {{ kjIdx + 1 }}
+                                        {{ paginatedKembaliJaga.offset + kjIdx + 1 }}
                                     </td>
 
                                     <!-- Petugas Jaga -->
@@ -3270,6 +3395,14 @@ onBeforeUnmount(() => {
                             </tbody>
                         </table>
                     </div>
+
+                    <SimplePagination
+                        :current-page="pageKembaliJaga"
+                        :total-items="paginatedKembaliJaga.total"
+                        :per-page="REPORT_PER_PAGE"
+                        item-label="laporan kembali jaga"
+                        @update:current-page="pageKembaliJaga = $event"
+                    />
                 </div>
             </div>
 
@@ -3415,6 +3548,14 @@ onBeforeUnmount(() => {
                         </tbody>
                     </table>
                 </div>
+
+                <SimplePagination
+                    :current-page="riwayatList.current_page || 1"
+                    :total-items="riwayatList.total || 0"
+                    :per-page="riwayatList.per_page || 10"
+                    item-label="riwayat mutasi"
+                    @update:current-page="goToRiwayatPage"
+                />
             </div>
         </div>
         </Deferred>

@@ -110,6 +110,41 @@ const warningItems = computed(() => {
         });
     }
 
+    const ymWarn = page.props?.yayasanMitraWarning;
+    if (ymWarn && ymWarn.has_warning) {
+        const missYayasan = Array.isArray(ymWarn.missing_yayasan) ? ymWarn.missing_yayasan : [];
+        if (missYayasan.length > 0) {
+            items.push({
+                id: "identitas_yayasan",
+                priorityRank: 0,
+                title: "Data Yayasan Belum Lengkap",
+                statusLabel: `${missYayasan.length} Kolom Wajib`,
+                tone: "rose",
+                description: `Kolom Data Yayasan belum diisi: ${missYayasan.slice(0, 5).join(", ")}${missYayasan.length > 5 ? ` (+${missYayasan.length - 5} lainnya)` : ""}.`,
+                actionLabel: "Isi Data Yayasan",
+                href: can("dashboard", "tab_yayasan")
+                    ? resolveRouteHref("dashboard", { tab: "yayasan" })
+                    : null,
+            });
+        }
+
+        const missMitra = Array.isArray(ymWarn.missing_mitra) ? ymWarn.missing_mitra : [];
+        if (missMitra.length > 0) {
+            items.push({
+                id: "identitas_mitra",
+                priorityRank: 0,
+                title: "Data Mitra SPPG Belum Lengkap",
+                statusLabel: `${missMitra.length} Kolom Wajib`,
+                tone: "rose",
+                description: `Kolom Data Mitra belum diisi: ${missMitra.join(", ")}. Data ini wajib untuk Pihak Kesatu PKS Supplier.`,
+                actionLabel: "Isi Data Mitra",
+                href: can("dashboard", "tab_mitra")
+                    ? resolveRouteHref("dashboard", { tab: "mitra" })
+                    : null,
+            });
+        }
+    }
+
     const supWarn = page.props?.supplierWarning;
     if (supWarn && supWarn.has_warning) {
         if (supWarn.is_empty) {
@@ -138,10 +173,30 @@ const warningItems = computed(() => {
                 title: `${supWarn.incomplete_count} Data Supplier Belum Lengkap`,
                 statusLabel: `${supWarn.incomplete_count} Belum Lengkap`,
                 tone: "amber",
-                description: `Kolom atau berkas wajib belum lengkap (NIB, PDF NIB, Nama Sesuai NIB, NPWP, PDF NPWP, Bank, No. Rekening, atau Pemilik Rekening)${previewNames}.`,
+                description: `Kolom atau berkas wajib belum lengkap (NIB, PDF NIB, Nama Sesuai NIB, NPWP, PDF NPWP, Bank, No. Rekening, Pemilik Rekening, atau PDF PKS)${previewNames}.`,
                 actionLabel: "Lengkapi Supplier",
                 href: can("data_master", "menu_supplier")
                     ? resolveRouteHref("supplier.index", { status: "incomplete" })
+                    : null,
+            });
+        }
+
+        if (Number(supWarn.missing_pks_count || 0) > 0) {
+            const pksNames = Array.isArray(supWarn.missing_pks_names) ? supWarn.missing_pks_names.filter(Boolean) : [];
+            const extraPks = Number(supWarn.missing_pks_count) - pksNames.length;
+            const previewPks = pksNames.length > 0
+                ? `: ${pksNames.join(", ")}${extraPks > 0 ? ` (+${extraPks} lainnya)` : ""}`
+                : "";
+            items.push({
+                id: "supplier_pks",
+                priorityRank: 1,
+                title: `${supWarn.missing_pks_count} Supplier Belum Upload PKS`,
+                statusLabel: "PKS Wajib",
+                tone: "rose",
+                description: `File PDF PKS yang sudah ditandatangani belum diupload untuk${previewPks || " supplier terdaftar"}.`,
+                actionLabel: "Upload PKS Supplier",
+                href: can("data_master", "menu_supplier")
+                    ? resolveRouteHref("supplier.index")
                     : null,
             });
         }
@@ -330,10 +385,10 @@ onUnmounted(() => {
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span
                                         :class="[
-                                            'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border shrink-0',
+                                            'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold shrink-0',
                                             item.tone === 'rose'
-                                                ? 'bg-rose-50 text-rose-800 border-rose-600'
-                                                : 'bg-amber-50 text-amber-900 border-amber-700',
+                                                ? 'bg-rose-100 text-rose-800'
+                                                : 'bg-amber-100 text-amber-900',
                                         ]"
                                     >
                                         <AlertCircle v-if="item.tone === 'rose'" class="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -356,12 +411,7 @@ onUnmounted(() => {
                                     v-if="item.href"
                                     :href="item.href"
                                     @click="closeModal"
-                                    :class="[
-                                        'min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-lg text-xs font-bold inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600',
-                                        idx === firstActionableIndex
-                                            ? 'bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white'
-                                            : 'border border-slate-500 bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-900',
-                                    ]"
+                                    class="min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-lg text-xs font-bold inline-flex items-center justify-center transition-colors cursor-pointer bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white !outline-none"
                                 >
                                     {{ item.actionLabel }}
                                 </Link>

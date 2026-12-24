@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Petugas;
+use App\Models\SettingKopDokumen;
 use App\Models\Supplier;
 use App\Models\TenantFile;
 use App\Services\MasterHistoryService;
@@ -76,6 +78,7 @@ class SupplierController extends Controller
                         ->with(['histories' => fn ($q) => $q->with('changedByUser:id,nama')->limit(40)])
                         ->orderBy('is_aktif', 'desc')
                         ->orderBy('created_at', 'desc')
+                        ->orderBy('id', 'desc')
                         ->get();
                 }
 
@@ -103,7 +106,7 @@ class SupplierController extends Controller
                 $summary['total_komoditas'] = count($allKomoditas);
 
                 $fileUuids = $suppliers
-                    ->flatMap(fn ($s) => [$s->nib_file_uuid, $s->npwp_file_uuid])
+                    ->flatMap(fn ($s) => [$s->nib_file_uuid, $s->npwp_file_uuid, $s->pks_file_uuid])
                     ->filter()
                     ->unique()
                     ->values();
@@ -132,6 +135,7 @@ class SupplierController extends Controller
                 $suppliers = $suppliers->map(function ($s) use ($fileMetaMap) {
                     $s->setAttribute('nib_file', $s->nib_file_uuid ? ($fileMetaMap[$s->nib_file_uuid] ?? null) : null);
                     $s->setAttribute('npwp_file', $s->npwp_file_uuid ? ($fileMetaMap[$s->npwp_file_uuid] ?? null) : null);
+                    $s->setAttribute('pks_file', $s->pks_file_uuid ? ($fileMetaMap[$s->pks_file_uuid] ?? null) : null);
                     return $s;
                 });
             }
@@ -143,11 +147,22 @@ class SupplierController extends Controller
             ];
         };
 
+        $kepalaSppg = '';
+        if ($unitSppg?->id) {
+            $kepalaPetugas = Petugas::where('unit_sppg_id', $unitSppg->id)
+                ->where('status', 'Aktif')
+                ->where('jabatan', 'like', '%Kepala SPPG%')
+                ->first(['nama']);
+            $kepalaSppg = (string) ($kepalaPetugas?->nama ?: ($unitSppg->user?->nama ?? ''));
+        }
+
         return Inertia::render('Supplier/Index', [
             'suppliers' => Inertia::defer(fn () => $resolve()['suppliers']),
             'summary' => Inertia::defer(fn () => $resolve()['summary']),
             'historyDates' => Inertia::defer(fn () => $resolve()['historyDates']),
             'unitSppg' => $unitSppg,
+            'kopConfig' => $unitSppg?->id ? SettingKopDokumen::getActiveConfig($unitSppg->id) : null,
+            'kepalaSppg' => $kepalaSppg,
             'asOfDate' => $asOfDate,
         ]);
     }
@@ -163,8 +178,10 @@ class SupplierController extends Controller
         $rules = [
             'is_aktif' => ['nullable', 'boolean'],
             'jenis_supplier' => ['required', 'string', 'in:KDMP,Koperasi,Bumdes,Bumdesma,UMKM,UD,CV,PT,Lainnya'],
+            'jenis_usaha' => ['required', 'string', 'in:Badan Usaha,Perorangan'],
             'nama_usaha' => ['required', 'string', 'max:255'],
             'nama_pemilik' => ['nullable', 'string', 'max:255'],
+            'nik_pemilik' => ['required', 'string', 'regex:/^[0-9]{16}$/'],
             'no_telp' => ['nullable', 'string', 'regex:/^[0-9]+$/', 'max:30'],
             'nib' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50'],
             'nib_file' => [$requireNibPdf ? 'required' : 'nullable', 'file', 'mimes:pdf', 'max:1024'],
@@ -191,7 +208,11 @@ class SupplierController extends Controller
 
         $validated = $request->validate($rules, [
             'jenis_supplier.required' => 'Jenis supplier wajib dipilih.',
+            'jenis_usaha.required' => 'Jenis usaha wajib dipilih.',
+            'jenis_usaha.in' => 'Jenis usaha harus Badan Usaha atau Perorangan.',
             'nama_usaha.required' => 'Nama dagang toko / usaha wajib diisi.',
+            'nik_pemilik.required' => 'NIK Pemilik wajib diisi.',
+            'nik_pemilik.regex' => 'NIK Pemilik harus terdiri dari 16 digit angka.',
             'no_telp.regex' => 'No. Telp / WhatsApp hanya boleh berisi angka.',
             'nib.required' => 'NIB wajib diisi.',
             'nib.regex' => 'NIB hanya boleh berisi angka.',
@@ -213,7 +234,7 @@ class SupplierController extends Controller
             'kode_pos.regex' => 'Kode pos hanya boleh berisi angka.',
         ]);
 
-        foreach (['nama_usaha', 'nib', 'nama_sesuai_nib', 'npwp', 'nama_bank', 'nomor_rekening', 'nama_pemilik_rekening'] as $field) {
+        foreach (['nama_usaha', 'nik_pemilik', 'nib', 'nama_sesuai_nib', 'npwp', 'nama_bank', 'nomor_rekening', 'nama_pemilik_rekening'] as $field) {
             if (isset($validated[$field]) && is_string($validated[$field])) {
                 $validated[$field] = trim($validated[$field]);
             }
@@ -495,5 +516,91 @@ class SupplierController extends Controller
                 return 'Import Excel selesai: ' . implode(', ', $msgParts) . '.';
             }
         );
+    }
+
+    /**
+     * Unggah berkas PDF PKS yang sudah ditandatangani untuk supplier tertentu.
+     */
+    public function uploadPks(Request $request, Supplier $supplier, TenantFileService $fileService): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg || (int) $supplier->unit_sppg_id !== (int) $unitSppg->id) {
+            abort(403, 'Anda tidak memiliki akses untuk mengunggah PKS supplier ini.');
+        }
+
+        $request->validate([
+            'pks_file' => ['required', 'file', 'mimes:pdf', 'max:500'],
+        ], [
+            'pks_file.required' => 'Berkas PDF PKS wajib dipilih.',
+            'pks_file.mimes' => 'Berkas PKS harus berformat PDF.',
+            'pks_file.max' => 'Ukuran berkas PDF PKS maksimal 500 KB.',
+        ]);
+
+        if (!empty($supplier->pks_file_uuid)) {
+            $oldFile = TenantFile::where('uuid', $supplier->pks_file_uuid)
+                ->where('unit_sppg_id', $unitSppg->id)
+                ->first();
+            if ($oldFile) {
+                $fileService->deleteFile($oldFile);
+            }
+        }
+
+        $uploaded = $request->file('pks_file');
+        $slugUsaha = Str::slug((string) ($supplier->nama_usaha ?: 'supplier'), '_');
+        $customFilename = "pks_{$slugUsaha}_{$supplier->id}_" . time() . '.pdf';
+
+        $record = $fileService->storeUploadedFile(
+            $uploaded,
+            'supplier_pks',
+            [
+                'unit_sppg_id' => $unitSppg->id,
+                'uploaded_by' => $user->id,
+                'visibility' => 'private',
+                'fileable' => $supplier,
+                'optimize_image' => false,
+                'date_partition' => true,
+                'custom_filename' => $customFilename,
+            ]
+        );
+
+        $supplier->pks_file_uuid = $record->uuid;
+        $supplier->pks_uploaded_at = now();
+        $supplier->save();
+
+        \App\Http\Middleware\HandleInertiaRequests::forgetUnitCache((int) $unitSppg->id, 'supplier_warn');
+
+        return back()->with('success', "File PDF PKS untuk supplier {$supplier->nama_usaha} berhasil diunggah.");
+    }
+
+    /**
+     * Hapus berkas PDF PKS yang sudah diunggah untuk supplier tertentu.
+     */
+    public function deletePks(Request $request, Supplier $supplier, TenantFileService $fileService): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg || (int) $supplier->unit_sppg_id !== (int) $unitSppg->id) {
+            abort(403, 'Anda tidak memiliki akses untuk menghapus PKS supplier ini.');
+        }
+
+        if (!empty($supplier->pks_file_uuid)) {
+            $oldFile = TenantFile::where('uuid', $supplier->pks_file_uuid)
+                ->where('unit_sppg_id', $unitSppg->id)
+                ->first();
+            if ($oldFile) {
+                $fileService->deleteFile($oldFile);
+            }
+        }
+
+        $supplier->pks_file_uuid = null;
+        $supplier->pks_uploaded_at = null;
+        $supplier->save();
+
+        \App\Http\Middleware\HandleInertiaRequests::forgetUnitCache((int) $unitSppg->id, 'supplier_warn');
+
+        return back()->with('success', "Berkas PDF PKS untuk supplier {$supplier->nama_usaha} berhasil dihapus.");
     }
 }

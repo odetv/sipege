@@ -49,7 +49,7 @@ const breadcrumbItems = computed(() => {
 
 <template>
     <header
-        class="h-16 bg-white border-b border-slate-200/90 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 relative z-30"
+        class="h-16 bg-white border-b border-slate-200/90 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 relative z-30 print:hidden"
     >
         <div class="flex items-center gap-3 min-w-0">
             <!-- Desktop Toggle Expand/Collapse Sidebar Button -->

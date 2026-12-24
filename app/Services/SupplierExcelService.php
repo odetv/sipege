@@ -205,13 +205,13 @@ class SupplierExcelService
             $rows[] = [
                 'no' => $idx++,
                 'jenis_supplier' => (string) ($sup->jenis_supplier ?: 'UMKM'),
-                'jenis_usaha' => 'Badan Usaha',
+                'jenis_usaha' => (string) ($sup->jenis_usaha ?: ''),
                 'nib' => (string) ($sup->nib ?? ''),
                 'nama_sesuai_nib' => (string) ($sup->nama_sesuai_nib ?? ''),
                 'npwp' => (string) ($sup->npwp ?? ''),
                 'nama_usaha' => (string) ($sup->nama_usaha ?? ''),
                 'nama_pemilik' => (string) ($sup->nama_pemilik ?? ''),
-                'nik_pemilik' => '',
+                'nik_pemilik' => (string) ($sup->nik_pemilik ?? ''),
                 'no_telp' => $phone,
                 'komoditas' => $komText,
                 'provinsi' => (string) ($sup->provinsi ?? ''),
@@ -356,10 +356,22 @@ class SupplierExcelService
                 $validationErrors[] = "{$rowTag}: Jenis Supplier \"{$rawJenis}\" tidak valid. Gunakan pilihan dropdown: " . implode(', ', self::VALID_JENIS_SUPPLIER) . ".";
             }
 
+            $rawJenisUsaha = $this->cleanText($rowValues['jenis_usaha'] ?? '');
+            $jenisUsaha = $this->matchExactValidOption($rawJenisUsaha, self::VALID_JENIS_USAHA);
+            if ($rawJenisUsaha === '') {
+                $validationErrors[] = "{$rowTag}: Jenis Usaha wajib dipilih sesuai daftar dropdown (" . implode(', ', self::VALID_JENIS_USAHA) . ").";
+            } elseif ($jenisUsaha === null) {
+                $validationErrors[] = "{$rowTag}: Jenis Usaha \"{$rawJenisUsaha}\" tidak valid. Gunakan pilihan dropdown: " . implode(', ', self::VALID_JENIS_USAHA) . ".";
+            }
+
             $nib = $this->validateDigitsOrEmpty($rowValues['nib'] ?? '', 10, 30, "{$rowTag}: NIB", $validationErrors);
             $namaSesuaiNib = $this->cleanText($rowValues['nama_sesuai_nib'] ?? '');
             $npwp = $this->validateDigitsOrEmpty($rowValues['npwp'] ?? '', 14, 20, "{$rowTag}: NPWP", $validationErrors);
             $namaPemilik = $this->cleanText($rowValues['nama_pemilik'] ?? '');
+            $nikPemilik = $this->validateDigitsOrEmpty($rowValues['nik_pemilik'] ?? '', 16, 16, "{$rowTag}: NIK Pemilik Usaha", $validationErrors);
+            if ($this->cleanText($rowValues['nik_pemilik'] ?? '') === '') {
+                $validationErrors[] = "{$rowTag}: NIK Pemilik Usaha wajib diisi tepat 16 digit angka.";
+            }
             $noTelp = $this->validatePhoneOrEmpty($rowValues['no_telp'] ?? '', $rowTag, $validationErrors);
             $komoditas = $this->parseKomoditas($rowValues['komoditas'] ?? '');
 
@@ -405,8 +417,10 @@ class SupplierExcelService
 
             $parsedRows[] = [
                 'jenis_supplier' => $jenisSupplier ?? 'UMKM',
+                'jenis_usaha' => $jenisUsaha ?? 'Badan Usaha',
                 'nama_usaha' => $namaUsaha,
                 'nama_pemilik' => $namaPemilik,
+                'nik_pemilik' => $nikPemilik,
                 'no_telp' => $noTelp,
                 'nib' => $nib,
                 'nama_sesuai_nib' => $namaSesuaiNib,
@@ -714,12 +728,12 @@ class SupplierExcelService
                     'Nama Pemilik Usaha wajib diisi minimal 2 karakter.'
                 ));
 
-                // I: NIK Pemilik Usaha (tepat 16 digit bila diisi)
+                // I: NIK Pemilik Usaha (wajib tepat 16 digit angka)
                 $this->setValidation($sheet, "I{$r}", $this->makeCustomValidation(
                     "=AND(ISNUMBER(--I{$r}),LEN(I{$r})=16,ISERROR(FIND(\".\",I{$r})),ISERROR(FIND(\",\",I{$r})),ISERROR(FIND(\"-\",I{$r})),ISERROR(FIND(\" \",I{$r})))",
-                    true,
+                    false,
                     'Format NIK Tidak Valid',
-                    'NIK Pemilik Usaha harus tepat 16 digit angka tanpa huruf atau tanda baca.'
+                    'NIK Pemilik Usaha wajib diisi tepat 16 digit angka tanpa huruf atau tanda baca.'
                 ));
 
                 // J: No. Telp (9-15 digit angka)
@@ -910,7 +924,8 @@ class SupplierExcelService
             ['Jenis Supplier, Jenis Usaha, Provinsi, Bank', 'Dropdown Wajib', 'Wajib memilih langsung dari dropdown yang tersedia pada sel. Input di luar daftar akan ditolak oleh Excel maupun sistem.'],
             ['NIB & NPWP', 'Wajib Angka', 'NIB (10–30 digit angka) dan NPWP (14–20 digit angka) harus diisi angka saja tanpa titik, spasi, atau tanda strip.'],
             ['No. Telp & Nomor Rekening', 'Wajib Angka', 'No. Telp (9–15 digit, misal 0812xxxx) dan Nomor Rekening (6–30 digit) hanya menerima angka tanpa spasi/tanda baca.'],
-            ['NIK Pemilik Usaha & Kode Pos', 'Opsional Angka', 'Jika diisi, NIK harus tepat 16 digit angka dan Kode Pos harus tepat 5 digit angka.'],
+            ['NIK Pemilik Usaha', 'Wajib Angka', 'Wajib diisi tepat 16 digit angka tanpa huruf, spasi, atau tanda baca.'],
+            ['Kode Pos', 'Opsional Angka', 'Jika diisi, Kode Pos harus tepat 5 digit angka.'],
             ['Komoditas Bahan', 'Wajib', 'Jika supplier menyediakan lebih dari 1 komoditas, pisahkan dengan tanda titik koma (;) misalnya: Beras; Telur Ayam.'],
             ['Mode Pembaruan Data', 'Info', 'Saat import, supplier dengan Nama Dagang atau NIB yang sama dapat diperbarui tanpa menghapus file PDF NIB/NPWP yang sudah terunggah.'],
         ];
@@ -1031,6 +1046,8 @@ class SupplierExcelService
 
             if (str_contains($norm, 'jenis supplier')) {
                 $map['jenis_supplier'] ??= $c;
+            } elseif (str_contains($norm, 'jenis usaha')) {
+                $map['jenis_usaha'] ??= $c;
             } elseif (str_contains($norm, 'nama sesuai nib')) {
                 $map['nama_sesuai_nib'] ??= $c;
             } elseif ($norm === 'nib') {

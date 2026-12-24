@@ -4,6 +4,8 @@ import { Deferred, Head, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import DataMasterSkeleton from "@/Components/Skeletons/DataMasterSkeleton.vue";
 import DataMasterExcelModal from "@/Components/DataMasterExcelModal.vue";
+import DataMasterExportDropdown from "@/Components/DataMasterExportDropdown.vue";
+import { exportKasBankPdf } from "@/Services/exportDataMasterPdfHelper";
 import {
     Landmark,
     CreditCard,
@@ -448,6 +450,16 @@ function executeTarikSaldoAwal() {
     });
 }
 const isImportKasBankOpen = ref(false);
+const isExportingPdf = ref(false);
+async function handleExportKasBankPdf() {
+    if (isExportingPdf.value) return;
+    isExportingPdf.value = true;
+    try {
+        await exportKasBankPdf(props.rekeningList, props.saldoAwal, props.unitSppg);
+    } finally {
+        isExportingPdf.value = false;
+    }
+}
 </script>
 
 <template>
@@ -481,14 +493,12 @@ const isImportKasBankOpen = ref(false);
                 </div>
 
                 <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-                    <a
+                    <DataMasterExportDropdown
                         v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.export ?? true)"
-                        :href="route('kas-bank.export-excel')"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors shadow-2xs whitespace-nowrap"
-                    >
-                        <Download class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                        <span>Export Excel</span>
-                    </a>
+                        :excel-url="route('kas-bank.export-excel')"
+                        :is-exporting-pdf="isExportingPdf"
+                        @export-pdf="handleExportKasBankPdf"
+                    />
                     <button
                         v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.import ?? true)"
                         type="button"
