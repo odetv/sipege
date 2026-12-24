@@ -126,8 +126,8 @@ class SupplierController extends Controller
                             'original_name' => $tf->original_name,
                             'size_bytes' => (int) $tf->size_bytes,
                             'size_kb' => round(((int) $tf->size_bytes) / 1024, 1),
-                            'stream_url' => route('files.stream', ['uuid' => $tf->uuid]),
-                            'download_url' => route('files.download', ['uuid' => $tf->uuid]),
+                            'stream_url' => route('files.stream', ['uuid' => $tf->uuid], false),
+                            'download_url' => route('files.download', ['uuid' => $tf->uuid], false),
                         ];
                     }
                 }

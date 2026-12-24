@@ -814,7 +814,7 @@ class LaporanController extends Controller
             'mime_type' => $file->mime_type,
             'size_bytes' => (int) $file->size_bytes,
             'size_formatted' => $file->size_formatted,
-            'stream_url' => route('files.stream', $file->uuid),
+            'stream_url' => route('files.stream', $file->uuid, false),
             'source' => $meta['source'] ?? null,
             'title' => $meta['title'] ?? null,
         ];

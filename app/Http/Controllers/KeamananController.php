@@ -777,9 +777,9 @@ class KeamananController extends Controller
             return null;
         }
         if ($publicToken) {
-            return route('keamanan.public-foto', ['token' => $publicToken, 'uuid' => $uuid]);
+            return route('keamanan.public-foto', ['token' => $publicToken, 'uuid' => $uuid], false);
         }
-        return route('files.stream', ['uuid' => $uuid]);
+        return route('files.stream', ['uuid' => $uuid], false);
     }
 
     protected function storeKeamananPhoto(

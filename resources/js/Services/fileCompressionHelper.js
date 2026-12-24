@@ -1,4 +1,5 @@
 import jsPDF from "jspdf";
+import { PDFDocument } from "pdf-lib";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -633,6 +634,36 @@ export async function prepareKeuanganEvidencePdf(
     throw new Error(
         `Format berkas "${file.name}" tidak didukung. Gunakan berkas PDF atau gambar (akan otomatis dijadikan PDF).`,
     );
+}
+
+/**
+ * Menggabungkan dokumen PDF asli (tanpa re-rasterisasi sehingga teks/font/gambar tetap asli 100%).
+ * @param {ArrayBuffer|Uint8Array|null} basePdfBytes Opsional PDF utama di awal (mis. rekap Buku Bantu)
+ * @param {string[]} pdfUrls Daftar URL PDF yang akan digabungkan berurutan
+ * @returns {Promise<Uint8Array>}
+ */
+export async function mergePdfBuffersAndUrls(basePdfBytes = null, pdfUrls = []) {
+    const mergedPdf = await PDFDocument.create();
+
+    if (basePdfBytes) {
+        const baseDoc = await PDFDocument.load(basePdfBytes, { ignoreEncryption: true });
+        const basePages = await mergedPdf.copyPages(baseDoc, baseDoc.getPageIndices());
+        basePages.forEach((p) => mergedPdf.addPage(p));
+    }
+
+    for (const url of pdfUrls || []) {
+        if (!url) continue;
+        const response = await fetch(url, { credentials: "same-origin" });
+        if (!response.ok) {
+            throw new Error(`Gagal mengunduh berkas bukti (${response.status}).`);
+        }
+        const buffer = await response.arrayBuffer();
+        const srcDoc = await PDFDocument.load(buffer, { ignoreEncryption: true });
+        const srcPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
+        srcPages.forEach((p) => mergedPdf.addPage(p));
+    }
+
+    return mergedPdf.save();
 }
 
 /**

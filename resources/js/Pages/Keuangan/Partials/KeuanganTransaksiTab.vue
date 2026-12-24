@@ -51,7 +51,7 @@ import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
 import { exportPoExcel, exportPoPdfDirect } from "@/Services/exportDocHelper";
 import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
-import { appendPdfUrlPagesToJsPdf } from "@/Services/fileCompressionHelper";
+import { mergePdfBuffersAndUrls } from "@/Services/fileCompressionHelper";
 import TransaksiReceiptModal from "./TransaksiReceiptModal.vue";
 
 const props = defineProps({
@@ -2585,17 +2585,17 @@ async function handleDownloadRowBukti(trx) {
 
     isDownloadingRowBukti.value = true;
     try {
-        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
-        doc.deletePage(1);
-        for (const [slotKey, docObj] of docs) {
-            const url = docObj.url || docObj.download_url || docObj.path;
-            await appendPdfUrlPagesToJsPdf(doc, url, {
-                headerTitle: `${trx.nomor_transaksi || "-"} — ${getBuktiSlotLabel(slotKey)}`,
-                headerSubtitle: trx.nama_transaksi || "",
-            });
-        }
+        const urls = docs.map(([, docObj]) => docObj.url || docObj.download_url || docObj.path).filter(Boolean);
+        const mergedBytes = await mergePdfBuffersAndUrls(null, urls);
         const safeNo = String(trx.nomor_transaksi || "TRX").replace(/[^a-zA-Z0-9_-]/g, "_");
-        doc.save(`Bukti_${safeNo}.pdf`);
+        const blobUrl = URL.createObjectURL(new Blob([mergedBytes], { type: "application/pdf" }));
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = `Bukti_${safeNo}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
         toast.success(`Berhasil mengunduh gabungan bukti ${trx.nomor_transaksi || ""}`);
     } catch (err) {
         console.error(err);

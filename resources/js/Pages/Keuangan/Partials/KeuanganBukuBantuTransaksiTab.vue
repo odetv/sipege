@@ -14,7 +14,7 @@ import {
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
 import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
-import { appendPdfUrlPagesToJsPdf } from "@/Services/fileCompressionHelper";
+import { mergePdfBuffersAndUrls } from "@/Services/fileCompressionHelper";
 import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -764,17 +764,13 @@ async function handleDownloadRowBukti(trx) {
 
     isExporting.value = true;
     try {
-        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
-        doc.deletePage(1);
-        for (const [slotKey, docObj] of docs) {
-            const url = docObj.url || docObj.download_url || docObj.path;
-            await appendPdfUrlPagesToJsPdf(doc, url, {
-                headerTitle: `${trx.nomor_transaksi || "-"} — ${getBuktiSlotLabel(slotKey)}`,
-                headerSubtitle: trx.nama_transaksi || "",
-            });
-        }
+        const urls = docs.map(([, docObj]) => docObj.url || docObj.download_url || docObj.path).filter(Boolean);
+        const mergedBytes = await mergePdfBuffersAndUrls(null, urls);
         const safeNo = String(trx.nomor_transaksi || "TRX").replace(/[^a-zA-Z0-9_-]/g, "_");
-        doc.save(`Bukti_${safeNo}.pdf`);
+        triggerBlobDownload(
+            new Blob([mergedBytes], { type: "application/pdf" }),
+            `Bukti_${safeNo}.pdf`
+        );
         toast.success(`Berhasil mengunduh gabungan bukti ${trx.nomor_transaksi || ""}`);
     } catch (err) {
         console.error(err);
@@ -974,19 +970,6 @@ async function handleExportPdf(includeBukti = false) {
         doc.text(props.pejabatSppg?.kepala_sppg || "........................................", leftSignX, finalY + 24, { align: "center" });
         doc.text(props.pejabatSppg?.pengawas_keuangan || "........................................", rightSignX, finalY + 24, { align: "center" });
 
-        if (includeBukti) {
-            for (const trx of filteredTransactions.value) {
-                const docs = Object.entries(trx?.bukti_dokumen || {}).filter(([, d]) => d && (d.url || d.download_url || d.path));
-                for (const [slotKey, docObj] of docs) {
-                    const url = docObj.url || docObj.download_url || docObj.path;
-                    await appendPdfUrlPagesToJsPdf(doc, url, {
-                        headerTitle: `LAMPIRAN BUKTI: ${trx.nomor_transaksi || "-"} — ${getBuktiSlotLabel(slotKey)}`,
-                        headerSubtitle: `${trx.nama_transaksi || "-"} (${props.formatRupiah(trx.nominal)})`,
-                    });
-                }
-            }
-        }
-
         const totalPages = doc.internal.getNumberOfPages();
         const ts = getExportWitaTimestamp();
         for (let p = 1; p <= totalPages; p++) {
@@ -1008,7 +991,26 @@ async function handleExportPdf(includeBukti = false) {
             isFilterAllTime.value ? getTodayDateString() : filterEndDate.value,
             "pdf"
         );
-        doc.save(filename);
+
+        if (includeBukti) {
+            const buktiUrls = [];
+            for (const trx of filteredTransactions.value) {
+                const docs = Object.entries(trx?.bukti_dokumen || {}).filter(([, d]) => d && (d.url || d.download_url || d.path));
+                for (const [, docObj] of docs) {
+                    const url = docObj.url || docObj.download_url || docObj.path;
+                    if (url) buktiUrls.push(url);
+                }
+            }
+            if (buktiUrls.length > 0) {
+                const baseBytes = doc.output("arraybuffer");
+                const mergedBytes = await mergePdfBuffersAndUrls(baseBytes, buktiUrls);
+                triggerBlobDownload(new Blob([mergedBytes], { type: "application/pdf" }), filename);
+            } else {
+                doc.save(filename);
+            }
+        } else {
+            doc.save(filename);
+        }
         toast.success(`Berhasil mengekspor ${filename}`);
     } catch (err) {
         console.error(err);

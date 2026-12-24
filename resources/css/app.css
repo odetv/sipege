@@ -1,4 +1,5 @@
 @import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/500.css';
 @import '@fontsource/poppins/600.css';
 @import '@fontsource/poppins/700.css';
 @import '@fontsource/poppins/800.css';
@@ -8,7 +9,12 @@
 @import '@fontsource/poppins/900-italic.css';
 @import '@fontsource/roboto/400.css';
 @import '@fontsource/roboto/500.css';
+@import '@fontsource/roboto/600.css';
 @import '@fontsource/roboto/700.css';
+@import '@fontsource/roboto/800.css';
+@import '@fontsource/roboto/900.css';
+@import '@fontsource/roboto/400-italic.css';
+@import '@fontsource/roboto/700-italic.css';
 
 @tailwind base;
 @tailwind components;
@@ -49,6 +55,13 @@
 
   * {
     @apply border-border;
+  }
+
+  html,
+  body {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif;
   }
 
   body {

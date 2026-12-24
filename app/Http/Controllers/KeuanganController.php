@@ -562,8 +562,8 @@ class KeuanganController extends Controller
                         );
                         $rowBukti[(string) $slotKey] = [
                             'uuid' => $record->uuid,
-                            'url' => route('files.stream', ['uuid' => $record->uuid]),
-                            'download_url' => route('files.download', ['uuid' => $record->uuid]),
+                            'url' => route('files.stream', ['uuid' => $record->uuid], false),
+                            'download_url' => route('files.download', ['uuid' => $record->uuid], false),
                             'name' => $uploaded->getClientOriginalName() ?: "{$slugKey}.pdf",
                             'size' => (int) ($record->size ?? $uploaded->getSize() ?? 0),
                         ];
@@ -1096,8 +1096,8 @@ class KeuanganController extends Controller
 
                 $result[$k] = [
                     'uuid' => $record->uuid,
-                    'url' => route('files.stream', ['uuid' => $record->uuid]),
-                    'download_url' => route('files.download', ['uuid' => $record->uuid]),
+                    'url' => route('files.stream', ['uuid' => $record->uuid], false),
+                    'download_url' => route('files.download', ['uuid' => $record->uuid], false),
                     'name' => $uploaded->getClientOriginalName() ?: "{$slugKey}.pdf",
                     'size' => (int) ($record->size ?? $uploaded->getSize() ?? 0),
                 ];
@@ -1783,6 +1783,40 @@ class KeuanganController extends Controller
         return back()->with('success', 'Purchase Order ' . $nomorPo . ' berhasil dihapus.');
     }
 
+    /**
+     * Pastikan URL file bukti transaksi selalu dinamis/relatif terhadap domain aktif.
+     */
+    private function normalizeBuktiDokumenUrls($buktiDokumen): array
+    {
+        if (!is_array($buktiDokumen) || empty($buktiDokumen)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($buktiDokumen as $slotKey => $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $uuid = $entry['uuid'] ?? null;
+            if ($uuid) {
+                $entry['url'] = route('files.stream', ['uuid' => $uuid], false);
+                $entry['download_url'] = route('files.download', ['uuid' => $uuid], false);
+            } else {
+                foreach (['url', 'download_url', 'path'] as $k) {
+                    if (!empty($entry[$k]) && is_string($entry[$k]) && preg_match('#^https?://#i', $entry[$k])) {
+                        $parsed = parse_url($entry[$k], PHP_URL_PATH);
+                        if ($parsed) {
+                            $entry[$k] = $parsed;
+                        }
+                    }
+                }
+            }
+            $normalized[$slotKey] = $entry;
+        }
+
+        return $normalized;
+    }
+
     private function renderKeuanganView(Request $request, string $activeTab): Response
     {
         $user = $request->user();
@@ -2364,7 +2398,7 @@ class KeuanganController extends Controller
                 'vendor' => (is_array($mt->snapshot_supplier) ? ($mt->snapshot_supplier['nama_usaha'] ?? null) : null)
                     ?: ($mt->vendor && $mt->vendor !== '-' ? $mt->vendor : ($mt->supplier ? $mt->supplier->nama_usaha : '-')),
                 'snapshot_supplier' => $mt->snapshot_supplier,
-                'bukti_dokumen' => $mt->bukti_dokumen ?? [],
+                'bukti_dokumen' => $this->normalizeBuktiDokumenUrls($mt->bukti_dokumen),
                 'keterangan' => $mt->keterangan ?: '-',
                 'qty' => $mt->volume !== null ? (float)$mt->volume : 1,
                 'harga_satuan' => (float)$mt->nominal,
@@ -2405,7 +2439,7 @@ class KeuanganController extends Controller
                         'jenis' => $item->jenis,
                         'jumlah' => (float)$item->jumlah,
                         'alasan' => $item->alasan,
-                        'bukti_dokumen' => $item->bukti_dokumen ?? [],
+                        'bukti_dokumen' => $this->normalizeBuktiDokumenUrls($item->bukti_dokumen),
                         'user_name' => $item->user?->name ?? 'Admin Keuangan',
                         'created_at' => $item->created_at ? $item->created_at->format('Y-m-d H:i:s') : null,
                     ];
