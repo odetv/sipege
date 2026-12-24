@@ -20,6 +20,10 @@ const props = defineProps({
         type: String,
         default: "z-50",
     },
+    teleport: {
+        type: Boolean,
+        default: true,
+    },
     allowGalleryFallback: {
         type: Boolean,
         default: true,
@@ -448,7 +452,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <Teleport to="body">
+    <Teleport to="body" :disabled="!teleport">
         <div
             v-if="show"
             role="dialog"

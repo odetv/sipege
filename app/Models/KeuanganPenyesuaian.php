@@ -21,11 +21,13 @@ class KeuanganPenyesuaian extends Model
         'jenis',
         'jumlah',
         'alasan',
+        'bukti_dokumen',
     ];
 
     protected $casts = [
         'tanggal' => 'date',
         'jumlah' => 'float',
+        'bukti_dokumen' => 'array',
     ];
 
     public function unitSppg(): BelongsTo

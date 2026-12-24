@@ -32,6 +32,7 @@ class TransaksiKeuangan extends Model
         'work_order_id',
         'vendor',
         'snapshot_supplier',
+        'bukti_dokumen',
         'keterangan',
         'metode_bayar',
     ];
@@ -43,6 +44,7 @@ class TransaksiKeuangan extends Model
         'nominal' => 'float',
         'perlu_npo' => 'boolean',
         'snapshot_supplier' => 'array',
+        'bukti_dokumen' => 'array',
     ];
 
     public function unitSppg(): BelongsTo

@@ -16,11 +16,14 @@ use App\Models\RabAnggaran;
 use App\Models\Petugas;
 use App\Models\RekeningBank;
 use App\Models\SettingKopDokumen;
+use App\Models\TenantFile;
 use App\Services\MasterHistoryService;
+use App\Services\TenantFileService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -340,6 +343,13 @@ class KeuanganController extends Controller
             'vendor' => ['nullable', 'string', 'max:255'],
             'keterangan' => ['nullable', 'string', 'max:1000'],
             'metode_bayar' => ['nullable', 'string', 'max:100'],
+            'bukti_files' => ['nullable', 'array'],
+            'bukti_files.*' => ['nullable', 'file', 'mimes:pdf', 'max:100'],
+            'bukti_remove' => ['nullable', 'array'],
+            'bukti_remove.*' => ['nullable', 'string'],
+        ], [
+            'bukti_files.*.mimes' => 'Setiap berkas bukti transaksi harus berformat PDF.',
+            'bukti_files.*.max' => 'Ukuran setiap berkas bukti transaksi maksimal 100 KB.',
         ]);
 
         $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah']);
@@ -393,7 +403,7 @@ class KeuanganController extends Controller
         $countToday = TransaksiKeuangan::whereDate('created_at', now()->toDateString())->count() + 1;
         $nomorTrx = 'TRX-' . $tglStr . '-' . str_pad($countToday, 4, '0', STR_PAD_LEFT);
 
-        TransaksiKeuangan::create([
+        $trx = TransaksiKeuangan::create([
             'unit_sppg_id' => $unitSppg ? $unitSppg->id : null,
             'user_id' => $user->id,
             'nomor_transaksi' => $nomorTrx,
@@ -414,6 +424,11 @@ class KeuanganController extends Controller
             'keterangan' => $validated['keterangan'] ?? null,
             'metode_bayar' => $validated['metode_bayar'] ?? null,
         ]);
+
+        $buktiDokumen = $this->syncBuktiDokumen($request, $unitSppg, $user, $trx, 'keuangan_transaksi_bukti', []);
+        if (!empty($buktiDokumen)) {
+            $trx->update(['bukti_dokumen' => $buktiDokumen]);
+        }
 
         return back()->with('success', 'Transaksi berhasil ditambahkan.');
     }
@@ -446,6 +461,12 @@ class KeuanganController extends Controller
             'items.*.vendor' => ['nullable', 'string', 'max:255'],
             'items.*.keterangan' => ['nullable', 'string', 'max:1000'],
             'items.*.metode_bayar' => ['nullable', 'string', 'max:100'],
+            'bukti_files' => ['nullable', 'array'],
+            'bukti_files.*' => ['nullable', 'array'],
+            'bukti_files.*.*' => ['nullable', 'file', 'mimes:pdf', 'max:100'],
+        ], [
+            'bukti_files.*.*.mimes' => 'Setiap berkas bukti transaksi harus berformat PDF.',
+            'bukti_files.*.*.max' => 'Ukuran setiap berkas bukti transaksi maksimal 100 KB.',
         ]);
 
         $suppliersModels = Supplier::withTrashed()
@@ -456,8 +477,9 @@ class KeuanganController extends Controller
         $todayStr = now()->toDateString();
         $countToday = TransaksiKeuangan::whereDate('created_at', $todayStr)->count();
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $user, $unitSppg, $suppliersModels, $validWoIds, &$countToday) {
-            foreach ($validated['items'] as $item) {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $validated, $user, $unitSppg, $suppliersModels, $validWoIds, &$countToday) {
+            $fileService = app(TenantFileService::class);
+            foreach ($validated['items'] as $idx => $item) {
                 $isSimplified = in_array($item['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah']);
                 $supplierSnapshot = null;
 
@@ -495,7 +517,7 @@ class KeuanganController extends Controller
                 $tglStr = date('Ymd', strtotime($item['tanggal']));
                 $nomorTrx = 'TRX-' . $tglStr . '-' . str_pad($countToday, 4, '0', STR_PAD_LEFT);
 
-                TransaksiKeuangan::create([
+                $trx = TransaksiKeuangan::create([
                     'unit_sppg_id' => $unitSppg ? $unitSppg->id : null,
                     'user_id' => $user->id,
                     'nomor_transaksi' => $nomorTrx,
@@ -516,6 +538,41 @@ class KeuanganController extends Controller
                     'keterangan' => $item['keterangan'] ?? null,
                     'metode_bayar' => $item['metode_bayar'] ?? 'Tunai',
                 ]);
+
+                $rowFiles = $request->file("bukti_files.{$idx}", []);
+                if (is_array($rowFiles) && !empty($rowFiles) && $unitSppg) {
+                    $rowBukti = [];
+                    foreach ($rowFiles as $slotKey => $uploaded) {
+                        if (!$uploaded) {
+                            continue;
+                        }
+                        $slugKey = Str::slug((string) $slotKey, '_');
+                        $customFilename = "keuangan_transaksi_bukti_{$slugKey}_{$trx->id}_" . time() . '.pdf';
+                        $record = $fileService->storeUploadedFile(
+                            $uploaded,
+                            'keuangan_transaksi_bukti',
+                            [
+                                'unit_sppg_id' => $unitSppg->id,
+                                'uploaded_by' => $user->id,
+                                'visibility' => 'private',
+                                'fileable' => $trx,
+                                'optimize_image' => false,
+                                'date_partition' => true,
+                                'custom_filename' => $customFilename,
+                            ]
+                        );
+                        $rowBukti[(string) $slotKey] = [
+                            'uuid' => $record->uuid,
+                            'url' => route('files.stream', ['uuid' => $record->uuid]),
+                            'download_url' => route('files.download', ['uuid' => $record->uuid]),
+                            'name' => $uploaded->getClientOriginalName() ?: "{$slugKey}.pdf",
+                            'size' => (int) ($record->size ?? $uploaded->getSize() ?? 0),
+                        ];
+                    }
+                    if (!empty($rowBukti)) {
+                        $trx->update(['bukti_dokumen' => $rowBukti]);
+                    }
+                }
             }
         });
 
@@ -549,6 +606,13 @@ class KeuanganController extends Controller
             'vendor' => ['nullable', 'string', 'max:255'],
             'keterangan' => ['nullable', 'string', 'max:1000'],
             'metode_bayar' => ['nullable', 'string', 'max:100'],
+            'bukti_files' => ['nullable', 'array'],
+            'bukti_files.*' => ['nullable', 'file', 'mimes:pdf', 'max:100'],
+            'bukti_remove' => ['nullable', 'array'],
+            'bukti_remove.*' => ['nullable', 'string'],
+        ], [
+            'bukti_files.*.mimes' => 'Setiap berkas bukti transaksi harus berformat PDF.',
+            'bukti_files.*.max' => 'Ukuran setiap berkas bukti transaksi maksimal 100 KB.',
         ]);
 
         $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah']);
@@ -598,6 +662,15 @@ class KeuanganController extends Controller
             }
         }
 
+        $buktiDokumen = $this->syncBuktiDokumen(
+            $request,
+            $unitSppg ?: $trx->unitSppg,
+            $user,
+            $trx,
+            'keuangan_transaksi_bukti',
+            is_array($trx->bukti_dokumen) ? $trx->bukti_dokumen : []
+        );
+
         $trx->update([
             'tanggal' => $validated['tanggal'],
             'tanggal_pesanan' => $tanggalPesanan,
@@ -613,6 +686,7 @@ class KeuanganController extends Controller
             'work_order_id' => $workOrderId,
             'vendor' => $vendorName,
             'snapshot_supplier' => $isSimplified ? null : ($supplierSnapshot ?? $trx->snapshot_supplier),
+            'bukti_dokumen' => $buktiDokumen ?: null,
             'keterangan' => $validated['keterangan'] ?? null,
             'metode_bayar' => $validated['metode_bayar'] ?? null,
         ]);
@@ -629,6 +703,7 @@ class KeuanganController extends Controller
         $unitSppg = $user->getCachedUnitSppg();
         $trx = TransaksiKeuangan::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
             ->findOrFail($id);
+        $this->deleteAllBuktiDokumen($unitSppg ?: $trx->unitSppg, is_array($trx->bukti_dokumen) ? $trx->bukti_dokumen : []);
         $trx->delete();
 
         return back()->with('success', 'Transaksi berhasil dihapus.');
@@ -811,13 +886,20 @@ class KeuanganController extends Controller
             'jenis' => ['required', 'string', 'max:100'],
             'jumlah' => ['required', 'numeric', 'min:0.01'],
             'alasan' => ['required', 'string', 'max:1000'],
+            'bukti_files' => ['nullable', 'array'],
+            'bukti_files.*' => ['nullable', 'file', 'mimes:pdf', 'max:100'],
+            'bukti_remove' => ['nullable', 'array'],
+            'bukti_remove.*' => ['nullable', 'string'],
+        ], [
+            'bukti_files.*.mimes' => 'Setiap berkas bukti harus berformat PDF.',
+            'bukti_files.*.max' => 'Ukuran setiap berkas bukti maksimal 100 KB.',
         ]);
 
         $tglStr = date('Ymd', strtotime($validated['tanggal']));
         $countToday = KeuanganPenyesuaian::whereDate('created_at', now()->toDateString())->count() + 1;
         $nomorPenyesuaian = 'ADJ-' . $tglStr . '-' . str_pad($countToday, 4, '0', STR_PAD_LEFT);
 
-        KeuanganPenyesuaian::create([
+        $penyesuaian = KeuanganPenyesuaian::create([
             'unit_sppg_id' => $unitSppg->id,
             'user_id' => $user->id,
             'nomor_penyesuaian' => $nomorPenyesuaian,
@@ -827,6 +909,11 @@ class KeuanganController extends Controller
             'jumlah' => $validated['jumlah'],
             'alasan' => $validated['alasan'],
         ]);
+
+        $buktiDokumen = $this->syncBuktiDokumen($request, $unitSppg, $user, $penyesuaian, 'keuangan_penyesuaian_bukti', []);
+        if (!empty($buktiDokumen)) {
+            $penyesuaian->update(['bukti_dokumen' => $buktiDokumen]);
+        }
 
         return back()->with('success', 'Penyesuaian keuangan berhasil disimpan.');
     }
@@ -852,7 +939,23 @@ class KeuanganController extends Controller
             'jenis' => ['required', 'string', 'max:100'],
             'jumlah' => ['required', 'numeric', 'min:0.01'],
             'alasan' => ['required', 'string', 'max:1000'],
+            'bukti_files' => ['nullable', 'array'],
+            'bukti_files.*' => ['nullable', 'file', 'mimes:pdf', 'max:100'],
+            'bukti_remove' => ['nullable', 'array'],
+            'bukti_remove.*' => ['nullable', 'string'],
+        ], [
+            'bukti_files.*.mimes' => 'Setiap berkas bukti harus berformat PDF.',
+            'bukti_files.*.max' => 'Ukuran setiap berkas bukti maksimal 100 KB.',
         ]);
+
+        $buktiDokumen = $this->syncBuktiDokumen(
+            $request,
+            $unitSppg ?: $penyesuaian->unitSppg,
+            $user,
+            $penyesuaian,
+            'keuangan_penyesuaian_bukti',
+            is_array($penyesuaian->bukti_dokumen) ? $penyesuaian->bukti_dokumen : []
+        );
 
         $penyesuaian->update([
             'tanggal' => $validated['tanggal'],
@@ -860,6 +963,7 @@ class KeuanganController extends Controller
             'jenis' => $validated['jenis'],
             'jumlah' => $validated['jumlah'],
             'alasan' => $validated['alasan'],
+            'bukti_dokumen' => $buktiDokumen ?: null,
         ]);
 
         return back()->with('success', 'Penyesuaian keuangan berhasil diperbarui.');
@@ -880,9 +984,99 @@ class KeuanganController extends Controller
             ->when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
             ->firstOrFail();
 
+        $this->deleteAllBuktiDokumen($unitSppg ?: $penyesuaian->unitSppg, is_array($penyesuaian->bukti_dokumen) ? $penyesuaian->bukti_dokumen : []);
         $penyesuaian->delete();
 
         return back()->with('success', 'Penyesuaian keuangan berhasil dihapus.');
+    }
+
+    /**
+     * Sinkronkan unggahan berkas bukti PDF (maks 100 KB per file) ke TenantFileService.
+     */
+    private function syncBuktiDokumen(Request $request, $unitSppg, $user, $model, string $folderPrefix, array $existingBukti = []): array
+    {
+        $result = $existingBukti;
+        $fileService = app(TenantFileService::class);
+        $unitId = $unitSppg?->id;
+
+        $removedKeys = $request->input('bukti_remove', []);
+        if (is_array($removedKeys)) {
+            foreach ($removedKeys as $removeKey) {
+                $k = (string) $removeKey;
+                if (isset($result[$k]['uuid']) && $unitId) {
+                    $oldFile = TenantFile::where('uuid', $result[$k]['uuid'])
+                        ->where('unit_sppg_id', $unitId)
+                        ->first();
+                    if ($oldFile) {
+                        $fileService->deleteFile($oldFile);
+                    }
+                }
+                unset($result[$k]);
+            }
+        }
+
+        $uploadedFiles = $request->file('bukti_files', []);
+        if (is_array($uploadedFiles) && $unitId) {
+            foreach ($uploadedFiles as $slotKey => $uploaded) {
+                if (!$uploaded) {
+                    continue;
+                }
+                $k = (string) $slotKey;
+                if (isset($result[$k]['uuid'])) {
+                    $oldFile = TenantFile::where('uuid', $result[$k]['uuid'])
+                        ->where('unit_sppg_id', $unitId)
+                        ->first();
+                    if ($oldFile) {
+                        $fileService->deleteFile($oldFile);
+                    }
+                }
+
+                $slugKey = Str::slug($k, '_');
+                $customFilename = "{$folderPrefix}_{$slugKey}_{$model->id}_" . time() . '.pdf';
+                $record = $fileService->storeUploadedFile(
+                    $uploaded,
+                    $folderPrefix,
+                    [
+                        'unit_sppg_id' => $unitId,
+                        'uploaded_by' => $user->id,
+                        'visibility' => 'private',
+                        'fileable' => $model,
+                        'optimize_image' => false,
+                        'date_partition' => true,
+                        'custom_filename' => $customFilename,
+                    ]
+                );
+
+                $result[$k] = [
+                    'uuid' => $record->uuid,
+                    'url' => route('files.stream', ['uuid' => $record->uuid]),
+                    'download_url' => route('files.download', ['uuid' => $record->uuid]),
+                    'name' => $uploaded->getClientOriginalName() ?: "{$slugKey}.pdf",
+                    'size' => (int) ($record->size ?? $uploaded->getSize() ?? 0),
+                ];
+            }
+        }
+
+        return $result;
+    }
+
+    private function deleteAllBuktiDokumen($unitSppg, array $buktiDokumen = []): void
+    {
+        $unitId = $unitSppg?->id;
+        if (!$unitId || empty($buktiDokumen)) {
+            return;
+        }
+        $fileService = app(TenantFileService::class);
+        foreach ($buktiDokumen as $item) {
+            if (!empty($item['uuid'])) {
+                $oldFile = TenantFile::where('uuid', $item['uuid'])
+                    ->where('unit_sppg_id', $unitId)
+                    ->first();
+                if ($oldFile) {
+                    $fileService->deleteFile($oldFile);
+                }
+            }
+        }
     }
 
     public function transaksi(Request $request): Response
@@ -1950,14 +2144,25 @@ class KeuanganController extends Controller
         }
         $workOrdersList = $woQuery->orderBy('tanggal_distribusi', 'desc')
             ->get(['id', 'nomor_wo', 'nama_menu', 'tanggal_distribusi', 'status', 'metode_wo'])
-            ->map(function ($wo) {
+            ->map(function ($wo) use ($periodes) {
+                $tglDist = $wo->tanggal_distribusi ? $wo->tanggal_distribusi->format('Y-m-d') : null;
+                $matchedPeriode = $tglDist
+                    ? $periodes->first(function ($p) use ($tglDist) {
+                        return !empty($p['tanggal_mulai']) && !empty($p['tanggal_selesai'])
+                            && $tglDist >= $p['tanggal_mulai']
+                            && $tglDist <= $p['tanggal_selesai'];
+                    })
+                    : null;
+
                 return [
                     'id' => $wo->id,
                     'nomor_wo' => $wo->nomor_wo,
                     'nama_menu' => $wo->nama_menu,
-                    'tanggal_distribusi' => $wo->tanggal_distribusi ? $wo->tanggal_distribusi->format('Y-m-d') : null,
+                    'tanggal_distribusi' => $tglDist,
                     'status' => $wo->status,
                     'metode_wo' => $wo->metode_wo,
+                    'periode_id' => $matchedPeriode['id'] ?? null,
+                    'periode_label' => $matchedPeriode['label'] ?? 'Di Luar Periode',
                 ];
             })->values()->all();
 
@@ -2071,6 +2276,7 @@ class KeuanganController extends Controller
                 'vendor' => (is_array($mt->snapshot_supplier) ? ($mt->snapshot_supplier['nama_usaha'] ?? null) : null)
                     ?: ($mt->vendor && $mt->vendor !== '-' ? $mt->vendor : ($mt->supplier ? $mt->supplier->nama_usaha : '-')),
                 'snapshot_supplier' => $mt->snapshot_supplier,
+                'bukti_dokumen' => $mt->bukti_dokumen ?? [],
                 'keterangan' => $mt->keterangan ?: '-',
                 'qty' => $mt->volume !== null ? (float)$mt->volume : 1,
                 'harga_satuan' => (float)$mt->nominal,
@@ -2111,6 +2317,7 @@ class KeuanganController extends Controller
                         'jenis' => $item->jenis,
                         'jumlah' => (float)$item->jumlah,
                         'alasan' => $item->alasan,
+                        'bukti_dokumen' => $item->bukti_dokumen ?? [],
                         'user_name' => $item->user?->name ?? 'Admin Keuangan',
                         'created_at' => $item->created_at ? $item->created_at->format('Y-m-d H:i:s') : null,
                     ];

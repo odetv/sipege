@@ -4,6 +4,8 @@ import { router, Link } from "@inertiajs/vue3";
 import { useToast } from "@/Services/toast";
 import Modal from "@/Components/Modal.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
+import BuktiTransaksiUploader from "@/Components/Keuangan/BuktiTransaksiUploader.vue";
+import { KEUANGAN_KATEGORI_LIST, getBuktiSlotsForKategori } from "@/Services/keuanganBuktiConfig";
 import {
     SlidersHorizontal,
     Plus,
@@ -83,14 +85,8 @@ const getTodayStr = () => {
     return `${year}-${month}-${day}`;
 };
 
-// Pilihan Jenis Penyesuaian sesuai spesifikasi user
-const DAFTAR_JENIS_PENYESUAIAN = [
-    "Bahan Baku",
-    "Operasional",
-    "Insentif Fasilitas",
-    "Dana Bantuan Pemerintah",
-    "Pengembalian Dana",
-];
+// Pilihan Jenis Penyesuaian disamakan dengan Kategori Transaksi
+const DAFTAR_JENIS_PENYESUAIAN = KEUANGAN_KATEGORI_LIST;
 
 // ─── FILTER TANGGAL & URL SYNC ───────────────────────────────────────────────
 function getInitialFilterState() {
@@ -441,30 +437,57 @@ const formPenyesuaian = ref({
     jumlahDisplay: "",
     alasan: "",
 });
+const buktiPenyesuaian = ref({});
 
-function onJumlahInput(e) {
-    let raw = e.target.value.replace(/[^0-9]/g, "");
-    if (!raw) {
-        formPenyesuaian.value.jumlah = "";
-        formPenyesuaian.value.jumlahDisplay = "";
-        return;
+function buildBuktiStateFromExisting(existingObj) {
+    const out = {};
+    if (existingObj && typeof existingObj === "object") {
+        Object.entries(existingObj).forEach(([k, v]) => {
+            if (v && v.uuid) {
+                out[k] = { file: null, existing: v, remove: false, previewUrl: "" };
+            }
+        });
     }
-    const num = parseInt(raw, 10);
-    formPenyesuaian.value.jumlah = num;
-    formPenyesuaian.value.jumlahDisplay = "Rp " + num.toLocaleString("id-ID");
+    return out;
+}
+
+const formattedJumlah = computed({
+    get() {
+        const val = formPenyesuaian.value.jumlah;
+        if (val === "" || val === null || val === undefined) {
+            return "";
+        }
+        const num = Math.round(Number(val) || 0);
+        return num > 0 ? num.toLocaleString("id-ID") : (num === 0 ? "0" : "");
+    },
+    set(val) {
+        if (!val) {
+            formPenyesuaian.value.jumlah = "";
+            return;
+        }
+        const clean = String(val).replace(/\D/g, "");
+        formPenyesuaian.value.jumlah = clean ? parseInt(clean, 10) : "";
+    },
+});
+
+function onJumlahInputForceNumeric(e) {
+    const clean = String(e.target.value || "").replace(/\D/g, "");
+    formPenyesuaian.value.jumlah = clean ? parseInt(clean, 10) : "";
+    e.target.value = formattedJumlah.value;
 }
 
 function openTambahPenyesuaian() {
     isEditing.value = false;
     editingId.value = null;
     formPenyesuaian.value = {
-        tanggal: getTodayStr(),
-        arah: "keluar",
-        jenis: "Bahan Baku",
+        tanggal: "",
+        arah: "",
+        jenis: "",
         jumlah: "",
         jumlahDisplay: "",
         alasan: "",
     };
+    buktiPenyesuaian.value = {};
     showModalPenyesuaian.value = true;
 }
 
@@ -480,12 +503,21 @@ function openEditPenyesuaian(item) {
         jumlahDisplay: num ? "Rp " + num.toLocaleString("id-ID") : "",
         alasan: item.alasan || "",
     };
+    buktiPenyesuaian.value = buildBuktiStateFromExisting(item.bukti_dokumen);
     showModalPenyesuaian.value = true;
 }
 
 function submitPenyesuaian() {
     if (!formPenyesuaian.value.tanggal) {
         toast.error("Tanggal wajib diisi.");
+        return;
+    }
+    if (!["masuk", "keluar"].includes(formPenyesuaian.value.arah)) {
+        toast.error("Arah penyesuaian wajib dipilih (Uang Masuk atau Uang Keluar).");
+        return;
+    }
+    if (!formPenyesuaian.value.jenis) {
+        toast.error("Jenis penyesuaian wajib dipilih.");
         return;
     }
     if (!formPenyesuaian.value.jumlah || Number(formPenyesuaian.value.jumlah) <= 0) {
@@ -497,18 +529,37 @@ function submitPenyesuaian() {
         return;
     }
 
+    const requiredSlots = getBuktiSlotsForKategori(formPenyesuaian.value.jenis).filter((s) => !s.optional);
+    for (const slot of requiredSlots) {
+        const st = buktiPenyesuaian.value?.[slot.key];
+        const hasFile = Boolean(st?.file || (st?.existing && !st?.remove));
+        if (!hasFile) {
+            toast.error(`Bukti "${slot.label}" wajib diunggah (PDF maks. 100 KB).`);
+            return;
+        }
+    }
+
     isSubmittingPenyesuaian.value = true;
 
-    const payload = {
-        tanggal: formPenyesuaian.value.tanggal,
-        arah: formPenyesuaian.value.arah,
-        jenis: formPenyesuaian.value.jenis,
-        jumlah: formPenyesuaian.value.jumlah,
-        alasan: formPenyesuaian.value.alasan.trim(),
-    };
+    const formData = new FormData();
+    formData.append("tanggal", formPenyesuaian.value.tanggal);
+    formData.append("arah", formPenyesuaian.value.arah);
+    formData.append("jenis", formPenyesuaian.value.jenis);
+    formData.append("jumlah", String(formPenyesuaian.value.jumlah));
+    formData.append("alasan", formPenyesuaian.value.alasan.trim());
+
+    Object.entries(buktiPenyesuaian.value || {}).forEach(([slotKey, slotVal]) => {
+        if (slotVal?.file) {
+            formData.append(`bukti_files[${slotKey}]`, slotVal.file);
+        } else if (slotVal?.remove) {
+            formData.append("bukti_remove[]", slotKey);
+        }
+    });
 
     if (isEditing.value && editingId.value) {
-        router.put(route("keuangan.penyesuaian.update", editingId.value), payload, {
+        formData.append("_method", "put");
+        router.post(route("keuangan.penyesuaian.update", editingId.value), formData, {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 showModalPenyesuaian.value = false;
@@ -519,7 +570,8 @@ function submitPenyesuaian() {
             },
         });
     } else {
-        router.post(route("keuangan.penyesuaian.store"), payload, {
+        router.post(route("keuangan.penyesuaian.store"), formData, {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 showModalPenyesuaian.value = false;
@@ -1031,6 +1083,7 @@ const totalSaldoBerjalan = computed(() => {
                             required
                             class="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white transition-colors cursor-pointer"
                         >
+                            <option value="" disabled>-- Pilih Jenis Penyesuaian --</option>
                             <option v-for="j in DAFTAR_JENIS_PENYESUAIAN" :key="j" :value="j">
                                 {{ j }}
                             </option>
@@ -1041,15 +1094,20 @@ const totalSaldoBerjalan = computed(() => {
                         <label for="penyesuaian-jumlah" class="block text-xs font-semibold text-slate-700 mb-1">
                             Jumlah Nominal (Rp) <span class="text-rose-600">*</span>
                         </label>
-                        <input
-                            id="penyesuaian-jumlah"
-                            :value="formPenyesuaian.jumlahDisplay"
-                            @input="onJumlahInput"
-                            type="text"
-                            required
-                            placeholder="Rp 0"
-                            class="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white transition-colors font-mono"
-                        />
+                        <div class="relative flex items-center">
+                            <span class="absolute left-3 font-extrabold text-slate-500 pointer-events-none select-none text-xs">Rp</span>
+                            <input
+                                id="penyesuaian-jumlah"
+                                :value="formattedJumlah"
+                                @input="onJumlahInputForceNumeric"
+                                type="text"
+                                inputmode="numeric"
+                                required
+                                placeholder="0"
+                                @keypress="(e) => !/[0-9]/.test(e.key) && e.preventDefault()"
+                                class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-black text-slate-900"
+                            />
+                        </div>
                     </div>
 
                     <div>
@@ -1065,6 +1123,14 @@ const totalSaldoBerjalan = computed(() => {
                             class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white transition-colors"
                         ></textarea>
                     </div>
+
+                    <BuktiTransaksiUploader
+                        v-if="formPenyesuaian.jenis"
+                        v-model="buktiPenyesuaian"
+                        :kategori="formPenyesuaian.jenis"
+                        :disabled="isSubmittingPenyesuaian"
+                        title="Bukti Penyesuaian Kas (PDF Maks. 100 KB)"
+                    />
 
                     <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-200">
                         <button

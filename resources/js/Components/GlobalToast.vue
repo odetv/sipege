@@ -1,8 +1,32 @@
 <script setup>
+import { ref, watch, nextTick } from "vue";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-vue-next";
 import { useToast } from "@/Services/toast";
 
 const { toasts, dismiss, pause, resume } = useToast();
+const toastHostRef = ref(null);
+
+watch(
+    () => toasts.value.map((t) => t.id).join(","),
+    async (ids) => {
+        await nextTick();
+        const el = toastHostRef.value;
+        if (!el || typeof el.showPopover !== "function") return;
+        try {
+            if (ids) {
+                if (el.matches(":popover-open")) {
+                    el.hidePopover();
+                }
+                el.showPopover();
+            } else if (el.matches(":popover-open")) {
+                el.hidePopover();
+            }
+        } catch {
+            // Fallback ke z-index normal jika browser tidak mendukung popover top-layer
+        }
+    },
+    { immediate: true },
+);
 
 const VARIANT_STYLES = {
     success: {
@@ -51,8 +75,10 @@ function getVariant(type) {
 <template>
     <Teleport to="body">
         <div
+            ref="toastHostRef"
+            popover="manual"
             aria-label="Notifikasi sistem"
-            class="fixed top-4 right-4 left-4 sm:left-auto sm:w-[390px] z-[99999] pointer-events-none flex flex-col gap-2.5 print:hidden"
+            class="fixed top-4 right-4 left-4 sm:left-auto sm:w-[390px] m-0 p-0 border-0 bg-transparent overflow-visible z-[999999] pointer-events-none flex flex-col gap-2.5 print:hidden"
         >
             <TransitionGroup
                 enter-active-class="transform transition ease-out duration-200"

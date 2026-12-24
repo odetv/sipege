@@ -7,6 +7,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 export const ASSET_MAX_IMAGE_BYTES = 100 * 1024; // 100 KB
 export const ASSET_MAX_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
 export const SUPPLIER_MAX_PDF_BYTES = 1024 * 1024; // 1 MB
+export const KEUANGAN_MAX_PDF_BYTES = 100 * 1024; // 100 KB
 
 export function formatBytesReadable(bytes) {
     const b = Number(bytes || 0);
@@ -419,4 +420,110 @@ export async function compressAssetFileToMaxBytes(
         return compressPdfToMaxBytes(file, maxPdfBytes, onProgress);
     }
     return compressImageToMaxBytes(file, maxImageBytes);
+}
+
+/**
+ * Mengonversi berkas gambar (foto kamera / pilih file gambar) menjadi PDF satu halaman
+ * dengan ukuran otomatis dikompres hingga <= maxBytes (default 100 KB).
+ */
+export async function convertImageToPdfMaxBytes(
+    file,
+    maxBytes = KEUANGAN_MAX_PDF_BYTES,
+) {
+    if (!file) {
+        throw new Error("Berkas gambar tidak ditemukan.");
+    }
+
+    const img = await loadImageElement(file);
+    const width = Math.max(1, img.naturalWidth || img.width || 800);
+    const height = Math.max(1, img.naturalHeight || img.height || 600);
+    const largestSide = Math.max(width, height);
+    const stem = (file.name || "bukti").replace(/\.[^/.]+$/, "");
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+
+    const attempts = [
+        { maxDim: 1400, quality: 0.78 },
+        { maxDim: 1200, quality: 0.65 },
+        { maxDim: 1000, quality: 0.52 },
+        { maxDim: 860, quality: 0.4 },
+        { maxDim: 720, quality: 0.3 },
+        { maxDim: 580, quality: 0.22 },
+        { maxDim: 460, quality: 0.16 },
+    ];
+
+    let bestBlob = null;
+
+    for (const attempt of attempts) {
+        const scale = largestSide > attempt.maxDim ? attempt.maxDim / largestSide : 1;
+        const targetW = Math.max(1, Math.round(width * scale));
+        const targetH = Math.max(1, Math.round(height * scale));
+        canvas.width = targetW;
+        canvas.height = targetH;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        const jpegBlob = await canvasToBlobAsync(canvas, "image/jpeg", attempt.quality);
+        if (!jpegBlob) continue;
+        const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
+
+        const orientation = targetW > targetH ? "l" : "p";
+        const doc = new jsPDF({
+            orientation,
+            unit: "pt",
+            format: [targetW, targetH],
+            compress: true,
+        });
+        doc.addImage(jpegBytes, "JPEG", 0, 0, targetW, targetH, "img_0", "FAST");
+        const pdfBlob = doc.output("blob");
+
+        if (!bestBlob || pdfBlob.size < bestBlob.size) {
+            bestBlob = pdfBlob;
+        }
+
+        if (pdfBlob.size <= maxBytes) {
+            const pdfFile = new File([pdfBlob], `${stem}.pdf`, {
+                type: "application/pdf",
+                lastModified: Date.now(),
+            });
+            return {
+                file: pdfFile,
+                compressed: true,
+                convertedFromImage: true,
+                originalSize: file.size,
+                finalSize: pdfFile.size,
+            };
+        }
+    }
+
+    const bestSize = bestBlob ? formatBytesReadable(bestBlob.size) : "-";
+    throw new Error(
+        `Gambar "${file.name}" paling kecil hanya terkompresi menjadi PDF ${bestSize}, masih melebihi batas ${formatBytesReadable(maxBytes)}.`,
+    );
+}
+
+/**
+ * Menyiapkan berkas bukti transaksi keuangan (PDF maks. 100 KB).
+ * - Gambar otomatis dikonversi menjadi PDF dan dikompres <= 100 KB.
+ * - PDF > 100 KB otomatis dikompres <= 100 KB.
+ */
+export async function prepareKeuanganEvidencePdf(
+    file,
+    maxBytes = KEUANGAN_MAX_PDF_BYTES,
+    onProgress = null,
+) {
+    if (!file) {
+        throw new Error("Berkas tidak ditemukan.");
+    }
+    if (isImageFile(file)) {
+        return convertImageToPdfMaxBytes(file, maxBytes);
+    }
+    if (isPdfFile(file)) {
+        return compressPdfToMaxBytes(file, maxBytes, onProgress);
+    }
+    throw new Error(
+        `Format berkas "${file.name}" tidak didukung. Gunakan berkas PDF atau gambar (akan otomatis dijadikan PDF).`,
+    );
 }

@@ -9,6 +9,8 @@ import CardDescription from "@/Components/ui/CardDescription.vue";
 import CardContent from "@/Components/ui/CardContent.vue";
 import Modal from "@/Components/Modal.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
+import BuktiTransaksiUploader from "@/Components/Keuangan/BuktiTransaksiUploader.vue";
+import { getBuktiSlotsForKategori } from "@/Services/keuanganBuktiConfig";
 import { SATUAN_LIST } from "@/Services/satuanConfig";
 import {
     ArrowDownLeft,
@@ -422,13 +424,38 @@ watch(
     }
 );
 
-// Work Orders yang bertepatan dengan tanggal pesanan atau tanggal pembayaran
+const selectedWoPeriodeId = ref("");
+const buktiTransaksi = ref({});
+
+function findPeriodeIdForDate(dateStr) {
+    if (!dateStr || !Array.isArray(props.periodes) || props.periodes.length === 0) {
+        return props.periodes?.[0]?.id ? String(props.periodes[0].id) : "";
+    }
+    const found = props.periodes.find(
+        (p) => p.tanggal_mulai && p.tanggal_selesai && dateStr >= p.tanggal_mulai && dateStr <= p.tanggal_selesai,
+    );
+    if (found) return String(found.id);
+    return props.periodes[0]?.id ? String(props.periodes[0].id) : "";
+}
+
+const filteredWorkOrdersByPeriode = computed(() => {
+    const allWos = props.workOrdersList || [];
+    if (!selectedWoPeriodeId.value) {
+        return allWos.slice(0, 30);
+    }
+    if (selectedWoPeriodeId.value === "luar_periode") {
+        return allWos.filter((wo) => !wo.periode_id);
+    }
+    return allWos.filter((wo) => String(wo.periode_id || "") === String(selectedWoPeriodeId.value));
+});
+
+// Work Orders yang bertepatan dengan tanggal pesanan atau tanggal pembayaran (dibatasi pada periode terpilih)
 const matchingWorkOrders = computed(() => {
     const tglPesanan = manualForm.value.tanggal_pesanan;
     const tglBayar = manualForm.value.tanggal;
     if (!tglPesanan && !tglBayar) return [];
 
-    return (props.workOrdersList || []).filter((wo) => {
+    return filteredWorkOrdersByPeriode.value.filter((wo) => {
         const woDate = String(wo.tanggal_distribusi || "").substring(0, 10);
         return woDate && (woDate === tglPesanan || woDate === tglBayar);
     });
@@ -436,7 +463,7 @@ const matchingWorkOrders = computed(() => {
 
 const otherWorkOrders = computed(() => {
     const matchIds = new Set(matchingWorkOrders.value.map((w) => w.id));
-    return (props.workOrdersList || []).filter((wo) => !matchIds.has(wo.id));
+    return filteredWorkOrdersByPeriode.value.filter((wo) => !matchIds.has(wo.id));
 });
 
 // Watcher untuk mengarahkan pilihan dropdown ke WO bila bertepatan dengan tanggal
@@ -445,7 +472,12 @@ watch(
     ([newPesanan, newBayar]) => {
         if (!showManualModal.value) return;
 
-        const matched = (props.workOrdersList || []).find((wo) => {
+        const targetDate = newPesanan || newBayar;
+        if (targetDate) {
+            selectedWoPeriodeId.value = findPeriodeIdForDate(targetDate);
+        }
+
+        const matched = filteredWorkOrdersByPeriode.value.find((wo) => {
             const woDate = String(wo.tanggal_distribusi || "").substring(0, 10);
             return woDate && (woDate === newPesanan || woDate === newBayar);
         });
@@ -454,7 +486,7 @@ watch(
             manualForm.value.work_order_id = matched.id;
         } else {
             if (manualForm.value.work_order_id && manualForm.value.work_order_id !== "manual") {
-                const currentStillMatches = (props.workOrdersList || []).some(
+                const currentStillMatches = filteredWorkOrdersByPeriode.value.some(
                     (wo) => wo.id === manualForm.value.work_order_id &&
                     String(wo.tanggal_distribusi || "").substring(0, 10) === (newPesanan || newBayar)
                 );
@@ -523,7 +555,30 @@ function createNewMultiRow(overrides = {}) {
         vendor: overrides.vendor || "",
         nominal: overrides.nominal !== undefined && overrides.nominal !== null ? overrides.nominal : "",
         keterangan: overrides.keterangan || "",
+        bukti_dokumen: {},
     };
+}
+
+const activeMultiBuktiRow = ref(null);
+
+function getMultiRowRequiredBuktiStats(row) {
+    const reqSlots = getBuktiSlotsForKategori(row?.kategori || "Bahan Baku").filter((s) => !s.optional);
+    const filled = reqSlots.filter((s) => {
+        const st = row?.bukti_dokumen?.[s.key];
+        return Boolean(st?.file || (st?.existing && !st?.remove));
+    }).length;
+    return {
+        filled,
+        total: reqSlots.length,
+        complete: reqSlots.length > 0 && filled >= reqSlots.length,
+    };
+}
+
+function openMultiRowBuktiModal(row) {
+    if (!row.bukti_dokumen || typeof row.bukti_dokumen !== "object") {
+        row.bukti_dokumen = {};
+    }
+    activeMultiBuktiRow.value = row;
 }
 
 function onMultiRowCategoryChange(row) {
@@ -918,6 +973,15 @@ function submitMultiTransactions() {
                 return;
             }
         }
+
+        const reqSlots = getBuktiSlotsForKategori(row.kategori).filter((s) => !s.optional);
+        for (const slot of reqSlots) {
+            const st = row.bukti_dokumen?.[slot.key];
+            if (!st?.file) {
+                toast.error(`Baris #${rowNum}: Bukti "${slot.label}" wajib diunggah (PDF maks. 100 KB).`);
+                return;
+            }
+        }
     }
 
     const payloadItems = filledRows.map((r) => {
@@ -951,14 +1015,34 @@ function submitMultiTransactions() {
 
     isSubmittingMulti.value = true;
 
+    const formData = new FormData();
+    payloadItems.forEach((item, idx) => {
+        Object.entries(item).forEach(([k, v]) => {
+            if (k === "perlu_npo") {
+                formData.append(`items[${idx}][${k}]`, v ? "1" : "0");
+            } else if (v !== null && v !== undefined) {
+                formData.append(`items[${idx}][${k}]`, String(v));
+            }
+        });
+
+        const rowBukti = filledRows[idx]?.bukti_dokumen || {};
+        Object.entries(rowBukti).forEach(([slotKey, slotVal]) => {
+            if (slotVal?.file) {
+                formData.append(`bukti_files[${idx}][${slotKey}]`, slotVal.file);
+            }
+        });
+    });
+
     router.post(
         "/keuangan/transaksi/batch",
-        { items: payloadItems },
+        formData,
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmittingMulti.value = false;
                 showMultiModal.value = false;
+                activeMultiBuktiRow.value = null;
                 multiRows.value = [];
             },
             onError: () => {
@@ -1712,6 +1796,8 @@ function openAddManualModal() {
         keterangan: "",
         metode_bayar: "Tunai",
     };
+    selectedWoPeriodeId.value = findPeriodeIdForDate(getTodayStr());
+    buktiTransaksi.value = {};
     showManualModal.value = true;
 }
 
@@ -1760,6 +1846,21 @@ function openEditManualModal(trx) {
         keterangan: trx.keterangan !== "-" ? trx.keterangan : "",
         metode_bayar: trx.metode_bayar || "Tunai",
     };
+
+    const existingWo = (props.workOrdersList || []).find((w) => String(w.id) === String(manualForm.value.work_order_id));
+    selectedWoPeriodeId.value = existingWo?.periode_id
+        ? String(existingWo.periode_id)
+        : findPeriodeIdForDate(manualForm.value.tanggal_pesanan || manualForm.value.tanggal);
+
+    const buktiState = {};
+    if (trx.bukti_dokumen && typeof trx.bukti_dokumen === "object") {
+        Object.entries(trx.bukti_dokumen).forEach(([k, v]) => {
+            if (v && v.uuid) {
+                buktiState[k] = { file: null, existing: v, remove: false, previewUrl: "" };
+            }
+        });
+    }
+    buktiTransaksi.value = buktiState;
     showManualModal.value = true;
 }
 
@@ -1848,20 +1949,43 @@ function submitManualTransaction() {
         }
     }
 
+    // Validasi bukti transaksi wajib (non-opsional)
+    const requiredSlots = getBuktiSlotsForKategori(manualForm.value.kategori).filter((s) => !s.optional);
+    for (const slot of requiredSlots) {
+        const st = buktiTransaksi.value?.[slot.key];
+        const hasFile = Boolean(st?.file || (st?.existing && !st?.remove));
+        if (!hasFile) {
+            toast.error(`Bukti "${slot.label}" wajib diunggah (PDF maks. 100 KB).`);
+            return;
+        }
+    }
+
     isSubmitting.value = true;
 
-    const payload = {
-        ...manualForm.value,
-        supplier_id: manualForm.value.supplier_id || null,
-        volume: manualForm.value.volume,
-        satuan: manualForm.value.satuan,
-    };
+    const formData = new FormData();
+    Object.entries(manualForm.value).forEach(([k, v]) => {
+        if (k === "perlu_npo") {
+            formData.append(k, v ? "1" : "0");
+        } else if (v !== null && v !== undefined) {
+            formData.append(k, String(v));
+        }
+    });
+
+    Object.entries(buktiTransaksi.value || {}).forEach(([slotKey, slotVal]) => {
+        if (slotVal?.file) {
+            formData.append(`bukti_files[${slotKey}]`, slotVal.file);
+        } else if (slotVal?.remove) {
+            formData.append("bukti_remove[]", slotKey);
+        }
+    });
 
     if (isEditing.value && editingId.value) {
-        router.put(
+        formData.append("_method", "put");
+        router.post(
             `/keuangan/transaksi/${editingId.value}`,
-            payload,
+            formData,
             {
+                forceFormData: true,
                 preserveScroll: true,
                 onSuccess: () => {
                     isSubmitting.value = false;
@@ -1873,7 +1997,8 @@ function submitManualTransaction() {
             }
         );
     } else {
-        router.post("/keuangan/transaksi", payload, {
+        router.post("/keuangan/transaksi", formData, {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -2932,6 +3057,7 @@ onUnmounted(() => {
                                 <th class="p-2.5 w-24 bg-slate-100">Satuan</th>
                                 <th class="p-2.5 w-44 bg-slate-100">Supplier *</th>
                                 <th class="p-2.5 w-36 bg-slate-100">Nominal (Rp) *</th>
+                                <th class="p-2.5 w-40 bg-slate-100">Bukti Transaksi *</th>
                                 <th class="p-2.5 w-36 bg-slate-100">Keterangan</th>
                                 <th class="p-2.5 text-center w-12 bg-slate-100">Hapus</th>
                             </tr>
@@ -3150,7 +3276,24 @@ onUnmounted(() => {
                                     />
                                 </td>
 
-                                <!-- 12. Keterangan Menggunakan Textarea -->
+                                <!-- 12. Bukti Transaksi Wajib (Per Baris) -->
+                                <td class="p-2 text-center">
+                                    <button
+                                        type="button"
+                                        @click="openMultiRowBuktiModal(row)"
+                                        class="h-8 w-full px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap"
+                                        :class="getMultiRowRequiredBuktiStats(row).complete
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                            : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'"
+                                    >
+                                        <FileText class="h-3.5 w-3.5 shrink-0" />
+                                        <span>
+                                            Bukti ({{ getMultiRowRequiredBuktiStats(row).filled }}/{{ getMultiRowRequiredBuktiStats(row).total }})
+                                        </span>
+                                    </button>
+                                </td>
+
+                                <!-- 13. Keterangan Menggunakan Textarea -->
                                 <td class="p-2">
                                     <textarea
                                         v-model="row.keterangan"
@@ -3209,6 +3352,48 @@ onUnmounted(() => {
                         >
                             <span v-if="isSubmittingMulti">Menyimpan...</span>
                             <span v-else>Simpan {{ filledMultiRowsCount }} Transaksi ({{ formatRupiah(totalNominalMulti) }})</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sub-modal Bukti Transaksi per Baris Multi -->
+            <div
+                v-if="activeMultiBuktiRow"
+                class="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/60"
+            >
+                <div class="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto">
+                    <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                        <div>
+                            <h4 class="text-sm font-black text-slate-900">
+                                Bukti Transaksi — {{ activeMultiBuktiRow.nama_transaksi || activeMultiBuktiRow.kategori || 'Baris Transaksi' }}
+                            </h4>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                Kategori: <span class="font-bold text-slate-700">{{ activeMultiBuktiRow.kategori }}</span> • Wajib PDF maks. 100 KB (Foto otomatis dijadikan PDF)
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            @click="activeMultiBuktiRow = null"
+                            class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
+
+                    <BuktiTransaksiUploader
+                        v-model="activeMultiBuktiRow.bukti_dokumen"
+                        :kategori="activeMultiBuktiRow.kategori || 'Bahan Baku'"
+                        :disabled="isSubmittingMulti"
+                    />
+
+                    <div class="flex justify-end pt-2 border-t border-slate-100">
+                        <button
+                            type="button"
+                            @click="activeMultiBuktiRow = null"
+                            class="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold cursor-pointer"
+                        >
+                            Selesai
                         </button>
                     </div>
                 </div>
@@ -3411,50 +3596,72 @@ onUnmounted(() => {
                         />
                     </div>
 
-                    <!-- 4. Sandingkan Work Order (Hanya Untuk Bahan Baku & Operasional, Kunci Manual untuk Insentif & Dana Bantuan) -->
-                    <div v-if="!isSimplifiedCategory">
-                        <label class="block font-bold text-slate-700 mb-1">
-                            Sandingkan Work Order <span class="text-rose-500">*</span>
-                        </label>
-                        <select
-                            v-model="manualForm.work_order_id"
-                            required
-                            class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-semibold text-slate-800"
-                        >
-                            <option value="" disabled>-- Pilih Sandingkan Work Order --</option>
-                            
-                            <!-- Pilihan WO yang bertepatan dengan tanggal pesanan/pembayaran -->
-                            <optgroup v-if="matchingWorkOrders.length > 0" label="Sesuai Tanggal Pesanan / Pembayaran">
-                                <option
-                                    v-for="wo in matchingWorkOrders"
-                                    :key="wo.id"
-                                    :value="wo.id"
+                    <!-- 4. Sandingkan Work Order (Dikelompokkan per Periode agar ringan & tidak memuat semua sekaligus) -->
+                    <div v-if="!isSimplifiedCategory" class="space-y-2">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1">
+                                    Periode Work Order
+                                </label>
+                                <select
+                                    v-model="selectedWoPeriodeId"
+                                    class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-semibold text-slate-800"
                                 >
-                                    {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }} ({{ formatTanggalIndo(wo.tanggal_distribusi) }})
-                                </option>
-                            </optgroup>
-
-                            <!-- Opsi Manual bila WO tidak tersedia atau transaksi umum tanpa WO -->
-                            <optgroup label="Tanpa Kaitan Work Order">
-                                <option value="manual">Manual</option>
-                            </optgroup>
-
-                            <!-- Pilihan Work Order Tanggal Lainnya -->
-                            <optgroup v-if="otherWorkOrders.length > 0" label="Work Order Tanggal Lainnya">
-                                <option
-                                    v-for="wo in otherWorkOrders"
-                                    :key="wo.id"
-                                    :value="wo.id"
+                                    <option
+                                        v-for="p in props.periodes || []"
+                                        :key="'wo-per-' + p.id"
+                                        :value="String(p.id)"
+                                    >
+                                        {{ p.label }}
+                                    </option>
+                                    <option value="luar_periode">Di Luar Periode</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-bold text-slate-700 mb-1">
+                                    Sandingkan Work Order <span class="text-rose-500">*</span>
+                                </label>
+                                <select
+                                    v-model="manualForm.work_order_id"
+                                    required
+                                    class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-semibold text-slate-800"
                                 >
-                                    {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }} ({{ formatTanggalIndo(wo.tanggal_distribusi) }})
-                                </option>
-                            </optgroup>
-                        </select>
-                        <p v-if="matchingWorkOrders.length > 0" class="text-xs text-emerald-700 font-medium mt-1">
+                                    <option value="" disabled>-- Pilih Sandingkan Work Order --</option>
+                                    
+                                    <!-- Pilihan WO yang bertepatan dengan tanggal pesanan/pembayaran -->
+                                    <optgroup v-if="matchingWorkOrders.length > 0" label="Sesuai Tanggal Pesanan / Pembayaran">
+                                        <option
+                                            v-for="wo in matchingWorkOrders"
+                                            :key="wo.id"
+                                            :value="wo.id"
+                                        >
+                                            {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }} ({{ formatTanggalIndo(wo.tanggal_distribusi) }})
+                                        </option>
+                                    </optgroup>
+
+                                    <!-- Opsi Manual bila WO tidak tersedia atau transaksi umum tanpa WO -->
+                                    <optgroup label="Tanpa Kaitan Work Order">
+                                        <option value="manual">Manual</option>
+                                    </optgroup>
+
+                                    <!-- Pilihan Work Order Tanggal Lainnya pada Periode Terpilih -->
+                                    <optgroup v-if="otherWorkOrders.length > 0" label="Work Order Periode Terpilih">
+                                        <option
+                                            v-for="wo in otherWorkOrders"
+                                            :key="wo.id"
+                                            :value="wo.id"
+                                        >
+                                            {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }} ({{ formatTanggalIndo(wo.tanggal_distribusi) }})
+                                        </option>
+                                    </optgroup>
+                                </select>
+                            </div>
+                        </div>
+                        <p v-if="matchingWorkOrders.length > 0" class="text-xs text-emerald-700 font-medium">
                             Ditemukan {{ matchingWorkOrders.length }} Work Order bertepatan dengan tanggal yang dipilih.
                         </p>
-                        <p v-else-if="manualForm.tanggal || manualForm.tanggal_pesanan" class="text-[11px] text-slate-500 mt-1 italic">
-                            Tidak ada Work Order pada tanggal pesanan/pembayaran yang dipilih. Silakan pilih "Manual".
+                        <p v-else class="text-[11px] text-slate-500">
+                            Menampilkan {{ filteredWorkOrdersByPeriode.length }} Work Order pada periode terpilih.
                         </p>
                     </div>
 
@@ -3556,7 +3763,15 @@ onUnmounted(() => {
                         ></textarea>
                     </div>
 
-                    <!-- Modal Actions -->
+                    <!-- 12. Bukti Transaksi (Sesuai Kategori, PDF Maks. 100 KB, Foto/Gambar otomatis dijadikan PDF) -->
+                    <BuktiTransaksiUploader
+                        v-if="manualForm.kategori"
+                        v-model="buktiTransaksi"
+                        :kategori="manualForm.kategori"
+                        :disabled="isSubmitting"
+                    />
+
+                    <!-- Footer Modal -->
                     <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
                         <button
                             type="button"
