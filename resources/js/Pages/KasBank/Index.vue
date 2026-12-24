@@ -480,22 +480,22 @@ const isImportKasBankOpen = ref(false);
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
                     <a
                         v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.export ?? true)"
                         :href="route('kas-bank.export-excel')"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors shadow-2xs"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors shadow-2xs whitespace-nowrap"
                     >
-                        <Download class="h-3.5 w-3.5 text-emerald-600" />
+                        <Download class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         <span>Export Excel</span>
                     </a>
                     <button
                         v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.import ?? true)"
                         type="button"
                         @click="isImportKasBankOpen = true"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
                     >
-                        <Upload class="h-3.5 w-3.5" />
+                        <Upload class="h-3.5 w-3.5 shrink-0" />
                         <span>Import Excel</span>
                     </button>
                     <template v-if="currentTab === 'rekening'">
@@ -503,18 +503,18 @@ const isImportKasBankOpen = ref(false);
                             v-if="!hasRekening"
                             type="button"
                             @click="openTambahModal"
-                            class="inline-flex items-center justify-center gap-2 px-3.5 py-2 flex-1 sm:flex-none rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold transition-colors shadow-xs cursor-pointer"
+                            class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold transition-colors shadow-xs cursor-pointer whitespace-nowrap"
                         >
-                            <Plus class="h-4 w-4" />
+                            <Plus class="h-4 w-4 shrink-0" />
                             <span>Tambah Rekening Bank</span>
                         </button>
                         <button
                             v-else-if="primaryRekening"
                             type="button"
                             @click="openEditModal(primaryRekening)"
-                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 flex-1 sm:flex-none rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
+                            class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
                         >
-                            <Edit3 class="h-3.5 w-3.5 text-primary" />
+                            <Edit3 class="h-3.5 w-3.5 text-primary shrink-0" />
                             <span>Ubah Rekening Bank</span>
                         </button>
                     </template>
@@ -523,17 +523,17 @@ const isImportKasBankOpen = ref(false);
                         <button
                             type="button"
                             @click="openEditSaldoAwal"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
                         >
-                            <Edit3 class="h-3.5 w-3.5 text-amber-600" />
+                            <Edit3 class="h-3.5 w-3.5 text-amber-600 shrink-0" />
                             <span>Ubah Saldo Awal</span>
                         </button>
                         <button
                             type="button"
                             @click="confirmTarikSaldoAwal"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors shadow-2xs cursor-pointer"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
                         >
-                            <RotateCcw class="h-3.5 w-3.5 text-rose-600" />
+                            <RotateCcw class="h-3.5 w-3.5 text-rose-600 shrink-0" />
                             <span>Tarik / Reset</span>
                         </button>
                     </template>
@@ -1129,18 +1129,18 @@ const isImportKasBankOpen = ref(false);
                         <span>Setiap unit SPPG hanya menggunakan 1 Rekening Virtual Account (VA) resmi.</span>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
                         <button
                             type="button"
                             @click="showModal = false"
-                            class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             :disabled="isSubmitting"
-                            class="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                         >
                             <Loader2 v-if="isSubmitting" class="w-3.5 h-3.5 animate-spin" />
                             <span>{{ isSubmitting ? "Menyimpan..." : isEditing ? "Simpan Perubahan" : "Tambah Rekening" }}</span>
@@ -1162,11 +1162,11 @@ const isImportKasBankOpen = ref(false);
                     <span class="font-bold text-slate-800">{{ itemToDelete?.jenis_bank === 'Lainnya' ? itemToDelete?.nama_bank_lainnya : itemToDelete?.jenis_bank }} - VA {{ itemToDelete?.nomor_virtual_account || itemToDelete?.nomor_rekening }}</span>?
                 </p>
 
-                <div class="flex items-center justify-center gap-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-center gap-2">
                     <button
                         type="button"
                         @click="showDeleteModal = false"
-                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
                     >
                         Batal
                     </button>
@@ -1174,7 +1174,7 @@ const isImportKasBankOpen = ref(false);
                         type="button"
                         @click="executeDelete"
                         :disabled="isDeleting"
-                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                         <Loader2 v-if="isDeleting" class="w-3.5 h-3.5 animate-spin" />
                         <span>{{ isDeleting ? "Menghapus..." : "Ya, Hapus Rekening" }}</span>
@@ -1197,25 +1197,25 @@ const isImportKasBankOpen = ref(false);
                 </div>
 
                 <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 mb-4 space-y-2 text-xs">
-                    <div class="flex justify-between">
-                        <span class="text-slate-600">Tanggal:</span>
-                        <span class="font-bold text-slate-800">{{ formatTanggalIndo(saldoAwalForm.tanggal) }}</span>
+                    <div class="flex justify-between gap-3">
+                        <span class="text-slate-600 shrink-0">Tanggal:</span>
+                        <span class="font-bold text-slate-800 text-right">{{ formatTanggalIndo(saldoAwalForm.tanggal) }}</span>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-slate-600">Nominal:</span>
-                        <span class="text-base font-black text-emerald-700">{{ saldoAwalForm.nominalDisplay }}</span>
+                    <div class="flex justify-between gap-3">
+                        <span class="text-slate-600 shrink-0">Nominal:</span>
+                        <span class="text-base font-black text-emerald-700 text-right">{{ saldoAwalForm.nominalDisplay }}</span>
                     </div>
-                    <div class="flex justify-between gap-4">
+                    <div class="flex justify-between gap-3">
                         <span class="text-slate-600 shrink-0">Keterangan:</span>
-                        <span class="font-medium text-slate-700 text-right">{{ saldoAwalForm.keterangan }}</span>
+                        <span class="font-medium text-slate-700 text-right min-w-0 break-words">{{ saldoAwalForm.keterangan }}</span>
                     </div>
                 </div>
 
-                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
                     <button
                         type="button"
                         @click="showSaldoAwalConfirmModal = false"
-                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
                     >
                         Batal
                     </button>
@@ -1223,7 +1223,7 @@ const isImportKasBankOpen = ref(false);
                         type="button"
                         @click="submitSaldoAwal"
                         :disabled="isSubmittingSaldoAwal"
-                        class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                         {{ isSubmittingSaldoAwal ? "Menyimpan..." : "Ya, Tetapkan Saldo Awal" }}
                     </button>
@@ -1297,18 +1297,18 @@ const isImportKasBankOpen = ref(false);
                         />
                     </div>
 
-                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
                         <button
                             type="button"
                             @click="showEditSaldoAwalModal = false"
-                            class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             :disabled="isSubmittingEditSaldoAwal"
-                            class="px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                         >
                             {{ isSubmittingEditSaldoAwal ? "Menyimpan..." : "Simpan Perubahan" }}
                         </button>
@@ -1330,11 +1330,11 @@ const isImportKasBankOpen = ref(false);
                     Data akan di-reset ke status belum ditetapkan.
                 </p>
 
-                <div class="flex items-center justify-center gap-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-center gap-2">
                     <button
                         type="button"
                         @click="showTarikSaldoAwalModal = false"
-                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
                     >
                         Batal
                     </button>
@@ -1342,7 +1342,7 @@ const isImportKasBankOpen = ref(false);
                         type="button"
                         @click="executeTarikSaldoAwal"
                         :disabled="isSubmittingTarikSaldoAwal"
-                        class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                         {{ isSubmittingTarikSaldoAwal ? "Menarik..." : "Ya, Tarik Saldo Awal" }}
                     </button>

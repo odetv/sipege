@@ -66,12 +66,12 @@ const inactiveCount = computed(() => {
     <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-4">
         <!-- 1. Total Kelompok -->
         <Card
-            className="bg-white border-slate-200/80 shadow-xs hover:shadow-md transition-shadow"
+            className="col-span-2 sm:col-span-1 bg-white border-slate-200/80 shadow-xs hover:shadow-md transition-shadow"
         >
             <CardContent
-                className="p-3.5 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3"
+                className="p-3.5 sm:p-5 flex flex-row items-center justify-between gap-2.5 sm:gap-3"
             >
-                <div class="min-w-0 flex-1">
+                <div class="min-w-0 w-full flex-1">
                     <p class="text-xs font-medium text-slate-500 truncate">
                         Total Kelompok Aktif
                     </p>
@@ -115,7 +115,7 @@ const inactiveCount = computed(() => {
                     </div>
                 </div>
                 <div
-                    class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 shadow-2xs"
+                    class="h-8 w-8 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 shadow-2xs self-end sm:self-center"
                 >
                     <School class="h-5 w-5" />
                 </div>
@@ -127,9 +127,9 @@ const inactiveCount = computed(() => {
             className="bg-white border-slate-200/80 shadow-xs hover:shadow-md transition-shadow"
         >
             <CardContent
-                className="p-4 sm:p-5 flex items-center justify-between gap-3"
+                className="p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
             >
-                <div class="min-w-0 flex-1">
+                <div class="min-w-0 w-full flex-1">
                     <p class="text-xs font-medium text-slate-500 truncate">
                         PM Sekolah & Posyandu
                     </p>
@@ -163,7 +163,7 @@ const inactiveCount = computed(() => {
                     </p>
                 </div>
                 <div
-                    class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0 shadow-2xs"
+                    class="h-8 w-8 sm:h-11 sm:w-11 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0 shadow-2xs self-end sm:self-center"
                 >
                     <Building2 class="h-5 w-5" />
                 </div>
@@ -175,9 +175,9 @@ const inactiveCount = computed(() => {
             className="bg-white border-slate-200/80 shadow-xs hover:shadow-md transition-shadow"
         >
             <CardContent
-                className="p-4 sm:p-5 flex items-center justify-between gap-3"
+                className="p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
             >
-                <div class="min-w-0 flex-1">
+                <div class="min-w-0 w-full flex-1">
                     <p class="text-xs font-medium text-slate-500 truncate">
                         Rincian Porsi Aktif
                     </p>
@@ -223,7 +223,7 @@ const inactiveCount = computed(() => {
                     </p>
                 </div>
                 <div
-                    class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 shadow-2xs"
+                    class="h-8 w-8 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 shadow-2xs self-end sm:self-center"
                 >
                     <Utensils class="h-5 w-5" />
                 </div>
@@ -235,9 +235,9 @@ const inactiveCount = computed(() => {
             className="bg-white border-slate-200/80 shadow-xs hover:shadow-md transition-shadow"
         >
             <CardContent
-                className="p-4 sm:p-5 flex items-center justify-between gap-3"
+                className="p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
             >
-                <div class="min-w-0 flex-1">
+                <div class="min-w-0 w-full flex-1">
                     <p class="text-xs font-medium text-slate-500 truncate">
                         Rincian Gender Aktif
                     </p>
@@ -283,21 +283,21 @@ const inactiveCount = computed(() => {
                     </p>
                 </div>
                 <div
-                    class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 shadow-2xs"
+                    class="h-8 w-8 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 shadow-2xs self-end sm:self-center"
                 >
                     <User class="h-5 w-5" />
                 </div>
             </CardContent>
         </Card>
 
-        <!-- 5. Total Penerima (Span 2 Kolom di HP) -->
+        <!-- 5. Total Penerima -->
         <Card
-            className="bg-white border-slate-200/80 shadow-xs hover:shadow-md transition-shadow col-span-2 lg:col-span-1"
+            className="bg-white border-slate-200/80 shadow-xs hover:shadow-md transition-shadow"
         >
             <CardContent
-                className="p-3.5 sm:p-5 flex items-center justify-between gap-3"
+                className="p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
             >
-                <div class="min-w-0 flex-1">
+                <div class="min-w-0 w-full flex-1">
                     <p class="text-xs font-medium text-slate-500 truncate">
                         Total PM Aktif Dilayani
                     </p>
@@ -325,7 +325,7 @@ const inactiveCount = computed(() => {
                     </p>
                 </div>
                 <div
-                    class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 shadow-2xs"
+                    class="h-8 w-8 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 shadow-2xs self-end sm:self-center"
                 >
                     <Users class="h-5 w-5" />
                 </div>

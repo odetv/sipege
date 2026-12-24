@@ -102,7 +102,7 @@ function formatWaktuWita(val) {
             </div>
 
             <div class="p-5 overflow-y-auto space-y-4 text-slate-800 text-xs">
-                <div class="grid grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-3">
                         <component :is="getCuacaIcon(cuaca)" class="h-8 w-8 text-amber-700 shrink-0" aria-hidden="true" />
                         <div>
@@ -243,7 +243,7 @@ function formatWaktuWita(val) {
                 <button
                     type="button"
                     @click="emit('close')"
-                    class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition-colors cursor-pointer"
+                    class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition-colors cursor-pointer text-center"
                 >
                     Tutup
                 </button>

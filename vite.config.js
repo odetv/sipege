@@ -63,6 +63,11 @@ export default defineConfig({
                             test: /node_modules[\\/](@imgly|onnxruntime-web)[\\/]/,
                             priority: 20,
                         },
+                        {
+                            name: 'vendor-tiptap',
+                            test: /node_modules[\\/](@tiptap|prosemirror)[\\/]/,
+                            priority: 20,
+                        },
                     ],
                 },
             },

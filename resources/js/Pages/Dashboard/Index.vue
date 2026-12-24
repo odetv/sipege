@@ -372,7 +372,7 @@ function switchTab(tab) {
 
                 <section
                     aria-label="Filter dan Indikator Platform"
-                    class="bg-white border border-slate-200 rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 overflow-hidden"
+                    class="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200 overflow-hidden"
                 >
                     <button
                         type="button"
@@ -597,9 +597,9 @@ function switchTab(tab) {
                                             </td>
                                         </tr>
                                         <tr v-if="expandedUnitId === u.id" class="bg-slate-50/90">
-                                            <td colspan="4" class="px-5 py-3.5 border-t border-slate-200">
-                                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-2 text-[11px] flex-1">
+                                            <td colspan="4" class="px-4 sm:px-5 py-3.5 border-t border-slate-200">
+                                                <div class="sticky left-4 sm:static max-w-[calc(100vw-4rem)] sm:max-w-none flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                    <div class="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-2 text-[11px] flex-1 min-w-0">
                                                         <div>
                                                             <span class="text-slate-600 block">Kode SPPG</span>
                                                             <span class="font-mono font-semibold text-slate-900">{{ u.kode_sppg || "-" }}</span>

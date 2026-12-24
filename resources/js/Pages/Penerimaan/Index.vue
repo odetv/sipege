@@ -2086,18 +2086,18 @@ onBeforeUnmount(() => {
                             </p>
                         </div>
                     </div>
-                    <div class="p-4 flex flex-wrap items-center justify-end gap-2 bg-slate-50">
+                    <div class="p-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 bg-slate-50">
                         <button
                             type="button"
                             @click="cancelDiscardModal"
-                            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-2xs transition-colors cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-2xs transition-colors cursor-pointer"
                         >
                             Lanjutkan Mengisi
                         </button>
                         <button
                             type="button"
                             @click="confirmDiscardAndClose"
-                            class="px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold transition-colors cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold transition-colors cursor-pointer"
                         >
                             {{ pendingNavigationVisit ? "Ya, Buang & Keluar" : "Ya, Buang & Tutup" }}
                         </button>
@@ -2128,19 +2128,19 @@ onBeforeUnmount(() => {
                             </p>
                         </div>
                     </div>
-                    <div class="p-4 flex items-center justify-end gap-2 bg-slate-50">
+                    <div class="p-4 flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2 bg-slate-50">
                         <button
                             v-if="queueCompressionPrompt.validFiles.length > 0"
                             type="button"
                             @click="skipOversizedQueue"
-                            class="px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
+                            class="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
                         >
                             Lewati yg Besar
                         </button>
                         <button
                             type="button"
                             @click="queueCompressionPrompt = null"
-                            class="px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
+                            class="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
                         >
                             Batal
                         </button>
@@ -2148,7 +2148,7 @@ onBeforeUnmount(() => {
                             type="button"
                             @click="confirmCompressQueue"
                             :disabled="isCompressingQueue"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
                         >
                             <Loader2 v-if="isCompressingQueue" class="h-3.5 w-3.5 animate-spin" />
                             <span>Kompres &amp; Tambahkan</span>
@@ -2253,12 +2253,12 @@ onBeforeUnmount(() => {
                             </p>
                         </div>
                     </div>
-                    <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
                         <button
                             type="button"
                             @click="deletingItem = null"
                             :disabled="isDeletingItem"
-                            class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
+                            class="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
                         >
                             Batal
                         </button>
@@ -2266,7 +2266,7 @@ onBeforeUnmount(() => {
                             type="button"
                             @click="confirmDeleteItem"
                             :disabled="isDeletingItem"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-50"
                         >
                             <Loader2 v-if="isDeletingItem" class="h-3.5 w-3.5 animate-spin" />
                             <span>Hapus Permanen</span>
@@ -2318,12 +2318,12 @@ onBeforeUnmount(() => {
                             </p>
                         </div>
                     </div>
-                    <div class="p-4 flex items-center justify-end gap-2 bg-slate-50">
+                    <div class="p-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 bg-slate-50">
                         <button
                             type="button"
                             @click="confirmRegenerateModal = false"
                             :disabled="isRegeneratingToken"
-                            class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
+                            class="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
                         >
                             Batal
                         </button>
@@ -2331,7 +2331,7 @@ onBeforeUnmount(() => {
                             type="button"
                             @click="confirmRegenerateToken"
                             :disabled="isRegeneratingToken"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-50"
                         >
                             <Loader2 v-if="isRegeneratingToken" class="h-3.5 w-3.5 animate-spin" />
                             <span>Ya, Buat Ulang Link</span>

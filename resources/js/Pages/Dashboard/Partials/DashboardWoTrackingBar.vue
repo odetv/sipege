@@ -563,7 +563,7 @@ function formatTanggalIndo(tgl) {
                 </div>
 
                 <!-- A. MOBILE VIEW (< sm): Elegant Vertical Stepper with Icon on the Left -->
-                <div class="sm:hidden space-y-3.5 relative pt-1 pb-1">
+                <div class="md:hidden space-y-3.5 relative pt-1 pb-1">
                     <div
                         v-for="(step, sIdx) in steps"
                         :key="'mobile-' + step.id"
@@ -651,8 +651,8 @@ function formatTanggalIndo(tgl) {
                     </div>
                 </div>
 
-                <!-- B. DESKTOP VIEW (sm:block): 5-Column Horizontal Pipeline Stepper -->
-                <div class="hidden sm:block pt-2 pb-2">
+                <!-- B. DESKTOP VIEW (md:block): 5-Column Horizontal Pipeline Stepper -->
+                <div class="hidden md:block pt-2 pb-2">
                     <!-- 1. Node & Connector Header Row -->
                     <div class="relative flex items-center justify-between mb-4 px-3 sm:px-8">
                         <!-- Horizontal Gray Track Line Container -->
@@ -777,7 +777,7 @@ function formatTanggalIndo(tgl) {
                         </template>
                     </div>
 
-                    <div class="flex items-center gap-2 shrink-0 self-start sm:self-auto pt-0.5 sm:pt-0">
+                    <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto self-start sm:self-auto pt-0.5 sm:pt-0">
                         <!-- Tombol CTA Khusus WO Manual -->
                         <template v-if="isManualWo">
                             <Link

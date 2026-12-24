@@ -1037,10 +1037,10 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2 shrink-0 flex-wrap w-full md:w-auto">
+                <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 w-full md:w-auto">
                     <a
                         :href="exportExcelUrl"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                     >
                         <Download class="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                         <span>Export Excel</span>
@@ -1049,7 +1049,7 @@ onUnmounted(() => {
                         v-if="!asOfDate"
                         type="button"
                         @click="openImportModal"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                     >
                         <Upload class="h-3.5 w-3.5 shrink-0" />
                         <span>Import Excel</span>
@@ -1058,9 +1058,9 @@ onUnmounted(() => {
                         v-if="!asOfDate"
                         type="button"
                         @click="openCreateModal"
-                        class="inline-flex items-center justify-center gap-2 px-3.5 py-2 flex-1 sm:flex-none rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                        class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                     >
-                        <Plus class="h-4 w-4" />
+                        <Plus class="h-4 w-4 shrink-0" />
                         <span>Tambah Supplier Baru</span>
                     </button>
                 </div>
@@ -1185,15 +1185,15 @@ onUnmounted(() => {
 
                 <!-- Card 2: KDMP, Koperasi & BUMDes -->
                 <div
-                    class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3"
+                    class="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3 overflow-hidden"
                 >
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-start justify-between gap-2">
                         <span
-                            class="text-[11px] font-bold text-slate-600 uppercase tracking-wider leading-tight"
+                            class="min-w-0 flex-1 text-[10.5px] sm:text-[11px] font-bold text-slate-600 uppercase tracking-wider leading-tight break-words"
                             >KDMP, Koperasi &amp; BUMDes</span
                         >
                         <div
-                            class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200/70 shrink-0"
+                            class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200/70 shrink-0"
                         >
                             <Building2 class="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
@@ -1210,15 +1210,15 @@ onUnmounted(() => {
 
                 <!-- Card 3: UMKM & Swasta -->
                 <div
-                    class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3"
+                    class="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3 overflow-hidden"
                 >
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-start justify-between gap-2">
                         <span
-                            class="text-[11px] font-bold text-slate-600 uppercase tracking-wider leading-tight"
+                            class="min-w-0 flex-1 text-[10.5px] sm:text-[11px] font-bold text-slate-600 uppercase tracking-wider leading-tight break-words"
                             >Pelaku Usaha UMKM</span
                         >
                         <div
-                            class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200/70 shrink-0"
+                            class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200/70 shrink-0"
                         >
                             <Briefcase class="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
@@ -1235,15 +1235,15 @@ onUnmounted(() => {
 
                 <!-- Card 4: Ragam Komoditas -->
                 <div
-                    class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3"
+                    class="bg-white p-3.5 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-3 overflow-hidden"
                 >
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-start justify-between gap-2">
                         <span
-                            class="text-[11px] font-bold text-slate-600 uppercase tracking-wider leading-tight"
+                            class="min-w-0 flex-1 text-[10.5px] sm:text-[11px] font-bold text-slate-600 uppercase tracking-wider leading-tight break-words"
                             >Ragam Komoditas</span
                         >
                         <div
-                            class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center border border-violet-200/70 shrink-0"
+                            class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center border border-violet-200/70 shrink-0"
                         >
                             <Boxes class="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
@@ -2070,12 +2070,12 @@ onUnmounted(() => {
                         <!-- Mobile Actions -->
                         <div
                             v-if="!asOfDate"
-                            class="flex items-center gap-2 pt-1 flex-wrap"
+                            class="grid grid-cols-2 sm:flex sm:items-center gap-2 pt-1"
                         >
                             <button
                                 type="button"
                                 @click="openHistoryModal(sup)"
-                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-bold cursor-pointer"
+                                class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-bold cursor-pointer"
                             >
                                 <History class="w-3.5 h-3.5" />
                                 <span>Riwayat</span>
@@ -2085,7 +2085,7 @@ onUnmounted(() => {
                                 @click="toggleSupplierStatus(sup)"
                                 :disabled="togglingSupplierId === sup.id"
                                 :class="[
-                                    'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer disabled:opacity-60',
+                                    'inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer disabled:opacity-60',
                                     sup.is_aktif !== false &&
                                     sup.is_aktif !== 0
                                         ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
@@ -2107,7 +2107,7 @@ onUnmounted(() => {
                             <button
                                 type="button"
                                 @click="openEditModal(sup)"
-                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-primary/10 hover:text-primary text-[11px] font-bold cursor-pointer"
+                                class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-primary/10 hover:text-primary text-[11px] font-bold cursor-pointer"
                             >
                                 <Pencil class="w-3.5 h-3.5" />
                                 <span>Edit</span>
@@ -2115,7 +2115,7 @@ onUnmounted(() => {
                             <button
                                 type="button"
                                 @click="confirmDelete(sup)"
-                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 text-[11px] font-bold cursor-pointer ml-auto"
+                                class="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 text-[11px] font-bold cursor-pointer"
                             >
                                 <Trash2 class="w-3.5 h-3.5" />
                                 <span>Arsipkan</span>
@@ -3343,13 +3343,13 @@ onUnmounted(() => {
 
                         <!-- Modal Footer -->
                         <div
-                            class="px-5 sm:px-6 py-4 border-t border-slate-100 bg-white flex items-center justify-end gap-2.5 shrink-0"
+                            class="px-5 sm:px-6 py-4 border-t border-slate-100 bg-white flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0"
                         >
                             <button
                                 type="button"
                                 @click="closeModal"
                                 :disabled="form.processing"
-                                class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 Batal
                             </button>
@@ -3357,7 +3357,7 @@ onUnmounted(() => {
                                 type="button"
                                 @click="submitForm"
                                 :disabled="form.processing"
-                                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50"
                             >
                                 <Loader2
                                     v-if="form.processing"
@@ -3428,13 +3428,13 @@ onUnmounted(() => {
                         </div>
 
                         <div
-                            class="mt-6 flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100"
+                            class="mt-6 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-4 border-t border-slate-100"
                         >
                             <button
                                 type="button"
                                 @click="closeDeleteModal"
                                 :disabled="isDeleting"
-                                class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 Batal
                             </button>
@@ -3442,7 +3442,7 @@ onUnmounted(() => {
                                 type="button"
                                 @click="submitDelete"
                                 :disabled="isDeleting"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 <Loader2
                                     v-if="isDeleting"

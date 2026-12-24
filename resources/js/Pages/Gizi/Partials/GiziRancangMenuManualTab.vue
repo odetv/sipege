@@ -3945,7 +3945,7 @@ onUnmounted(() => {
             <!-- Tab Navigasi Mode Manual: Perencanaan Produksi & Formula Makanan -->
             <div
                 v-if="metodeWo === 'manual'"
-                class="flex items-center gap-2 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200/80 w-fit"
+                class="flex flex-wrap sm:flex-nowrap items-center gap-2 p-1.5 bg-slate-100/90 rounded-2xl border border-slate-200/80 w-full sm:w-fit max-w-full overflow-x-auto"
             >
                 <button
                     type="button"
@@ -4166,7 +4166,7 @@ onUnmounted(() => {
 
                                     <div
                                         v-if="showDatePickerPopover"
-                                        class="absolute z-50 top-full left-0 mt-2 w-[320px] sm:w-[350px] bg-white rounded-2xl shadow-lg border border-slate-200 p-4 space-y-3"
+                                        class="absolute z-50 top-full left-0 mt-2 w-[calc(100vw-2.5rem)] max-w-[350px] sm:w-[350px] bg-white rounded-2xl shadow-lg border border-slate-200 p-4 space-y-3"
                                     >
                                         <div
                                             class="flex items-center justify-between pb-2 border-b border-slate-100"
@@ -5006,7 +5006,7 @@ onUnmounted(() => {
                                         </p>
                                     </div>
                                 </div>
-                                <div class="flex items-center gap-2 shrink-0">
+                                <div class="flex flex-wrap items-center gap-2">
                                     <!-- Status Badge Real-time -->
                                     <span
                                         v-if="totalJadwalTerisi === totalJadwalTarget"
@@ -5704,7 +5704,7 @@ onUnmounted(() => {
                                 </div>
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <!-- Quick Preset Buttons (Semua / Hanya Sekolah / Hanya Posyandu) -->
-                                    <div class="inline-flex p-1 bg-slate-100/90 rounded-xl border border-slate-200/90 text-xs shadow-2xs">
+                                    <div class="inline-flex flex-wrap p-1 bg-slate-100/90 rounded-xl border border-slate-200/90 text-xs shadow-2xs max-w-full">
                                         <!-- 1. Semua Menerima -->
                                         <button
                                             type="button"
@@ -6999,13 +6999,13 @@ onUnmounted(() => {
                                 />
                                 <span>{{ modalPmError }}</span>
                             </div>
-                            <div class="flex items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
                                 <h4
-                                    class="text-xs font-bold text-slate-700 uppercase tracking-wider"
+                                    class="text-xs font-bold text-slate-700 uppercase tracking-wider min-w-0"
                                 >
                                     Rincian Kuota Porsi / Penerima per Jenjang:
                                 </h4>
-                                <div class="inline-flex items-center gap-1.5 bg-slate-50 p-1 rounded-lg border border-slate-200 shadow-2xs">
+                                <div class="inline-flex flex-wrap items-center gap-1.5 bg-slate-50 p-1 rounded-lg border border-slate-200 shadow-2xs max-w-full">
                                     <button
                                         type="button"
                                         @click="editFormRincian.forEach((r) => (r.is_menerima = true))"
@@ -7359,20 +7359,20 @@ onUnmounted(() => {
 
                         <!-- Modal Footer -->
                         <div
-                            class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100"
+                            class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-3 border-t border-slate-100"
                         >
                             <Button
                                 type="button"
                                 variant="outline"
                                 @click="showModalEditPm = false"
-                                className="text-xs font-bold cursor-pointer"
+                                className="w-full sm:w-auto text-xs font-bold cursor-pointer"
                             >
                                 Batal
                             </Button>
                             <Button
                                 type="button"
                                 @click="handleSimpanEditDetailPm"
-                                className="bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                                className="w-full sm:w-auto bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                             >
                                 <Check class="h-4 w-4" />
                                 <span>Simpan Perubahan</span>
@@ -7465,9 +7465,9 @@ onUnmounted(() => {
                                 class="p-4 sm:p-5 bg-blue-50/70 rounded-2xl border border-blue-200/90 space-y-3.5 shadow-2xs"
                             >
                                 <div
-                                    class="flex items-center justify-between gap-2"
+                                    class="flex flex-wrap items-center justify-between gap-2"
                                 >
-                                    <div>
+                                    <div class="min-w-0">
                                         <h4
                                             class="text-sm font-bold text-blue-950 flex items-center gap-1.5"
                                         >
@@ -7744,9 +7744,9 @@ onUnmounted(() => {
                                 class="p-4 sm:p-5 bg-emerald-50/70 rounded-2xl border border-emerald-200/90 space-y-3.5 shadow-2xs"
                             >
                                 <div
-                                    class="flex items-center justify-between gap-2"
+                                    class="flex flex-wrap items-center justify-between gap-2"
                                 >
-                                    <div>
+                                    <div class="min-w-0">
                                         <h4
                                             class="text-sm font-bold text-emerald-950 flex items-center gap-1.5"
                                         >
@@ -8369,12 +8369,12 @@ onUnmounted(() => {
                 </div>
 
                 <div
-                    class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100"
+                    class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-slate-100"
                 >
                     <button
                         type="button"
                         @click="showModalPasteSubMenu = false"
-                        class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
                     >
                         Batal
                     </button>
@@ -8382,7 +8382,7 @@ onUnmounted(() => {
                         type="button"
                         @click="handleApplyPasteFromModal"
                         :disabled="!pasteModalInputText.trim()"
-                        class="px-4 py-2.5 rounded-xl text-xs font-black bg-primary text-white hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
+                        class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-black bg-primary text-white hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
                     >
                         <Check class="h-3.5 w-3.5" />
                         <span>Terapkan ke Sub Menu</span>

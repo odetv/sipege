@@ -78,12 +78,12 @@ function formatRupiah(val) {
 
                 <!-- Tab Switcher Header -->
                 <div class="px-5 pt-3 bg-slate-50 border-b border-slate-200 shrink-0">
-                    <div class="flex gap-2">
+                    <div class="flex gap-2 overflow-x-auto pb-px">
                         <button
                             type="button"
                             @click="activeTab = 'aturan_2'"
                             :class="[
-                                'px-4 py-2 text-xs font-bold rounded-t-xl transition-all border-t border-x cursor-pointer flex items-center gap-2',
+                                'px-4 py-2 text-xs font-bold rounded-t-xl transition-all border-t border-x cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0',
                                 activeTab === 'aturan_2'
                                     ? 'bg-white text-emerald-800 border-slate-200 border-b-white -mb-px shadow-2xs font-extrabold'
                                     : 'bg-slate-100/70 text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-200/50'
@@ -100,7 +100,7 @@ function formatRupiah(val) {
                             type="button"
                             @click="activeTab = 'aturan_1'"
                             :class="[
-                                'px-4 py-2 text-xs font-bold rounded-t-xl transition-all border-t border-x cursor-pointer flex items-center gap-2',
+                                'px-4 py-2 text-xs font-bold rounded-t-xl transition-all border-t border-x cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0',
                                 activeTab === 'aturan_1'
                                     ? 'bg-white text-emerald-800 border-slate-200 border-b-white -mb-px shadow-2xs font-extrabold'
                                     : 'bg-slate-100/70 text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-200/50'
@@ -385,12 +385,12 @@ function formatRupiah(val) {
                             {{ currentAturan === 'aturan_2' ? 'Aturan 2: SK No. 63551 Tahun 2026' : 'Aturan 1: SK No. 401.1 Tahun 2025' }}
                         </b>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
                         <button
                             v-if="currentAturan !== 'aturan_1'"
                             type="button"
                             @click="selectAndApply('aturan_1')"
-                            class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+                            class="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
                         >
                             Gunakan Aturan 1
                         </button>
@@ -398,7 +398,7 @@ function formatRupiah(val) {
                             v-if="currentAturan !== 'aturan_2'"
                             type="button"
                             @click="selectAndApply('aturan_2')"
-                            class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+                            class="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition-colors shadow-2xs cursor-pointer flex items-center justify-center gap-1.5"
                         >
                             <Check class="w-3.5 h-3.5" />
                             <span>Gunakan Aturan 2</span>
@@ -406,7 +406,7 @@ function formatRupiah(val) {
                         <button
                             type="button"
                             @click="$emit('close')"
-                            class="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition-colors cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition-colors cursor-pointer"
                         >
                             Tutup
                         </button>

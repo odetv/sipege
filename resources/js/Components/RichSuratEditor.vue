@@ -1,12 +1,25 @@
 <script setup>
-import { ref, watch, onMounted, nextTick, computed } from "vue";
+import { ref, watch, onBeforeUnmount, computed } from "vue";
+import { useEditor, EditorContent, Mark, Node, Extension, mergeAttributes } from "@tiptap/vue-3";
+import StarterKit from "@tiptap/starter-kit";
+import Underline from "@tiptap/extension-underline";
+import TextAlign from "@tiptap/extension-text-align";
+import { TextStyle, Color, FontFamily, FontSize, LineHeight } from "@tiptap/extension-text-style";
+import Highlight from "@tiptap/extension-highlight";
+import Subscript from "@tiptap/extension-subscript";
+import Superscript from "@tiptap/extension-superscript";
+import Link from "@tiptap/extension-link";
+import Image from "@tiptap/extension-image";
+import Placeholder from "@tiptap/extension-placeholder";
+import CharacterCount from "@tiptap/extension-character-count";
+import { Table, TableRow, TableHeader, TableCell } from "@tiptap/extension-table";
 import {
     Bold,
     Italic,
-    Underline,
+    Underline as UnderlineIcon,
     Strikethrough,
-    Subscript,
-    Superscript,
+    Subscript as SubscriptIcon,
+    Superscript as SuperscriptIcon,
     AlignLeft,
     AlignCenter,
     AlignRight,
@@ -17,7 +30,7 @@ import {
     IndentDecrease,
     Undo2,
     Redo2,
-    Table,
+    Table as TableIcon,
     RemoveFormatting,
     Maximize2,
     Minimize2,
@@ -25,9 +38,7 @@ import {
     Palette,
     Search,
     ImagePlus,
-    FileSignature,
     X,
-    Check,
     Copy,
     Scissors,
     ClipboardPaste,
@@ -35,18 +46,14 @@ import {
     ZoomOut,
     Printer,
     Calendar,
-    Hash,
     Omega,
     Split,
     Minus,
-    Trash2,
-    ArrowUpToLine,
-    ArrowDownToLine,
-    ArrowLeftToLine,
-    ArrowRightToLine,
-    PaintBucket,
-    FileText,
     Ruler,
+    Link2,
+    Unlink,
+    TableCellsMerge,
+    TableCellsSplit,
 } from "lucide-vue-next";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
 import { getResolvedLogoUrl } from "@/Services/unitLogoResolver";
@@ -78,36 +85,249 @@ const emit = defineEmits([
     "downloadPdf",
 ]);
 
-const editorRef = ref(null);
+// ── Ekstensi Tiptap Kustom untuk Surat Resmi ─────────────────────────────────
+const MetaSpanMark = Mark.create({
+    name: "metaSpan",
+    inclusive: false,
+    addAttributes() {
+        return {
+            "data-meta": {
+                default: null,
+                parseHTML: (el) => el.getAttribute("data-meta"),
+                renderHTML: (attrs) => (attrs["data-meta"] ? { "data-meta": attrs["data-meta"] } : {}),
+            },
+        };
+    },
+    parseHTML() {
+        return [{ tag: "span[data-meta]" }];
+    },
+    renderHTML({ HTMLAttributes }) {
+        return ["span", mergeAttributes(HTMLAttributes), 0];
+    },
+});
+
+const PageBreakNode = Node.create({
+    name: "pageBreak",
+    group: "block",
+    atom: true,
+    selectable: true,
+    addAttributes() {
+        return {
+            "data-page-break": { default: "true" },
+        };
+    },
+    parseHTML() {
+        return [{ tag: 'div[data-page-break="true"]' }];
+    },
+    renderHTML() {
+        return [
+            "div",
+            {
+                "data-page-break": "true",
+                contenteditable: "false",
+                style: "border-top:2px dashed #6366f1;margin:14px 0;padding-top:2px;text-align:center;font-size:10px;color:#4f46e5;font-family:sans-serif;",
+            },
+            "--- Batas Halaman Baru (PDF Page Break) ---",
+        ];
+    },
+});
+
+const SuratFormattingExtras = Extension.create({
+    name: "suratFormattingExtras",
+    addGlobalAttributes() {
+        return [
+            {
+                types: ["orderedList"],
+                attributes: {
+                    type: {
+                        default: null,
+                        parseHTML: (el) => el.getAttribute("type"),
+                        renderHTML: (attrs) => (attrs.type ? { type: attrs.type } : {}),
+                    },
+                },
+            },
+            {
+                types: ["paragraph", "heading"],
+                attributes: {
+                    indentLevel: {
+                        default: 0,
+                        parseHTML: (el) => {
+                            const ml = parseInt(el.style?.marginLeft || "0", 10);
+                            return ml > 0 ? Math.min(8, Math.round(ml / 24)) : 0;
+                        },
+                        renderHTML: (attrs) => {
+                            const lvl = Number(attrs.indentLevel || 0);
+                            return lvl > 0 ? { style: `margin-left: ${lvl * 24}px;` } : {};
+                        },
+                    },
+                },
+            },
+        ];
+    },
+    addCommands() {
+        return {
+            indent:
+                () =>
+                ({ state, tr, dispatch }) => {
+                    const { selection } = state;
+                    let changed = false;
+                    state.doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+                        if (node.type.name === "paragraph" || node.type.name === "heading") {
+                            const next = Math.min(8, Number(node.attrs.indentLevel || 0) + 1);
+                            if (next !== node.attrs.indentLevel) {
+                                tr.setNodeMarkup(pos, undefined, { ...node.attrs, indentLevel: next });
+                                changed = true;
+                            }
+                        }
+                    });
+                    if (changed && dispatch) dispatch(tr);
+                    return changed;
+                },
+            outdent:
+                () =>
+                ({ state, tr, dispatch }) => {
+                    const { selection } = state;
+                    let changed = false;
+                    state.doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+                        if (node.type.name === "paragraph" || node.type.name === "heading") {
+                            const next = Math.max(0, Number(node.attrs.indentLevel || 0) - 1);
+                            if (next !== node.attrs.indentLevel) {
+                                tr.setNodeMarkup(pos, undefined, { ...node.attrs, indentLevel: next });
+                                changed = true;
+                            }
+                        }
+                    });
+                    if (changed && dispatch) dispatch(tr);
+                    return changed;
+                },
+        };
+    },
+    addKeyboardShortcuts() {
+        return {
+            Tab: () => {
+                if (this.editor.isActive("table")) return false;
+                if (this.editor.isActive("bulletList") || this.editor.isActive("orderedList")) {
+                    return this.editor.commands.sinkListItem("listItem");
+                }
+                return this.editor.commands.indent();
+            },
+            "Shift-Tab": () => {
+                if (this.editor.isActive("table")) return false;
+                if (this.editor.isActive("bulletList") || this.editor.isActive("orderedList")) {
+                    return this.editor.commands.liftListItem("listItem");
+                }
+                return this.editor.commands.outdent();
+            },
+        };
+    },
+});
+
+const SuratTable = Table.extend({
+    addAttributes() {
+        return {
+            ...this.parent?.(),
+            border: {
+                default: null,
+                parseHTML: (el) => el.getAttribute("border"),
+                renderHTML: (attrs) => (attrs.border ? { border: attrs.border } : {}),
+            },
+            style: {
+                default: "width:100%;border-collapse:collapse;margin:6px 0;",
+                parseHTML: (el) => el.getAttribute("style") || "width:100%;border-collapse:collapse;margin:6px 0;",
+                renderHTML: (attrs) => (attrs.style ? { style: attrs.style } : {}),
+            },
+        };
+    },
+});
+
+const cellStyleAttributes = () => ({
+    style: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("style"),
+        renderHTML: (attrs) => {
+            const parts = [];
+            if (attrs.style) parts.push(attrs.style);
+            if (attrs.backgroundColor && !String(attrs.style || "").includes("background")) {
+                parts.push(`background-color: ${attrs.backgroundColor}`);
+            }
+            if (attrs.textAlign && !String(attrs.style || "").includes("text-align")) {
+                parts.push(`text-align: ${attrs.textAlign}`);
+            }
+            return parts.length ? { style: parts.join("; ") } : {};
+        },
+    },
+    backgroundColor: {
+        default: null,
+        parseHTML: (el) => el.style?.backgroundColor || null,
+        renderHTML: () => ({}),
+    },
+    textAlign: {
+        default: null,
+        parseHTML: (el) => el.style?.textAlign || null,
+        renderHTML: () => ({}),
+    },
+    width: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("width") || el.style?.width || null,
+        renderHTML: (attrs) => (attrs.width ? { width: attrs.width } : {}),
+    },
+});
+
+const SuratTableCell = TableCell.extend({
+    addAttributes() {
+        return {
+            ...this.parent?.(),
+            ...cellStyleAttributes(),
+        };
+    },
+});
+
+const SuratTableHeader = TableHeader.extend({
+    addAttributes() {
+        return {
+            ...this.parent?.(),
+            ...cellStyleAttributes(),
+        };
+    },
+});
+
+const SuratImage = Image.extend({
+    addAttributes() {
+        return {
+            ...this.parent?.(),
+            style: {
+                default: "width:220px;max-width:100%;height:auto;display:inline-block;",
+                parseHTML: (el) => el.getAttribute("style"),
+                renderHTML: (attrs) => (attrs.style ? { style: attrs.style } : {}),
+            },
+        };
+    },
+});
+
+// ── State UI Ribbon & Popover ────────────────────────────────────────────────
 const ribbonTab = ref("home"); // 'home' | 'insert' | 'layout' | 'view'
 const isFullscreen = ref(false);
 const showRuler = ref(true);
 const zoomPercent = ref(100);
 
-// Popovers & Bars
 const showFindBar = ref(false);
+const showLinkBar = ref(false);
+const linkUrlInput = ref("");
 const showTableGrid = ref(false);
 const showSymbolGrid = ref(false);
 const showColorPalette = ref(false);
 const showHighlightPalette = ref(false);
 const showKopEditorModal = ref(false);
 
-// Visual 8x6 table grid state
 const hoverTableRow = ref(3);
 const hoverTableCol = ref(4);
 const tableBorderMode = ref(true);
 
-// Contextual selection tracking
-const activeTableCell = ref(null);
-const activeImageEl = ref(null);
 const activeLineHeight = ref("1.5");
 const findQuery = ref("");
 const replaceQuery = ref("");
 const findFeedback = ref("");
-const wordCount = ref(0);
-const charCount = ref(0);
 
-// Local Kop Override draft
 const localKopDraft = ref({
     nama_instansi_1: "",
     nama_instansi_2: "",
@@ -117,7 +337,101 @@ const localKopDraft = ref({
 
 let skipNextPropWatch = false;
 
+const editor = useEditor({
+    content: sanitizeRichHtml(props.modelValue || ""),
+    extensions: [
+        StarterKit.configure({
+            link: false,
+            underline: false,
+        }),
+        Underline,
+        TextStyle,
+        Color,
+        FontFamily,
+        FontSize,
+        LineHeight,
+        Highlight.configure({ multicolor: true }),
+        Subscript,
+        Superscript,
+        TextAlign.configure({
+            types: ["heading", "paragraph", "tableCell", "tableHeader"],
+        }),
+        Link.configure({
+            openOnClick: false,
+            autolink: true,
+            HTMLAttributes: {
+                rel: "noopener noreferrer",
+                target: "_blank",
+            },
+        }),
+        SuratImage.configure({
+            inline: true,
+            allowBase64: true,
+        }),
+        SuratTable.configure({
+            resizable: true,
+            allowTableNodeSelection: true,
+        }),
+        TableRow,
+        SuratTableHeader,
+        SuratTableCell,
+        MetaSpanMark,
+        PageBreakNode,
+        SuratFormattingExtras,
+        Placeholder.configure({
+            placeholder: props.placeholder,
+        }),
+        CharacterCount,
+    ],
+    editorProps: {
+        attributes: {
+            class: "rich-surat-content tiptap-surat-doc min-h-[380px] focus:outline-none text-[14.4px] leading-[1.42] text-slate-900",
+        },
+        transformPastedHTML(html) {
+            return sanitizeRichHtml(html);
+        },
+    },
+    onUpdate({ editor: ed }) {
+        skipNextPropWatch = true;
+        emit("update:modelValue", ed.getHTML());
+    },
+});
+
+onBeforeUnmount(() => {
+    editor.value?.destroy();
+});
+
+watch(
+    () => props.modelValue,
+    (newVal) => {
+        if (skipNextPropWatch) {
+            skipNextPropWatch = false;
+            return;
+        }
+        const ed = editor.value;
+        if (!ed) return;
+        const clean = sanitizeRichHtml(newVal || "");
+        if (ed.getHTML() !== clean) {
+            ed.commands.setContent(clean, { emitUpdate: false });
+        }
+    },
+);
+
+const wordCount = computed(() => editor.value?.storage?.characterCount?.words() ?? 0);
+const charCount = computed(() => editor.value?.storage?.characterCount?.characters() ?? 0);
+const isInTable = computed(() => Boolean(editor.value?.isActive("table")));
+const isImageSelected = computed(() => Boolean(editor.value?.isActive("image")));
+
 const activeKop = computed(() => getActiveKopConfig(props.kopConfig || props.unitSppg));
+const defaultKontakLine = computed(() => {
+    const c = activeKop.value || {};
+    const parts = [];
+    if (c.email) parts.push(`E-mail: ${c.email}`);
+    if (c.telepon) parts.push(`Telp: ${c.telepon}`);
+    if (c.whatsapp && c.whatsapp !== c.telepon) parts.push(`WA: ${c.whatsapp}`);
+    if (c.website) parts.push(`Web: ${c.website}`);
+    return parts.join(" | ");
+});
 const displayKop = computed(() => ({
     nama_instansi_1:
         props.kopOverride?.nama_instansi_1 ||
@@ -138,47 +452,18 @@ const displayKop = computed(() => ({
             : defaultKontakLine.value,
 }));
 
-const defaultKontakLine = computed(() => {
-    const c = activeKop.value || {};
-    const parts = [];
-    if (c.email) parts.push(`E-mail: ${c.email}`);
-    if (c.telepon) parts.push(`Telp: ${c.telepon}`);
-    if (c.whatsapp && c.whatsapp !== c.telepon) parts.push(`WA: ${c.whatsapp}`);
-    if (c.website) parts.push(`Web: ${c.website}`);
-    return parts.join(" | ");
-});
-
-const logoKiriUrl = computed(
-    () => activeKop.value?.logo_kiri_url || getResolvedLogoUrl("kop_kiri"),
-);
-const logoKananUrl = computed(
-    () => activeKop.value?.logo_kanan_url || getResolvedLogoUrl("kop_kanan"),
-);
-const showLogoKiri = computed(() =>
-    ["dual", "kiri"].includes(activeKop.value?.layout_logo || "dual"),
-);
-const showLogoKanan = computed(
-    () => (activeKop.value?.layout_logo || "dual") === "dual",
-);
+const logoKiriUrl = computed(() => activeKop.value?.logo_kiri_url || getResolvedLogoUrl("kop_kiri"));
+const logoKananUrl = computed(() => activeKop.value?.logo_kanan_url || getResolvedLogoUrl("kop_kanan"));
+const showLogoKiri = computed(() => ["dual", "kiri"].includes(activeKop.value?.layout_logo || "dual"));
+const showLogoKanan = computed(() => (activeKop.value?.layout_logo || "dual") === "dual");
 
 const textSwatches = [
-    "#0f172a",
-    "#334155",
-    "#1d4ed8",
-    "#0369a1",
-    "#047857",
-    "#b91c1c",
-    "#b45309",
-    "#7e22ce",
+    "#0f172a", "#334155", "#1d4ed8", "#0369a1",
+    "#047857", "#b91c1c", "#b45309", "#7e22ce",
 ];
 const highlightSwatches = [
-    "transparent",
-    "#fef08a",
-    "#bbf7d0",
-    "#bae6fd",
-    "#fbcfe8",
-    "#fed7aa",
-    "#e2e8f0",
+    "transparent", "#fef08a", "#bbf7d0", "#bae6fd",
+    "#fbcfe8", "#fed7aa", "#e2e8f0",
 ];
 const cellBgSwatches = [
     { label: "Polos", val: "transparent" },
@@ -190,8 +475,8 @@ const cellBgSwatches = [
 ];
 const specialSymbols = [
     "°", "±", "×", "÷", "≤", "≥", "≠", "≈", "✓", "+", "-", "*",
-    "•", "o", "#", ">", "<", "=", "~", "(c)", "(r)", "(tm)", "§", "¶",
-    "Rp", "1/2", "1/4", "3/4", "^2", "^3", "EUR", "GBP",
+    "•", "o", "#", ">", "<", "=", "~", "©", "®", "™", "§", "¶",
+    "Rp", "½", "¼", "¾", "²", "³", "€", "£",
 ];
 
 const paperWidthPx = computed(() => (props.paperSize === "f4" ? 813 : 794));
@@ -202,353 +487,188 @@ const rulerMarks = computed(() => {
     return Array.from({ length: printableCm + 1 }, (_, i) => i);
 });
 
-function sanitizeHtml(rawHtml) {
-    return sanitizeRichHtml(rawHtml);
-}
-
-function updateStats() {
-    if (!editorRef.value) return;
-    const text = (editorRef.value.innerText || "").replace(/\s+/g, " ").trim();
-    charCount.value = text.length;
-    wordCount.value = text ? text.split(" ").filter(Boolean).length : 0;
-}
-
-function setEditorHtml(html) {
-    if (!editorRef.value) return;
-    const clean = sanitizeHtml(html);
-    if (editorRef.value.innerHTML !== clean) {
-        editorRef.value.innerHTML = clean;
-        updateStats();
-    }
-}
-
-onMounted(() => {
-    setEditorHtml(props.modelValue);
-    updateStats();
-});
-
-watch(
-    () => props.modelValue,
-    (newVal) => {
-        if (skipNextPropWatch) {
-            skipNextPropWatch = false;
-            return;
-        }
-        nextTick(() => setEditorHtml(newVal));
-    },
-);
-
-function emitCurrentHtml() {
-    if (!editorRef.value) return;
-    updateStats();
-    skipNextPropWatch = true;
-    emit("update:modelValue", editorRef.value.innerHTML);
-}
-
-function execCmd(command, value = null) {
-    if (!editorRef.value) return;
-    editorRef.value.focus();
-    document.execCommand(command, false, value);
-    emitCurrentHtml();
-}
-
-function handleEditorClick(e) {
-    const img = e.target?.closest?.("img");
-    if (img && editorRef.value?.contains(img)) {
-        activeImageEl.value = img;
-    } else {
-        activeImageEl.value = null;
-    }
-    trackActiveSelection();
-}
-
-function trackActiveSelection() {
-    const sel = window.getSelection();
-    if (!sel || !sel.anchorNode || !editorRef.value?.contains(sel.anchorNode)) {
-        activeTableCell.value = null;
-        return;
-    }
-    const el = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
-    activeTableCell.value = el?.closest("td, th") || null;
-}
-
-function handleKeyDown(e) {
-    // Tab key inside table moves to next cell or indents inside paragraph
-    if (e.key === "Tab") {
-        if (activeTableCell.value) {
-            e.preventDefault();
-            const table = activeTableCell.value.closest("table");
-            const cells = Array.from(table?.querySelectorAll("td, th") || []);
-            const idx = cells.indexOf(activeTableCell.value);
-            const target = e.shiftKey ? cells[idx - 1] : cells[idx + 1];
-            if (target) {
-                const range = document.createRange();
-                range.selectNodeContents(target);
-                range.collapse(false);
-                const sel = window.getSelection();
-                sel.removeAllRanges();
-                sel.addRange(range);
-                activeTableCell.value = target;
-            }
-        } else {
-            e.preventDefault();
-            execCmd(e.shiftKey ? "outdent" : "indent");
-        }
-    }
-}
-
-function applyBlockStyle(tag) {
-    if (!tag) return;
-    execCmd("formatBlock", tag);
-}
-
-function applyWordPresetStyle(preset) {
-    if (!editorRef.value) return;
-    editorRef.value.focus();
-    if (preset === "normal") {
-        execCmd("formatBlock", "P");
-        applyInlineStyleToSelection("fontSize", "11pt");
-    } else if (preset === "title") {
-        execCmd("formatBlock", "H1");
-        execCmd("justifyCenter");
-    } else if (preset === "subtitle") {
-        execCmd("formatBlock", "H2");
-    } else if (preset === "heading") {
-        execCmd("formatBlock", "H3");
-    } else if (preset === "quote") {
-        execCmd("formatBlock", "BLOCKQUOTE");
-    }
-}
-
-function applyInlineStyleToSelection(styleKey, styleVal) {
-    if (!editorRef.value) return;
-    editorRef.value.focus();
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0) return;
-
-    const range = sel.getRangeAt(0);
-    if (range.collapsed) {
-        const block = (sel.anchorNode?.nodeType === 1 ? sel.anchorNode : sel.anchorNode?.parentElement)?.closest("p, div, li, h1, h2, h3, td, th");
-        if (block && editorRef.value.contains(block)) {
-            block.style[styleKey] = styleVal;
-            emitCurrentHtml();
-        }
-        return;
-    }
-
-    const span = document.createElement("span");
-    span.style[styleKey] = styleVal;
-    try {
-        span.appendChild(range.extractContents());
-        range.insertNode(span);
-        sel.removeAllRanges();
-        const newRange = document.createRange();
-        newRange.selectNodeContents(span);
-        sel.addRange(newRange);
-    } catch {
-        // Fallback
-    }
-    emitCurrentHtml();
-}
-
+// ── Aksi Editor Tiptap ───────────────────────────────────────────────────────
 function handleFontFamilyChange(e) {
     const val = e.target.value;
-    if (!val) return;
-    applyInlineStyleToSelection("fontFamily", val);
+    if (!val || !editor.value) return;
+    editor.value.chain().focus().setFontFamily(val).run();
     e.target.value = "";
 }
 
 function handleFontSizeChange(e) {
     const val = e.target.value;
-    if (!val) return;
-    applyInlineStyleToSelection("fontSize", val);
+    if (!val || !editor.value) return;
+    editor.value.chain().focus().setFontSize(val).run();
     e.target.value = "";
 }
 
 function bumpFontSize(delta) {
-    const sel = window.getSelection();
-    const node = sel?.anchorNode;
-    const el = node?.nodeType === 1 ? node : node?.parentElement;
-    const curPx = el ? parseFloat(window.getComputedStyle(el).fontSize || "14") : 14;
-    const curPt = Math.round(curPx * 0.75);
+    if (!editor.value) return;
+    const curRaw = editor.value.getAttributes("textStyle")?.fontSize || "11pt";
+    const curPt = parseInt(String(curRaw), 10) || 11;
     const nextPt = Math.min(28, Math.max(8, curPt + delta));
-    applyInlineStyleToSelection("fontSize", `${nextPt}pt`);
+    editor.value.chain().focus().setFontSize(`${nextPt}pt`).run();
 }
 
 function applyLineHeight(lh) {
     activeLineHeight.value = lh;
-    if (!editorRef.value) return;
-    const sel = window.getSelection();
-    const node = sel?.anchorNode;
-    const block = (node?.nodeType === 1 ? node : node?.parentElement)?.closest("p, div, li, td, th");
-    if (block && editorRef.value.contains(block)) {
-        block.style.lineHeight = lh;
-        emitCurrentHtml();
-    } else {
-        editorRef.value.style.lineHeight = lh;
-    }
+    if (!editor.value) return;
+    editor.value.chain().focus().setLineHeight(lh).run();
 }
 
 function toggleOrderedListType(typeChar) {
-    execCmd("insertOrderedList");
-    nextTick(() => {
-        const sel = window.getSelection();
-        const ol = (sel?.anchorNode?.nodeType === 1 ? sel.anchorNode : sel?.anchorNode?.parentElement)?.closest("ol");
-        if (ol) {
-            ol.setAttribute("type", typeChar);
-            emitCurrentHtml();
+    if (!editor.value) return;
+    if (editor.value.isActive("orderedList")) {
+        const curType = editor.value.getAttributes("orderedList")?.type || "1";
+        if (curType === typeChar) {
+            editor.value.chain().focus().toggleOrderedList().run();
+            return;
         }
-    });
+        editor.value.chain().focus().updateAttributes("orderedList", { type: typeChar }).run();
+        return;
+    }
+    editor.value.chain().focus().toggleOrderedList().updateAttributes("orderedList", { type: typeChar }).run();
 }
 
 function applyTextColor(hex) {
-    execCmd("foreColor", hex);
+    editor.value?.chain().focus().setColor(hex).run();
     showColorPalette.value = false;
 }
 
 function applyHighlightColor(hex) {
-    execCmd("hiliteColor", hex);
+    if (hex === "transparent") {
+        editor.value?.chain().focus().unsetHighlight().run();
+    } else {
+        editor.value?.chain().focus().setHighlight({ color: hex }).run();
+    }
     showHighlightPalette.value = false;
 }
 
+function applyWordPresetStyle(preset) {
+    const ed = editor.value;
+    if (!ed) return;
+    const chain = ed.chain().focus();
+    if (preset === "normal") {
+        chain.setParagraph().setFontSize("11pt").run();
+    } else if (preset === "title") {
+        chain.setHeading({ level: 1 }).setTextAlign("center").run();
+    } else if (preset === "heading") {
+        chain.setHeading({ level: 3 }).run();
+    } else if (preset === "quote") {
+        chain.toggleBlockquote().run();
+    }
+}
+
 function applyTextCase(mode) {
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
-    const txt = sel.toString();
+    const ed = editor.value;
+    if (!ed) return;
+    const { from, to, empty } = ed.state.selection;
+    if (empty) return;
+    const txt = ed.state.doc.textBetween(from, to, "\n");
     let out = txt;
     if (mode === "upper") out = txt.toUpperCase();
     else if (mode === "lower") out = txt.toLowerCase();
     else if (mode === "title") out = txt.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-    document.execCommand("insertText", false, out);
-    emitCurrentHtml();
+    ed.chain().focus().insertContentAt({ from, to }, out).run();
+}
+
+function openLinkBar() {
+    if (!editor.value) return;
+    linkUrlInput.value = editor.value.getAttributes("link")?.href || "https://";
+    showLinkBar.value = !showLinkBar.value;
+}
+
+function applyLinkUrl() {
+    if (!editor.value) return;
+    const raw = String(linkUrlInput.value || "").trim();
+    if (!raw) {
+        editor.value.chain().focus().unsetLink().run();
+        showLinkBar.value = false;
+        return;
+    }
+    if (!/^(https?:\/\/|mailto:|\/|#)/i.test(raw)) {
+        return;
+    }
+    editor.value.chain().focus().setLink({ href: raw }).run();
+    showLinkBar.value = false;
 }
 
 function insertTableFromGrid(rows, cols) {
-    if (!editorRef.value) return;
-    editorRef.value.focus();
-    const bordered = tableBorderMode.value;
-    const borderAttr = bordered
-        ? 'border="1" style="width:100%;border-collapse:collapse;margin:8px 0;"'
-        : 'style="width:100%;border-collapse:collapse;margin:6px 0;"';
-    const cellStyle = bordered
-        ? 'style="border:1px solid #475569;padding:5px 8px;vertical-align:top;"'
-        : 'style="padding:3px 6px;vertical-align:top;"';
-
-    let htmlRows = "";
-    for (let r = 0; r < rows; r++) {
-        const isHead = bordered && r === 0;
-        let cells = "";
-        for (let c = 0; c < cols; c++) {
-            cells += isHead
-                ? `<th ${cellStyle}>Kolom ${c + 1}</th>`
-                : `<td ${cellStyle}>&nbsp;</td>`;
-        }
-        htmlRows += `<tr${isHead ? ' style="background:#f1f5f9;font-weight:bold;"' : ""}>${cells}</tr>`;
-    }
-
-    document.execCommand("insertHTML", false, `<table ${borderAttr}><tbody>${htmlRows}</tbody></table><p><br></p>`);
+    const ed = editor.value;
+    if (!ed) return;
+    ed.chain().focus().insertTable({ rows, cols, withHeaderRow: tableBorderMode.value }).run();
     showTableGrid.value = false;
-    emitCurrentHtml();
 }
 
 function modifyActiveTable(action, extra = null) {
-    const cell = activeTableCell.value;
-    if (!cell) return;
-    const row = cell.closest("tr");
-    const table = cell.closest("table");
-    if (!row || !table) return;
-
-    const colIndex = Array.from(row.children).indexOf(cell);
-    const isBordered = table.getAttribute("border") === "1" || String(table.outerHTML).includes("border:1px solid");
-    const cellStyle = isBordered
-        ? "border:1px solid #475569;padding:5px 8px;vertical-align:top;"
-        : "padding:3px 6px;vertical-align:top;";
-
-    if (action === "addRowBelow" || action === "addRowAbove") {
-        const newRow = document.createElement("tr");
-        for (let i = 0; i < row.children.length; i++) {
-            const td = document.createElement("td");
-            td.setAttribute("style", cellStyle);
-            td.innerHTML = "&nbsp;";
-            newRow.appendChild(td);
-        }
-        if (action === "addRowBelow") row.after(newRow);
-        else row.before(newRow);
-    } else if (action === "deleteRow") {
-        if (table.querySelectorAll("tr").length <= 1) table.remove();
-        else row.remove();
-        activeTableCell.value = null;
-    } else if (action === "addColRight" || action === "addColLeft") {
-        table.querySelectorAll("tr").forEach((tr, rIdx) => {
-            const targetCell = tr.children[colIndex] || tr.lastElementChild;
-            const newCell = document.createElement(isBordered && rIdx === 0 && tr.querySelector("th") ? "th" : "td");
-            newCell.setAttribute("style", cellStyle);
-            newCell.innerHTML = "&nbsp;";
-            if (targetCell) {
-                if (action === "addColRight") targetCell.after(newCell);
-                else targetCell.before(newCell);
-            }
-        });
-    } else if (action === "deleteCol") {
-        if (row.children.length <= 1) {
-            table.remove();
-        } else {
-            table.querySelectorAll("tr").forEach((tr) => {
-                if (tr.children[colIndex]) tr.children[colIndex].remove();
-            });
-        }
-        activeTableCell.value = null;
+    const ed = editor.value;
+    if (!ed) return;
+    const chain = ed.chain().focus();
+    if (action === "addRowAbove") chain.addRowBefore().run();
+    else if (action === "addRowBelow") chain.addRowAfter().run();
+    else if (action === "addColLeft") chain.addColumnBefore().run();
+    else if (action === "addColRight") chain.addColumnAfter().run();
+    else if (action === "deleteRow") chain.deleteRow().run();
+    else if (action === "deleteCol") chain.deleteColumn().run();
+    else if (action === "mergeCells") chain.mergeCells().run();
+    else if (action === "splitCell") chain.splitCell().run();
+    else if (action === "deleteTable") chain.deleteTable().run();
+    else if (action === "alignCell" && extra) chain.setTextAlign(extra).run();
+    else if (action === "shadeCell" && extra) {
+        const bg = extra === "transparent" ? null : extra;
+        ed.chain()
+            .focus()
+            .updateAttributes("tableCell", { backgroundColor: bg })
+            .updateAttributes("tableHeader", { backgroundColor: bg })
+            .run();
     } else if (action === "toggleBorder") {
-        const nextBorder = !isBordered;
-        if (nextBorder) {
-            table.setAttribute("border", "1");
-            table.style.borderCollapse = "collapse";
-        } else {
-            table.removeAttribute("border");
-        }
-        table.querySelectorAll("td, th").forEach((c) => {
-            c.style.border = nextBorder ? "1px solid #475569" : "none";
-            c.style.padding = nextBorder ? "5px 8px" : "3px 6px";
-        });
-    } else if (action === "shadeCell" && extra) {
-        cell.style.backgroundColor = extra === "transparent" ? "" : extra;
-        if (extra === "#0f172a") cell.style.color = "#ffffff";
-        else if (cell.style.color === "rgb(255, 255, 255)") cell.style.color = "";
-    } else if (action === "alignCell" && extra) {
-        cell.style.textAlign = extra;
-    } else if (action === "deleteTable") {
-        table.remove();
-        activeTableCell.value = null;
+        const currentBorder = ed.getAttributes("table")?.border;
+        const nextBorder = currentBorder === "1" ? null : "1";
+        const nextStyle = nextBorder
+            ? "width:100%;border-collapse:collapse;margin:8px 0;border:1px solid #475569;"
+            : "width:100%;border-collapse:collapse;margin:6px 0;";
+        ed.chain().focus().updateAttributes("table", { border: nextBorder, style: nextStyle }).run();
     }
-
-    emitCurrentHtml();
 }
 
 function modifyActiveImage(action, val = null) {
-    const img = activeImageEl.value;
-    if (!img) return;
+    const ed = editor.value;
+    if (!ed) return;
     if (action === "width") {
-        img.style.width = `${val}px`;
-        img.style.maxWidth = "100%";
-        img.style.height = "auto";
+        ed.chain()
+            .focus()
+            .updateAttributes("image", { style: `width:${val}px;max-width:100%;height:auto;display:inline-block;` })
+            .run();
     } else if (action === "align") {
-        const p = img.closest("p, div");
-        if (p && editorRef.value?.contains(p)) p.style.textAlign = val;
+        ed.chain().focus().setTextAlign(val).run();
     } else if (action === "delete") {
-        img.remove();
-        activeImageEl.value = null;
+        ed.chain().focus().deleteSelection().run();
     }
-    emitCurrentHtml();
 }
 
 function insertQuickBlock(type) {
-    if (!editorRef.value) return;
-    editorRef.value.focus();
+    const ed = editor.value;
+    if (!ed) return;
     const namaUnit = escapeHtml(displayKop.value.nama_unit || props.unitSppg?.nama || "SPPG");
     const kota = escapeHtml(activeKop.value?.kabupaten || props.unitSppg?.kabupaten || "Lokasi");
     const kepala = escapeHtml(props.pejabatSppg?.kepala_sppg || "Kepala SPPG");
     const nipKepala = escapeHtml(String(props.pejabatSppg?.kepala_sppg_nip || "").trim());
-    const nipLineHtml = nipKepala ? `<div>NIP. ${nipKepala}</div>` : "";
+    const nipLineHtml = nipKepala ? `<p>NIP. ${nipKepala}</p>` : "";
+
+    if (type === "page_break") {
+        ed.chain().focus().insertContent({ type: "pageBreak" }).run();
+        return;
+    }
+    if (type === "hr") {
+        ed.chain().focus().setHorizontalRule().run();
+        return;
+    }
+    if (type === "today_date") {
+        const months = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+        const now = new Date();
+        ed.chain().focus().insertContent(`${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`).run();
+        return;
+    }
 
     let html = "";
     if (type === "metadata") {
@@ -560,10 +680,10 @@ function insertQuickBlock(type) {
                     <tr><td style="width:92px;padding:1px 0;">Lampiran</td><td style="width:14px;padding:1px 0;">:</td><td style="padding:1px 0;">-</td></tr>
                     <tr><td style="width:92px;padding:1px 0;">Hal</td><td style="width:14px;padding:1px 0;">:</td><td style="padding:1px 0;"><strong>...</strong></td></tr>
                 </tbody>
-            </table><p><br></p>
+            </table><p></p>
         `;
     } else if (type === "kepada") {
-        html = `<p>Kepada Yth.<br><strong>Bapak/Ibu Penerima Surat</strong><br>Di - Tempat</p><p><br></p>`;
+        html = `<p>Kepada Yth.<br><strong>Bapak/Ibu Penerima Surat</strong><br>Di - Tempat</p><p></p>`;
     } else if (type === "rincian") {
         html = `
             <table style="width:100%;border-collapse:collapse;margin:6px 0 8px 16px;">
@@ -572,7 +692,7 @@ function insertQuickBlock(type) {
                     <tr><td style="width:140px;padding:2px 4px;">Waktu</td><td style="width:14px;padding:2px 4px;">:</td><td style="padding:2px 4px;">09.00 WITA - Selesai</td></tr>
                     <tr><td style="width:140px;padding:2px 4px;">Tempat</td><td style="width:14px;padding:2px 4px;">:</td><td style="padding:2px 4px;">Kantor ${namaUnit}</td></tr>
                 </tbody>
-            </table><p><br></p>
+            </table><p></p>
         `;
     } else if (type === "ttd_tunggal") {
         html = `
@@ -580,70 +700,61 @@ function insertQuickBlock(type) {
                 <tbody>
                     <tr>
                         <td style="width:52%;"></td>
-                        <td style="width:48%;text-align:center;vertical-align:top;">
-                            <div>${kota}, .........................</div>
-                            <div><strong>Kepala SPPG,</strong></div>
-                            <div style="height:48px;"></div>
-                            <div><strong><u>( ${kepala} )</u></strong></div>
+                        <td style="width:48%;text-align:center;">
+                            <p>${kota}, .........................</p>
+                            <p><strong>Kepala SPPG,</strong></p>
+                            <p><br><br></p>
+                            <p><strong><u>( ${kepala} )</u></strong></p>
                             ${nipLineHtml}
                         </td>
                     </tr>
                 </tbody>
-            </table><p><br></p>
+            </table><p></p>
         `;
     } else if (type === "ttd_ganda") {
         html = `
             <table style="width:100%;border-collapse:collapse;margin-top:10px;">
                 <tbody>
                     <tr>
-                        <td style="width:50%;text-align:center;vertical-align:top;">
-                            <div>Mengetahui,</div>
-                            <div><strong>Kepala SPPG,</strong></div>
-                            <div style="height:48px;"></div>
-                            <div><strong><u>( ${kepala} )</u></strong></div>
+                        <td style="width:50%;text-align:center;">
+                            <p>Mengetahui,</p>
+                            <p><strong>Kepala SPPG,</strong></p>
+                            <p><br><br></p>
+                            <p><strong><u>( ${kepala} )</u></strong></p>
                             ${nipLineHtml}
                         </td>
-                        <td style="width:50%;text-align:center;vertical-align:top;">
-                            <div>${kota}, .........................</div>
-                            <div><strong>Pembuat / Petugas,</strong></div>
-                            <div style="height:48px;"></div>
-                            <div><strong><u>( ...................................... )</u></strong></div>
+                        <td style="width:50%;text-align:center;">
+                            <p>${kota}, .........................</p>
+                            <p><strong>Pembuat / Petugas,</strong></p>
+                            <p><br><br></p>
+                            <p><strong><u>( ...................................... )</u></strong></p>
                         </td>
                     </tr>
                 </tbody>
-            </table><p><br></p>
+            </table><p></p>
         `;
     } else if (type === "tembusan") {
         html = `<p><strong>Tembusan disampaikan kepada Yth.:</strong></p><ol><li>Arsip</li></ol>`;
     } else if (type === "kotak_info") {
-        html = `<blockquote style="border-left:3px solid #3b82f6;background:#eff6ff;padding:8px 12px;margin:8px 0;"><strong>Catatan Penting:</strong><br>Tuliskan informasi khusus di sini.</blockquote><p><br></p>`;
-    } else if (type === "hr") {
-        html = `<hr style="border:none;border-top:1px solid #64748b;margin:10px 0;"><p><br></p>`;
-    } else if (type === "page_break") {
-        html = `<div data-page-break="true" contenteditable="false" style="border-top:2px dashed #6366f1;margin:14px 0;padding-top:2px;text-align:center;font-size:10px;color:#4f46e5;font-family:sans-serif;">--- Batas Halaman Baru (PDF Page Break) ---</div><p><br></p>`;
-    } else if (type === "today_date") {
-        const months = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
-        const now = new Date();
-        html = `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+        html = `<blockquote><p><strong>Catatan Penting:</strong><br>Tuliskan informasi khusus di sini.</p></blockquote><p></p>`;
     }
 
     if (html) {
-        document.execCommand("insertHTML", false, html);
-        emitCurrentHtml();
+        ed.chain().focus().insertContent(html).run();
     }
 }
 
 function insertSymbol(sym) {
-    execCmd("insertText", sym);
+    editor.value?.chain().focus().insertContent(sym).run();
     showSymbolGrid.value = false;
 }
 
 function handleInsertImage(event) {
     const file = event.target?.files?.[0];
-    if (!file) return;
+    if (!file || !editor.value) return;
     const reader = new FileReader();
     reader.onload = (e) => {
-        const img = new Image();
+        const img = new window.Image();
         img.onload = () => {
             const maxW = 540;
             const scale = img.width > maxW ? maxW / img.width : 1;
@@ -652,13 +763,7 @@ function handleInsertImage(event) {
             canvas.height = Math.round(img.height * scale);
             canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
             const dataUrl = canvas.toDataURL("image/png");
-            editorRef.value?.focus();
-            document.execCommand(
-                "insertHTML",
-                false,
-                `<p><img src="${dataUrl}" style="width:220px;max-width:100%;height:auto;display:inline-block;" /></p>`,
-            );
-            emitCurrentHtml();
+            editor.value?.chain().focus().setImage({ src: dataUrl }).run();
         };
         img.src = e.target.result;
     };
@@ -667,22 +772,28 @@ function handleInsertImage(event) {
 }
 
 async function copySelection() {
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed) return;
+    const ed = editor.value;
+    if (!ed) return;
+    const { from, to, empty } = ed.state.selection;
+    if (empty) return;
+    const txt = ed.state.doc.textBetween(from, to, "\n");
     try {
-        await navigator.clipboard.writeText(sel.toString());
+        await navigator.clipboard.writeText(txt);
     } catch {
-        document.execCommand("copy");
+        // Abaikan jika browser menolak akses clipboard
     }
+}
+
+async function cutSelection() {
+    await copySelection();
+    editor.value?.chain().focus().deleteSelection().run();
 }
 
 async function pastePlainText() {
     try {
         const txt = await navigator.clipboard.readText();
         if (txt) {
-            editorRef.value?.focus();
-            document.execCommand("insertText", false, txt);
-            emitCurrentHtml();
+            editor.value?.chain().focus().insertContent(txt).run();
         }
     } catch {
         // Browser membutuhkan Ctrl+V bila izin clipboard ditolak
@@ -690,46 +801,37 @@ async function pastePlainText() {
 }
 
 function selectAllContent() {
-    if (!editorRef.value) return;
-    editorRef.value.focus();
-    const range = document.createRange();
-    range.selectNodeContents(editorRef.value);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
+    editor.value?.chain().focus().selectAll().run();
 }
 
 function runReplaceAll() {
-    if (!editorRef.value || !findQuery.value) return;
+    const ed = editor.value;
+    if (!ed || !findQuery.value) return;
     const needle = findQuery.value;
+    const replacement = replaceQuery.value ?? "";
+    const { tr, doc } = ed.state;
     let count = 0;
-    const walker = document.createTreeWalker(editorRef.value, NodeFilter.SHOW_TEXT, null);
-    const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
 
-    nodes.forEach((n) => {
-        if (n.nodeValue && n.nodeValue.includes(needle)) {
-            count += n.nodeValue.split(needle).length - 1;
-            n.nodeValue = n.nodeValue.split(needle).join(replaceQuery.value ?? "");
+    const replacements = [];
+    doc.descendants((node, pos) => {
+        if (!node.isText || !node.text) return;
+        let idx = node.text.indexOf(needle);
+        while (idx !== -1) {
+            replacements.push({ from: pos + idx, to: pos + idx + needle.length });
+            idx = node.text.indexOf(needle, idx + needle.length);
         }
     });
 
-    findFeedback.value = count > 0 ? `${count} teks diganti` : "Teks tidak ditemukan";
-    if (count > 0) emitCurrentHtml();
-}
-
-function handlePaste(e) {
-    const html = e.clipboardData?.getData("text/html");
-    const text = e.clipboardData?.getData("text/plain");
-    if (html) {
-        e.preventDefault();
-        document.execCommand("insertHTML", false, sanitizeHtml(html));
-        emitCurrentHtml();
-    } else if (text) {
-        e.preventDefault();
-        document.execCommand("insertText", false, text);
-        emitCurrentHtml();
+    for (let i = replacements.length - 1; i >= 0; i--) {
+        const r = replacements[i];
+        tr.insertText(replacement, r.from, r.to);
+        count++;
     }
+
+    if (count > 0) {
+        ed.view.dispatch(tr);
+    }
+    findFeedback.value = count > 0 ? `${count} teks diganti` : "Teks tidak ditemukan";
 }
 
 function openKopEditor() {
@@ -753,31 +855,44 @@ function resetKopOverride() {
 }
 
 function toggleFullscreen() {
-    emitCurrentHtml();
     isFullscreen.value = !isFullscreen.value;
-    nextTick(() => {
-        setEditorHtml(props.modelValue);
-    });
 }
 
 function syncMetaField(metaKey, newVal) {
-    if (!editorRef.value) return false;
-    const nodes = editorRef.value.querySelectorAll(`[data-meta="${metaKey}"]`);
-    if (!nodes.length) return false;
-    nodes.forEach((n) => {
-        n.textContent = newVal;
+    const ed = editor.value;
+    if (!ed) return false;
+    const { state } = ed;
+    const { tr } = state;
+    let updated = false;
+    const targets = [];
+
+    state.doc.descendants((node, pos) => {
+        if (!node.isText) return;
+        const mark = node.marks.find((m) => m.type.name === "metaSpan" && m.attrs["data-meta"] === metaKey);
+        if (mark) {
+            targets.push({ from: pos, to: pos + node.nodeSize, mark });
+        }
     });
-    emitCurrentHtml();
-    return true;
+
+    for (let i = targets.length - 1; i >= 0; i--) {
+        const { from, to, mark } = targets[i];
+        const textVal = String(newVal || "");
+        tr.replaceWith(from, to, state.schema.text(textVal, [mark]));
+        updated = true;
+    }
+
+    if (updated) {
+        ed.view.dispatch(tr);
+    }
+    return updated;
 }
 
 function insertHtmlSnippet(htmlSnippet) {
-    if (!editorRef.value) return;
-    editorRef.value.focus();
+    const ed = editor.value;
+    if (!ed) return;
     const safeHtml = sanitizeRichHtml(String(htmlSnippet || ""));
     if (!safeHtml) return;
-    document.execCommand("insertHTML", false, safeHtml);
-    emitCurrentHtml();
+    ed.chain().focus().insertContent(safeHtml).run();
 }
 
 defineExpose({
@@ -830,18 +945,20 @@ defineExpose({
                 <button
                     type="button"
                     aria-label="Urungkan"
-                    @click="execCmd('undo')"
+                    @click="editor?.chain().focus().undo().run()"
+                    :disabled="!editor?.can().undo()"
                     title="Urungkan (Ctrl+Z)"
-                    class="p-1.5 rounded-lg text-blue-100 hover:bg-white/15 cursor-pointer"
+                    class="p-1.5 rounded-lg text-blue-100 hover:bg-white/15 disabled:opacity-40 cursor-pointer"
                 >
                     <Undo2 class="w-3.5 h-3.5" />
                 </button>
                 <button
                     type="button"
                     aria-label="Ulangi"
-                    @click="execCmd('redo')"
+                    @click="editor?.chain().focus().redo().run()"
+                    :disabled="!editor?.can().redo()"
                     title="Ulangi (Ctrl+Y)"
-                    class="p-1.5 rounded-lg text-blue-100 hover:bg-white/15 cursor-pointer"
+                    class="p-1.5 rounded-lg text-blue-100 hover:bg-white/15 disabled:opacity-40 cursor-pointer"
                 >
                     <Redo2 class="w-3.5 h-3.5" />
                 </button>
@@ -857,16 +974,16 @@ defineExpose({
             </div>
         </div>
 
-        <!-- WORD RIBBON TOOLBAR PANEL -->
-        <div class="relative bg-white border-b border-slate-200 px-2.5 py-2 shrink-0">
+        <!-- WORD RIBBON TOOLBAR PANEL (TIPTAP) -->
+        <div class="relative bg-white border-b border-slate-200 px-2.5 py-2 shrink-0 overflow-x-auto">
             <!-- TAB 1: BERANDA (HOME) -->
-            <div v-if="ribbonTab === 'home'" class="flex flex-wrap items-center gap-1.5">
+            <div v-if="ribbonTab === 'home'" class="flex flex-wrap items-center gap-1.5 min-w-max sm:min-w-0">
                 <!-- Clipboard -->
                 <div class="flex items-center gap-0.5 pr-2 border-r border-slate-200">
                     <button type="button" aria-label="Salin teks terpilih" @click="copySelection" title="Salin Teks Terpilih" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <Copy class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" aria-label="Potong teks" @click="execCmd('cut')" title="Potong (Cut)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Potong teks" @click="cutSelection" title="Potong (Cut)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
                         <Scissors class="w-3.5 h-3.5" />
                     </button>
                     <button type="button" aria-label="Tempel teks bersih" @click="pastePlainText" title="Tempel Teks Bersih" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
@@ -880,6 +997,7 @@ defineExpose({
                         <option value="">Font</option>
                         <option value="'Times New Roman', Times, serif">Times New Roman</option>
                         <option value="Arial, Helvetica, sans-serif">Arial / Sans</option>
+                        <option value="Calibri, sans-serif">Calibri</option>
                         <option value="Georgia, serif">Georgia</option>
                         <option value="'Courier New', Courier, monospace">Courier New</option>
                     </select>
@@ -904,23 +1022,23 @@ defineExpose({
                         A-
                     </button>
 
-                    <button type="button" aria-label="Tebal" @click="execCmd('bold')" title="Tebal (Ctrl+B)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Tebal" @click="editor?.chain().focus().toggleBold().run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive('bold') ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Tebal (Ctrl+B)">
                         <Bold class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" aria-label="Miring" @click="execCmd('italic')" title="Miring (Ctrl+I)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Miring" @click="editor?.chain().focus().toggleItalic().run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive('italic') ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Miring (Ctrl+I)">
                         <Italic class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" aria-label="Garis bawah" @click="execCmd('underline')" title="Garis Bawah (Ctrl+U)" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
-                        <Underline class="w-3.5 h-3.5" />
+                    <button type="button" aria-label="Garis bawah" @click="editor?.chain().focus().toggleUnderline().run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive('underline') ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Garis Bawah (Ctrl+U)">
+                        <UnderlineIcon class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" aria-label="Coret" @click="execCmd('strikeThrough')" title="Coret" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Coret" @click="editor?.chain().focus().toggleStrike().run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive('strike') ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Coret">
                         <Strikethrough class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" aria-label="Subscript" @click="execCmd('subscript')" title="Subscript" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
-                        <Subscript class="w-3.5 h-3.5" />
+                    <button type="button" aria-label="Subscript" @click="editor?.chain().focus().toggleSubscript().run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive('subscript') ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Subscript">
+                        <SubscriptIcon class="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" aria-label="Superscript" @click="execCmd('superscript')" title="Superscript" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer">
-                        <Superscript class="w-3.5 h-3.5" />
+                    <button type="button" aria-label="Superscript" @click="editor?.chain().focus().toggleSuperscript().run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive('superscript') ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Superscript">
+                        <SuperscriptIcon class="w-3.5 h-3.5" />
                     </button>
 
                     <!-- Text Color -->
@@ -983,25 +1101,27 @@ defineExpose({
                     <button type="button" @click="applyTextCase('upper')" title="HURUF BESAR" class="px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">AA</button>
                     <button type="button" @click="applyTextCase('lower')" title="huruf kecil" class="px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">aa</button>
                     <button type="button" @click="applyTextCase('title')" title="Kapital Awal Kata" class="px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">Aa</button>
-                    <button type="button" aria-label="Bersihkan format" @click="execCmd('removeFormat')" title="Bersihkan Format" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer">
+                    <button type="button" aria-label="Bersihkan format" @click="editor?.chain().focus().unsetAllMarks().clearNodes().run()" title="Bersihkan Format" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer">
                         <RemoveFormatting class="w-3.5 h-3.5" />
                     </button>
                 </div>
 
                 <!-- Paragraph Group -->
                 <div class="flex flex-wrap items-center gap-0.5 pr-2 border-r border-slate-200">
-                    <button type="button" aria-label="Rata kiri" @click="execCmd('justifyLeft')" title="Rata Kiri" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignLeft class="w-3.5 h-3.5" /></button>
-                    <button type="button" aria-label="Rata tengah" @click="execCmd('justifyCenter')" title="Rata Tengah" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignCenter class="w-3.5 h-3.5" /></button>
-                    <button type="button" aria-label="Rata kanan" @click="execCmd('justifyRight')" title="Rata Kanan" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignRight class="w-3.5 h-3.5" /></button>
-                    <button type="button" aria-label="Rata kanan kiri" @click="execCmd('justifyFull')" title="Rata Kanan-Kiri" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><AlignJustify class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Rata kiri" @click="editor?.chain().focus().setTextAlign('left').run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive({ textAlign: 'left' }) ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Rata Kiri"><AlignLeft class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Rata tengah" @click="editor?.chain().focus().setTextAlign('center').run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive({ textAlign: 'center' }) ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Rata Tengah"><AlignCenter class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Rata kanan" @click="editor?.chain().focus().setTextAlign('right').run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive({ textAlign: 'right' }) ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Rata Kanan"><AlignRight class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Rata kanan kiri" @click="editor?.chain().focus().setTextAlign('justify').run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive({ textAlign: 'justify' }) ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Rata Kanan-Kiri"><AlignJustify class="w-3.5 h-3.5" /></button>
 
-                    <button type="button" aria-label="Daftar poin" @click="execCmd('insertUnorderedList')" title="Bullet List" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><List class="w-3.5 h-3.5" /></button>
-                    <button type="button" aria-label="Daftar nomor" @click="toggleOrderedListType('1')" title="Nomor 1, 2, 3" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><ListOrdered class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Daftar poin" @click="editor?.chain().focus().toggleBulletList().run()" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive('bulletList') ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Bullet List"><List class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Daftar nomor" @click="toggleOrderedListType('1')" :class="['p-1.5 rounded-lg cursor-pointer', editor?.isActive('orderedList') ? 'bg-indigo-100 text-indigo-800' : 'text-slate-700 hover:bg-slate-100']" title="Nomor 1, 2, 3"><ListOrdered class="w-3.5 h-3.5" /></button>
                     <button type="button" @click="toggleOrderedListType('a')" title="Huruf a, b, c" class="px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">a)</button>
-                    <button type="button" aria-label="Tambah indentasi" @click="execCmd('indent')" title="Tambah Indent" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><IndentIncrease class="w-3.5 h-3.5" /></button>
-                    <button type="button" aria-label="Kurangi indentasi" @click="execCmd('outdent')" title="Kurangi Indent" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><IndentDecrease class="w-3.5 h-3.5" /></button>
+                    <button type="button" @click="toggleOrderedListType('i')" title="Romawi i, ii, iii" class="px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">i)</button>
+                    <button type="button" aria-label="Tambah indentasi" @click="editor?.chain().focus().indent().run()" title="Tambah Indent" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><IndentIncrease class="w-3.5 h-3.5" /></button>
+                    <button type="button" aria-label="Kurangi indentasi" @click="editor?.chain().focus().outdent().run()" title="Kurangi Indent" class="p-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"><IndentDecrease class="w-3.5 h-3.5" /></button>
 
                     <select aria-label="Spasi Baris" :value="activeLineHeight" @change="applyLineHeight($event.target.value)" title="Spasi Baris" class="h-7 py-0 pl-1.5 pr-5 rounded-lg border-slate-200 text-[11px] font-semibold text-slate-700 bg-slate-50 ml-0.5">
+                        <option value="1.0">1.0</option>
                         <option value="1.15">1.15</option>
                         <option value="1.5">1.5</option>
                         <option value="1.75">1.75</option>
@@ -1009,12 +1129,23 @@ defineExpose({
                     </select>
                 </div>
 
-                <!-- Styles Gallery + Find/Select -->
+                <!-- Styles Gallery + Link + Find/Select -->
                 <div class="flex flex-wrap items-center gap-1">
                     <button type="button" @click="applyWordPresetStyle('normal')" class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-medium hover:bg-slate-100 cursor-pointer">Normal</button>
                     <button type="button" @click="applyWordPresetStyle('title')" class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold hover:bg-slate-100 cursor-pointer">Judul Tengah</button>
                     <button type="button" @click="applyWordPresetStyle('heading')" class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer">Subjudul</button>
                     <button type="button" @click="applyWordPresetStyle('quote')" class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] italic hover:bg-slate-100 cursor-pointer">Kutipan</button>
+
+                    <button
+                        type="button"
+                        @click="openLinkBar"
+                        :class="[
+                            'inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer',
+                            editor?.isActive('link') || showLinkBar ? 'bg-sky-100 border-sky-300 text-sky-900' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100',
+                        ]"
+                    >
+                        <Link2 class="w-3 h-3" /> Tautan
+                    </button>
 
                     <button
                         type="button"
@@ -1033,15 +1164,14 @@ defineExpose({
             </div>
 
             <!-- TAB 2: SISIPKAN (INSERT) -->
-            <div v-else-if="ribbonTab === 'insert'" class="flex flex-wrap items-center gap-1.5">
-                <!-- Visual Grid Picker Tabel seperti MS Word -->
+            <div v-else-if="ribbonTab === 'insert'" class="flex flex-wrap items-center gap-1.5 min-w-max sm:min-w-0">
                 <div class="relative pr-2 border-r border-slate-200">
                     <button
                         type="button"
                         @click="showTableGrid = !showTableGrid; showSymbolGrid = false;"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 hover:bg-indigo-100 cursor-pointer"
                     >
-                        <Table class="w-4 h-4" />
+                        <TableIcon class="w-4 h-4" />
                         Sisipkan Tabel ({{ hoverTableRow }}×{{ hoverTableCol }})
                     </button>
 
@@ -1074,12 +1204,11 @@ defineExpose({
                         </div>
                         <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
                             <input v-model="tableBorderMode" type="checkbox" class="rounded border-slate-300 text-indigo-600" />
-                            Dengan Garis Tabel (Border)
+                            Dengan Baris Header Tabel
                         </label>
                     </div>
                 </div>
 
-                <!-- Sisip Blok Resmi Surat -->
                 <div class="flex flex-wrap items-center gap-1 pr-2 border-r border-slate-200 text-xs">
                     <button type="button" @click="insertQuickBlock('metadata')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer">+ Nomor & Hal</button>
                     <button type="button" @click="insertQuickBlock('kepada')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer">+ Kepada Yth.</button>
@@ -1090,7 +1219,6 @@ defineExpose({
                     <button type="button" @click="insertQuickBlock('kotak_info')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-semibold cursor-pointer">+ Kotak Info</button>
                 </div>
 
-                <!-- Media, Simbol & Halaman -->
                 <div class="flex flex-wrap items-center gap-1 text-xs">
                     <label class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-800 font-bold hover:bg-sky-100 cursor-pointer">
                         <ImagePlus class="w-3.5 h-3.5" />
@@ -1135,7 +1263,7 @@ defineExpose({
             </div>
 
             <!-- TAB 3: TATA LETAK (LAYOUT) -->
-            <div v-else-if="ribbonTab === 'layout'" class="flex flex-wrap items-center gap-3 text-xs">
+            <div v-else-if="ribbonTab === 'layout'" class="flex flex-wrap items-center gap-3 text-xs min-w-max sm:min-w-0">
                 <div class="flex items-center gap-1.5 pr-3 border-r border-slate-200">
                     <span class="font-bold text-slate-600">Ukuran Kertas:</span>
                     <select
@@ -1197,7 +1325,7 @@ defineExpose({
             </div>
 
             <!-- TAB 4: TAMPILAN (VIEW) -->
-            <div v-else class="flex flex-wrap items-center gap-2 text-xs">
+            <div v-else class="flex flex-wrap items-center gap-2 text-xs min-w-max sm:min-w-0">
                 <button
                     type="button"
                     @click="showRuler = !showRuler"
@@ -1211,7 +1339,7 @@ defineExpose({
                 </button>
 
                 <div class="flex items-center gap-1 px-2 border-x border-slate-200">
-                    <button type="button" @click="zoomPercent = Math.max(75, zoomPercent - 10)" aria-label="Perkecil zoom kertas" class="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><ZoomOut class="w-3.5 h-3.5" /></button>
+                    <button type="button" @click="zoomPercent = Math.max(70, zoomPercent - 10)" aria-label="Perkecil zoom kertas" class="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><ZoomOut class="w-3.5 h-3.5" /></button>
                     <span class="font-bold tabular-nums w-12 text-center">{{ zoomPercent }}%</span>
                     <button type="button" @click="zoomPercent = Math.min(130, zoomPercent + 10)" aria-label="Perbesar zoom kertas" class="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><ZoomIn class="w-3.5 h-3.5" /></button>
                     <button type="button" @click="zoomPercent = 100" class="px-2 py-1 rounded-lg bg-slate-100 text-[11px] font-semibold cursor-pointer">100%</button>
@@ -1227,15 +1355,18 @@ defineExpose({
                 </button>
             </div>
 
-            <!-- BAR KONTEKSTUAL TABEL (MUNCUL OTOMATIS SAAT KLIK TABEL) -->
+            <!-- BAR KONTEKSTUAL TABEL (TIPTAP NATIVE) -->
             <div
-                v-if="activeTableCell"
+                v-if="isInTable"
                 class="mt-2 pt-2 border-t border-indigo-200 bg-indigo-50/70 -mx-2.5 px-2.5 py-1.5 flex flex-wrap items-center gap-1 text-[11px]"
             >
                 <span class="font-bold text-indigo-900 mr-1">Alat Tabel:</span>
                 <button type="button" @click="modifyActiveTable('addRowAbove')" class="px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 cursor-pointer">+ Baris Atas</button>
                 <button type="button" @click="modifyActiveTable('addRowBelow')" class="px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 cursor-pointer">+ Baris Bawah</button>
+                <button type="button" @click="modifyActiveTable('addColLeft')" class="px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 cursor-pointer">+ Kolom Kiri</button>
                 <button type="button" @click="modifyActiveTable('addColRight')" class="px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 cursor-pointer">+ Kolom Kanan</button>
+                <button type="button" @click="modifyActiveTable('mergeCells')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 cursor-pointer"><TableCellsMerge class="w-3 h-3" /> Gabung Sel</button>
+                <button type="button" @click="modifyActiveTable('splitCell')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 cursor-pointer"><TableCellsSplit class="w-3 h-3" /> Pisah Sel</button>
                 <button type="button" @click="modifyActiveTable('toggleBorder')" class="px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-100 cursor-pointer">Garis Tabel</button>
                 <button type="button" @click="modifyActiveTable('alignCell', 'left')" class="px-2 py-0.5 rounded bg-white border border-indigo-200 hover:bg-indigo-100 cursor-pointer">Kiri</button>
                 <button type="button" @click="modifyActiveTable('alignCell', 'center')" class="px-2 py-0.5 rounded bg-white border border-indigo-200 hover:bg-indigo-100 cursor-pointer">Tengah</button>
@@ -1255,9 +1386,9 @@ defineExpose({
                 <button type="button" @click="modifyActiveTable('deleteTable')" class="px-2 py-0.5 rounded bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">Hapus Tabel</button>
             </div>
 
-            <!-- BAR KONTEKSTUAL GAMBAR (MUNCUL OTOMATIS SAAT KLIK GAMBAR) -->
+            <!-- BAR KONTEKSTUAL GAMBAR -->
             <div
-                v-if="activeImageEl"
+                v-if="isImageSelected"
                 class="mt-2 pt-2 border-t border-sky-200 bg-sky-50 -mx-2.5 px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 text-[11px]"
             >
                 <span class="font-bold text-sky-900 mr-1">Format Gambar:</span>
@@ -1268,6 +1399,24 @@ defineExpose({
                 <button type="button" @click="modifyActiveImage('align', 'center')" class="px-2 py-0.5 rounded bg-white border border-sky-200 hover:bg-sky-100 cursor-pointer">Rata Tengah</button>
                 <button type="button" @click="modifyActiveImage('align', 'right')" class="px-2 py-0.5 rounded bg-white border border-sky-200 hover:bg-sky-100 cursor-pointer">Rata Kanan</button>
                 <button type="button" @click="modifyActiveImage('delete')" class="px-2 py-0.5 rounded bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">Hapus Gambar</button>
+            </div>
+
+            <!-- BAR TAUTAN / LINK -->
+            <div
+                v-if="showLinkBar"
+                class="mt-2 pt-2 border-t border-sky-200 bg-sky-50 -mx-2.5 px-3 py-1.5 flex flex-wrap items-center gap-2 text-xs"
+            >
+                <input v-model="linkUrlInput" type="url" placeholder="https://contoh.go.id" class="h-7 rounded-lg border-slate-300 text-xs w-56 sm:w-72" />
+                <button type="button" @click="applyLinkUrl" class="px-3 py-1 rounded-lg bg-slate-900 text-white font-bold cursor-pointer">Pasang Tautan</button>
+                <button
+                    v-if="editor?.isActive('link')"
+                    type="button"
+                    @click="editor?.chain().focus().unsetLink().run(); showLinkBar = false;"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold cursor-pointer"
+                >
+                    <Unlink class="w-3 h-3" /> Hapus Tautan
+                </button>
+                <button type="button" @click="showLinkBar = false" aria-label="Tutup bar tautan" class="ml-auto p-1 text-slate-600 hover:text-slate-800 cursor-pointer"><X class="w-3.5 h-3.5" /></button>
             </div>
 
             <!-- BAR CARI & GANTI -->
@@ -1283,41 +1432,41 @@ defineExpose({
             </div>
         </div>
 
-        <!-- WORD WORKSPACE CANVAS + RULER -->
+        <!-- WORD WORKSPACE CANVAS + RULER (SKALA DESKTOP TETAP IDENTIK DI HP, BISA DIGESER HORIZONTAL) -->
         <div
             :class="[
-                'overflow-auto p-3 sm:p-6 bg-[#e2e8f0]',
+                'surat-paper-canvas overflow-auto p-4 sm:p-6 bg-[#e2e8f0]',
                 isFullscreen ? 'flex-1' : 'max-h-[560px]',
             ]"
         >
             <div
-                class="mx-auto origin-top transition-transform"
+                class="surat-paper-frame md:mx-auto origin-top-left md:origin-top transition-transform"
                 :style="{
                     width: `${paperWidthPx}px`,
-                    maxWidth: '100%',
+                    minWidth: `${paperWidthPx}px`,
                     '--margin-mm': String(marginMm),
                     '--paper-height-px': `${paperHeightPx}px`,
-                    transform: zoomPercent !== 100 ? `scale(${zoomPercent / 100})` : undefined,
+                    zoom: zoomPercent !== 100 ? zoomPercent / 100 : undefined,
                 }"
             >
-                <!-- Visual Word Horizontal Ruler (1:1 cm scale on desktop) -->
+                <!-- Visual Word Horizontal Ruler (1:1 cm scale sama di Desktop & HP) -->
                 <div
                     v-if="showRuler"
-                    class="hidden md:flex items-center justify-between surat-paper-ruler bg-slate-50 border border-b-0 border-slate-300 h-5 text-[9px] font-mono text-slate-500 select-none"
+                    class="flex items-center justify-between surat-paper-ruler bg-slate-50 border border-b-0 border-slate-300 h-5 text-[9px] font-mono text-slate-500 select-none"
                 >
                     <span v-for="cm in rulerMarks" :key="cm" class="border-l border-slate-300 pl-0.5 leading-none">
                         {{ cm }}
                     </span>
                 </div>
 
-                <!-- White Printable Sheet (1:1 PDF margin & A4/F4 scale) -->
+                <!-- White Printable Sheet (Tetap ukuran & proporsi A4/F4 asli Desktop di HP) -->
                 <div
                     class="surat-paper-sheet bg-white shadow-md border border-slate-300 text-slate-900"
                     :style="{
                         fontFamily: `'Times New Roman', Times, serif`,
                     }"
                 >
-                    <!-- Live Kop SPPG Resmi (dapat diklik untuk ubah cepat) -->
+                    <!-- Live Kop SPPG Resmi -->
                     <div
                         v-if="showKop"
                         @dblclick="openKopEditor"
@@ -1325,42 +1474,31 @@ defineExpose({
                         class="pb-2.5 mb-5 border-b-[3px] border-double border-slate-900 cursor-pointer hover:bg-slate-50/60 transition-colors rounded-xs"
                     >
                         <div class="flex items-center justify-between gap-3">
-                            <div v-if="showLogoKiri" class="w-12 h-12 md:w-[68px] md:h-[68px] shrink-0 flex items-center justify-center">
+                            <div v-if="showLogoKiri" class="w-[68px] h-[68px] shrink-0 flex items-center justify-center">
                                 <img :src="logoKiriUrl" alt="Logo Kiri" width="68" height="68" class="max-w-full max-h-full object-contain" />
                             </div>
                             <div class="flex-1 text-center leading-tight min-w-0">
-                                <div class="text-xs md:text-[16px] font-bold uppercase tracking-wide text-slate-900">
+                                <div class="text-[16px] font-bold uppercase tracking-wide text-slate-900">
                                     {{ displayKop.nama_instansi_1 }}
                                 </div>
-                                <div v-if="displayKop.nama_instansi_2" class="text-[11px] md:text-[14px] font-bold uppercase text-slate-800 mt-0.5">
+                                <div v-if="displayKop.nama_instansi_2" class="text-[14px] font-bold uppercase text-slate-800 mt-0.5">
                                     {{ displayKop.nama_instansi_2 }}
                                 </div>
-                                <div v-if="displayKop.alamat_lengkap" class="text-[10px] md:text-[11.3px] text-slate-700 mt-0.5">
+                                <div v-if="displayKop.alamat_lengkap" class="text-[11.3px] text-slate-700 mt-0.5">
                                     {{ displayKop.alamat_lengkap }}
                                 </div>
-                                <div v-if="displayKop.kontak" class="text-[9.5px] md:text-[10.7px] italic text-slate-600 mt-0.5">
+                                <div v-if="displayKop.kontak" class="text-[10.7px] italic text-slate-600 mt-0.5">
                                     {{ displayKop.kontak }}
                                 </div>
                             </div>
-                            <div v-if="showLogoKanan" class="w-12 h-12 md:w-[64px] md:h-[64px] shrink-0 flex items-center justify-center">
+                            <div v-if="showLogoKanan" class="w-[64px] h-[64px] shrink-0 flex items-center justify-center">
                                 <img :src="logoKananUrl" alt="Logo Kanan" width="64" height="64" class="max-w-full max-h-full object-contain" />
                             </div>
                         </div>
                     </div>
 
-                    <!-- Editable Body -->
-                    <div
-                        ref="editorRef"
-                        contenteditable="true"
-                        :data-placeholder="placeholder"
-                        @input="emitCurrentHtml"
-                        @blur="emitCurrentHtml"
-                        @click="handleEditorClick"
-                        @keydown="handleKeyDown"
-                        @keyup="trackActiveSelection"
-                        @paste="handlePaste"
-                        class="rich-surat-content min-h-[380px] focus-visible:outline-none text-[13.5px] md:text-[14.4px] leading-[1.42] text-slate-900"
-                    ></div>
+                    <!-- Tiptap Editable Body -->
+                    <EditorContent :editor="editor" />
                 </div>
             </div>
         </div>
@@ -1370,7 +1508,7 @@ defineExpose({
             <div class="flex items-center gap-3">
                 <span class="font-bold tabular-nums">{{ wordCount }} Kata</span>
                 <span class="tabular-nums">{{ charCount }} Karakter</span>
-                <span class="hidden sm:inline text-slate-600">Bahasa Indonesia</span>
+                <span class="hidden sm:inline text-slate-600">Tiptap Rich Editor • Bahasa Indonesia</span>
             </div>
             <div class="flex items-center gap-3">
                 <span>Kertas: <strong>{{ paperSize.toUpperCase() }}</strong> / Margin <strong>{{ marginMm }}mm</strong></span>
@@ -1429,28 +1567,27 @@ defineExpose({
 </template>
 
 <style scoped>
+.surat-paper-canvas {
+    -webkit-overflow-scrolling: touch;
+}
 .surat-paper-ruler {
     padding-left: calc(var(--margin-mm) * 3.7795px);
     padding-right: calc(var(--margin-mm) * 3.7795px);
 }
 .surat-paper-sheet {
-    padding: 20px calc(var(--margin-mm) * 1.25px) 28px;
-    min-height: 520px;
+    padding-top: 45px;
+    padding-bottom: 68px;
+    padding-left: calc(var(--margin-mm) * 3.7795px);
+    padding-right: calc(var(--margin-mm) * 3.7795px);
+    min-height: var(--paper-height-px);
 }
-@media (min-width: 768px) {
-    .surat-paper-sheet {
-        padding-top: 45px;
-        padding-bottom: 68px;
-        padding-left: calc(var(--margin-mm) * 3.7795px);
-        padding-right: calc(var(--margin-mm) * 3.7795px);
-        min-height: var(--paper-height-px);
-    }
-}
-.rich-surat-content:empty::before {
+.rich-surat-content :deep(p.is-editor-empty:first-child::before) {
     content: attr(data-placeholder);
     color: #94a3b8;
     font-style: italic;
     pointer-events: none;
+    float: left;
+    height: 0;
 }
 .rich-surat-content :deep(h1) {
     font-size: 18px;
@@ -1471,11 +1608,15 @@ defineExpose({
     border-left: 3px solid #3b82f6;
     padding: 6px 12px;
     margin: 6px 0;
-    background: #f8fafc;
-    color: #334155;
+    background: #eff6ff;
+    color: #1e293b;
 }
 .rich-surat-content :deep(p) {
     margin: 4px 0;
+}
+.rich-surat-content :deep(a) {
+    color: #1d4ed8;
+    text-decoration: underline;
 }
 .rich-surat-content :deep(ul) {
     list-style-type: disc;
@@ -1502,17 +1643,32 @@ defineExpose({
     width: 100%;
     border-collapse: collapse;
     margin: 6px 0;
+    table-layout: fixed;
+}
+.rich-surat-content :deep(table[border="1"] td),
+.rich-surat-content :deep(table[border="1"] th) {
+    border: 1px solid #475569;
+    padding: 5px 8px;
 }
 .rich-surat-content :deep(td),
 .rich-surat-content :deep(th) {
+    vertical-align: top;
     word-break: break-word;
     min-width: 24px;
+    position: relative;
+}
+.rich-surat-content :deep(.selectedCell::after) {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(99, 102, 241, 0.14);
+    pointer-events: none;
 }
 .rich-surat-content :deep(img) {
     cursor: pointer;
     border-radius: 2px;
 }
-.rich-surat-content :deep(img:hover) {
+.rich-surat-content :deep(img.ProseMirror-selectednode) {
     outline: 2px solid #3b82f6;
 }
 </style>

@@ -3203,9 +3203,9 @@ onUnmounted(() => {
             >
                 <div>
                     <h1
-                        class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2"
+                        class="text-base sm:text-lg font-bold text-slate-900 flex items-start sm:items-center gap-2"
                     >
-                        <ChefHat class="h-5 w-5 text-blue-700" aria-hidden="true" />
+                        <ChefHat class="h-5 w-5 text-blue-700 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
                         <span
                             >Perencanaan Produksi Makan Bergizi Gratis
                             (MBG)</span
@@ -3255,8 +3255,8 @@ onUnmounted(() => {
                         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <CardTitle class="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
-                                        <FileSpreadsheet class="h-5 w-5 text-primary" />
+                                    <CardTitle class="text-base sm:text-lg font-black text-slate-900 flex items-start sm:items-center gap-2">
+                                        <FileSpreadsheet class="h-5 w-5 text-primary shrink-0 mt-0.5 sm:mt-0" />
                                         <span>Perencanaan Produksi (Work Order)</span>
                                     </CardTitle>
                                 </div>
@@ -3517,7 +3517,7 @@ onUnmounted(() => {
 
                                     <div
                                         v-if="showDatePickerPopover"
-                                        class="absolute z-50 top-full left-0 mt-2 w-[320px] sm:w-[350px] bg-white rounded-2xl shadow-lg border border-slate-200 p-4 space-y-3"
+                                        class="absolute z-50 top-full left-0 mt-2 w-[calc(100vw-2.5rem)] max-w-[350px] sm:w-[350px] bg-white rounded-2xl shadow-lg border border-slate-200 p-4 space-y-3"
                                     >
                                         <div
                                             class="flex items-center justify-between pb-2 border-b border-slate-100"
@@ -3823,10 +3823,10 @@ onUnmounted(() => {
                                         >
                                     </h3>
                                     <p
-                                        class="text-xs text-slate-600 font-medium"
+                                        class="text-xs text-slate-600 font-medium break-words"
                                     >
                                         SD/MI 4-6, SMP/MTs, SMA/SMK/MA, Guru,
-                                        Tendik, Bumil & Busui
+                                        Tendik, Bumil &amp; Busui
                                     </p>
                                 </div>
 
@@ -3914,7 +3914,7 @@ onUnmounted(() => {
                                 </div>
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <!-- Quick Preset Buttons (Semua / Hanya Sekolah / Hanya Posyandu) -->
-                                    <div class="inline-flex p-1 bg-slate-100/90 rounded-xl border border-slate-200/90 text-xs shadow-2xs">
+                                    <div class="inline-flex flex-wrap p-1 bg-slate-100/90 rounded-xl border border-slate-200/90 text-xs shadow-2xs max-w-full">
                                         <!-- 1. Semua Menerima -->
                                         <button
                                             type="button"
@@ -4432,10 +4432,10 @@ onUnmounted(() => {
                             >
                                 <div class="space-y-0.5">
                                     <h4
-                                        class="text-sm font-black text-slate-900 flex items-center gap-2"
+                                        class="text-sm font-black text-slate-900 flex items-start sm:items-center gap-2"
                                     >
                                         <UtensilsCrossed
-                                            class="h-4 w-4 text-primary"
+                                            class="h-4 w-4 text-primary shrink-0 mt-0.5 sm:mt-0"
                                         />
                                         <span
                                             >Porsi Tambahan Produksi (PK &
@@ -5120,7 +5120,7 @@ onUnmounted(() => {
                                     type="button"
                                     @click="handleSavePerencanaan(true)"
                                     :disabled="isSubmitting"
-                                    className="bg-primary hover:bg-primary/90 text-white text-xs font-black px-6 h-11 flex items-center justify-center gap-2 rounded-xl shadow-xs cursor-pointer w-full sm:w-auto text-center"
+                                    className="bg-primary hover:bg-primary/90 text-white text-xs font-black px-4 sm:px-6 min-h-[44px] h-auto py-2.5 flex items-center justify-center gap-2 rounded-xl shadow-xs cursor-pointer w-full sm:w-auto text-center whitespace-normal leading-snug"
                                 >
                                     <span>Simpan & Lanjut ke Rancang Menu</span>
                                     <ArrowRight class="h-4 w-4 shrink-0" />
@@ -5131,7 +5131,7 @@ onUnmounted(() => {
                                     type="button"
                                     @click="handleSavePerencanaan(true)"
                                     :disabled="isSubmitting"
-                                    className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-black px-6 h-11 flex items-center justify-center gap-2 rounded-xl shadow-xs cursor-pointer w-full sm:w-auto text-center"
+                                    className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-black px-4 sm:px-6 min-h-[44px] h-auto py-2.5 flex items-center justify-center gap-2 rounded-xl shadow-xs cursor-pointer w-full sm:w-auto text-center whitespace-normal leading-snug"
                                 >
                                     <Edit3 class="h-4 w-4 shrink-0" />
                                     <span>Simpan & Lanjut ke Rancang Menu Manual</span>
@@ -5598,18 +5598,18 @@ onUnmounted(() => {
                             </p>
                         </div>
                     </div>
-                    <div class="flex items-center justify-end gap-2 pt-2">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
                         <button
                             type="button"
                             @click="showDeleteWoConfirmModal = false"
-                            class="h-9 px-4 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            class="w-full sm:w-auto h-9 px-4 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="button"
                             @click="executeDeleteWoConfirm"
-                            class="h-9 px-4 rounded-xl text-xs font-semibold bg-rose-700 hover:bg-rose-800 text-white cursor-pointer"
+                            class="w-full sm:w-auto h-9 px-4 rounded-xl text-xs font-semibold bg-rose-700 hover:bg-rose-800 text-white cursor-pointer"
                         >
                             Ya, Hapus
                         </button>

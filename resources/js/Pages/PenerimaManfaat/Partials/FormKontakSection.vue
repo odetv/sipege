@@ -163,7 +163,7 @@ defineEmits(["update:rawTeleponKepala", "update:rawTeleponPIC"]);
                                 @input="$emit('update:rawTeleponKepala', $event.target.value)"
                                 type="text"
                                 placeholder="81234567890 (tanpa 0 di depan)"
-                                class="flex-1 h-11 px-3 text-xs rounded-r-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900"
+                                class="flex-1 min-w-0 h-11 px-3 text-xs rounded-r-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900"
                                 :class="{
                                     'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                         getFieldError(
@@ -291,7 +291,7 @@ defineEmits(["update:rawTeleponKepala", "update:rawTeleponPIC"]);
                                 @input="$emit('update:rawTeleponPIC', $event.target.value)"
                                 type="text"
                                 placeholder="81234567890 (tanpa 0 di depan)"
-                                class="flex-1 h-11 px-3 text-xs rounded-r-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900"
+                                class="flex-1 min-w-0 h-11 px-3 text-xs rounded-r-lg border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-slate-900"
                                 :class="{
                                     'border-rose-400 focus:ring-rose-400/20 focus:border-rose-500':
                                         getFieldError(

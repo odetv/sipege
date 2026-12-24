@@ -425,11 +425,11 @@ function formatNumber(val) {
                         v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.residu?.actions?.ai_parse ?? false)"
                         type="button"
                         @click="openAiModal"
-                        class="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer w-full sm:w-auto"
+                        class="inline-flex items-center justify-center gap-1.5 h-10 px-2.5 sm:px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-semibold shadow-2xs transition-colors cursor-pointer w-full sm:w-auto whitespace-nowrap"
                         title="Catat Residu dari Pesan Teks atau Berkas Excel"
                     >
                         <FileSpreadsheet class="h-4 w-4 text-blue-100 shrink-0" aria-hidden="true" />
-                        <span class="truncate">Impor / Ekstrak Data</span>
+                        <span>Impor / Ekstrak</span>
                     </button>
 
                     <button
@@ -519,11 +519,11 @@ function formatNumber(val) {
                             </p>
                         </div>
                     </div>
-                    <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
-                        <span class="flex items-center gap-1 text-slate-400 truncate">
+                    <div class="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 text-[10px] text-slate-500">
+                        <span class="flex items-center gap-1 text-slate-400 whitespace-nowrap">
                             <Database class="h-3 w-3 shrink-0" /> Total DB:
                         </span>
-                        <span class="font-bold text-blue-700 font-mono shrink-0 ml-1">
+                        <span class="font-bold text-blue-700 font-mono shrink-0">
                             {{ formatNumber(allTimeSummary.total_volume_l) }} L
                         </span>
                     </div>
@@ -568,12 +568,12 @@ function formatNumber(val) {
                     </div>
 
                     <!-- Breakdown Sangat Jelas: Organik vs Anorganik -->
-                    <div class="grid grid-cols-2 gap-2 pt-1 border-t border-emerald-200/90">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-emerald-200/90">
                         <div class="p-2 rounded-lg bg-white/95 border border-emerald-300 shadow-2xs space-y-1">
                             <div class="flex items-center justify-between gap-1.5">
                                 <div class="flex items-center gap-1.5 min-w-0">
                                     <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 ring-2 ring-emerald-200"></span>
-                                    <span class="text-[11px] font-bold text-slate-800 truncate">Organik</span>
+                                    <span class="text-[11px] font-bold text-slate-800">Organik</span>
                                 </div>
                                 <span class="text-xs font-black text-emerald-700 shrink-0 font-mono">
                                     {{ formatNumber(summary.total_organik_kg) }} <span class="text-[10px] font-bold text-slate-500">Kg</span>
@@ -588,7 +588,7 @@ function formatNumber(val) {
                             <div class="flex items-center justify-between gap-1.5">
                                 <div class="flex items-center gap-1.5 min-w-0">
                                     <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0 ring-2 ring-amber-200"></span>
-                                    <span class="text-[11px] font-bold text-slate-800 truncate">Anorganik</span>
+                                    <span class="text-[11px] font-bold text-slate-800">Anorganik</span>
                                 </div>
                                 <span class="text-xs font-black text-slate-800 shrink-0 font-mono">
                                     {{ formatNumber(summary.total_anorganik_kg) }} <span class="text-[10px] font-bold text-slate-500">Kg</span>
@@ -684,8 +684,8 @@ function formatNumber(val) {
                         </button>
                     </div>
 
-                    <!-- 3 Dropdown Filter: Grid 3 Kolom Rata di Layar HP! -->
-                    <div class="grid grid-cols-3 sm:flex sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                    <!-- 3 Dropdown Filter -->
+                    <div class="grid grid-cols-1 sm:flex sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
                         <!-- Dropdown Filter Jenis -->
                         <select
                             v-model="selectedJenis"
@@ -802,12 +802,12 @@ function formatNumber(val) {
             <!-- ─── TABEL PENCATATAN RESIDU ─── -->
             <div class="rounded-2xl border border-slate-200/90 shadow-2xs bg-white overflow-hidden">
                 <!-- Toolbar Tabel -->
-                <div class="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-100 flex items-center justify-between gap-2.5 bg-slate-50/40">
-                    <div class="flex items-center gap-2">
+                <div class="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-100 flex items-center justify-between gap-2.5 bg-slate-50/40 flex-wrap">
+                    <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-xs sm:text-sm font-bold text-slate-900 tracking-tight uppercase">
                             Logbook Residu & Limbah
                         </span>
-                        <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap shrink-0">
                             {{ residuList.length }} Catatan
                         </span>
                     </div>
@@ -857,8 +857,8 @@ function formatNumber(val) {
                                     class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer h-4 w-4"
                                 />
                                 <span class="text-xs font-mono font-bold text-slate-400">#{{ idx + 1 }}</span>
-                                <span class="inline-flex items-center gap-1 text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
-                                    <Calendar class="h-3 w-3 text-slate-500" />
+                                <span class="inline-flex items-center gap-1 text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md whitespace-nowrap">
+                                    <Calendar class="h-3 w-3 text-slate-500 shrink-0" />
                                     {{ item.tanggal_formatted || formatTglDdMmYyyy(item.tanggal) }}
                                 </span>
                             </div>
@@ -1120,7 +1120,7 @@ function formatNumber(val) {
 
                             <!-- Empty State -->
                             <tr v-if="residuList.length === 0">
-                                <td colspan="11" class="py-12 text-center text-slate-400">
+                                <td colspan="12" class="py-12 text-center text-slate-400">
                                     <div class="flex flex-col items-center justify-center gap-2">
                                         <Trash2 class="h-8 w-8 text-slate-300" />
                                         <p class="text-sm font-semibold text-slate-600">Belum ada catatan limbah pada periode/filter ini.</p>
@@ -1139,7 +1139,7 @@ function formatNumber(val) {
                                 <td colspan="2" class="py-3 px-3.5 text-right font-black text-emerald-900 border-r border-slate-200">
                                     {{ formatNumber(summary.total_berat_kg) }} Kg & {{ formatNumber(summary.total_volume_l) }} L
                                 </td>
-                                <td colspan="6" class="py-3 px-4 text-xs font-normal text-slate-600">
+                                <td colspan="7" class="py-3 px-4 text-xs font-normal text-slate-600">
                                     Organik: <strong class="text-slate-900 font-bold">{{ formatNumber(summary.total_organik_kg) }} Kg</strong> •
                                     Anorganik: <strong class="text-slate-900 font-bold">{{ formatNumber(summary.total_anorganik_kg) }} Kg</strong> •
                                     Berbahaya: <strong class="text-rose-700 font-bold">{{ summary.total_berbahaya }} item</strong>
@@ -1359,18 +1359,18 @@ function formatNumber(val) {
                         </div>
 
                         <!-- Tombol Aksi Modal -->
-                        <div class="pt-3 border-t border-slate-100 grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 sm:gap-2.5 shrink-0">
+                        <div class="pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-2.5 shrink-0">
                             <button
                                 type="button"
                                 @click="closeFormModal"
-                                class="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer text-center"
+                                class="w-full sm:w-auto px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer text-center"
                             >
                                 Batal
                             </button>
                             <button
                                 type="submit"
                                 :disabled="form.processing"
-                                class="px-5 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-xs transition-colors disabled:opacity-50 cursor-pointer text-center"
+                                class="w-full sm:w-auto px-5 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-xs transition-colors disabled:opacity-50 cursor-pointer text-center"
                             >
                                 {{ isEditing ? 'Simpan Perubahan' : 'Tambah Catatan' }}
                             </button>
@@ -1408,11 +1408,11 @@ function formatNumber(val) {
                         tanggal {{ deletingItem?.tanggal_formatted }}?
                     </p>
 
-                    <div class="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 sm:gap-2.5">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-2.5">
                         <button
                             type="button"
                             @click="closeDeleteModal"
-                            class="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer text-center"
+                            class="w-full sm:w-auto px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer text-center"
                         >
                             Batal
                         </button>
@@ -1420,7 +1420,7 @@ function formatNumber(val) {
                             type="button"
                             @click="confirmDelete"
                             :disabled="isDeleting"
-                            class="px-5 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white shadow-xs transition-colors disabled:opacity-50 cursor-pointer text-center"
+                            class="w-full sm:w-auto px-5 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white shadow-xs transition-colors disabled:opacity-50 cursor-pointer text-center"
                         >
                             {{ isDeleting ? 'Menghapus...' : 'Ya, Hapus Data' }}
                         </button>
@@ -1457,11 +1457,11 @@ function formatNumber(val) {
                         dari sistem? Seluruh data yang dipilih akan dihapus secara permanen dari database.
                     </p>
 
-                    <div class="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 sm:gap-2.5">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-2.5">
                         <button
                             type="button"
                             @click="closeBulkDeleteModal"
-                            class="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer text-center"
+                            class="w-full sm:w-auto px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer text-center"
                         >
                             Batal
                         </button>
@@ -1469,7 +1469,7 @@ function formatNumber(val) {
                             type="button"
                             @click="confirmBulkDelete"
                             :disabled="isBulkDeleting"
-                            class="px-5 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white shadow-xs transition-colors disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5 text-center"
+                            class="w-full sm:w-auto px-5 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white shadow-xs transition-colors disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5 text-center"
                         >
                             <Loader2 v-if="isBulkDeleting" class="h-4 w-4 animate-spin shrink-0" />
                             <span>{{ isBulkDeleting ? 'Menghapus...' : 'Ya, Hapus ' + selectedIds.length + ' Catatan' }}</span>

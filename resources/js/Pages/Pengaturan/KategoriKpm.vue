@@ -330,13 +330,13 @@ function confirmReset() {
                         </div>
                     </div>
 
-                    <div v-if="canExport || canImport || canUpdate || canCreate" class="flex flex-wrap items-center gap-2 shrink-0">
+                    <div v-if="canExport || canImport || canUpdate || canCreate" class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto shrink-0">
                         <a
                             v-if="canExport"
                             :href="route('penerima-manfaat.kategori-kpm.export-excel')"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap"
                         >
-                            <Download class="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                            <Download class="h-3.5 w-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
                             <span>Export Excel</span>
                         </a>
 
@@ -344,9 +344,9 @@ function confirmReset() {
                             v-if="canImport"
                             type="button"
                             @click="isImportExcelOpen = true"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                         >
-                            <Upload class="h-3.5 w-3.5" aria-hidden="true" />
+                            <Upload class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>Import Excel</span>
                         </button>
 
@@ -354,9 +354,9 @@ function confirmReset() {
                             v-if="canUpdate"
                             type="button"
                             @click="openResetModal"
-                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 active:bg-slate-100 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 active:bg-slate-100 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                         >
-                            <RotateCcw class="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
+                            <RotateCcw class="h-3.5 w-3.5 text-slate-600 shrink-0" aria-hidden="true" />
                             <span>Reset ke Default</span>
                         </button>
 
@@ -364,9 +364,9 @@ function confirmReset() {
                             v-if="canCreate"
                             type="button"
                             @click="openAddModal"
-                            class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                            class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                         >
-                            <Plus class="h-4 w-4" aria-hidden="true" />
+                            <Plus class="h-4 w-4 shrink-0" aria-hidden="true" />
                             <span>Tambah Kategori</span>
                         </button>
                     </div>

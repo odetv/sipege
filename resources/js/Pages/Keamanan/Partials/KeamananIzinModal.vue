@@ -848,7 +848,7 @@ function setKeperluan(text) {
                                 <span class="text-[11px] text-slate-500 font-medium">Petugas yang Izin:</span>
                                 <span class="font-bold text-slate-900">{{ izin.petugas_nama }}</span>
                             </div>
-                            <div class="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-200">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-200">
                                 <div>
                                     <span class="text-slate-600 block">Waktu Izin &amp; Keluar:</span>
                                     <span class="font-mono font-bold text-slate-900">
@@ -976,11 +976,11 @@ function setKeperluan(text) {
                 </div>
 
                 <!-- Modal Footer -->
-                <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
+                <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
                     <button
                         type="button"
                         @click="emit('close')"
-                        class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-200 transition-colors cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-200 transition-colors cursor-pointer text-center"
                     >
                         Batal
                     </button>
@@ -990,7 +990,7 @@ function setKeperluan(text) {
                         type="button"
                         @click="submitKeluar"
                         :disabled="isSubmitting"
-                        class="px-5 py-2 rounded-xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                        class="w-full sm:w-auto px-5 py-2 rounded-xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
                     >
                         <LogOut class="h-3.5 w-3.5" />
                         <span>{{ isSubmitting ? 'Menyimpan...' : 'Catat Izin Keluar' }}</span>

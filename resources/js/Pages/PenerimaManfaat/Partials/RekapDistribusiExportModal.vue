@@ -82,19 +82,19 @@ function onConfirmClick() {
         >
         <div class="relative w-full max-w-xl max-h-[92dvh] flex flex-col rounded-xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
             <!-- Modal Header -->
-            <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-emerald-700 text-white flex items-center justify-between gap-2 shrink-0">
-                <div class="flex items-center gap-2.5">
-                    <component :is="exportDocType === 'bukti_distribusi_pdf' ? FileText : FileSpreadsheet" class="h-5 w-5 text-emerald-100" />
-                    <div>
-                        <h3 class="text-sm font-bold">Download Laporan Distribusi MBG</h3>
-                        <p class="text-[11px] text-emerald-100">Buku Tanda Terima Fisik Harian & Rekapitulasi Alokasi Porsi</p>
+            <div class="px-4 sm:px-5 py-3.5 sm:py-4 bg-emerald-700 text-white flex items-center justify-between gap-3 shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <component :is="exportDocType === 'bukti_distribusi_pdf' ? FileText : FileSpreadsheet" class="h-5 w-5 text-emerald-100 shrink-0" />
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-bold truncate">Download Laporan Distribusi MBG</h3>
+                        <p class="text-[11px] text-emerald-100 truncate">Buku Tanda Terima Fisik Harian & Rekapitulasi Alokasi Porsi</p>
                     </div>
                 </div>
                 <button
                     type="button"
                     aria-label="Tutup modal ekspor laporan"
                     @click="$emit('close')"
-                    class="p-1 rounded-lg text-emerald-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                    class="p-1 rounded-lg text-emerald-100 hover:text-white hover:bg-white/10 shrink-0 transition-colors cursor-pointer"
                 >
                     <X class="h-4 w-4" />
                 </button>
@@ -180,8 +180,8 @@ function onConfirmClick() {
                 </div>
 
                 <!-- Info Rentang Tanggal Filter Aktif -->
-                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-                    <div class="flex items-center gap-2.5">
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2.5 min-w-0">
                         <div class="p-2 rounded-lg bg-teal-100 text-teal-700 shrink-0">
                             <Calendar class="h-4 w-4" />
                         </div>

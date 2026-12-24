@@ -316,60 +316,60 @@ function doDelete() {
         <Head title="Periode - SIPEGE" />
 
         <!-- ═══════════════════ SUMMARY CARDS ═══════════════════ -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
             <!-- Card 1: Periode Berlalu -->
-            <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition-colors">
-                <div class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                    <History class="h-5 w-5" />
+            <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-3.5 sm:p-5 flex flex-col sm:flex-row items-start gap-2.5 sm:gap-4 transition-colors overflow-hidden">
+                <div class="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                    <History class="h-4.5 w-4.5 sm:h-5 sm:w-5" />
                 </div>
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Periode Berlalu</p>
-                    <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-none">
+                <div class="min-w-0 w-full">
+                    <p class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1 break-words">Periode Berlalu</p>
+                    <p class="text-xl sm:text-3xl font-extrabold text-slate-900 leading-none">
                         {{ summary.periode_berlalu ?? 0 }}
                     </p>
-                    <p class="text-xs text-slate-600 mt-1">periode sudah selesai</p>
+                    <p class="text-[11px] sm:text-xs text-slate-600 mt-1">periode sudah selesai</p>
                 </div>
             </div>
 
             <!-- Card 2: Tgl Awal Program -->
-            <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition-colors">
-                <div class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                    <CalendarDays class="h-5 w-5" />
+            <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-3.5 sm:p-5 flex flex-col sm:flex-row items-start gap-2.5 sm:gap-4 transition-colors overflow-hidden">
+                <div class="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <CalendarDays class="h-4.5 w-4.5 sm:h-5 sm:w-5" />
                 </div>
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Awal Program</p>
+                <div class="min-w-0 w-full">
+                    <p class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1 break-words">Awal Program</p>
                     <p class="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
                         {{ summary.tgl_awal_program ? formatTanggal(summary.tgl_awal_program) : '-' }}
                     </p>
-                    <p class="text-xs text-slate-600 mt-1">mulai operasional SPPG</p>
+                    <p class="text-[11px] sm:text-xs text-slate-600 mt-1">mulai operasional SPPG</p>
                 </div>
             </div>
 
             <!-- Card 3: Periode Aktif -->
-            <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition-colors">
-                <div class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                    <CalendarRange class="h-5 w-5" />
+            <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-3.5 sm:p-5 flex flex-col sm:flex-row items-start gap-2.5 sm:gap-4 transition-colors overflow-hidden">
+                <div class="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <CalendarRange class="h-4.5 w-4.5 sm:h-5 sm:w-5" />
                 </div>
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Periode Aktif</p>
+                <div class="min-w-0 w-full">
+                    <p class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1 break-words">Periode Aktif</p>
                     <p class="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
                         {{ summary.periode_aktif ?? '-' }}
                     </p>
-                    <p class="text-xs text-slate-600 mt-1">sedang berjalan</p>
+                    <p class="text-[11px] sm:text-xs text-slate-600 mt-1">sedang berjalan</p>
                 </div>
             </div>
 
             <!-- Card 4: Umur Operasional -->
-            <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-4 sm:p-5 flex items-start gap-3 sm:gap-4 transition-colors">
-                <div class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
-                    <Hourglass class="h-5 w-5" />
+            <div class="rounded-2xl border border-slate-200 bg-white shadow-xs p-3.5 sm:p-5 flex flex-col sm:flex-row items-start gap-2.5 sm:gap-4 transition-colors overflow-hidden">
+                <div class="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+                    <Hourglass class="h-4.5 w-4.5 sm:h-5 sm:w-5" />
                 </div>
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Hari Berjalan</p>
-                    <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-none">
+                <div class="min-w-0 w-full">
+                    <p class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1 break-words">Hari Berjalan</p>
+                    <p class="text-xl sm:text-3xl font-extrabold text-slate-900 leading-none">
                         {{ summary.hari_sejak_awal ?? 0 }}
                     </p>
-                    <p class="text-xs text-slate-600 mt-1">
+                    <p class="text-[11px] sm:text-xs text-slate-600 mt-1">
                         {{ formatDurasi(summary.hari_sejak_awal) }}
                     </p>
                 </div>
@@ -423,32 +423,32 @@ function doDelete() {
                     Status otomatis berdasarkan tanggal hari ini. Nomor periode terisi berurutan secara otomatis.
                 </p>
             </div>
-            <div class="flex items-center gap-2 flex-wrap">
+            <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:flex-wrap w-full sm:w-auto">
                 <a
                     v-if="canExportPeriode"
                     :href="route('periode.export-excel')"
-                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-3 py-2 text-xs font-semibold shadow-2xs transition-colors"
+                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-3 py-2 text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap"
                 >
-                    <Download class="h-3.5 w-3.5 text-emerald-600" />
+                    <Download class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                     <span>Export Excel</span>
                 </a>
                 <button
                     v-if="canImportPeriode"
                     type="button"
                     @click="isImportPeriodeOpen = true"
-                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-2 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-2 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                 >
-                    <Upload class="h-3.5 w-3.5" />
+                    <Upload class="h-3.5 w-3.5 shrink-0" />
                     <span>Import Excel</span>
                 </button>
                 <!-- Tombol Penyesuaian Periode Lampau -->
                 <button
                     type="button"
                     @click="openPenyesuaian"
-                    class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-800 border border-amber-300 px-3.5 py-2 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                    class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-800 border border-amber-300 px-3.5 py-2 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                     title="Atur penyesuaian periode yang sudah berjalan sebelum aplikasi digunakan"
                 >
-                    <SlidersHorizontal class="h-3.5 w-3.5 text-amber-600" />
+                    <SlidersHorizontal class="h-3.5 w-3.5 text-amber-600 shrink-0" />
                     <span>Penyesuaian Periode</span>
                 </button>
 
@@ -456,7 +456,7 @@ function doDelete() {
                 <button
                     type="button"
                     @click="openTambah"
-                    class="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-primary/90 transition-colors shrink-0 cursor-pointer"
+                    class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-primary/90 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
                 >
                     <Plus class="h-4 w-4" />
                     Tambah Periode {{ nextNomor }}
@@ -556,10 +556,10 @@ function doDelete() {
                                 <span class="font-bold text-slate-900">Periode {{ p.nomor_periode }}</span>
                                 <span
                                     v-if="p.is_penyesuaian"
-                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap"
                                     title="Periode lampau sebelum aplikasi digunakan"
                                 >
-                                    <History class="h-3 w-3 text-amber-600" />
+                                    <History class="h-3 w-3 text-amber-600 shrink-0" />
                                     Penyesuaian Lampau
                                 </span>
                             </div>
@@ -845,11 +845,11 @@ function doDelete() {
                     </div>
 
                     <!-- Footer Action Buttons -->
-                    <div class="border-t border-slate-100 bg-slate-50/80 px-6 py-4 flex items-center justify-between gap-3 shrink-0">
+                    <div class="border-t border-slate-100 bg-slate-50/80 px-5 sm:px-6 py-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0">
                         <button
                             type="button"
                             @click="showPenyesuaian = false"
-                            class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
+                            class="w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
                             :disabled="formPenyesuaian.processing"
                         >
                             Batal
@@ -858,7 +858,7 @@ function doDelete() {
                             type="button"
                             @click="submitPenyesuaian"
                             :disabled="formPenyesuaian.processing || !formPenyesuaian.nomor_periode || !formPenyesuaian.tanggal_mulai || !formPenyesuaian.tanggal_selesai"
-                            class="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 active:bg-amber-800 px-5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-sm shadow-amber-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 active:bg-amber-800 px-5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-sm shadow-amber-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
                         >
                             <Save class="h-4 w-4" />
                             <span>{{ formPenyesuaian.processing ? 'Menyimpan...' : 'Simpan & Terapkan Penyesuaian' }}</span>
@@ -945,11 +945,11 @@ function doDelete() {
                     </div>
 
                     <!-- Footer Action Buttons -->
-                    <div class="border-t border-slate-100 bg-slate-50/80 px-6 py-4 flex items-center justify-between gap-3 shrink-0">
+                    <div class="border-t border-slate-100 bg-slate-50/80 px-5 sm:px-6 py-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0">
                         <button
                             type="button"
                             @click="showTambah = false"
-                            class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
+                            class="w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
                         >
                             Batal
                         </button>
@@ -957,7 +957,7 @@ function doDelete() {
                             type="button"
                             @click="submitTambah"
                             :disabled="formTambah.processing || !formTambah.tanggal_mulai || !formTambah.tanggal_selesai"
-                            class="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm shadow-primary/30 hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm shadow-primary/30 hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
                         >
                             <Save class="h-4 w-4" />
                             Simpan Periode Baru
@@ -1069,11 +1069,11 @@ function doDelete() {
                     </div>
 
                     <!-- Footer Action Buttons -->
-                    <div class="border-t border-slate-100 bg-slate-50/80 px-6 py-4 flex items-center justify-between gap-3 shrink-0">
+                    <div class="border-t border-slate-100 bg-slate-50/80 px-5 sm:px-6 py-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0">
                         <button
                             type="button"
                             @click="editTarget = null"
-                            class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
+                            class="w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
                         >
                             Batal
                         </button>
@@ -1081,7 +1081,7 @@ function doDelete() {
                             type="button"
                             @click="submitEdit"
                             :disabled="formEdit.processing || !formEdit.tanggal_mulai || !formEdit.tanggal_selesai"
-                            class="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-600 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm shadow-amber-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-600 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm shadow-amber-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
                         >
                             <Save class="h-4 w-4" />
                             Simpan Perubahan
@@ -1109,12 +1109,12 @@ function doDelete() {
                         <div class="bg-rose-50 border border-rose-100 rounded-xl p-2.5 mb-5 text-[11px] text-rose-600 font-medium leading-relaxed">
                             Data periode ini akan dihapus secara permanen dari sistem.
                         </div>
-                        <div class="flex gap-2.5">
+                        <div class="flex flex-col-reverse sm:flex-row gap-2.5">
                             <button
                                 type="button"
                                 @click="deleteTarget = null"
                                 :disabled="isDeleting"
-                                class="flex-1 rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
+                                class="w-full sm:flex-1 rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition shadow-2xs cursor-pointer"
                             >
                                 Batal
                             </button>
@@ -1122,7 +1122,7 @@ function doDelete() {
                                 type="button"
                                 @click="doDelete"
                                 :disabled="isDeleting"
-                                class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 shadow-sm shadow-rose-600/30 disabled:opacity-60 transition cursor-pointer"
+                                class="w-full sm:flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 shadow-sm shadow-rose-600/30 disabled:opacity-60 transition cursor-pointer"
                             >
                                 <Trash2 v-if="!isDeleting" class="h-4 w-4" />
                                 <span v-if="isDeleting">Menghapus...</span>

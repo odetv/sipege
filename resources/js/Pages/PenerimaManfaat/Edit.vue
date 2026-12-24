@@ -870,31 +870,31 @@ function submitForm() {
             <div
                 class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200"
             >
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-3 min-w-0">
                     <Link
                         :href="route('penerima-manfaat.index')"
-                        class="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 transition-colors shadow-2xs"
+                        class="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 transition-colors shadow-2xs"
                     >
                         <ArrowLeft class="h-4 w-4" />
                     </Link>
-                    <div>
+                    <div class="min-w-0">
                         <h2
                             class="text-lg font-bold text-slate-900 leading-tight"
                         >
                             Edit Data Kelompok
                         </h2>
-                        <p class="text-xs text-slate-600 font-semibold mt-0.5">
+                        <p class="text-xs text-slate-600 font-semibold mt-0.5 truncate">
                             {{ kelompok.nama_kelompok }}
                         </p>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 w-full sm:w-auto">
                     <button
                         type="button"
                         @click="submitForm"
                         :disabled="form.processing"
-                        class="inline-flex items-center justify-center gap-2 h-10 px-5 text-xs font-bold rounded-lg bg-primary hover:bg-primary/90 text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 px-5 text-xs font-bold rounded-lg bg-primary hover:bg-primary/90 text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
                     >
                         <Save class="h-4 w-4" />
                         <span>{{

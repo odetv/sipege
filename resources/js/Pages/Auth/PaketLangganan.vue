@@ -640,7 +640,7 @@ const headerStatusBadge = computed(() => {
 
                         <CardContent className="p-4 pt-5 sm:p-6 sm:pt-6 space-y-4 text-xs sm:text-sm flex-1 flex flex-col justify-between">
                             <div class="space-y-4">
-                            <div class="grid grid-cols-2 gap-4 pb-4 border-b border-slate-100">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-slate-100">
                                 <div>
                                     <span class="text-slate-600 text-xs block">Tanggal Invoice:</span>
                                     <span class="font-semibold text-slate-900">{{ invoice.tanggal }}</span>
@@ -1070,11 +1070,12 @@ const headerStatusBadge = computed(() => {
                         </p>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                        <Button type="button" variant="outline" size="sm" @click="closeManualModal">Batal</Button>
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
+                        <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" @click="closeManualModal">Batal</Button>
                         <Button
                             type="button"
                             size="sm"
+                            className="w-full sm:w-auto"
                             @click="handleManualSubmit"
                             :disabled="manualForm.processing || isCompressingProof || !manualForm.bukti_transfer"
                         >

@@ -273,15 +273,15 @@ function formatRupiah(val) {
                     <!-- Card Header: Avatar Bundar, Nama Lengkap, Subtitle, & Tombol Aksi -->
                     <CardHeader className="border-b border-slate-100 pb-4">
                         <div class="flex items-center justify-between gap-3 flex-wrap">
-                            <div class="flex items-center gap-4">
+                            <div class="flex items-center gap-4 min-w-0">
                                 <div
                                     class="h-16 w-16 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xl font-extrabold shadow-md shrink-0"
                                 >
                                     {{ initials }}
                                 </div>
 
-                                <div>
-                                    <CardTitle className="text-lg font-bold text-slate-900">
+                                <div class="min-w-0">
+                                    <CardTitle className="text-base sm:text-lg font-bold text-slate-900 break-words leading-snug">
                                         {{ petugas.nama }}
                                     </CardTitle>
                                     <CardDescription class="text-xs mt-0.5">
@@ -290,13 +290,13 @@ function formatRupiah(val) {
                                 </div>
                             </div>
 
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                                 <template v-if="canManageSuperadmin && assignUrl">
                                     <button
                                         v-if="!isEditingPetugas"
                                         type="button"
                                         @click="startEditPetugas"
-                                        class="inline-flex items-center gap-1.5 font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer min-h-[38px]"
+                                        class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer min-h-[38px]"
                                     >
                                         <Edit3 class="h-3.5 w-3.5 text-primary" />
                                         <span>Edit Data {{ title }}</span>
@@ -326,7 +326,7 @@ function formatRupiah(val) {
                                 <Link
                                     v-else
                                     :href="route('petugas.index')"
-                                    class="inline-flex items-center gap-1.5 font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer"
+                                    class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer min-h-[38px]"
                                 >
                                     <Edit3 class="h-3.5 w-3.5 text-primary" />
                                     <span>Kelola di Daftar Petugas</span>

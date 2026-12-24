@@ -21,11 +21,18 @@ class EnsureModuleAccess
             abort(403, 'Silakan login terlebih dahulu.');
         }
 
-        if ($user->isSuperAdmin()) {
-            return $next($request);
-        }
-
         $resolvedAction = $action ?: self::inferActionFromHttpMethod($request);
+
+        if ($user->isSuperAdmin()) {
+            $isAllowedPlatformRoute = ($module === 'dashboard' && $resolvedAction === 'view')
+                || $request->routeIs('admin.*');
+
+            if ($isAllowedPlatformRoute) {
+                return $next($request);
+            }
+
+            return self::rejectSuperadminOperationalAccess($request, $module, $resolvedAction);
+        }
 
         // Evaluasi akses modul + satu atau beberapa tindakan terpisah tanda '+'
         $hasModule = HakAksesService::can($user, $module, null);
@@ -57,6 +64,42 @@ class EnsureModuleAccess
 
         if ($request->isMethod('GET') || $request->isMethod('HEAD') || $request->header('X-Inertia')) {
             return redirect()->route('dashboard')->with('error', $message);
+        }
+
+        abort(403, $message);
+    }
+
+    /**
+     * Tolak akses langsung Superadmin ke rute/fitur operasional Unit SPPG yang berada di luar cakupan data platformnya.
+     */
+    public static function rejectSuperadminOperationalAccess(
+        Request $request,
+        ?string $module = null,
+        ?string $action = null
+    ): Response {
+        $message = 'Akun Superadmin Platform hanya mengelola sistem dengan identitas Nama, Email, dan Kata Sandi serta tidak terikat pada data Unit SPPG. Jika ingin mencoba atau meninjau halaman fitur ini, silakan masuk ke akun pengguna melalui menu Kelola Pengguna.';
+        $kelolaPenggunaUrl = route('admin.pengguna.index');
+
+        if ($request->expectsJson() || $request->is('api/*')) {
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+                'superadmin_restricted' => true,
+                'kelola_pengguna_url' => $kelolaPenggunaUrl,
+                'module' => $module,
+                'action' => $action,
+            ], 403);
+        }
+
+        if ($request->isMethod('GET') || $request->isMethod('HEAD') || $request->header('X-Inertia')) {
+            return redirect()->route('dashboard')
+                ->with('warning', $message)
+                ->with('superadmin_access_warning', [
+                    'title' => 'Akses Fitur Operasional Dibatasi',
+                    'message' => $message,
+                    'target_url' => $request->getRequestUri(),
+                    'kelola_pengguna_url' => $kelolaPenggunaUrl,
+                ]);
         }
 
         abort(403, $message);

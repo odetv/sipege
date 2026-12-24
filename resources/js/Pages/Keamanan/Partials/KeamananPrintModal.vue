@@ -123,7 +123,7 @@ const securitySigners = computed(() => {
                     </div>
 
                     <!-- IDENTITAS MUTASI -->
-                    <div class="grid grid-cols-2 gap-4 my-4 p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs font-sans">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 my-4 p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs font-sans">
                         <div>
                             <table class="w-full">
                                 <tr>
@@ -283,7 +283,7 @@ const securitySigners = computed(() => {
                     </div>
 
                     <!-- TANDA TANGAN PENGESAHAN -->
-                    <div class="grid gap-6 mt-10 pt-4 text-xs font-sans text-center" :class="securitySigners.length >= 2 ? 'grid-cols-3' : 'grid-cols-2'">
+                    <div class="grid gap-6 mt-10 pt-4 text-xs font-sans text-center" :class="securitySigners.length >= 2 ? 'grid-cols-1 sm:grid-cols-3 print:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2 print:grid-cols-2'">
                         <div v-for="(namaPetugas, sIdx) in securitySigners" :key="sIdx">
                             <p class="text-slate-500 mb-1">
                                 {{ securitySigners.length > 1 ? `Petugas Keamanan ${sIdx + 1},` : 'Petugas Jaga Keamanan,' }}

@@ -71,22 +71,22 @@ const netToday = computed(() => {
                 </p>
             </div>
 
-            <div class="flex items-center gap-2 self-end sm:self-auto">
+            <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
                 <Link
                     :href="route('keuangan.penyesuaian')"
-                    class="min-h-[38px] px-3.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition-colors"
+                    class="min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                     title="Buka menu Penyesuaian & Saldo Awal"
                 >
-                    <SlidersHorizontal class="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
+                    <SlidersHorizontal class="h-3.5 w-3.5 text-slate-600 shrink-0" aria-hidden="true" />
                     <span>Penyesuaian</span>
                 </Link>
 
                 <Link
                     :href="route('keuangan.transaksi')"
-                    class="min-h-[38px] px-3.5 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 flex items-center gap-1.5 transition-colors"
+                    class="min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                     title="Buka Riwayat Transaksi"
                 >
-                    <CreditCard class="h-3.5 w-3.5" aria-hidden="true" />
+                    <CreditCard class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>Transaksi</span>
                     <span
                         v-if="summary.jumlah_tertunda > 0"

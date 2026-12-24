@@ -54,21 +54,21 @@ function formatNumber(num) {
         </div>
 
         <!-- Card 2: Porsi Harian -->
-        <div class="relative overflow-hidden rounded-2xl bg-white p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow group">
-            <div class="flex items-center justify-between">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">
+        <div class="relative overflow-hidden rounded-2xl bg-white p-3.5 sm:p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow group">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600 min-w-0 truncate">
                     Porsi Harian
                 </span>
-                <div class="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                    <Utensils class="h-5 w-5" />
+                <div class="h-8 w-8 sm:h-10 sm:w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <Utensils class="h-4 w-4 sm:h-5 sm:w-5" />
                 </div>
             </div>
             <div class="mt-3">
-                <div class="text-2xl font-extrabold text-slate-900 tracking-tight">
+                <div class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
                     {{ formatNumber(stats.total_porsi_harian) }}
                     <span class="text-xs font-semibold text-slate-600">Porsi / Hari</span>
                 </div>
-                <div class="mt-1 flex items-center gap-2 text-xs text-slate-600">
+                <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
                     <span class="font-medium text-emerald-700">
                         PK: {{ formatNumber(stats.total_porsi_kecil_harian) }}
                     </span>
@@ -82,17 +82,17 @@ function formatNumber(num) {
         </div>
 
         <!-- Card 3: Porsi Akumulasi Periode -->
-        <div class="relative overflow-hidden rounded-2xl bg-white p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow group">
-            <div class="flex items-center justify-between">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">
+        <div class="relative overflow-hidden rounded-2xl bg-white p-3.5 sm:p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow group">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600 min-w-0 truncate">
                     Porsi Terakumulasi
                 </span>
-                <div class="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                    <PackageCheck class="h-5 w-5" />
+                <div class="h-8 w-8 sm:h-10 sm:w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                    <PackageCheck class="h-4 w-4 sm:h-5 sm:w-5" />
                 </div>
             </div>
             <div class="mt-3">
-                <div class="text-2xl font-extrabold text-slate-900 tracking-tight">
+                <div class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
                     {{ formatNumber(stats.total_porsi_akumulasi) }}
                     <span class="text-xs font-semibold text-slate-600">Total Porsi</span>
                 </div>
@@ -105,17 +105,17 @@ function formatNumber(num) {
         </div>
 
         <!-- Card 4: Titik Layanan -->
-        <div class="relative overflow-hidden rounded-2xl bg-white p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow group">
-            <div class="flex items-center justify-between">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">
+        <div class="relative overflow-hidden rounded-2xl bg-white p-3.5 sm:p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-shadow group">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600 min-w-0 truncate">
                     Titik Layanan Aktif
                 </span>
-                <div class="h-10 w-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                    <Building2 class="h-5 w-5" />
+                <div class="h-8 w-8 sm:h-10 sm:w-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                    <Building2 class="h-4 w-4 sm:h-5 sm:w-5" />
                 </div>
             </div>
             <div class="mt-3">
-                <div class="text-2xl font-extrabold text-slate-900 tracking-tight">
+                <div class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
                     {{ stats.total_kelompok || 0 }}
                     <span class="text-xs font-semibold text-slate-600">Kelompok / Lokasi</span>
                 </div>

@@ -1232,19 +1232,19 @@ onBeforeUnmount(() => {
                             </p>
                         </div>
                     </div>
-                    <div class="p-4 flex flex-wrap items-center justify-end gap-2 bg-slate-50">
+                    <div class="p-4 flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2 bg-slate-50">
                         <button
                             v-if="queueCompressionPrompt.validFiles.length > 0"
                             type="button"
                             @click="skipOversizedQueue"
-                            class="px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
+                            class="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
                         >
                             Lewati yg Besar
                         </button>
                         <button
                             type="button"
                             @click="queueCompressionPrompt = null"
-                            class="px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
+                            class="w-full sm:w-auto px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold cursor-pointer"
                         >
                             Batal
                         </button>
@@ -1252,7 +1252,7 @@ onBeforeUnmount(() => {
                             type="button"
                             @click="confirmCompressQueue"
                             :disabled="isCompressingQueue"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
                         >
                             <Loader2 v-if="isCompressingQueue" class="h-3.5 w-3.5 animate-spin" />
                             <span>Kompres &amp; Tambahkan</span>

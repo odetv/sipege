@@ -2001,7 +2001,7 @@ function getSubMenuLabelForBahan(it) {
                             </div>
 
                             <!-- Tabs Switcher Modal -->
-                            <div class="flex items-center gap-1.5 p-1 bg-slate-200/80 rounded-xl">
+                            <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-1 bg-slate-200/80 rounded-xl max-w-full overflow-x-auto">
                                 <button
                                     type="button"
                                     @click="activeModalTimTab = 'persiapan'"
@@ -2707,9 +2707,9 @@ function getSubMenuLabelForBahan(it) {
                                             }}
                                         </span>
                                     </div>
-                                    <div class="grid grid-cols-6 gap-2 text-xs">
+                                    <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
                                         <div
-                                            class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                            class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                             :class="getNutrientStatus(akgResultPKNormal.energi, 330, 413).borderClass"
                                         >
                                             <div class="flex items-center justify-between">
@@ -2742,7 +2742,7 @@ function getSubMenuLabelForBahan(it) {
                                             >
                                         </div>
                                         <div
-                                            class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                            class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                             :class="getNutrientStatus(akgResultPKNormal.protein, 8.0, 10.0).borderClass"
                                         >
                                             <div class="flex items-center justify-between">
@@ -2775,7 +2775,7 @@ function getSubMenuLabelForBahan(it) {
                                             >
                                         </div>
                                         <div
-                                            class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                            class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                             :class="getNutrientStatus(akgResultPKNormal.lemak, 11.0, 13.8).borderClass"
                                         >
                                             <div class="flex items-center justify-between">
@@ -2911,9 +2911,9 @@ function getSubMenuLabelForBahan(it) {
                                             }}
                                         </span>
                                     </div>
-                                    <div class="grid grid-cols-6 gap-2 text-xs">
+                                    <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
                                         <div
-                                            class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                            class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                             :class="getNutrientStatus(akgResultPBNormal.energi, 585, 831).borderClass"
                                         >
                                             <div class="flex items-center justify-between">
@@ -2946,7 +2946,7 @@ function getSubMenuLabelForBahan(it) {
                                             >
                                         </div>
                                         <div
-                                            class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                            class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                             :class="getNutrientStatus(akgResultPBNormal.protein, 15.8, 24.5).borderClass"
                                         >
                                             <div class="flex items-center justify-between">
@@ -2979,7 +2979,7 @@ function getSubMenuLabelForBahan(it) {
                                             >
                                         </div>
                                         <div
-                                            class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                            class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                             :class="getNutrientStatus(akgResultPBNormal.lemak, 19.5, 26.3).borderClass"
                                         >
                                             <div class="flex items-center justify-between">
@@ -3376,10 +3376,10 @@ function getSubMenuLabelForBahan(it) {
                                             </span>
                                         </div>
                                         <div
-                                            class="grid grid-cols-6 gap-2 text-xs"
+                                            class="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs"
                                         >
                                             <div
-                                                class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                                class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                                 :class="getNutrientStatus(alRes.pk.energi, 330, 413).borderClass"
                                             >
                                                 <div class="flex items-center justify-between">
@@ -3395,7 +3395,7 @@ function getSubMenuLabelForBahan(it) {
                                                 <span class="text-[9.5px] text-slate-400 block mt-0.5">Std: 330 - 413 kkal</span>
                                             </div>
                                             <div
-                                                class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                                class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                                 :class="getNutrientStatus(alRes.pk.protein, 8.0, 10.0).borderClass"
                                             >
                                                 <div class="flex items-center justify-between">
@@ -3411,7 +3411,7 @@ function getSubMenuLabelForBahan(it) {
                                                 <span class="text-[9.5px] text-slate-400 block mt-0.5">Std: 8.0 - 10.0g</span>
                                             </div>
                                             <div
-                                                class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                                class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                                 :class="getNutrientStatus(alRes.pk.lemak, 11.0, 13.8).borderClass"
                                             >
                                                 <div class="flex items-center justify-between">
@@ -3500,10 +3500,10 @@ function getSubMenuLabelForBahan(it) {
                                             </span>
                                         </div>
                                         <div
-                                            class="grid grid-cols-6 gap-2 text-xs"
+                                            class="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs"
                                         >
                                             <div
-                                                class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                                class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                                 :class="getNutrientStatus(alRes.pb.energi, 585, 831).borderClass"
                                             >
                                                 <div class="flex items-center justify-between">
@@ -3519,7 +3519,7 @@ function getSubMenuLabelForBahan(it) {
                                                 <span class="text-[9.5px] text-slate-400 block mt-0.5">Std: 585 - 831 kkal</span>
                                             </div>
                                             <div
-                                                class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                                class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                                 :class="getNutrientStatus(alRes.pb.protein, 15.8, 24.5).borderClass"
                                             >
                                                 <div class="flex items-center justify-between">
@@ -3535,7 +3535,7 @@ function getSubMenuLabelForBahan(it) {
                                                 <span class="text-[9.5px] text-slate-400 block mt-0.5">Std: 15.8 - 24.5g</span>
                                             </div>
                                             <div
-                                                class="p-2 bg-white rounded-lg border col-span-2 space-y-0.5"
+                                                class="p-2 bg-white rounded-lg border sm:col-span-2 space-y-0.5"
                                                 :class="getNutrientStatus(alRes.pb.lemak, 19.5, 26.3).borderClass"
                                             >
                                                 <div class="flex items-center justify-between">

@@ -411,12 +411,12 @@ async function onUnitDistChange() {
         >
             <div>
                 <CardHeader className="border-b border-slate-100 pb-4">
-                    <div class="flex items-center justify-between">
-                        <div>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="min-w-0">
                             <CardTitle
                                 className="text-lg font-bold flex items-center gap-2"
                             >
-                                <Building2 class="h-5 w-5 text-primary" />
+                                <Building2 class="h-5 w-5 text-primary shrink-0" />
                                 <span>{{
                                     isEditingUnit
                                         ? "Edit Data Unit SPPG"
@@ -429,7 +429,7 @@ async function onUnitDistChange() {
                                     : "Rincian data operasional dan legalitas unit SPPG"
                             }}</CardDescription>
                         </div>
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <Button
                                 v-if="!isEditingUnit"
                                 type="button"

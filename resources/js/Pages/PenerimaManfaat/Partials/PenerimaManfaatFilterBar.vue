@@ -102,7 +102,7 @@ function doResetColumns() {
 
             <!-- Kanan: Filter Dropdowns, Tampilkan Kolom & Reset -->
             <div
-                class="flex flex-wrap sm:flex-nowrap items-center justify-start md:justify-end gap-2.5 w-full md:w-auto"
+                class="flex flex-wrap items-center justify-start md:justify-end gap-2.5 w-full md:w-auto"
             >
                 <!-- Filter Kategori -->
                 <div class="relative flex-1 sm:flex-initial min-w-[130px]">
@@ -177,7 +177,7 @@ function doResetColumns() {
                     <!-- Dropdown Content Tampilkan Kolom -->
                     <div
                         v-if="isColumnDropdownOpen"
-                        class="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-slate-200 p-3 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-2.5"
+                        class="absolute left-0 sm:left-auto sm:right-0 mt-2 w-64 max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-xl border border-slate-200 p-3 z-50 animate-in fade-in zoom-in-95 duration-150 space-y-2.5"
                     >
                         <div
                             class="flex items-center justify-between pb-2 border-b border-slate-100"

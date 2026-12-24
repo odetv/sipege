@@ -623,11 +623,11 @@ const isImportKpmOpen = ref(false);
                         </CardDescription>
                     </div>
 
-                    <div class="shrink-0 w-full sm:w-auto pl-10.5 sm:pl-0 flex items-center gap-2 flex-wrap">
+                    <div class="shrink-0 w-full sm:w-auto flex items-center gap-2 flex-wrap">
                         <a
                             v-if="$page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.export ?? true)"
                             :href="route('penerima-manfaat.export-excel', asOfDate ? { tanggal: asOfDate } : {})"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-colors"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 flex-1 sm:flex-none text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-colors"
                         >
                             <Download class="h-3.5 w-3.5 text-emerald-600" />
                             <span>Export Excel</span>
@@ -636,7 +636,7 @@ const isImportKpmOpen = ref(false);
                             v-if="!asOfDate && ($page.props.auth?.isSuperAdmin || ($page.props.auth?.permissions?.data_master?.actions?.import ?? true))"
                             type="button"
                             @click="isImportKpmOpen = true"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 shadow-2xs transition-colors cursor-pointer"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 flex-1 sm:flex-none text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 shadow-2xs transition-colors cursor-pointer"
                         >
                             <Upload class="h-3.5 w-3.5" />
                             <span>Import Excel</span>

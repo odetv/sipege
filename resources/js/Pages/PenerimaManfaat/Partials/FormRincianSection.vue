@@ -331,7 +331,7 @@ defineProps({
                             class="h-14 bg-slate-50 font-bold border-t border-slate-200 text-xs"
                         >
                             <td
-                                colspan="3"
+                                colspan="4"
                                 class="px-6 py-4 text-right uppercase tracking-wider text-slate-600"
                             >
                                 Total Penerima Manfaat
@@ -360,27 +360,27 @@ defineProps({
             <!-- Action Buttons di Bawah Tabel -->
             <div
                 v-if="form.kategori"
-                class="flex flex-wrap items-center justify-between gap-3 pt-2"
+                class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2.5 pt-2"
             >
                 <button
                     type="button"
                     @click="addCustomSubkategori"
                     :disabled="isAllSubkategoriAdded"
-                    class="inline-flex items-center justify-center gap-2 h-11 px-5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50/60 text-slate-700 shadow-2xs transition-colors cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2 px-4 sm:px-5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50/60 text-slate-700 shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
                     :title="
                         isAllSubkategoriAdded
                             ? 'Semua sub kategori untuk jenjang ini telah ditambahkan'
                             : 'Tambah baris sub kategori lainnya'
                     "
                 >
-                    <Plus class="h-3.5 w-3.5" />
+                    <Plus class="h-3.5 w-3.5 shrink-0" />
                     <span>Tambah Baris Sub Kategori Lainnya</span>
                 </button>
 
                 <button
                     type="button"
                     @click="resetRincianToDefault"
-                    class="inline-flex items-center justify-center gap-1.5 h-11 px-4 text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2 px-4 text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
                 >
                     <RotateCcw class="h-3.5 w-3.5" />
                     <span

@@ -2170,14 +2170,14 @@ async function handleDownloadPdf() {
                     </div>
 
                     <div
-                        class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2"
+                        class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2"
                     >
                         <Button
                             type="button"
                             variant="outline"
                             @click="storedCompressionModal = false"
                             :disabled="isCompressingAllStored"
-                            class="h-9 px-3.5 rounded-xl text-xs font-bold cursor-pointer"
+                            class="w-full sm:w-auto h-9 px-3.5 rounded-xl text-xs font-bold cursor-pointer"
                         >
                             Nanti Saja
                         </Button>
@@ -2185,7 +2185,7 @@ async function handleDownloadPdf() {
                             type="button"
                             @click="handleCompressAllStoredPhotos"
                             :disabled="isCompressingAllStored"
-                            class="h-9 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer bg-sky-600 hover:bg-sky-700 text-white"
+                            class="w-full sm:w-auto h-9 px-4 rounded-xl text-xs font-bold gap-1.5 cursor-pointer bg-sky-600 hover:bg-sky-700 text-white justify-center"
                         >
                             <Loader2
                                 v-if="isCompressingAllStored"
@@ -2271,20 +2271,20 @@ async function handleDownloadPdf() {
                     </div>
 
                     <div
-                        class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2"
+                        class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2"
                     >
                         <Button
                             type="button"
                             variant="outline"
                             @click="cancelSwitchToNonOperasional"
-                            class="h-9 px-3.5 rounded-xl text-xs font-bold cursor-pointer"
+                            class="w-full sm:w-auto h-9 px-3.5 rounded-xl text-xs font-bold cursor-pointer"
                         >
                             Batal (Tetap Operasional)
                         </Button>
                         <Button
                             type="button"
                             @click="confirmSwitchToNonOperasional"
-                            class="h-9 px-4 rounded-xl text-xs font-bold cursor-pointer bg-amber-600 hover:bg-amber-700 text-white"
+                            class="w-full sm:w-auto h-9 px-4 rounded-xl text-xs font-bold cursor-pointer bg-amber-600 hover:bg-amber-700 text-white justify-center"
                         >
                             Ya, Ubah ke Tidak Operasional
                         </Button>

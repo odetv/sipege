@@ -3825,35 +3825,35 @@ function copyRowRekening(id, text) {
 
                 <!-- Rincian Parameter Pengajuan -->
                 <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2.5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Periode Pembayaran:</span>
-                        <span class="font-bold text-slate-800">{{ labelSiklus || `${formatTanggalIndo(tanggalMulai)} s/d ${formatTanggalIndo(tanggalSelesai)}` }}</span>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-slate-500 font-semibold shrink-0">Periode Pembayaran:</span>
+                        <span class="font-bold text-slate-800 text-right min-w-0 break-words">{{ labelSiklus || `${formatTanggalIndo(tanggalMulai)} s/d ${formatTanggalIndo(tanggalSelesai)}` }}</span>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Total Personil Terpilih:</span>
-                        <span class="font-bold text-slate-800">{{ totalSelectedCount }} Personil</span>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-slate-500 font-semibold shrink-0">Total Personil Terpilih:</span>
+                        <span class="font-bold text-slate-800 text-right">{{ totalSelectedCount }} Personil</span>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Total Mandays:</span>
-                        <span class="font-bold text-slate-800">{{ totalSelectedMandays }} Hari Kerja</span>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-slate-500 font-semibold shrink-0">Total Mandays:</span>
+                        <span class="font-bold text-slate-800 text-right">{{ totalSelectedMandays }} Hari Kerja</span>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Metode Pembayaran:</span>
-                        <span class="font-bold text-slate-800">Transfer Bank</span>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-slate-500 font-semibold shrink-0">Metode Pembayaran:</span>
+                        <span class="font-bold text-slate-800 text-right">Transfer Bank</span>
                     </div>
-                    <div class="flex items-baseline justify-between pt-2 border-t border-slate-200">
-                        <span class="text-slate-700 font-extrabold uppercase">Total Nominal Honor:</span>
-                        <span class="text-base font-black text-amber-600">{{ formatRupiah(totalPayrollAmount) }}</span>
+                    <div class="flex items-baseline justify-between gap-3 pt-2 border-t border-slate-200">
+                        <span class="text-slate-700 font-extrabold uppercase shrink-0">Total Nominal Honor:</span>
+                        <span class="text-base font-black text-amber-600 text-right">{{ formatRupiah(totalPayrollAmount) }}</span>
                     </div>
                 </div>
 
                 <!-- Action Buttons -->
-                <div class="pt-2 flex items-center justify-end gap-2">
+                <div class="pt-2 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
                     <button
                         type="button"
                         @click="showAjukanModal = false"
                         :disabled="isSubmittingTrx"
-                        class="px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
                     >
                         Batal
                     </button>
@@ -3861,7 +3861,7 @@ function copyRowRekening(id, text) {
                         type="button"
                         @click="confirmAjukanPembayaranGaji"
                         :disabled="isSubmittingTrx"
-                        class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white cursor-pointer shadow-xs transition-colors disabled:opacity-50"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white cursor-pointer shadow-xs transition-colors disabled:opacity-50"
                     >
                         <RefreshCw v-if="isSubmittingTrx" class="h-3.5 w-3.5 animate-spin" />
                         <Send v-else class="h-3.5 w-3.5" />

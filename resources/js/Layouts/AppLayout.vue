@@ -6,6 +6,7 @@ import Header from "./Partials/Header.vue";
 import Footer from "./Partials/Footer.vue";
 import SystemWarningsModal from "@/Components/SystemWarningsModal.vue";
 import MissingLogoWarningModal from "@/Components/MissingLogoWarningModal.vue";
+import SuperadminAccessWarningModal from "@/Components/SuperadminAccessWarningModal.vue";
 import ImpersonationBanner from "@/Components/ImpersonationBanner.vue";
 import PageRouteSkeleton from "@/Components/Skeletons/PageRouteSkeleton.vue";
 import { syncResolvedLogos } from "@/Services/unitLogoResolver";
@@ -178,5 +179,8 @@ defineExpose({
 
         <!-- Global Modal Peringatan Slot Logo Wajib Belum Diisi Sebelum Download (Hanya Role Unit SPPG) -->
         <MissingLogoWarningModal v-if="!page.props?.auth?.isSuperAdmin" />
+
+        <!-- Global Modal Peringatan Akses Langsung URL Fitur Operasional oleh Superadmin -->
+        <SuperadminAccessWarningModal v-if="page.props?.auth?.isSuperAdmin" />
     </div>
 </template>

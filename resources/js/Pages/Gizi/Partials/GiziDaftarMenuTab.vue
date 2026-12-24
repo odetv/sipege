@@ -923,7 +923,7 @@ function executeDuplicateWo() {
 <template>
     <div class="space-y-6">
         <!-- Metrics Ringkasan Menu -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Card className="bg-white border-slate-200/80 shadow-xs">
                 <CardContent className="p-4 flex items-center gap-3">
                     <div
@@ -1089,9 +1089,9 @@ function executeDuplicateWo() {
             </div>
 
             <!-- Tombol Aksi Toolbar: Unduh Rekap & Rancang Menu -->
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <!-- Dropdown Unduh Rekap -->
-                <div class="relative inline-block text-left">
+                <div class="relative flex-1 sm:flex-initial text-left">
                     <button
                         type="button"
                         @click.stop="showRekapDropdown = !showRekapDropdown"
@@ -1744,18 +1744,18 @@ function executeDuplicateWo() {
                         </label>
                     </div>
 
-                    <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                    <div class="pt-2 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 border-t border-slate-100">
                         <button
                             type="button"
                             @click="showDuplicateModal = false"
-                            class="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer transition-colors"
+                            class="w-full sm:w-auto px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer transition-colors"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             :disabled="isDuplicating || !!currentDuplicateDateConflict"
-                            class="px-5 py-2.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-xs flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            class="w-full sm:w-auto px-5 py-2.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-xs flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <Copy class="h-4 w-4" />
                             <span>{{
@@ -1807,11 +1807,11 @@ function executeDuplicateWo() {
                     </span>
                 </div>
 
-                <div class="pt-2 flex items-center justify-end gap-2">
+                <div class="pt-2 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
                     <button
                         type="button"
                         @click="showDeleteConfirmModal = false"
-                        class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                     >
                         Batal
                     </button>
@@ -1819,7 +1819,7 @@ function executeDuplicateWo() {
                         type="button"
                         @click="executeDeleteWo"
                         :disabled="isDeleting"
-                        class="px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                         <Trash2 class="h-3.5 w-3.5" />
                         <span>{{

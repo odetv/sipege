@@ -36,7 +36,7 @@ defineProps({
 <template>
     <div class="space-y-6">
         <!-- 1. Header Metrics Card -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Card className="bg-white border-slate-200/80 shadow-xs">
                 <CardContent className="p-4 flex items-center gap-3">
                     <div
@@ -144,7 +144,7 @@ defineProps({
                     <div
                         class="p-4 rounded-xl border border-amber-200 bg-amber-50/50 space-y-3"
                     >
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <h4 class="font-extrabold text-amber-900 text-sm">
                                 Porsi Kecil (PK) - PAUD/TK/SD Kelas 1-3
                             </h4>
@@ -166,7 +166,7 @@ defineProps({
                     <div
                         class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-3"
                     >
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <h4 class="font-extrabold text-indigo-900 text-sm">
                                 Porsi Besar (PB) - SD Kelas 4-6 / SMP / SMA
                             </h4>

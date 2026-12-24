@@ -8506,7 +8506,7 @@ watch(
 
                 <!-- Search Bar & Status Summary -->
                 <div class="flex items-center justify-between flex-wrap gap-3 pt-4 border-t border-slate-100">
-                    <div class="relative flex-1 min-w-[260px] max-w-md">
+                    <div class="relative w-full sm:flex-1 sm:min-w-[260px] sm:max-w-md min-w-0">
                         <Search class="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                             v-model="woPickerSearch"
@@ -8545,7 +8545,7 @@ watch(
                     <div class="pt-2">
                         <a
                             href="/work-order"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary-hover shadow-xs cursor-pointer transition-colors"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary-hover shadow-xs cursor-pointer transition-colors"
                         >
                             <Plus class="h-4 w-4" />
                             <span>Buat Perencanaan Work Order Sekarang</span>
@@ -9162,7 +9162,7 @@ watch(
                                 <!-- POPOVER KALENDER INTERAKTIF DENGAN TANDA WO -->
                                 <div
                                     v-if="showDatePickerPopover"
-                                    class="absolute z-50 top-full left-0 mt-2 w-[320px] sm:w-[350px] bg-white rounded-2xl shadow-lg border border-slate-200 p-4 space-y-3"
+                                    class="absolute z-50 top-full left-0 mt-2 w-[calc(100vw-2.5rem)] max-w-[350px] sm:w-[350px] bg-white rounded-2xl shadow-lg border border-slate-200 p-4 space-y-3"
                                 >
                                     <!-- Header Bulan & Navigasi -->
                                     <div
@@ -9829,7 +9829,7 @@ watch(
                                     </p>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex flex-wrap items-center gap-2">
                                 <!-- Status Badge Real-time -->
                                 <span
                                     v-if="totalJadwalTerisi === totalJadwalTarget"
@@ -10394,7 +10394,7 @@ watch(
                             </div>
                             <div class="flex items-center gap-2 flex-wrap">
                                 <!-- Quick Preset Buttons (Semua / Hanya Sekolah / Hanya Posyandu) -->
-                                <div class="inline-flex p-1 bg-slate-100/90 rounded-xl border border-slate-200/90 text-xs shadow-2xs">
+                                <div class="inline-flex flex-wrap p-1 bg-slate-100/90 rounded-xl border border-slate-200/90 text-xs shadow-2xs max-w-full">
                                     <!-- 1. Semua Menerima -->
                                     <button
                                         type="button"
@@ -11402,13 +11402,13 @@ watch(
                             />
                             <span>{{ modalPmError }}</span>
                         </div>
-                        <div class="flex items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <h4
-                                class="text-xs font-bold text-slate-700 uppercase tracking-wider"
+                                class="text-xs font-bold text-slate-700 uppercase tracking-wider min-w-0"
                             >
                                 Rincian Kuota Porsi / Penerima per Jenjang:
                             </h4>
-                            <div class="inline-flex items-center gap-1.5 bg-slate-50 p-1 rounded-lg border border-slate-200 shadow-2xs">
+                            <div class="inline-flex flex-wrap items-center gap-1.5 bg-slate-50 p-1 rounded-lg border border-slate-200 shadow-2xs max-w-full">
                                 <button
                                     type="button"
                                     @click="editFormRincian.forEach((r) => (r.is_menerima = true))"
@@ -11743,20 +11743,20 @@ watch(
 
                     <!-- Modal Footer -->
                     <div
-                        class="flex items-center justify-end gap-3 pt-3 border-t border-slate-100"
+                        class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-3 border-t border-slate-100"
                     >
                         <Button
                             type="button"
                             variant="outline"
                             @click="showModalEditPm = false"
-                            className="text-xs font-bold cursor-pointer"
+                            className="w-full sm:w-auto text-xs font-bold cursor-pointer"
                         >
                             Batal
                         </Button>
                         <Button
                             type="button"
                             @click="handleSimpanEditDetailPm"
-                            className="bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                            className="w-full sm:w-auto bg-primary hover:bg-primary/90 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                         >
                             <Check class="h-4 w-4" />
                             <span>Simpan Perubahan</span>
@@ -21315,7 +21315,7 @@ watch(
                                 <div
                                     v-for="al in activeAlergiFoodCostList"
                                     :key="al.jenis_alergi"
-                                    class="flex-1 min-w-[280px] p-3 bg-white rounded-xl border border-amber-200 shadow-2xs text-xs space-y-1.5"
+                                    class="w-full sm:flex-1 sm:min-w-[260px] p-3 bg-white rounded-xl border border-amber-200 shadow-2xs text-xs space-y-1.5"
                                 >
                                     <div
                                         class="font-bold text-slate-900 flex items-center justify-between"
@@ -23049,7 +23049,7 @@ watch(
                 <div
                     class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/80"
                 >
-                    <div class="flex items-center gap-1.5 w-full sm:w-auto">
+                    <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
                         <button
                             type="button"
                             @click="akgFilterKelompok = 'all'"
@@ -23334,7 +23334,7 @@ watch(
 
                 <!-- Footer Modal -->
                 <div
-                    class="flex items-center justify-between pt-2 border-t border-slate-200"
+                    class="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-200"
                 >
                     <p class="text-[11px] text-slate-500 italic">
                         Catatan: Perhitungan Standar Gizi MBG mengikuti
@@ -23343,7 +23343,7 @@ watch(
                     <Button
                         type="button"
                         @click="showAkgReferenceModal = false"
-                        className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-5 h-9 rounded-xl cursor-pointer"
+                        className="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-5 h-9 rounded-xl cursor-pointer shrink-0"
                     >
                         Tutup
                     </Button>
@@ -23920,19 +23920,19 @@ watch(
 
                 <!-- Footer Modal -->
                 <div
-                    class="flex items-center justify-between pt-3 border-t border-slate-100"
+                    class="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100"
                 >
                     <button
                         type="button"
                         @click="showManualBahanModal = false"
-                        class="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer"
                     >
                         Batal
                     </button>
                     <button
                         type="button"
                         @click="saveManualBahan"
-                        class="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+                        class="w-full sm:w-auto px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                         <Plus class="w-4 h-4 stroke-[2.5]" />
                         <span
@@ -24216,12 +24216,12 @@ watch(
 
                 <!-- Footer Modal -->
                 <div
-                    class="flex items-center justify-between pt-3 border-t border-slate-100"
+                    class="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100"
                 >
                     <button
                         type="button"
                         @click="showCatatanModal = false"
-                        class="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer"
                     >
                         Batal
                     </button>
@@ -24231,7 +24231,7 @@ watch(
                         :disabled="
                             !catatanForm.nama_menu || !catatanForm.perlakuan
                         "
-                        class="px-5 py-2.5 text-xs font-black text-white bg-primary hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                        class="w-full sm:w-auto px-5 py-2.5 text-xs font-black text-white bg-primary hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                         <Check class="w-4 h-4 stroke-[2.5]" />
                         <span>{{
@@ -24492,11 +24492,11 @@ watch(
                 </div>
 
                 <!-- Footer Aksi -->
-                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
                     <button
                         type="button"
                         @click="showSaveResepSubMenuModal = false"
-                        class="px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
                     >
                         Batal
                     </button>
@@ -24504,7 +24504,7 @@ watch(
                         type="button"
                         @click="submitSaveResepSubMenu"
                         :disabled="isSavingResep || !saveResepSubMenuForm.nama_resep.trim()"
-                        class="px-5 py-2 text-xs font-black text-white bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
+                        class="w-full sm:w-auto px-5 py-2 text-xs font-black text-white bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
                     >
                         <BookmarkPlus class="h-4 w-4" />
                         <span>{{ isSavingResep ? 'Menyimpan...' : 'Simpan ke Koleksi Resep' }}</span>
@@ -24598,11 +24598,11 @@ watch(
                 </div>
 
                 <!-- Footer Aksi -->
-                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
                     <button
                         type="button"
                         @click="showSaveResepPaketModal = false"
-                        class="px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
                     >
                         Batal
                     </button>
@@ -24610,7 +24610,7 @@ watch(
                         type="button"
                         @click="submitSaveResepPaket"
                         :disabled="isSavingResep || !saveResepPaketForm.nama_resep.trim()"
-                        class="px-5 py-2 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
+                        class="w-full sm:w-auto px-5 py-2 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
                     >
                         <BookmarkPlus class="h-4 w-4" />
                         <span>{{ isSavingResep ? 'Menyimpan...' : 'Simpan Paket Resep' }}</span>
@@ -24738,7 +24738,7 @@ watch(
                     <button
                         type="button"
                         @click="showPilihResepSubMenuModal = false"
-                        class="px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
                     >
                         Tutup
                     </button>
@@ -24874,7 +24874,7 @@ watch(
                     <button
                         type="button"
                         @click="showPilihResepPaketModal = false"
-                        class="px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
                     >
                         Tutup
                     </button>

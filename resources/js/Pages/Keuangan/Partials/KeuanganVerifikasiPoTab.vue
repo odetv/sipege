@@ -807,7 +807,7 @@ function rejectPo() {
 <template>
     <div class="space-y-6">
         <!-- Metrics Ringkasan Pengajuan PO -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <!-- Card 1: Total Pengajuan PO -->
             <Card className="bg-white border-slate-200/80 shadow-xs">
                 <CardContent className="p-4 flex items-center gap-3">
@@ -928,7 +928,7 @@ function rejectPo() {
             class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs"
         >
             <div class="flex flex-1 items-center gap-2.5 flex-wrap">
-                <div class="relative flex-1 min-w-[240px]">
+                <div class="relative w-full sm:flex-1 sm:min-w-[240px] min-w-0">
                     <Search
                         class="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500"
                         aria-hidden="true"
@@ -1371,7 +1371,7 @@ function rejectPo() {
 
                     <!-- Detail Info PO & Waktu Lengkap (6 Ringkasan Utama) -->
                     <div
-                        class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs"
+                        class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs"
                     >
                         <div>
                             <span
@@ -2321,7 +2321,7 @@ function rejectPo() {
 
                 <!-- Modal Footer -->
                 <div
-                    class="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0"
+                    class="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/70 flex flex-col-reverse sm:flex-row items-center justify-between gap-3 shrink-0"
                 >
                     <button
                         type="button"
@@ -2332,14 +2332,14 @@ function rejectPo() {
                     </button>
                     <div
                         v-if="!isReadOnlyMode"
-                        class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end"
+                        class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 sm:flex-wrap w-full sm:w-auto sm:justify-end"
                     >
                         <!-- 1. Tolak PO -->
                         <button
                             type="button"
                             @click="rejectPo"
                             :disabled="isProcessing"
-                            class="px-4 py-2 text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto px-4 py-2 text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl cursor-pointer disabled:opacity-50"
                         >
                             Tolak PO
                         </button>
@@ -2349,7 +2349,7 @@ function rejectPo() {
                             type="button"
                             @click="saveAsDraftVerification"
                             :disabled="isProcessing"
-                            class="px-4 py-2 text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                            class="w-full sm:w-auto px-4 py-2 text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
                         >
                             <FileText class="h-3.5 w-3.5" />
                             <span>Simpan Draft Verifikasi</span>
@@ -2360,7 +2360,7 @@ function rejectPo() {
                             type="button"
                             @click="approveVerificationAndProceedToSupplier"
                             :disabled="isProcessing"
-                            class="px-5 py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto px-5 py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                             <Store class="h-4 w-4" />
                             <span>Verifikasi & Lanjut Tentukan Supplier</span>
@@ -2577,7 +2577,7 @@ function rejectPo() {
 
                 <!-- Modal Footer -->
                 <div
-                    class="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/80 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0"
+                    class="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/80 flex flex-col-reverse sm:flex-row items-center justify-between gap-3 shrink-0"
                 >
                     <button
                         type="button"
@@ -2586,13 +2586,13 @@ function rejectPo() {
                     >
                         Batal / Tutup
                     </button>
-                    <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 sm:flex-wrap w-full sm:w-auto sm:justify-end">
                         <!-- Simpan (Tetapkan Nanti) -->
                         <button
                             type="button"
                             @click="submitSupplierAssignment(false)"
                             :disabled="formSupplierItems.processing"
-                            class="px-4 py-2 text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl cursor-pointer disabled:opacity-50 flex items-center gap-1.5 shadow-2xs"
+                            class="w-full sm:w-auto px-4 py-2 text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-2xs"
                         >
                             <FileText class="h-3.5 w-3.5 text-slate-500" />
                             <span>Simpan (Tetapkan Nanti)</span>
@@ -2603,7 +2603,7 @@ function rejectPo() {
                             type="button"
                             @click="submitSupplierAssignment(true)"
                             :disabled="formSupplierItems.processing"
-                            class="px-5 py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto px-5 py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                             <CheckCircle2 class="h-4 w-4" />
                             <span>Konfirmasi Supplier & Terbitkan ke Transaksi</span>

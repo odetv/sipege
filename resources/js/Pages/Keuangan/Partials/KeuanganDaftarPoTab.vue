@@ -770,7 +770,7 @@ function confirmDeletePo() {
                     <select
                         id="filter-po-supplier"
                         v-model="filterSupplier"
-                        class="h-10 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 px-3 text-slate-700 max-w-[170px] truncate cursor-pointer"
+                        class="h-10 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 px-3 text-slate-700 w-full sm:max-w-[170px] truncate cursor-pointer"
                     >
                         <option value="all">Semua Supplier</option>
                         <option
@@ -786,7 +786,7 @@ function confirmDeletePo() {
                 <!-- Link ke Master Supplier (Tinggi Seragam h-9) -->
                 <Link
                     :href="route('supplier.index')"
-                    class="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer shrink-0"
+                    class="flex-1 sm:flex-initial h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer shrink-0"
                     title="Buka Data Master Supplier"
                 >
                     <Store class="w-3.5 h-3.5 text-primary" />
@@ -797,7 +797,7 @@ function confirmDeletePo() {
                 <button
                     type="button"
                     @click="openCreatePoModal"
-                    class="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0"
+                    class="flex-1 sm:flex-initial h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0"
                     title="Buat PO Baru dari Work Order (Otomatis) atau Tambah PO Manual"
                 >
                     <Plus class="w-3.5 h-3.5" />
@@ -1637,20 +1637,20 @@ function confirmDeletePo() {
                     </div>
 
                     <div
-                        class="flex items-center gap-3 w-full sm:w-auto justify-end"
+                        class="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto sm:justify-end"
                     >
                         <div
                             v-if="!isAllRowsFilled"
                             class="text-[11px] font-bold text-amber-700 flex items-center gap-1"
                         >
-                            <AlertTriangle class="w-3.5 h-3.5 text-amber-600" />
+                            <AlertTriangle class="w-3.5 h-3.5 text-amber-600 shrink-0" />
                             <span>Semua baris wajib diisi</span>
                         </div>
 
                         <button
                             type="button"
                             @click="closeEditPoModal"
-                            class="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl cursor-pointer"
                         >
                             Batal
                         </button>
@@ -1666,7 +1666,7 @@ function confirmDeletePo() {
                                     ? 'Harap lengkapi Supplier Rekanan dan Jenis Transaksi pada semua baris terlebih dahulu'
                                     : ''
                             "
-                            class="px-5 py-2.5 text-xs font-bold bg-primary hover:bg-primary/95 text-white rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-98"
+                            class="w-full sm:w-auto px-5 py-2.5 text-xs font-bold bg-primary hover:bg-primary/95 text-white rounded-xl shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-98"
                         >
                             <Check class="w-4 h-4" />
                             <span>{{
@@ -1712,7 +1712,7 @@ function confirmDeletePo() {
                     </button>
                 </div>
 
-                <div class="px-5 pt-4 pb-2 border-b border-slate-200 bg-white shrink-0 flex items-center gap-2">
+                <div class="px-5 pt-4 pb-2 border-b border-slate-200 bg-white shrink-0 flex flex-wrap items-center gap-2 overflow-x-auto">
                     <button
                         type="button"
                         @click="activeCreateMode = 'work_order'"
@@ -1805,7 +1805,7 @@ function confirmDeletePo() {
 
                             <div
                                 v-if="selectedWoData"
-                                class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs"
+                                class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs"
                             >
                                 <div>
                                     <span class="text-slate-600 block text-xs">Nomor WO:</span>
@@ -1909,7 +1909,7 @@ function confirmDeletePo() {
 
                             <!-- Tabel Daftar Bahan Baku WO -->
                             <div class="border border-slate-200 rounded-xl overflow-hidden shadow-2xs bg-white">
-                                <div class="p-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-xs font-bold text-slate-700">
+                                <div class="p-2.5 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
                                     <span>Rincian Bahan Baku Otomatis ({{ formWoPo.items.length }} Bahan)</span>
                                     <span class="text-primary font-bold">Total: {{ formatRupiah(totalNominalWoPo) }}</span>
                                 </div>
@@ -2113,7 +2113,7 @@ function confirmDeletePo() {
 
                         <!-- Tabel Input Item Manual -->
                         <div class="border border-slate-200 rounded-xl overflow-hidden shadow-2xs bg-white">
-                            <div class="p-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-xs font-bold text-slate-700">
+                            <div class="p-2.5 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
                                 <div class="flex items-center gap-2">
                                     <span>Baris Bahan Belanja ({{ formManualPo.items.length }} Item)</span>
                                     <button
@@ -2259,22 +2259,22 @@ function confirmDeletePo() {
                     </div>
                 </div>
 
-                <div class="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
+                <div class="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
                     <button
                         type="button"
                         @click="closeCreatePoModal"
-                        class="h-10 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-200 rounded-xl cursor-pointer transition-colors"
+                        class="w-full sm:w-auto h-10 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-200 rounded-xl cursor-pointer transition-colors"
                     >
                         Batal
                     </button>
 
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                         <button
                             v-if="activeCreateMode === 'work_order'"
                             type="button"
                             @click="submitWoPo"
                             :disabled="formWoPo.processing || availableWorkOrders.length === 0"
-                            class="inline-flex items-center gap-2 h-10 px-5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-xl shadow-2xs cursor-pointer transition-colors"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 px-5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-xl shadow-2xs cursor-pointer transition-colors"
                         >
                             <Check class="w-4 h-4" aria-hidden="true" />
                             <span>{{ formWoPo.processing ? 'Menerbitkan PO...' : 'Terbitkan ke Daftar PO' }}</span>
@@ -2286,7 +2286,7 @@ function confirmDeletePo() {
                             type="button"
                             @click="submitManualPo"
                             :disabled="formManualPo.processing || !formManualPo.nama_menu"
-                            class="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-xl shadow-xs cursor-pointer transition-colors"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-xl shadow-xs cursor-pointer transition-colors"
                         >
                             <Check class="w-4 h-4" />
                             <span>{{ formManualPo.processing ? 'Menyimpan PO...' : 'Simpan & Terbitkan PO Manual' }}</span>
@@ -2321,18 +2321,18 @@ function confirmDeletePo() {
                     Dokumen PO ini beserta seluruh rincian item bahan belanjanya akan dihapus permanen dari sistem Daftar PO.
                 </div>
 
-                <div class="flex items-center justify-end gap-2 pt-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
                     <button
                         type="button"
                         @click="closeDeletePoModal"
-                        class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                     >
                         Batal
                     </button>
                     <button
                         type="button"
                         @click="confirmDeletePo"
-                        class="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition-colors cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition-colors cursor-pointer"
                     >
                         Ya, Hapus PO
                     </button>

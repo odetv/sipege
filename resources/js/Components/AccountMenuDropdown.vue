@@ -240,7 +240,7 @@ function logout() {
         >
             <div
                 v-show="isProfileMenuOpen"
-                class="absolute right-0 mt-2 w-72 sm:w-80 rounded-2xl bg-white border border-slate-200/90 shadow-lg z-[9992] p-3 space-y-2.5 origin-top-right"
+                class="absolute right-0 mt-2 w-[min(19rem,calc(100vw-1.5rem))] sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white border border-slate-200/90 shadow-lg z-[9992] p-3 space-y-2.5 origin-top-right"
             >
                 <!-- Info Akun -->
                 <div class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">

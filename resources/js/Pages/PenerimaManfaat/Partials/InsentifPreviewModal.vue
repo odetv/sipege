@@ -69,22 +69,22 @@ function formatRupiah(val) {
             <!-- Modal Body -->
             <div class="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
                 <!-- Summary Parameters Box -->
-                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div>
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div class="min-w-0">
                         <div class="text-[11px] font-bold text-slate-600">Rekening Debet</div>
-                        <div class="font-mono font-bold text-slate-800 mt-0.5">{{ rekDebet || '-' }}</div>
+                        <div class="font-mono font-bold text-slate-800 mt-0.5 truncate">{{ rekDebet || '-' }}</div>
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <div class="text-[11px] font-bold text-slate-600">Tgl Transaksi</div>
-                        <div class="font-semibold text-slate-800 mt-0.5">{{ tglTransaksi || '-' }}</div>
+                        <div class="font-semibold text-slate-800 mt-0.5 truncate">{{ tglTransaksi || '-' }}</div>
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <div class="text-[11px] font-bold text-slate-600">Total Transaksi</div>
                         <div class="font-bold text-slate-800 mt-0.5">{{ items.length }} Records</div>
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <div class="text-[11px] font-bold text-slate-600">Total Amount</div>
-                        <div class="font-extrabold text-emerald-700 mt-0.5">{{ formatRupiah(totalAmount) }}</div>
+                        <div class="font-extrabold text-emerald-700 mt-0.5 truncate">{{ formatRupiah(totalAmount) }}</div>
                     </div>
                 </div>
 
@@ -99,8 +99,8 @@ function formatRupiah(val) {
 
                 <!-- Table Preview -->
                 <div class="border border-slate-200 rounded-xl overflow-hidden">
-                    <div class="max-h-64 overflow-y-auto">
-                        <table class="w-full text-left border-collapse text-xs">
+                    <div class="max-h-64 overflow-y-auto overflow-x-auto">
+                        <table class="w-full min-w-[540px] text-left border-collapse text-xs">
                             <thead class="bg-slate-100 sticky top-0 border-b border-slate-200 text-xs font-bold text-slate-700">
                                 <tr>
                                     <th class="py-2 px-3 text-center w-8">No</th>

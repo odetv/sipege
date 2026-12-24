@@ -745,11 +745,11 @@ const totalSaldoBerjalan = computed(() => {
             <!-- Filter Arah & Jenis -->
             <div class="flex flex-wrap items-center gap-2">
                 <!-- Filter Arah (Semua, Masuk, Keluar) -->
-                <div class="inline-flex items-center h-10 rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs">
+                <div class="grid grid-cols-3 sm:inline-flex items-center min-h-[40px] rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs w-full sm:w-auto">
                     <button
                         type="button"
                         @click="arahFilter = 'semua'"
-                        class="h-full px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center"
+                        class="h-full px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer flex items-center justify-center whitespace-nowrap"
                         :class="[
                             arahFilter === 'semua'
                                 ? 'bg-white text-slate-900 shadow-2xs'
@@ -761,27 +761,27 @@ const totalSaldoBerjalan = computed(() => {
                     <button
                         type="button"
                         @click="arahFilter = 'masuk'"
-                        class="h-full px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 justify-center"
+                        class="h-full px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 justify-center whitespace-nowrap"
                         :class="[
                             arahFilter === 'masuk'
                                 ? 'bg-emerald-700 text-white shadow-2xs'
                                 : 'text-slate-600 hover:text-emerald-800'
                         ]"
                     >
-                        <ArrowDownLeft class="h-3 w-3" aria-hidden="true" />
+                        <ArrowDownLeft class="hidden sm:block h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>Uang Masuk</span>
                     </button>
                     <button
                         type="button"
                         @click="arahFilter = 'keluar'"
-                        class="h-full px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 justify-center"
+                        class="h-full px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 justify-center whitespace-nowrap"
                         :class="[
                             arahFilter === 'keluar'
                                 ? 'bg-rose-700 text-white shadow-2xs'
                                 : 'text-slate-600 hover:text-rose-800'
                         ]"
                     >
-                        <ArrowUpRight class="h-3 w-3" aria-hidden="true" />
+                        <ArrowUpRight class="hidden sm:block h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>Uang Keluar</span>
                     </button>
                 </div>
@@ -813,7 +813,7 @@ const totalSaldoBerjalan = computed(() => {
                 </button>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                 <div class="relative w-full sm:w-64">
                     <Search class="h-3.5 w-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                     <label class="sr-only" for="search-penyesuaian">Cari data penyesuaian</label>
@@ -829,7 +829,7 @@ const totalSaldoBerjalan = computed(() => {
                 <button
                     type="button"
                     @click="openTambahPenyesuaian"
-                    class="h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-2 cursor-pointer shadow-2xs transition-colors shrink-0"
+                    class="w-full sm:w-auto h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-2xs transition-colors shrink-0"
                 >
                     <Plus class="h-4 w-4" aria-hidden="true" />
                     <span>Tambah Penyesuaian</span>
@@ -1066,18 +1066,18 @@ const totalSaldoBerjalan = computed(() => {
                         ></textarea>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-200">
                         <button
                             type="button"
                             @click="showModalPenyesuaian = false"
-                            class="h-10 px-4 text-xs font-semibold rounded-xl text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                            class="w-full sm:w-auto h-10 px-4 text-xs font-semibold rounded-xl text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             :disabled="isSubmittingPenyesuaian"
-                            class="h-10 px-4 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+                            class="w-full sm:w-auto h-10 px-4 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
                         >
                             {{ isSubmittingPenyesuaian ? 'Menyimpan...' : (isEditing ? 'Perbarui Penyesuaian' : 'Simpan Penyesuaian') }}
                         </button>
@@ -1099,11 +1099,11 @@ const totalSaldoBerjalan = computed(() => {
                         ({{ itemToDelete?.jenis }} - {{ formatRupiah(itemToDelete?.jumlah) }})?
                     </p>
                 </div>
-                <div class="flex items-center justify-center gap-2 pt-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-center gap-2 pt-2">
                     <button
                         type="button"
                         @click="showDeleteModal = false"
-                        class="h-10 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"
+                        class="w-full sm:w-auto h-10 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"
                     >
                         Batal
                     </button>
@@ -1111,7 +1111,7 @@ const totalSaldoBerjalan = computed(() => {
                         type="button"
                         @click="executeDelete"
                         :disabled="isDeleting"
-                        class="h-10 px-4 text-xs font-semibold bg-rose-700 hover:bg-rose-800 text-white rounded-xl cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto h-10 px-4 text-xs font-semibold bg-rose-700 hover:bg-rose-800 text-white rounded-xl cursor-pointer disabled:opacity-50"
                     >
                         {{ isDeleting ? 'Menghapus...' : 'Ya, Hapus' }}
                     </button>

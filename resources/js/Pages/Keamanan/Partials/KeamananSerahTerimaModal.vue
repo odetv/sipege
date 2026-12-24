@@ -260,11 +260,11 @@ function submitEdit() {
                 </div>
 
                 <!-- Modal Footer -->
-                <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+                <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
                     <button
                         type="button"
                         @click="emit('close')"
-                        class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer transition-colors text-center"
                     >
                         Batal
                     </button>
@@ -273,7 +273,7 @@ function submitEdit() {
                         type="button"
                         @click="submitEdit"
                         :disabled="isSubmitting"
-                        class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition-colors shadow-2xs flex items-center gap-1.5 disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition-colors shadow-2xs flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                         <CheckCircle2 class="h-3.5 w-3.5" />
                         <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Perubahan' }}</span>

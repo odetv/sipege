@@ -829,12 +829,12 @@ async function confirmAjukanPembayaranInsentif() {
         <Modal :show="showAjukanModal" @close="showAjukanModal = false" max-width="md">
             <div class="p-5 sm:p-6 space-y-4 text-xs">
                 <!-- Header -->
-                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <div class="flex items-center gap-2.5">
-                        <div class="p-2.5 rounded-xl bg-amber-500/10 text-amber-600">
+                <div class="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 shrink-0">
                             <Send class="h-5 w-5" />
                         </div>
-                        <div>
+                        <div class="min-w-0">
                             <h3 class="text-sm font-bold text-slate-900">Konfirmasi Ajukan Pembayaran Insentif</h3>
                             <p class="text-[11px] text-slate-500">Pencatatan ke Menu Transaksi Keuangan</p>
                         </div>
@@ -843,7 +843,7 @@ async function confirmAjukanPembayaranInsentif() {
                         type="button"
                         aria-label="Tutup modal konfirmasi pengajuan"
                         @click="showAjukanModal = false"
-                        class="p-1.5 text-slate-600 hover:text-slate-800 rounded-lg hover:bg-slate-100 cursor-pointer"
+                        class="p-1.5 text-slate-600 hover:text-slate-800 rounded-lg hover:bg-slate-100 shrink-0 cursor-pointer"
                     >
                         <X class="h-4 w-4" />
                     </button>
@@ -862,35 +862,35 @@ async function confirmAjukanPembayaranInsentif() {
 
                 <!-- Rincian Parameter Pengajuan -->
                 <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2.5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-600 font-semibold">Periode Pembayaran:</span>
-                        <span class="font-bold text-slate-800">{{ labelSiklus || `${tanggalMulai} s/d ${tanggalSelesai}` }}</span>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-600 font-semibold shrink-0">Periode Pembayaran:</span>
+                        <span class="font-bold text-slate-800 text-right min-w-0 break-words">{{ labelSiklus || `${tanggalMulai} s/d ${tanggalSelesai}` }}</span>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-600 font-semibold">Titik Sasaran Terlayani:</span>
-                        <span class="font-bold text-slate-800">{{ selectedTitikCount }} Titik</span>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-600 font-semibold shrink-0">Titik Sasaran Terlayani:</span>
+                        <span class="font-bold text-slate-800 text-right">{{ selectedTitikCount }} Titik</span>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-600 font-semibold">Total Penerima Manfaat:</span>
-                        <span class="font-bold text-slate-800">{{ totalPenerimaJiwa.toLocaleString('id-ID') }} PM</span>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-600 font-semibold shrink-0">Total Penerima Manfaat:</span>
+                        <span class="font-bold text-slate-800 text-right">{{ totalPenerimaJiwa.toLocaleString('id-ID') }} PM</span>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-600 font-semibold">Metode Pembayaran:</span>
-                        <span class="font-bold text-slate-800">Tunai Langsung</span>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-600 font-semibold shrink-0">Metode Pembayaran:</span>
+                        <span class="font-bold text-slate-800 text-right">Tunai Langsung</span>
                     </div>
-                    <div class="flex items-baseline justify-between pt-2 border-t border-slate-200">
-                        <span class="text-slate-700 font-extrabold uppercase">Total Nominal Insentif:</span>
-                        <span class="text-base font-black text-amber-600">Rp {{ totalPayrollAmount.toLocaleString('id-ID') }}</span>
+                    <div class="flex items-baseline justify-between gap-2 pt-2 border-t border-slate-200">
+                        <span class="text-slate-700 font-extrabold uppercase shrink-0">Total Nominal Insentif:</span>
+                        <span class="text-base font-black text-amber-600 text-right">Rp {{ totalPayrollAmount.toLocaleString('id-ID') }}</span>
                     </div>
                 </div>
 
                 <!-- Action Buttons -->
-                <div class="pt-2 flex items-center justify-end gap-2">
+                <div class="pt-2 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
                     <button
                         type="button"
                         @click="showAjukanModal = false"
                         :disabled="isSubmittingTrx"
-                        class="px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
                     >
                         Batal
                     </button>
@@ -898,7 +898,7 @@ async function confirmAjukanPembayaranInsentif() {
                         type="button"
                         @click="confirmAjukanPembayaranInsentif"
                         :disabled="isSubmittingTrx"
-                        class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white cursor-pointer shadow-xs transition-colors disabled:opacity-50"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white cursor-pointer shadow-xs transition-colors disabled:opacity-50"
                     >
                         <RefreshCw v-if="isSubmittingTrx" class="h-3.5 w-3.5 animate-spin" />
                         <Send v-else class="h-3.5 w-3.5" />
@@ -947,7 +947,7 @@ async function confirmAjukanPembayaranInsentif() {
                     </p>
                 </div>
 
-                <div class="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
+                <div class="pt-2 flex flex-col-reverse sm:flex-row items-center justify-center gap-2">
                     <button
                         type="button"
                         @click="showResultModal = false"

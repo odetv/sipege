@@ -772,16 +772,16 @@ async function copyKtpToDomisili() {
         >
             <div>
                 <CardHeader className="border-b border-slate-100 pb-4">
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-4 min-w-0">
                             <div
                                 class="h-16 w-16 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xl font-extrabold shadow-md shrink-0"
                             >
                                 {{ userInitials }}
                             </div>
-                            <div>
+                            <div class="min-w-0">
                                 <CardTitle
-                                    className="text-lg font-bold text-slate-900"
+                                    className="text-base sm:text-lg font-bold text-slate-900 break-words leading-snug"
                                     >{{ fullName }}</CardTitle
                                 >
                                 <CardDescription class="text-xs mt-0.5">
@@ -795,14 +795,14 @@ async function copyKtpToDomisili() {
                             </div>
                         </div>
 
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <Button
                                 v-if="!isEditingProfile"
                                 type="button"
                                 variant="outline"
                                 size="sm"
                                 @click="startEditProfile"
-                                className="flex items-center gap-1.5 font-medium border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                className="w-full sm:w-auto flex items-center justify-center gap-1.5 font-medium border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer"
                             >
                                 <Edit3 class="h-3.5 w-3.5 text-primary" />
                                 <span>Edit Data Pengguna</span>
@@ -1791,9 +1791,9 @@ async function copyKtpToDomisili() {
                         <div
                             class="pt-4 border-t border-slate-200/80 space-y-4"
                         >
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center gap-2">
-                                    <MapPin class="h-4 w-4 text-primary" />
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <MapPin class="h-4 w-4 text-primary shrink-0" />
                                     <h4
                                         class="text-xs font-bold text-slate-800 uppercase tracking-wider"
                                     >
@@ -1804,7 +1804,7 @@ async function copyKtpToDomisili() {
                                     type="button"
                                     @click="copyKtpToDomisili"
                                     :disabled="!selectedKtpProvId"
-                                    class="text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                                    class="text-xs font-semibold text-primary hover:underline flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-40"
                                 >
                                     <Copy class="h-3 w-3" />
                                     <span>Sama dengan KTP</span>
@@ -2137,14 +2137,14 @@ async function copyKtpToDomisili() {
                             </div>
                         </div>
 
-                        <div class="pt-4 border-t border-slate-200 flex items-center justify-end gap-2">
+                        <div class="pt-4 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
                                 @click="cancelEditProfile"
                                 :disabled="formProfile.processing"
-                                className="flex items-center gap-1.5 text-slate-600 cursor-pointer"
+                                className="w-full sm:w-auto flex items-center justify-center gap-1.5 text-slate-600 cursor-pointer"
                             >
                                 <X class="h-3.5 w-3.5" />
                                 <span>Batal</span>
@@ -2154,7 +2154,7 @@ async function copyKtpToDomisili() {
                                 size="sm"
                                 @click="submitEditProfile"
                                 :disabled="formProfile.processing"
-                                className="flex items-center gap-1.5 bg-primary text-white cursor-pointer"
+                                className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-primary text-white cursor-pointer"
                             >
                                 <Loader2
                                     v-if="formProfile.processing"

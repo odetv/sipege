@@ -452,32 +452,32 @@ function updateMyDisposisiStatus(d, nextStatus) {
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 shrink-0 w-full sm:w-auto">
                     <button
                         type="button"
                         @click="downloadAgenda"
-                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                        <FileDown class="w-4 h-4 text-rose-600" />
-                        Buku Agenda PDF
+                        <FileDown class="w-4 h-4 text-rose-600 shrink-0" />
+                        <span>Buku Agenda PDF</span>
                     </button>
                     <button
                         v-if="canManage"
                         type="button"
                         @click="openCreate('masuk')"
-                        class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors cursor-pointer"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                        <Inbox class="w-4 h-4" />
-                        Catat Surat Masuk
+                        <Inbox class="w-4 h-4 shrink-0" />
+                        <span>Catat Surat Masuk</span>
                     </button>
                     <button
                         v-if="canManage"
                         type="button"
                         @click="openCreate('keluar')"
-                        class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary/90 shadow-xs transition-colors cursor-pointer"
+                        class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary/90 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                     >
-                        <MailPlus class="w-4 h-4" />
-                        Buat Surat Keluar
+                        <MailPlus class="w-4 h-4 shrink-0" />
+                        <span>Buat Surat Keluar</span>
                     </button>
                 </div>
             </div>
@@ -860,11 +860,11 @@ function updateMyDisposisiStatus(d, nextStatus) {
                         v-if="periodeList.length > 0"
                         class="flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
                             <span class="text-slate-500 font-medium">Filter Periode Operasional:</span>
                             <select
                                 v-model="filterPeriodeId"
-                                class="rounded-lg border-slate-300 text-xs py-1"
+                                class="w-full sm:w-auto rounded-lg border-slate-300 text-xs py-1.5 sm:py-1"
                             >
                                 <option value="semua">Semua Periode</option>
                                 <option v-for="p in periodeList" :key="p.id" :value="p.id">
@@ -1231,11 +1231,11 @@ function updateMyDisposisiStatus(d, nextStatus) {
                         </p>
                     </div>
                 </div>
-                <div class="flex items-center justify-end gap-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
                     <button
                         type="button"
                         @click="deleteTarget = null"
-                        class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                         Batal
                     </button>
@@ -1243,7 +1243,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                         type="button"
                         @click="executeDelete"
                         :disabled="deletingSurat"
-                        class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
                     >
                         {{ deletingSurat ? "Menghapus..." : "Ya, Hapus Surat" }}
                     </button>
@@ -1311,11 +1311,11 @@ function updateMyDisposisiStatus(d, nextStatus) {
                     </label>
                 </div>
 
-                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
                     <button
                         type="button"
                         @click="showKlasModal = false"
-                        class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
                     >
                         Batal
                     </button>
@@ -1323,7 +1323,7 @@ function updateMyDisposisiStatus(d, nextStatus) {
                         type="button"
                         @click="saveKlasifikasi"
                         :disabled="savingKlas"
-                        class="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
                     >
                         {{ savingKlas ? "Menyimpan..." : "Simpan" }}
                     </button>

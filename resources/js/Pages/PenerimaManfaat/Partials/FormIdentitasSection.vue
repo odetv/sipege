@@ -306,7 +306,7 @@ function handleKategoriChange() {
                 <!-- Khusus Kategori Posyandu: Jumlah Kader Posyandu -->
                 <div
                     v-if="form.kategori === 'Posyandu'"
-                    class="sm:col-span-2 p-4 rounded-xl bg-blue-50/80 border border-blue-200"
+                    class="md:col-span-2 p-4 rounded-xl bg-blue-50/80 border border-blue-200"
                 >
                     <div
                         class="flex flex-col sm:flex-row sm:items-center justify-between gap-3"

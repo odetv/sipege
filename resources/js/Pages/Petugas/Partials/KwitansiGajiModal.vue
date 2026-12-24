@@ -747,7 +747,7 @@ async function downloadPdfKwitansi() {
                     <div
                         v-for="(row, idx) in displayedReceipts"
                         :key="row.petugas.id"
-                        class="bg-white p-6 sm:p-10 rounded-2xl shadow-md border border-slate-200/90 text-slate-900 font-serif relative"
+                        class="bg-white p-4 sm:p-10 rounded-2xl shadow-md border border-slate-200/90 text-slate-900 font-serif relative overflow-x-auto"
                     >
                         <!-- Badge Halaman Preview -->
                         <div class="absolute top-3 right-4 text-[10px] font-sans font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">

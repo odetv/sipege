@@ -1652,10 +1652,10 @@ function submit() {
                         <!-- Sub: Alamat Domisili & Peta -->
                         <div class="space-y-4 pt-2">
                             <div
-                                class="flex items-center justify-between bg-slate-50 px-3 py-1.5 rounded-md border border-slate-100"
+                                class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3 py-1.5 rounded-md border border-slate-100"
                             >
                                 <h3
-                                    class="text-sm font-bold text-slate-800 uppercase tracking-wider text-[11px]"
+                                    class="text-sm font-bold text-slate-800 uppercase tracking-wider text-[11px] min-w-0"
                                 >
                                     C. Alamat Domisili & Titik Peta
                                 </h3>
@@ -1663,7 +1663,7 @@ function submit() {
                                     type="button"
                                     @click="copyKtpToDomisili"
                                     :disabled="!selectedKtpProvId"
-                                    class="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                                    class="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-40"
                                 >
                                     <Copy class="h-3 w-3" />
                                     <span>Sama dengan KTP</span>
@@ -2740,20 +2740,20 @@ function submit() {
                                     className="p-4 space-y-2 text-xs text-slate-700"
                                 >
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500">NIK:</span>
-                                        <span class="font-mono font-semibold">{{
+                                        <span class="text-slate-500 shrink-0">NIK:</span>
+                                        <span class="font-mono font-semibold text-right min-w-0 break-all">{{
                                             form.nik
                                         }}</span>
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Nama:</span
                                         >
-                                        <span class="font-semibold">{{
+                                        <span class="font-semibold text-right min-w-0 break-words">{{
                                             formatNamaLengkap(
                                                 form.nama,
                                                 form.gelar_depan,
@@ -2762,12 +2762,12 @@ function submit() {
                                         }}</span>
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >TTL / JK:</span
                                         >
-                                        <span
+                                        <span class="text-right min-w-0 break-words"
                                             >{{
                                                 form.tempat_lahir
                                                     ? `${form.tempat_lahir}, `
@@ -2781,34 +2781,34 @@ function submit() {
                                         >
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Agama / Status:</span
                                         >
-                                        <span
+                                        <span class="text-right min-w-0 break-words"
                                             >{{ form.agama }} /
                                             {{ form.status_kawin }}</span
                                         >
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Pendidikan:</span
                                         >
-                                        <span
+                                        <span class="text-right min-w-0 break-words"
                                             >{{ form.jenjang_pendidikan }} -
                                             {{ form.bidang_pendidikan }}</span
                                         >
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Alamat KTP:</span
                                         >
-                                        <span class="text-right max-w-[65%]"
+                                        <span class="text-right min-w-0 break-words max-w-[65%]"
                                             >{{
                                                 form.alamat_lengkap_ktp
                                                     ? `${form.alamat_lengkap_ktp}, `
@@ -2827,12 +2827,12 @@ function submit() {
                                         >
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Alamat Domisili:</span
                                         >
-                                        <span class="text-right max-w-[65%]"
+                                        <span class="text-right min-w-0 break-words max-w-[65%]"
                                             >{{
                                                 form.alamat_lengkap_domisili
                                                     ? `${form.alamat_lengkap_domisili}, `
@@ -2851,11 +2851,11 @@ function submit() {
                                             }}</span
                                         >
                                     </div>
-                                    <div class="flex justify-between py-1">
-                                        <span class="text-slate-500"
+                                    <div class="flex justify-between gap-2 py-1">
+                                        <span class="text-slate-500 shrink-0"
                                             >Kontak:</span
                                         >
-                                        <span
+                                        <span class="text-right min-w-0 break-all"
                                             >+{{ form.telepon }} &bull;
                                             {{ form.email }}</span
                                         >
@@ -2890,75 +2890,75 @@ function submit() {
                                     className="p-4 space-y-2 text-xs text-slate-700"
                                 >
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >ID SPPG:</span
                                         >
                                         <span
-                                            class="font-mono font-bold text-primary"
+                                            class="font-mono font-bold text-primary text-right min-w-0 break-all"
                                             >{{ form.id_sppg }}</span
                                         >
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Kode SPPG:</span
                                         >
-                                        <span class="font-mono font-semibold">{{
+                                        <span class="font-mono font-semibold text-right min-w-0 break-all">{{
                                             form.kode_sppg
                                         }}</span>
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Nama Unit:</span
                                         >
-                                        <span class="font-semibold">{{
+                                        <span class="font-semibold text-right min-w-0 break-words">{{
                                             form.unit_nama
                                         }}</span>
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Email Resmi SPPG:</span
                                         >
-                                        <span class="font-semibold">{{
+                                        <span class="font-semibold text-right min-w-0 break-all">{{
                                             form.unit_email
                                         }}</span>
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Nama Yayasan:</span
                                         >
-                                        <span class="font-semibold">{{
+                                        <span class="font-semibold text-right min-w-0 break-words">{{
                                             form.nama_yayasan
                                         }}</span>
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Status:</span
                                         >
                                         <Badge
                                             variant="outline"
-                                            className="font-medium text-[11px]"
+                                            className="font-medium text-[11px] shrink-0"
                                             >{{ form.status }}</Badge
                                         >
                                     </div>
                                     <div
-                                        class="flex justify-between py-1 border-b border-slate-100"
+                                        class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
-                                        <span class="text-slate-500"
+                                        <span class="text-slate-500 shrink-0"
                                             >Wilayah:</span
                                         >
-                                        <span
+                                        <span class="text-right min-w-0 break-words"
                                             >{{ form.unit_desa_kelurahan }},
                                             {{ form.unit_kecamatan }},
                                             {{ form.unit_kabupaten }},
@@ -2967,11 +2967,11 @@ function submit() {
                                             }})</span
                                         >
                                     </div>
-                                    <div class="flex justify-between py-1">
-                                        <span class="text-slate-500"
+                                    <div class="flex justify-between gap-2 py-1">
+                                        <span class="text-slate-500 shrink-0"
                                             >Koordinat:</span
                                         >
-                                        <span class="font-mono text-[11px]"
+                                        <span class="font-mono text-[11px] text-right min-w-0 break-all"
                                             >{{ form.unit_latitude }},
                                             {{ form.unit_longitude }}</span
                                         >

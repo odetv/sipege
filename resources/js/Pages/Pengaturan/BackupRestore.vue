@@ -1411,18 +1411,18 @@ function hasSchemaAdaptations(obj) {
 
             <!-- ─── PANEL KONTEN TERPADU (TAB + FILTER + TABEL / PENJADWALAN) ─── -->
             <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                <div class="flex items-center gap-1 px-4 sm:px-5 border-b border-slate-200 bg-slate-50/70">
+                <div class="flex items-center gap-1 px-4 sm:px-5 border-b border-slate-200 bg-slate-50/70 overflow-x-auto">
                     <button
                         type="button"
                         @click="activeTab = 'riwayat'"
                         :class="[
-                            'inline-flex items-center gap-2 px-3 py-3 text-xs font-bold border-b-2 -mb-px transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
+                            'inline-flex items-center gap-2 px-3 py-3 text-xs font-bold border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600',
                             activeTab === 'riwayat'
                                 ? 'border-blue-600 text-blue-700'
                                 : 'border-transparent text-slate-600 hover:text-slate-900',
                         ]"
                     >
-                        <Archive class="h-4 w-4" />
+                        <Archive class="h-4 w-4 shrink-0" />
                         <span>Riwayat ({{ backupHistory.length }})</span>
                     </button>
 
@@ -1430,13 +1430,13 @@ function hasSchemaAdaptations(obj) {
                         type="button"
                         @click="activeTab = 'penjadwalan'"
                         :class="[
-                            'inline-flex items-center gap-2 px-3 py-3 text-xs font-bold border-b-2 -mb-px transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
+                            'inline-flex items-center gap-2 px-3 py-3 text-xs font-bold border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-600',
                             activeTab === 'penjadwalan'
                                 ? 'border-blue-600 text-blue-700'
                                 : 'border-transparent text-slate-600 hover:text-slate-900',
                         ]"
                     >
-                        <Settings2 class="h-4 w-4" />
+                        <Settings2 class="h-4 w-4 shrink-0" />
                         <span>Penjadwalan</span>
                     </button>
                 </div>
@@ -1447,12 +1447,12 @@ function hasSchemaAdaptations(obj) {
                 <div v-if="activeTab === 'riwayat'">
                     <div class="px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
                         <!-- Segmented Filter Aktivitas -->
-                        <div class="inline-flex items-center rounded-lg bg-slate-100 p-1 w-fit">
+                        <div class="grid grid-cols-3 sm:inline-flex items-center rounded-lg bg-slate-100 p-1 w-full sm:w-fit">
                             <button
                                 type="button"
                                 @click="filterAktivitas = 'semua'"
                                 :class="[
-                                    'px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
+                                    'px-1.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap text-center focus-visible:outline-2 focus-visible:outline-blue-600',
                                     filterAktivitas === 'semua'
                                         ? 'bg-white text-slate-900 shadow-2xs'
                                         : 'text-slate-600 hover:text-slate-900',
@@ -1464,7 +1464,7 @@ function hasSchemaAdaptations(obj) {
                                 type="button"
                                 @click="filterAktivitas = 'cadangan'"
                                 :class="[
-                                    'px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
+                                    'px-1.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap text-center focus-visible:outline-2 focus-visible:outline-blue-600',
                                     filterAktivitas === 'cadangan'
                                         ? 'bg-white text-blue-700 shadow-2xs'
                                         : 'text-slate-600 hover:text-slate-900',
@@ -1476,7 +1476,7 @@ function hasSchemaAdaptations(obj) {
                                 type="button"
                                 @click="filterAktivitas = 'pemulihan'"
                                 :class="[
-                                    'px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600',
+                                    'px-1.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap text-center focus-visible:outline-2 focus-visible:outline-blue-600',
                                     filterAktivitas === 'pemulihan'
                                         ? 'bg-white text-amber-800 shadow-2xs'
                                         : 'text-slate-600 hover:text-slate-900',
@@ -2002,11 +2002,11 @@ function hasSchemaAdaptations(obj) {
                             </div>
                         </div>
 
-                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2.5 shrink-0 text-xs">
+                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0 text-xs">
                             <button
                                 type="button"
                                 @click="closeCreateBackupModal"
-                                class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
                             >
                                 Batal
                             </button>
@@ -2014,7 +2014,7 @@ function hasSchemaAdaptations(obj) {
                                 type="button"
                                 :disabled="isBusy || (isSuperAdmin && (allUnitsSppg?.length ?? 0) > 0 && selectedBackupUnitIds.length === 0)"
                                 @click="createBackupNow"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 <Loader2 v-if="isBusy" class="h-4 w-4 animate-spin" />
                                 <DatabaseBackup v-else class="h-4 w-4" />
@@ -2292,23 +2292,23 @@ function hasSchemaAdaptations(obj) {
                             </div>
                         </div>
 
-                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2.5 shrink-0 text-xs">
+                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 shrink-0 text-xs">
                             <button
                                 type="button"
                                 :disabled="isBusy || !externalRestoreFile"
                                 @click="executeExternalRestore('dry_run')"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <Loader2 v-if="busyAction === 'upload_dry_run'" class="h-4 w-4 animate-spin" />
                                 <FileCheck v-else class="h-4 w-4" />
                                 <span>{{ busyAction === 'upload_dry_run' ? (uploadProgress.phase === 'validating' ? 'Memvalidasi...' : `Mengunggah ${uploadProgress.percent}%`) : (dryRunResult?.validation_token ? 'Validasi Ulang' : '1. Validasi Berkas') }}</span>
                             </button>
 
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                                 <button
                                     type="button"
                                     @click="closeUploadRestoreModal"
-                                    class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                                    class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
                                 >
                                     Batal
                                 </button>
@@ -2316,7 +2316,7 @@ function hasSchemaAdaptations(obj) {
                                     type="button"
                                     :disabled="isBusy || !externalRestoreFile || !dryRunResult?.validation_token || externalRestoreConfirmInput.trim().toUpperCase() !== 'PULIHKAN' || (isSuperAdmin && externalRestoreUnits.length > 0 && selectedExternalRestoreUnitIds.length === 0)"
                                     @click="executeExternalRestore('direct')"
-                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                    class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     <Loader2 v-if="busyAction === 'upload_direct'" class="h-4 w-4 animate-spin" />
                                     <RotateCcw v-else class="h-4 w-4" />
@@ -2581,21 +2581,21 @@ function hasSchemaAdaptations(obj) {
                             </template>
                         </div>
 
-                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2 shrink-0 text-xs">
+                        <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 shrink-0 text-xs">
                             <a
                                 v-if="selectedPreviewItem?.download_url"
                                 :href="selectedPreviewItem.download_url"
                                 :download="selectedPreviewItem.filename"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold"
                             >
                                 <Download class="h-3.5 w-3.5" />
                                 <span>Unduh Arsip</span>
                             </a>
-                            <div class="flex items-center gap-2 ml-auto">
+                            <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto sm:ml-auto">
                                 <button
                                     type="button"
                                     @click="closePreviewModal"
-                                    class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+                                    class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
                                 >
                                     Tutup
                                 </button>
@@ -2603,7 +2603,7 @@ function hasSchemaAdaptations(obj) {
                                     v-if="canRestore"
                                     type="button"
                                     @click="openRestoreFromPreview"
-                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+                                    class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
                                 >
                                     <RotateCcw class="h-3.5 w-3.5" />
                                     <span>Pulihkan dari Arsip Ini</span>
@@ -2702,7 +2702,7 @@ function hasSchemaAdaptations(obj) {
                             <button
                                 type="button"
                                 @click="closeRestoreLogDetail"
-                                class="px-4 py-2 rounded-lg bg-slate-900 text-white font-bold cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 rounded-lg bg-slate-900 text-white font-bold cursor-pointer"
                             >
                                 Tutup
                             </button>
@@ -2918,11 +2918,11 @@ function hasSchemaAdaptations(obj) {
                                 <span>{{ busyAction === 'history_dry_run' ? 'Memvalidasi...' : (modalInspectResult?.validation_token ? 'Validasi Ulang' : '1. Uji Validasi (Dry Run)') }}</span>
                             </button>
 
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                                 <button
                                     type="button"
                                     @click="closeRestoreModal"
-                                    class="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                                    class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
                                 >
                                     Batal
                                 </button>
@@ -2930,7 +2930,7 @@ function hasSchemaAdaptations(obj) {
                                     type="button"
                                     :disabled="isBusy || !modalInspectResult?.validation_token || restoreConfirmationInput.trim().toUpperCase() !== 'PULIHKAN' || (isSuperAdmin && historyRestoreUnits.length > 0 && selectedHistoryRestoreUnitIds.length === 0)"
                                     @click="executeRestoreFromHistory('direct')"
-                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                    class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                 >
                                     <Loader2 v-if="busyAction === 'history_direct'" class="h-3.5 w-3.5 animate-spin" />
                                     <RotateCcw v-else class="h-3.5 w-3.5" />
@@ -3151,11 +3151,11 @@ function hasSchemaAdaptations(obj) {
                             </p>
                         </div>
 
-                        <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                        <div class="pt-2 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
                             <button
                                 type="button"
                                 @click="closeDeleteConfirmModal"
-                                class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
                             >
                                 Batal
                             </button>
@@ -3163,7 +3163,7 @@ function hasSchemaAdaptations(obj) {
                                 type="button"
                                 :disabled="isBusy"
                                 @click="confirmDeleteBackup"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 <Loader2 v-if="isBusy" class="h-3.5 w-3.5 animate-spin" />
                                 <Trash2 v-else class="h-3.5 w-3.5" />

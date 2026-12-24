@@ -1492,7 +1492,7 @@ const filteredDailyLogs = computed(() => {
                 @change="onDateFilterChange"
             >
                 <template #right>
-                    <div class="flex items-center gap-1.5 sm:gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <button
                             type="button"
                             @click="setSemuaHadirPenuh"
@@ -1501,7 +1501,7 @@ const filteredDailyLogs = computed(() => {
                         >
                             <CheckCircle2 class="h-3.5 w-3.5 text-emerald-600" />
                             <span class="hidden sm:inline">Set Semua Hadir</span>
-                            <span class="sm:hidden">Semua H</span>
+                            <span class="sm:hidden">Semua Hadir</span>
                         </button>
                         <button
                             type="button"
@@ -1644,43 +1644,43 @@ const filteredDailyLogs = computed(() => {
 
             <!-- ─── Segmented Tab Switcher: Matriks Kalender vs Log Rincian Harian ──── -->
             <div class="flex items-center justify-between gap-3 flex-wrap">
-                <div class="inline-flex p-1 rounded-xl bg-slate-200/80 border border-slate-300/80 text-xs font-semibold shadow-inner">
+                <div class="w-full sm:w-auto grid grid-cols-2 sm:inline-flex p-1 rounded-xl bg-slate-200/80 border border-slate-300/80 text-xs font-semibold shadow-inner">
                     <button
                         type="button"
                         @click="activeViewTab = 'matriks'"
                         :class="[
-                            'flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all cursor-pointer',
+                            'flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg transition-all cursor-pointer min-w-0',
                             activeViewTab === 'matriks'
                                 ? 'bg-white text-emerald-800 font-bold shadow-xs ring-1 ring-slate-200'
                                 : 'text-slate-600 hover:text-slate-900',
                         ]"
                     >
-                        <CalendarCheck class="h-4 w-4 text-emerald-600" />
-                        <span>Matriks Presensi (Kalender)</span>
+                        <CalendarCheck class="h-4 w-4 text-emerald-600 shrink-0" />
+                        <span class="truncate">Matriks (Kalender)</span>
                     </button>
                     <button
                         type="button"
                         @click="activeViewTab = 'harian'"
                         :class="[
-                            'flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all cursor-pointer',
+                            'flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer min-w-0',
                             activeViewTab === 'harian'
                                 ? 'bg-white text-emerald-800 font-bold shadow-xs ring-1 ring-slate-200'
                                 : 'text-slate-600 hover:text-slate-900',
                         ]"
                     >
-                        <Clock class="h-4 w-4 text-emerald-600" />
-                        <span>Log Rincian Harian (Tabel Lengkap)</span>
-                        <span class="px-1.5 py-0.2 rounded-full text-[9px] bg-emerald-100 text-emerald-800 font-mono">
-                            {{ filteredDailyLogs.length }} Baris
+                        <Clock class="h-4 w-4 text-emerald-600 shrink-0" />
+                        <span class="truncate">Log Harian</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[9px] bg-emerald-100 text-emerald-800 font-mono shrink-0 hidden xs:inline">
+                            {{ filteredDailyLogs.length }}
                         </span>
                     </button>
                 </div>
 
-                <div v-if="activeViewTab === 'harian'" class="flex items-center gap-2">
-                    <span class="text-xs font-semibold text-slate-600">Filter Tanggal:</span>
+                <div v-if="activeViewTab === 'harian'" class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    <span class="text-xs font-semibold text-slate-600 shrink-0">Filter Tanggal:</span>
                     <select
                         v-model="selectedLogDateFilter"
-                        class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 shadow-2xs"
+                        class="w-full sm:w-auto min-w-0 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 shadow-2xs"
                     >
                         <option value="all">Semua Tanggal ({{ dateColumns.length }} Hari)</option>
                         <option v-for="dt in dateColumns" :key="dt.dateStr" :value="dt.dateStr">
@@ -2601,7 +2601,7 @@ const filteredDailyLogs = computed(() => {
                     class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/80 flex items-center justify-center p-4"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
+                    <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto flex flex-col max-h-[92dvh]">
                         <div class="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between">
                             <div class="flex items-center gap-2.5">
                                 <CalendarCheck class="h-5 w-5 text-emerald-200" />
@@ -2718,7 +2718,7 @@ const filteredDailyLogs = computed(() => {
 
                             <!-- Tabel Rincian Riwayat Harian di Modal Slip -->
                             <div class="p-3.5 rounded-xl border border-slate-200 space-y-2">
-                                <div class="flex items-center justify-between">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
                                     <p class="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                                         <Clock class="h-3.5 w-3.5 text-emerald-600" />
                                         <span>Rincian Log Harian ({{ dateColumns.length }} Hari Kerja)</span>
@@ -2803,11 +2803,11 @@ const filteredDailyLogs = computed(() => {
                             </div>
                         </div>
 
-                        <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+                        <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
                             <button
                                 type="button"
                                 @click="downloadSlipSinglePetugas(detailPetugas)"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
                                 title="Download Slip Gaji resmi dalam format PDF"
                             >
                                 <FileText class="h-3.5 w-3.5" />
@@ -2816,7 +2816,7 @@ const filteredDailyLogs = computed(() => {
                             <button
                                 type="button"
                                 @click="closeDetailModal"
-                                class="px-4 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                             >
                                 Tutup
                             </button>
@@ -2904,7 +2904,7 @@ const filteredDailyLogs = computed(() => {
 
                             <!-- Nominal Input -->
                             <div>
-                                <div class="flex items-center justify-between mb-1.5">
+                                <div class="flex flex-wrap items-center justify-between gap-1 mb-1.5">
                                     <label class="block text-xs font-bold text-slate-700">
                                         Nominal Gaji Harian BGN <span class="text-rose-500">*</span>
                                     </label>
@@ -2957,12 +2957,12 @@ const filteredDailyLogs = computed(() => {
                         </div>
 
                         <!-- Footer Actions -->
-                        <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                        <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
                             <button
                                 type="button"
                                 @click="closeEditGajiModal"
                                 :disabled="isSubmittingGaji"
-                                class="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                             >
                                 Batal
                             </button>
@@ -2970,7 +2970,7 @@ const filteredDailyLogs = computed(() => {
                                 type="button"
                                 @click="submitEditGajiHarian"
                                 :disabled="isSubmittingGaji"
-                                class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                class="w-full sm:w-auto px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                             >
                                 <RefreshCw v-if="isSubmittingGaji" class="w-3.5 h-3.5 animate-spin" />
                                 <Check v-else class="w-3.5 h-3.5" />

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureModuleAccess;
 use App\Models\User;
 use App\Models\UnitSppg;
 use Illuminate\Http\RedirectResponse;
@@ -23,8 +24,7 @@ class OnboardingController extends Controller
 
         // Superadmin platform tidak pernah memiliki/mengelola Unit SPPG pribadi
         if ($user->isSuperAdmin()) {
-            return redirect()->route('dashboard')
-                ->with('info', 'Akun Superadmin Platform tidak memiliki Unit SPPG pribadi.');
+            return EnsureModuleAccess::rejectSuperadminOperationalAccess($request, 'onboarding', 'view');
         }
 
         if ($user->isGuest()) {

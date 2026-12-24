@@ -842,41 +842,41 @@ async function handleDownloadExcel() {
                         </CardDescription>
                     </div>
 
-                    <div class="flex items-center gap-2.5 flex-wrap">
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto">
                         <!-- Mode Switcher: Periode vs Bulanan -->
-                        <div class="inline-flex rounded-xl bg-slate-100/90 p-1 border border-slate-200/80 shadow-2xs">
+                        <div class="grid grid-cols-2 sm:inline-flex rounded-xl bg-slate-100/90 p-1 border border-slate-200/80 shadow-2xs w-full sm:w-auto">
                             <button
                                 type="button"
                                 @click="viewMode = 'periode'"
                                 :class="[
-                                    'px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer',
+                                    'px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
                                     viewMode === 'periode'
                                         ? 'bg-white text-primary shadow-xs'
                                         : 'text-slate-600 hover:text-slate-900'
                                 ]"
                             >
-                                <CalendarRange class="h-3.5 w-3.5" />
+                                <CalendarRange class="h-3.5 w-3.5 shrink-0" />
                                 <span>Tampilan Periode</span>
                             </button>
                             <button
                                 type="button"
                                 @click="viewMode = 'bulanan'"
                                 :class="[
-                                    'px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer',
+                                    'px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
                                     viewMode === 'bulanan'
                                         ? 'bg-white text-primary shadow-xs'
                                         : 'text-slate-600 hover:text-slate-900'
                                 ]"
                             >
-                                <CalendarDays class="h-3.5 w-3.5" />
+                                <CalendarDays class="h-3.5 w-3.5 shrink-0" />
                                 <span>Tampilan Bulanan</span>
                             </button>
                         </div>
 
                         <!-- Summary Badges -->
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <span
-                                class="px-3 py-1.5 text-xs font-bold rounded-xl bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs flex items-center gap-1.5"
+                                class="w-full sm:w-auto justify-center px-3 py-1.5 text-xs font-bold rounded-xl bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs flex items-center gap-1.5"
                             >
                                 <Utensils class="h-3.5 w-3.5 text-blue-600" />
                                 <span>{{ displayedStats.totalMenus }} Menu Terjadwal</span>
@@ -896,7 +896,7 @@ async function handleDownloadExcel() {
                         <button
                             type="button"
                             @click="openDownloadModal"
-                            class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                            class="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
                             title="Download Jadwal Siklus Menu Format Excel"
                         >
                             <FileSpreadsheet class="h-4 w-4" />
@@ -1098,8 +1098,9 @@ async function handleDownloadExcel() {
 
                 <!-- Grid Kalender (7 Kolom: Senin - Minggu) -->
                 <div
-                    class="border border-slate-200 rounded-2xl overflow-hidden shadow-2xs bg-slate-100/60"
+                    class="border border-slate-200 rounded-2xl overflow-x-auto shadow-2xs bg-slate-100/60"
                 >
+                    <div class="min-w-[960px]">
                     <!-- Header Hari -->
                     <div
                         class="grid grid-cols-7 bg-slate-100 border-b border-slate-200 text-center text-xs font-bold text-slate-700 select-none"
@@ -1298,6 +1299,7 @@ async function handleDownloadExcel() {
                             </div>
                             <div v-else class="h-1"></div>
                         </button>
+                    </div>
                     </div>
                 </div>
             </CardContent>
@@ -1611,20 +1613,20 @@ async function handleDownloadExcel() {
 
                 <!-- Modal Footer -->
                 <div
-                    class="p-4 sm:p-5 border-t border-slate-100 flex items-center justify-between gap-3 bg-slate-50/80"
+                    class="p-4 sm:p-5 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50/80"
                 >
                     <Button
                         type="button"
                         variant="outline"
                         @click="selectedKalenderItem = null"
-                        className="bg-white border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-bold px-4 h-9 cursor-pointer rounded-xl"
+                        className="w-full sm:w-auto bg-white border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-bold px-4 h-9 cursor-pointer rounded-xl"
                     >
                         Tutup
                     </Button>
                     <Button
                         type="button"
                         @click="handleOpenMenuInRancang(selectedKalenderItem)"
-                        className="bg-primary hover:bg-primary/90 text-white text-xs font-bold px-4 h-9 cursor-pointer shadow-xs rounded-xl flex items-center gap-1.5"
+                        className="w-full sm:w-auto bg-primary hover:bg-primary/90 text-white text-xs font-bold px-4 h-9 cursor-pointer shadow-xs rounded-xl flex items-center justify-center gap-1.5"
                     >
                         <ExternalLink class="h-3.5 w-3.5" />
                         <span>Buka di Formulasi Menu</span>
@@ -1842,7 +1844,7 @@ async function handleDownloadExcel() {
                         </div>
 
                         <!-- Kota & Tanggal Cetak -->
-                        <div class="grid grid-cols-2 gap-2.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
                                 <label
                                     class="text-[11px] font-semibold text-slate-600 block mb-1"

@@ -724,21 +724,21 @@ function submitForm() {
                     <span>Kembali ke Daftar Kelompok</span>
                 </Link>
 
-                <div class="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
                     <button
                         type="button"
                         @click="form.reset()"
                         :disabled="form.processing"
-                        class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-10 sm:h-11 px-3 sm:px-5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-colors cursor-pointer"
+                        class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[44px] py-2 px-3 sm:px-5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-colors cursor-pointer"
                     >
-                        <RotateCcw class="h-3.5 w-3.5" />
+                        <RotateCcw class="h-3.5 w-3.5 shrink-0" />
                         <span>Reset Form</span>
                     </button>
                     <button
                         type="button"
                         @click="submitForm"
                         :disabled="form.processing"
-                        class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 h-10 sm:h-11 px-4 sm:px-6 text-xs font-bold rounded-lg bg-primary hover:bg-primary/90 text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                        class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 min-h-[40px] sm:min-h-[44px] py-2 px-4 sm:px-6 text-xs font-bold rounded-lg bg-primary hover:bg-primary/90 text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
                     >
                         <Save class="h-4 w-4" />
                         <span>{{

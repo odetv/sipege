@@ -479,12 +479,12 @@ function printReceipt() {
 
                     <div class="p-4 sm:p-6 overflow-y-auto bg-slate-100 flex-1 space-y-4">
                         <div v-if="currentItem" class="max-w-[760px] mx-auto bg-white p-6 sm:p-10 rounded-2xl shadow-sm border border-slate-200 text-slate-900 font-serif relative">
-                            <div class="relative text-center border-b-2 border-black pb-2 mb-6">
+                            <div class="relative text-center border-b-2 border-black pb-2 mb-6 px-12 sm:px-16">
                                 <div class="absolute left-0 top-0">
-                                    <img :src="getResolvedLogoUrl('kop_kiri')" alt="Logo Kiri" width="56" height="56" class="h-14 w-14 object-contain" @error="$event.target.src = kopKiriPlaceholder" />
+                                    <img :src="getResolvedLogoUrl('kop_kiri')" alt="Logo Kiri" width="56" height="56" class="h-10 w-10 sm:h-14 sm:w-14 object-contain" @error="$event.target.src = kopKiriPlaceholder" />
                                 </div>
                                 <div class="absolute right-0 top-0">
-                                    <img :src="getResolvedLogoUrl('kop_kanan')" alt="Logo Kanan" width="56" height="56" class="h-14 w-14 object-contain" @error="$event.target.src = kopKananPlaceholder" />
+                                    <img :src="getResolvedLogoUrl('kop_kanan')" alt="Logo Kanan" width="56" height="56" class="h-10 w-10 sm:h-14 sm:w-14 object-contain" @error="$event.target.src = kopKananPlaceholder" />
                                 </div>
                                 <h2 class="font-bold text-sm sm:text-base uppercase tracking-wider text-black">
                                     {{ kopConfig?.nama_instansi_1 || unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)" }}
@@ -509,10 +509,10 @@ function printReceipt() {
 
                             <!-- Baris Rincian Kuitansi -->
                             <div class="space-y-4 text-xs sm:text-sm leading-relaxed">
-                                <div class="grid grid-cols-12 gap-2">
-                                    <div class="col-span-3 font-semibold text-slate-700">Sudah Terima dari</div>
-                                    <div class="col-span-1 text-center font-bold">:</div>
-                                    <div class="col-span-8 font-medium">
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-2">
+                                    <div class="sm:col-span-3 font-semibold text-slate-700">Sudah Terima dari</div>
+                                    <div class="hidden sm:block sm:col-span-1 text-center font-bold">:</div>
+                                    <div class="sm:col-span-8 font-medium">
                                         Staf Pengawas Keuangan {{ fullSppgName }}
                                         <div class="text-[11px] font-sans font-bold text-slate-600 mt-0.5">
                                             ID SPPG: <span class="text-slate-900">{{ unitSppg?.id_sppg || "-" }}</span>
@@ -520,10 +520,10 @@ function printReceipt() {
                                     </div>
                                 </div>
 
-                                <div class="grid grid-cols-12 gap-2">
-                                    <div class="col-span-3 font-semibold text-slate-700">Uang Sejumlah</div>
-                                    <div class="col-span-1 text-center font-bold">:</div>
-                                    <div class="col-span-8">
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-2">
+                                    <div class="sm:col-span-3 font-semibold text-slate-700">Uang Sejumlah</div>
+                                    <div class="hidden sm:block sm:col-span-1 text-center font-bold">:</div>
+                                    <div class="sm:col-span-8">
                                         <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl italic font-serif text-slate-800 font-bold">
                                             # {{ angkaKeTerbilang(currentItem.nominal || 0) }} Rupiah #
                                         </div>
@@ -533,17 +533,17 @@ function printReceipt() {
                                     </div>
                                 </div>
 
-                                <div class="grid grid-cols-12 gap-2">
-                                    <div class="col-span-3 font-semibold text-slate-700">Untuk Pembayaran</div>
-                                    <div class="col-span-1 text-center font-bold">:</div>
-                                    <div class="col-span-8 font-medium text-slate-900 leading-normal">
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-2">
+                                    <div class="sm:col-span-3 font-semibold text-slate-700">Untuk Pembayaran</div>
+                                    <div class="hidden sm:block sm:col-span-1 text-center font-bold">:</div>
+                                    <div class="sm:col-span-8 font-medium text-slate-900 leading-normal">
                                         {{ getUraianPembayaran(currentItem) }}
                                     </div>
                                 </div>
                             </div>
 
                             <!-- Tanda Tangan Kuitansi -->
-                            <div class="mt-12 pt-6 grid grid-cols-2 gap-6 text-xs sm:text-sm">
+                            <div class="mt-12 pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs sm:text-sm">
                                 <div class="text-center space-y-1">
                                     <p class="font-sans font-medium text-slate-600">Staf Pengawas Keuangan</p>
                                     <p class="font-bold text-slate-900">{{ fullSppgName }}</p>

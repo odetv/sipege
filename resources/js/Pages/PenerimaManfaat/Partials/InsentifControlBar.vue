@@ -295,9 +295,9 @@ function getKomponenLabel(val) {
         <!-- ─── Secondary Filter Bar ───────── -->
         <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3.5">
             <!-- Search & Filter Kategori Satuan Pendidikan / Posyandu & Pilihan Aturan & Hitungan PM Sekolah -->
-            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
                 <!-- Search Input -->
-                <div class="sm:col-span-3 relative">
+                <div class="lg:col-span-3 relative">
                     <Search class="absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                     <input
                         :value="searchQuery"
@@ -309,7 +309,7 @@ function getKomponenLabel(val) {
                 </div>
 
                 <!-- Kategori Filter -->
-                <div class="sm:col-span-2">
+                <div class="lg:col-span-2">
                     <select
                         :value="selectedKategoriFilter"
                         @change="$emit('update:selectedKategoriFilter', $event.target.value)"
@@ -326,7 +326,7 @@ function getKomponenLabel(val) {
                 </div>
 
                 <!-- Hitungan PM Sekolah (Semua, Siswa, Guru, Tendik, Guru & Tendik) -->
-                <div class="sm:col-span-3">
+                <div class="lg:col-span-3">
                     <div class="relative">
                         <select
                             :value="selectedKomponenSekolah"
@@ -347,7 +347,7 @@ function getKomponenLabel(val) {
                 </div>
 
                 <!-- Pilihan Aturan Perhitungan Insentif -->
-                <div class="sm:col-span-2">
+                <div class="lg:col-span-2">
                     <div class="relative">
                         <select
                             :value="selectedAturan"
@@ -365,7 +365,7 @@ function getKomponenLabel(val) {
                 </div>
 
                 <!-- Tombol Petunjuk Rumus -->
-                <div class="sm:col-span-2 flex items-center justify-end">
+                <div class="sm:col-span-2 lg:col-span-2 flex items-center justify-end">
                     <button
                         type="button"
                         @click="$emit('openAturanModal')"

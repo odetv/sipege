@@ -304,7 +304,7 @@ function formatSisaHari(days) {
             <Card v-if="!isSuperAdmin && subscription" className="w-full bg-white border-slate-200">
                 <CardHeader className="border-b border-slate-100 pb-4">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div class="flex items-center gap-3">
+                        <div class="flex items-start sm:items-center gap-3">
                             <div class="h-10 w-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
                                 <CreditCard class="h-5 w-5" aria-hidden="true" />
                             </div>
@@ -747,7 +747,7 @@ function formatSisaHari(days) {
             <Card :className="(isSuperAdmin ? 'lg:col-span-2 ' : '') + 'w-full h-full bg-white border-slate-200 shadow-2xs'">
                 <CardHeader className="border-b border-slate-100 pb-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-2.5">
+                        <div class="flex items-start sm:items-center gap-2.5">
                             <div
                                 class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
                                 :class="is2faEnabled ? 'bg-emerald-50 border border-emerald-200 text-emerald-700' : 'bg-amber-50 border border-amber-200 text-amber-800'"
@@ -849,14 +849,14 @@ function formatSisaHari(days) {
                         <div v-if="!is2faEnabled && twoFactorSetup" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                             <div>
                                 <p class="font-bold text-slate-900">1. Masukkan Secret Key ke Aplikasi Authenticator</p>
-                                <div class="mt-2 flex items-center gap-2">
-                                    <code class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 font-mono text-xs font-bold text-slate-900 select-all">
+                                <div class="mt-2 flex flex-wrap items-center gap-2">
+                                    <code class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 font-mono text-xs font-bold text-slate-900 select-all min-w-0 break-all">
                                         {{ twoFactorSetup.secret }}
                                     </code>
                                     <button
                                         type="button"
                                         @click="copyText(twoFactorSetup.secret, 'secret')"
-                                        class="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                        class="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                                     >
                                         <Check v-if="copiedKey === 'secret'" class="w-3.5 h-3.5 text-emerald-600" />
                                         <Copy v-else class="w-3.5 h-3.5" />

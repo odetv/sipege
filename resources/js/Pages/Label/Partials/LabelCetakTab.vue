@@ -4159,7 +4159,7 @@ const showResetConfirmModal = ref(false);
                             <select
                                 v-model="filterCetakTipe"
                                 aria-label="Pilih jenis porsi untuk dicetak atau diunduh"
-                                class="h-8 sm:h-9 bg-white border border-slate-300 text-slate-800 text-xs font-bold rounded-lg pl-2.5 sm:pl-3 pr-8 sm:pr-8.5 focus-visible:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
+                                class="w-full sm:w-auto max-w-full h-8 sm:h-9 bg-white border border-slate-300 text-slate-800 text-xs font-bold rounded-lg pl-2.5 sm:pl-3 pr-8 sm:pr-8.5 focus-visible:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
                                 title="Pilih porsi yang akan dicetak atau diunduh"
                             >
                                 <option value="semua">
@@ -4241,7 +4241,7 @@ const showResetConfirmModal = ref(false);
                                 <select
                                     v-model="downloadFormatOption"
                                     aria-label="Pilih format ukuran PDF label"
-                                    class="h-8 sm:h-9 bg-white border border-slate-300 text-slate-800 text-xs font-bold rounded-lg pl-2.5 sm:pl-3 pr-8 sm:pr-8.5 focus-visible:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
+                                    class="w-full sm:w-auto max-w-full h-8 sm:h-9 bg-white border border-slate-300 text-slate-800 text-xs font-bold rounded-lg pl-2.5 sm:pl-3 pr-8 sm:pr-8.5 focus-visible:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
                                 >
                                     <option value="single">
                                         Label Tunggal
@@ -5050,7 +5050,7 @@ const showResetConfirmModal = ref(false);
                                 class="pt-3 border-t border-amber-200/80 space-y-3 bg-amber-50/50 p-3 rounded-xl border border-amber-200"
                             >
                                 <div class="flex items-center justify-between">
-                                    <div class="flex items-center gap-1.5">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         <Layers
                                             class="h-4 w-4 text-amber-700"
                                         />
@@ -5155,7 +5155,7 @@ const showResetConfirmModal = ref(false);
                                         >
                                             Porsi Besar (PB):
                                         </p>
-                                        <div class="grid grid-cols-5 gap-1">
+                                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-1">
                                             <div>
                                                 <label
                                                     class="text-[9px] text-slate-500 block text-center"
@@ -5253,7 +5253,7 @@ const showResetConfirmModal = ref(false);
                                         >
                                             Porsi Kecil (PK):
                                         </p>
-                                        <div class="grid grid-cols-5 gap-1">
+                                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-1">
                                             <div>
                                                 <label
                                                     class="text-[9px] text-slate-500 block text-center"
@@ -5484,7 +5484,7 @@ const showResetConfirmModal = ref(false);
                         <CardHeader
                             @click="showCadanganLabelSection = !showCadanganLabelSection"
                             :className="[
-                                'p-4 flex flex-row items-center justify-between gap-2 cursor-pointer select-none hover:bg-slate-50/70 transition-colors',
+                                'p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-2 cursor-pointer select-none hover:bg-slate-50/70 transition-colors',
                                 showCadanganLabelSection ? 'pb-2 border-b border-slate-100' : 'pb-4',
                             ]"
                         >
@@ -5496,7 +5496,7 @@ const showResetConfirmModal = ref(false);
                                     >Cadangan Label (Antisipasi Kerusakan)</span
                                 >
                             </CardTitle>
-                            <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                            <div class="flex items-center gap-1.5 flex-wrap justify-start sm:justify-end">
                                 <span
                                     :class="[
                                         'px-2 py-0.5 rounded-full text-[11px] font-black',
@@ -5696,7 +5696,7 @@ const showResetConfirmModal = ref(false);
                                             
                                         </div>
                                     </div>
-                                    <div class="flex items-center gap-1.5">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         <button
                                             type="button"
                                             aria-label="Kurangi cadangan label porsi normal manual"
@@ -6009,7 +6009,7 @@ const showResetConfirmModal = ref(false);
                                             </span>
                                         </div>
                                     </div>
-                                    <div class="flex items-center gap-1.5">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         <button
                                             type="button"
                                             aria-label="Kurangi cadangan label uji organoleptik"
@@ -6104,7 +6104,7 @@ const showResetConfirmModal = ref(false);
                                             </span>
                                         </div>
                                     </div>
-                                    <div class="flex items-center gap-1.5">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         <button
                                             type="button"
                                             aria-label="Kurangi cadangan label sampel makanan"
@@ -6199,7 +6199,7 @@ const showResetConfirmModal = ref(false);
                                             </span>
                                         </div>
                                     </div>
-                                    <div class="flex items-center gap-1.5">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         <button
                                             type="button"
                                             aria-label="Kurangi cadangan label buffer produksi"
@@ -6293,7 +6293,7 @@ const showResetConfirmModal = ref(false);
                                 <Tag class="h-4 w-4 text-primary" />
                                 <span>Live Preview Desain Label</span>
                             </h3>
-                            <div class="flex items-center gap-1.5">
+                            <div class="flex flex-wrap items-center gap-1.5">
                                 <template v-if="selectedTemplateId === 'template-02'">
                                     <span
                                         class="bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold px-2 py-0.5 rounded-md flex items-center gap-1"
@@ -6340,11 +6340,11 @@ const showResetConfirmModal = ref(false);
                                         <span>{{ isTemplate01Colored ? 'Warna Aktif (Klik utk Polos)' : 'Berikan Warna' }}</span>
                                     </button>
                                 </template>
-                                <span
-                                    class="text-[11px] text-slate-600 font-medium"
-                                >
-                                    Stiker Kemasan
-                                </span>
+                                    <span
+                                        class="text-[11px] text-slate-600 font-medium whitespace-nowrap"
+                                    >
+                                        Stiker Kemasan
+                                    </span>
                             </div>
                         </div>
 
@@ -6352,7 +6352,7 @@ const showResetConfirmModal = ref(false);
                         <div
                             class="flex items-center justify-between gap-2 p-1.5 bg-slate-200/80 rounded-2xl border border-slate-300/80"
                         >
-                            <div class="flex items-center gap-1 flex-1">
+                            <div class="flex flex-wrap sm:flex-nowrap items-center gap-1 flex-1 min-w-0 overflow-x-auto">
                                 <button
                                     type="button"
                                     @click="setActiveLabelTab('normal')"
@@ -6388,8 +6388,8 @@ const showResetConfirmModal = ref(false);
                                             : 'text-amber-800 hover:text-amber-950 hover:bg-amber-100/50',
                                     ]"
                                 >
-                                    <AlertTriangle class="h-3.5 w-3.5" />
-                                    <span>⚠️ Alergi</span>
+                                    <AlertTriangle class="h-3.5 w-3.5 shrink-0" />
+                                    <span>Alergi</span>
                                     <span
                                         class="bg-amber-100 text-amber-900 text-[10px] px-1.5 py-0.2 rounded-full font-bold flex items-center gap-1"
                                     >
@@ -6414,8 +6414,8 @@ const showResetConfirmModal = ref(false);
                                             : 'text-sky-800 hover:text-sky-950 hover:bg-sky-100/50',
                                     ]"
                                 >
-                                    <PlusCircle class="h-3.5 w-3.5" />
-                                    <span>➕ Tambahan</span>
+                                    <PlusCircle class="h-3.5 w-3.5 shrink-0" />
+                                    <span>Tambahan</span>
                                     <span
                                         class="bg-sky-100 text-sky-900 text-[10px] px-1.5 py-0.2 rounded-full font-bold flex items-center gap-1"
                                     >
@@ -7042,18 +7042,18 @@ const showResetConfirmModal = ref(false);
                             </p>
                         </div>
                     </div>
-                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
                         <button
                             type="button"
                             @click="showResetConfirmModal = false"
-                            class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                            class="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="button"
                             @click="confirmResetLabelToDefault"
-                            class="px-4 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold cursor-pointer"
                         >
                             Ya, Reset Awal
                         </button>

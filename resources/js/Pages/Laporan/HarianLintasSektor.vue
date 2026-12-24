@@ -2333,7 +2333,7 @@ function scrollToDokumentasiSection() {
                 v-if="workOrder"
                 class="flex items-center justify-between border-b border-slate-200 pb-2 flex-wrap gap-3"
             >
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 max-w-full overflow-x-auto pb-0.5">
                     <button
                         type="button"
                         @click="activeTab = 'narasi'"
@@ -3746,7 +3746,7 @@ function scrollToDokumentasiSection() {
                         </p>
                     </div>
 
-                    <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2 shrink-0">
+                    <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2 shrink-0">
                         <Button
                             type="button"
                             variant="outline"

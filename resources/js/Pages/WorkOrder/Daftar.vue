@@ -695,7 +695,7 @@ const totalManual = computed(
                         <select
                             id="wo-filter-metode"
                             v-model="filterMetode"
-                            class="w-full h-10 sm:w-auto min-w-0 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer truncate"
+                            class="w-full h-10 sm:w-auto min-w-0 pl-3 pr-7 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer truncate"
                         >
                             <option value="all">Semua Metode</option>
                             <option value="sistem">Metode Otomatis</option>
@@ -706,7 +706,7 @@ const totalManual = computed(
                         <select
                             id="wo-filter-status"
                             v-model="filterStatus"
-                            class="w-full h-10 sm:w-auto min-w-0 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer truncate"
+                            class="w-full h-10 sm:w-auto min-w-0 pl-3 pr-7 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer truncate"
                         >
                             <option value="all">Semua Status</option>
                             <option value="Draft">Draft</option>
@@ -1140,14 +1140,14 @@ const totalManual = computed(
 
         <div
             v-if="selectedWoIds.length > 0"
-            class="fixed bottom-6 inset-x-4 sm:inset-x-auto sm:right-8 sm:left-auto z-40 bg-slate-900 text-white p-3 sm:p-4 rounded-2xl shadow-lg border border-slate-700 flex items-center justify-between gap-4"
+            class="fixed bottom-4 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:right-8 sm:left-auto z-40 bg-slate-900 text-white p-3 sm:p-4 rounded-2xl shadow-lg border border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
         >
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
                 <div class="h-8 w-8 rounded-xl bg-rose-500 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-xs">
                     {{ selectedWoIds.length }}
                 </div>
-                <div>
-                    <p class="text-xs font-black text-white leading-tight">
+                <div class="min-w-0">
+                    <p class="text-xs font-black text-white leading-tight truncate">
                         {{ selectedWoIds.length }} Work Order Terpilih
                     </p>
                     <p class="text-[10px] text-slate-300 hidden sm:block">
@@ -1155,18 +1155,18 @@ const totalManual = computed(
                     </p>
                 </div>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-col-reverse sm:flex-row items-center gap-2 w-full sm:w-auto">
                 <button
                     type="button"
                     @click="clearSelection"
-                    class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors cursor-pointer"
+                    class="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors cursor-pointer"
                 >
                     Batal
                 </button>
                 <button
                     type="button"
                     @click="openBulkDeleteModal"
-                    class="px-4 py-1.5 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-700 text-white shadow-md flex items-center gap-1.5 cursor-pointer transition-all"
+                    class="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-700 text-white shadow-md flex items-center justify-center gap-1.5 cursor-pointer transition-all"
                 >
                     <Trash2 class="h-3.5 w-3.5" />
                     <span>Hapus Sekaligus ({{ selectedWoIds.length }})</span>

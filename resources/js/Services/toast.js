@@ -164,13 +164,14 @@ export function info(message, options = {}) {
 export function fromFlash(flash) {
     if (!flash || typeof flash !== "object") return;
 
-    // DashboardSuccessModal menangani perayaan inisialisasi awal secara khusus
+    // DashboardSuccessModal & SuperadminAccessWarningModal menangani pesan khusus via modal
     const skipSuccessBecauseInitModal = Boolean(flash.initialization_success);
+    const skipWarningBecauseSuperadminModal = Boolean(flash.superadmin_access_warning);
 
     if (flash.error) {
         error(flash.error);
     }
-    if (flash.warning) {
+    if (flash.warning && !skipWarningBecauseSuperadminModal) {
         warning(flash.warning);
     }
     if (flash.info) {

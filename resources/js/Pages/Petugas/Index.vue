@@ -1289,31 +1289,31 @@ watch(
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
                     <a
                         v-if="canExportExcel"
                         :href="exportPetugasUrl"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap"
                     >
-                        <Download class="h-3.5 w-3.5 text-emerald-600" />
+                        <Download class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         <span>Export Excel</span>
                     </a>
                     <button
                         v-if="!asOfDate && canImportExcel"
                         type="button"
                         @click="isImportExcelOpen = true"
-                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                        class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                     >
-                        <Upload class="h-3.5 w-3.5" />
+                        <Upload class="h-3.5 w-3.5 shrink-0" />
                         <span>Import Excel</span>
                     </button>
                     <button
                         v-if="!asOfDate"
                         type="button"
                         @click="openCreateModal"
-                        class="inline-flex items-center justify-center gap-2 px-3.5 py-2 flex-1 sm:flex-none rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                        class="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                     >
-                        <Plus class="h-4 w-4" />
+                        <Plus class="h-4 w-4 shrink-0" />
                         <span>Tambah Petugas</span>
                     </button>
                 </div>
@@ -1334,14 +1334,14 @@ watch(
                     <div class="p-2 sm:p-3 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
                         <Users class="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
-                    <div class="min-w-0 flex-1">
+                    <div class="min-w-0 w-full flex-1">
                         <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 uppercase tracking-wider">
                             Total Personil
                         </p>
                         <p class="text-base sm:text-xl font-bold text-slate-900 leading-tight">
                             {{ summary.total_petugas ?? 0 }} <span class="text-xs font-normal text-slate-500">orang</span>
                         </p>
-                        <p class="text-[9.5px] sm:text-[10px] text-slate-500 mt-0.5 truncate">
+                        <p class="text-[9.5px] sm:text-[10px] text-slate-500 mt-0.5 leading-snug break-words">
                             {{ summary.total_laki ?? 0 }} L • {{ summary.total_perempuan ?? 0 }} P Aktif<span v-if="summary.total_petugas_nonaktif" class="text-slate-400"> ({{ summary.total_petugas_nonaktif }} Nonaktif)</span>
                         </p>
                     </div>
@@ -2596,18 +2596,18 @@ watch(
                         />
 
                         <!-- Modal Actions -->
-                        <div class="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
+                        <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-slate-100">
                             <button
                                 type="button"
                                 @click="closeFormModal"
-                                class="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
                             >
                                 Batal
                             </button>
                             <button
                                 type="submit"
                                 :disabled="form.processing"
-                                class="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs disabled:opacity-50 transition-colors cursor-pointer"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs disabled:opacity-50 transition-colors cursor-pointer"
                             >
                                 <Check class="h-4 w-4" />
                                 <span>{{ isEditing ? "Simpan Perubahan" : "Simpan Petugas" }}</span>
@@ -2702,18 +2702,18 @@ watch(
                         </div>
 
                         <!-- Informasi Rekening Payroll -->
-                        <div class="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 flex items-center justify-between">
-                            <div class="flex items-center gap-3">
+                        <div class="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 flex flex-wrap items-center justify-between gap-2.5">
+                            <div class="flex items-center gap-3 min-w-0">
                                 <div class="p-2.5 rounded-lg bg-emerald-100 text-emerald-800 shrink-0">
                                     <CreditCard class="h-5 w-5" />
                                 </div>
-                                <div>
+                                <div class="min-w-0">
                                     <p class="text-[10.5px] font-bold text-emerald-800 uppercase tracking-wider">Rekening Payroll</p>
-                                    <div class="flex items-center gap-2 mt-0.5">
-                                        <span class="px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-900 font-bold text-xs">
+                                    <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                                        <span class="px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-900 font-bold text-xs shrink-0">
                                             {{ detailPetugas.jenis_bank || 'BNI' }}
                                         </span>
-                                        <span class="text-sm font-mono font-extrabold text-slate-900">
+                                        <span class="text-sm font-mono font-extrabold text-slate-900 break-all">
                                             {{ detailPetugas.nomor_rekening || '-' }}
                                         </span>
                                     </div>
@@ -2723,7 +2723,7 @@ watch(
                                 v-if="detailPetugas.nomor_rekening"
                                 type="button"
                                 @click="copyRekening(detailPetugas.nomor_rekening)"
-                                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100/50 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100/50 text-emerald-800 text-xs font-semibold shrink-0 transition-colors cursor-pointer"
                                 title="Salin Nomor Rekening"
                             >
                                 <Check v-if="copiedRekening" class="h-3.5 w-3.5 text-emerald-600" />
@@ -2733,7 +2733,7 @@ watch(
                         </div>
 
                         <!-- Grid Data Pribadi -->
-                        <div class="grid grid-cols-2 gap-4 pt-1">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                             <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
                                 <p class="text-slate-500 text-[11px] font-medium">Jenis Kelamin</p>
                                 <p class="font-bold text-slate-900 text-xs mt-1">
@@ -2769,7 +2769,7 @@ watch(
                                 </p>
                             </div>
 
-                            <div class="col-span-2 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                            <div class="sm:col-span-2 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
                                 <p class="text-slate-500 text-[11px] font-medium">Alamat Lengkap Sesuai KTP</p>
                                 <p class="font-semibold text-slate-900 text-xs mt-1 leading-relaxed">
                                     {{ detailPetugas.alamat }}
@@ -2817,18 +2817,18 @@ watch(
                         </div>
 
                         <!-- Footer Action -->
-                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+                        <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-200">
                             <button
                                 type="button"
                                 @click="closeDetailModal"
-                                class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                             >
                                 Tutup
                             </button>
                             <button
                                 type="button"
                                 @click="() => { closeDetailModal(); openEditModal(detailPetugas); }"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
                             >
                                 <Pencil class="h-3.5 w-3.5" />
                                 <span>Edit Petugas</span>
@@ -2878,12 +2878,12 @@ watch(
                         <p class="text-slate-700 text-[11px] mt-0.5">Jabatan: {{ deletePetugas.jabatan }}</p>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2.5 pt-2">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-2">
                         <button
                             type="button"
                             @click="closeDeleteModal"
                             :disabled="isDeleting"
-                            class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
@@ -2891,7 +2891,7 @@ watch(
                             type="button"
                             @click="executeDelete"
                             :disabled="isDeleting"
-                            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50 transition-colors cursor-pointer"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50 transition-colors cursor-pointer"
                         >
                             <Trash2 class="h-4 w-4" />
                             <span>{{ isDeleting ? "Mengarsipkan..." : "Ya, Arsipkan" }}</span>

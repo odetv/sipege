@@ -338,12 +338,12 @@ function gunakanResepDiRancangMenu(resep) {
 
             <div class="flex items-center gap-2 flex-wrap">
                 <!-- Filter Tipe -->
-                <div class="flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs">
+                <div class="grid grid-cols-3 sm:inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs w-full sm:w-auto">
                     <button
                         type="button"
                         @click="selectedTipeFilter = 'all'"
                         :class="[
-                            'px-3 py-1 rounded-lg font-bold transition-all cursor-pointer text-xs',
+                            'px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg font-bold transition-all cursor-pointer text-[11px] sm:text-xs whitespace-nowrap text-center',
                             selectedTipeFilter === 'all'
                                 ? 'bg-white text-slate-900 shadow-2xs'
                                 : 'text-slate-500 hover:text-slate-900',
@@ -355,7 +355,7 @@ function gunakanResepDiRancangMenu(resep) {
                         type="button"
                         @click="selectedTipeFilter = 'sub_menu'"
                         :class="[
-                            'px-3 py-1 rounded-lg font-bold transition-all cursor-pointer text-xs',
+                            'px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg font-bold transition-all cursor-pointer text-[11px] sm:text-xs whitespace-nowrap text-center',
                             selectedTipeFilter === 'sub_menu'
                                 ? 'bg-white text-purple-700 shadow-2xs'
                                 : 'text-slate-500 hover:text-slate-900',
@@ -367,7 +367,7 @@ function gunakanResepDiRancangMenu(resep) {
                         type="button"
                         @click="selectedTipeFilter = 'paket_menu'"
                         :class="[
-                            'px-3 py-1 rounded-lg font-bold transition-all cursor-pointer text-xs',
+                            'px-2 sm:px-3 py-1.5 sm:py-1 rounded-lg font-bold transition-all cursor-pointer text-[11px] sm:text-xs whitespace-nowrap text-center',
                             selectedTipeFilter === 'paket_menu'
                                 ? 'bg-white text-emerald-700 shadow-2xs'
                                 : 'text-slate-500 hover:text-slate-900',
@@ -449,7 +449,7 @@ function gunakanResepDiRancangMenu(resep) {
                             <span>Estimasi Zat Gizi</span>
                             <span>PK • PB</span>
                         </div>
-                        <div class="grid grid-cols-2 gap-2 text-[11px]">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 text-[11px]">
                             <!-- Energi -->
                             <div class="flex items-center justify-between">
                                 <span class="text-amber-800 font-medium flex items-center gap-1">
@@ -508,14 +508,14 @@ function gunakanResepDiRancangMenu(resep) {
 
                 <!-- Footer Card Actions -->
                 <div
-                    class="bg-slate-50/90 px-4 py-3 border-t border-slate-100 flex items-center justify-between gap-2"
+                    class="bg-slate-50/90 px-4 py-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5"
                 >
-                    <div class="text-[10px] text-slate-400 font-medium flex items-center gap-1">
-                        <Calendar class="h-3 w-3" />
+                    <div class="text-[10.5px] text-slate-500 font-medium flex items-center gap-1 whitespace-nowrap">
+                        <Calendar class="h-3 w-3 shrink-0" />
                         <span>{{ formatDate(resep.created_at) }}</span>
                     </div>
 
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex items-center justify-between sm:justify-end gap-1.5 w-full sm:w-auto">
                         <button
                             type="button"
                             aria-label="Lihat detail resep"
@@ -753,19 +753,19 @@ function gunakanResepDiRancangMenu(resep) {
                 </div>
 
                 <!-- Footer Modal -->
-                <div class="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+                <div class="p-4 border-t border-slate-200 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5">
                     <Button
                         type="button"
                         @click="closeDetail"
                         variant="secondary"
-                        className="text-xs font-bold px-4 py-2"
+                        className="w-full sm:w-auto text-xs font-bold px-4 py-2"
                     >
                         Tutup
                     </Button>
                     <Button
                         type="button"
                         @click="() => { closeDetail(); gunakanResepDiRancangMenu(activeModalResep); }"
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2 flex items-center gap-1.5 cursor-pointer shadow-sm"
+                        className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2 flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                     >
                         <span>Gunakan Resep Ini di Rancang Menu</span>
                         <ArrowRight class="h-4 w-4" />
@@ -800,12 +800,12 @@ function gunakanResepDiRancangMenu(resep) {
                             Anda akan menghapus resep <strong class="text-slate-900">"{{ recipeToDelete.nama_resep }}"</strong>. Resep yang sudah dihapus tidak dapat dikembalikan.
                         </p>
                     </div>
-                    <div class="flex items-center gap-3 pt-2">
+                    <div class="flex flex-col-reverse sm:flex-row items-center gap-2.5 sm:gap-3 pt-2">
                         <Button
                             type="button"
                             @click="showDeleteConfirmModal = false; recipeToDelete = null;"
                             variant="secondary"
-                            className="flex-1 text-xs font-bold py-2.5"
+                            className="w-full sm:flex-1 text-xs font-bold py-2.5"
                             :disabled="isDeleting"
                         >
                             Batal
@@ -813,7 +813,7 @@ function gunakanResepDiRancangMenu(resep) {
                         <Button
                             type="button"
                             @click="handleDelete"
-                            className="flex-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold py-2.5 flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="w-full sm:flex-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold py-2.5 flex items-center justify-center gap-1.5 cursor-pointer"
                             :disabled="isDeleting"
                         >
                             <Trash2 class="h-3.5 w-3.5" />

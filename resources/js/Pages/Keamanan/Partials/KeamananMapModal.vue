@@ -563,8 +563,8 @@ function formatMenitText(menit) {
                     <span>{{ locationMsg }}</span>
                 </div>
 
-                <div v-if="!isFaseRouteMode" class="px-4 py-2.5 bg-white border-b border-slate-100 flex items-center gap-3">
-                    <label for="keamanan-map-nama-pos" class="text-xs font-semibold text-slate-700 whitespace-nowrap">Nama Pos / Area Titik:</label>
+                <div v-if="!isFaseRouteMode" class="px-4 py-2.5 bg-white border-b border-slate-100 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                    <label for="keamanan-map-nama-pos" class="text-xs font-semibold text-slate-700 sm:whitespace-nowrap">Nama Pos / Area Titik:</label>
                     <span
                         v-if="readonly"
                         class="flex-1 text-xs font-bold text-slate-900"
@@ -585,7 +585,7 @@ function formatMenitText(menit) {
                     <div ref="mapContainer" class="w-full h-full min-h-[400px] z-10"></div>
                 </div>
 
-                <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
                     <span class="text-xs text-slate-600">
                         {{
                             isFaseRouteMode
@@ -595,11 +595,11 @@ function formatMenitText(menit) {
                                   : 'Klik di peta untuk menyesuaikan posisi pin lokasi.'
                         }}
                     </span>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto shrink-0">
                         <button
                             type="button"
                             @click="emit('close')"
-                            class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer transition-colors text-center"
                         >
                             Tutup
                         </button>
@@ -607,7 +607,7 @@ function formatMenitText(menit) {
                             v-if="!readonly && !isFaseRouteMode"
                             type="button"
                             @click="handleSave"
-                            class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shadow-xs transition-colors flex items-center gap-1.5"
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shadow-xs transition-colors flex items-center justify-center gap-1.5"
                         >
                             <Check class="h-4 w-4" />
                             <span>Terapkan Titik</span>

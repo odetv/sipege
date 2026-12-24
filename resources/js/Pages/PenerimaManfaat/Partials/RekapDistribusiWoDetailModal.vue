@@ -114,17 +114,17 @@ function getDistStatusBadge(status) {
         >
             <!-- Modal Header -->
             <div
-                class="px-5 py-4 border-b border-slate-800 bg-slate-900 text-white flex items-center justify-between"
+                class="px-5 py-4 border-b border-slate-800 bg-slate-900 text-white flex items-start sm:items-center justify-between gap-3"
             >
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-3 min-w-0">
                     <div
-                        class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300"
+                        class="w-10 h-10 shrink-0 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300"
                     >
                         <Utensils v-if="mode === 'date'" class="w-5 h-5" />
                         <Building2 v-else class="w-5 h-5" />
                     </div>
-                    <div>
-                        <div class="flex items-center gap-2">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
                             <h3 class="text-base font-bold text-white tracking-tight">
                                 <span v-if="mode === 'date'">Detail Work Order Harian</span>
                                 <span v-else-if="mode === 'cell'">Detail Alokasi Titik Penerima Manfaat</span>
@@ -265,8 +265,8 @@ function getDistStatusBadge(status) {
                                 </span>
                             </div>
 
-                            <div class="border border-slate-200 rounded-xl overflow-hidden shadow-2xs max-h-[360px] overflow-y-auto">
-                                <table class="w-full text-left text-xs border-collapse">
+                            <div class="border border-slate-200 rounded-xl overflow-x-auto shadow-2xs max-h-[360px] overflow-y-auto">
+                                <table class="w-full min-w-[680px] text-left text-xs border-collapse">
                                     <thead class="bg-slate-100 text-slate-700 font-bold sticky top-0 z-10 border-b border-slate-200">
                                         <tr>
                                             <th class="py-2 px-2 text-center w-8">No</th>
@@ -430,7 +430,7 @@ function getDistStatusBadge(status) {
                         </div>
 
                         <!-- KPI Alokasi Porsi dari WO -->
-                        <div class="grid grid-cols-3 gap-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
                                 <div class="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Porsi Kecil (PK)</div>
                                 <div class="text-xl font-black text-emerald-950 mt-1">
@@ -455,12 +455,12 @@ function getDistStatusBadge(status) {
                         </div>
 
                         <!-- Rincian Kelas & Sub Kategori dari WO -->
-                        <div v-if="selectedDetail?.rincian && selectedDetail.rincian.length > 0" class="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                            <div class="px-3.5 py-2.5 bg-slate-100 border-b border-slate-200 font-bold text-xs text-slate-800 flex items-center justify-between">
+                        <div v-if="selectedDetail?.rincian && selectedDetail.rincian.length > 0" class="border border-slate-200 rounded-xl overflow-x-auto shadow-2xs">
+                            <div class="px-3.5 py-2.5 bg-slate-100 border-b border-slate-200 font-bold text-xs text-slate-800 flex flex-wrap items-center justify-between gap-2">
                                 <span>Rincian Penerima Berdasarkan Kelas / Kelompok Sasaran</span>
                                 <span class="text-[11px] text-slate-500">{{ selectedDetail.rincian.length }} Kategori</span>
                             </div>
-                            <table class="w-full text-left text-xs border-collapse">
+                            <table class="w-full min-w-[520px] text-left text-xs border-collapse">
                                 <thead class="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
                                     <tr>
                                         <th class="py-2 px-3">Sub Kategori / Kelas</th>
@@ -557,8 +557,8 @@ function getDistStatusBadge(status) {
                                 Matriks Riwayat Work Order & Status Pengiriman per Tanggal:
                             </h5>
 
-                            <div class="border border-slate-200 rounded-xl overflow-hidden shadow-2xs max-h-[320px] overflow-y-auto">
-                                <table class="w-full text-left text-xs border-collapse">
+                            <div class="border border-slate-200 rounded-xl overflow-x-auto shadow-2xs max-h-[320px] overflow-y-auto">
+                                <table class="w-full min-w-[660px] text-left text-xs border-collapse">
                                     <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 sticky top-0 z-10">
                                         <tr>
                                             <th class="py-2 px-3">Tanggal & Hari</th>
@@ -622,16 +622,16 @@ function getDistStatusBadge(status) {
             </div>
 
             <!-- Modal Footer -->
-            <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
+            <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                 <div class="text-[11px] text-slate-600 flex items-center gap-1.5">
-                    <CheckCircle2 class="w-3.5 h-3.5 text-emerald-600" />
+                    <CheckCircle2 class="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     <span>Data distribusi otomatis terintegrasi dengan modul Work Order & Perencanaan Gizi.</span>
                 </div>
 
                 <button
                     type="button"
                     @click="$emit('close')"
-                    class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition-colors shadow-2xs cursor-pointer"
+                    class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition-colors shadow-2xs cursor-pointer shrink-0"
                 >
                     Tutup
                 </button>

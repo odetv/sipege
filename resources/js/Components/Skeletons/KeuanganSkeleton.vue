@@ -118,21 +118,21 @@ defineProps({
                 <div
                     v-for="i in (['bp-bahan-baku', 'bp_bahan_baku', 'bp-operasional', 'bp_operasional', 'bp-fasilitas', 'bp_fasilitas', 'laporan-harian', 'laporan_harian'].includes(activeTab) ? 3 : 4)"
                     :key="i"
-                    class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2"
+                    class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2 overflow-hidden"
                 >
-                    <div class="h-3 w-24 rounded bg-slate-200/70"></div>
-                    <div class="h-7 w-28 rounded bg-slate-200/90"></div>
-                    <div class="h-3 w-20 rounded bg-slate-100"></div>
+                    <div class="h-3 w-24 max-w-full rounded bg-slate-200/70"></div>
+                    <div class="h-7 w-28 max-w-full rounded bg-slate-200/90"></div>
+                    <div class="h-3 w-20 max-w-full rounded bg-slate-100"></div>
                 </div>
             </div>
 
             <div class="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-2.5">
-                    <div class="h-9 w-56 rounded-xl bg-slate-100"></div>
-                    <div class="h-9 w-36 rounded-xl bg-slate-100"></div>
-                    <div class="h-9 w-28 rounded-xl bg-slate-100"></div>
+                <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                    <div class="h-9 w-full sm:w-56 max-w-full rounded-xl bg-slate-100"></div>
+                    <div class="h-9 w-36 max-w-full rounded-xl bg-slate-100"></div>
+                    <div class="h-9 w-28 max-w-full rounded-xl bg-slate-100"></div>
                 </div>
-                <div class="h-9 w-32 rounded-xl bg-slate-200/80"></div>
+                <div class="h-9 w-32 max-w-full rounded-xl bg-slate-200/80"></div>
             </div>
 
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden p-4 space-y-2.5">

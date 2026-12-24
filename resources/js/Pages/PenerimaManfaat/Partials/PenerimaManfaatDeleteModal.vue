@@ -43,11 +43,12 @@ const emit = defineEmits(["close", "confirm"]);
                 </p>
             </div>
 
-            <div class="flex items-center justify-center gap-3 pt-2">
+            <div class="flex flex-col-reverse sm:flex-row items-center justify-center gap-2.5 sm:gap-3 pt-2">
                 <Button
                     type="button"
                     variant="outline"
                     size="sm"
+                    className="w-full sm:w-auto"
                     @click="emit('close')"
                     :disabled="isDeleting"
                 >
@@ -59,7 +60,7 @@ const emit = defineEmits(["close", "confirm"]);
                     size="sm"
                     @click="emit('confirm')"
                     :disabled="isDeleting"
-                    className="bg-rose-600 hover:bg-rose-700 text-white"
+                    className="w-full sm:w-auto bg-rose-600 hover:bg-rose-700 text-white"
                 >
                     {{ isDeleting ? "Mengarsipkan..." : "Ya, Arsipkan" }}
                 </Button>

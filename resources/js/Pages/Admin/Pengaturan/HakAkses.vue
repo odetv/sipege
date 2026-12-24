@@ -447,7 +447,7 @@ function formatUpdatedAt(iso) {
                     </p>
                 </div>
 
-                <div class="flex items-center gap-2 flex-wrap shrink-0">
+                <div class="flex items-center gap-2 flex-wrap">
                     <input
                         ref="importInputRef"
                         type="file"
@@ -505,11 +505,11 @@ function formatUpdatedAt(iso) {
 
                 <!-- Search, Paket & Jabatan Focus -->
                 <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-1.5 min-w-0">
                         <select
                             v-model="selectedPaketFocus"
                             aria-label="Fokus atau toggle paket langganan tertentu"
-                            class="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800"
+                            class="w-full sm:w-auto min-w-0 h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800"
                         >
                             <option value="all">Semua Paket (Free - Pro)</option>
                             <option v-for="[pKey, pLabel] in paketEntries" :key="pKey" :value="pKey">
@@ -518,12 +518,12 @@ function formatUpdatedAt(iso) {
                         </select>
                     </div>
 
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-1.5 min-w-0">
                         <Briefcase class="w-4 h-4 text-slate-500 shrink-0 hidden sm:block" aria-hidden="true" />
                         <select
                             v-model="selectedJabatanFocus"
                             aria-label="Fokus atau toggle jabatan tertentu"
-                            class="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800"
+                            class="w-full sm:w-auto min-w-0 h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800"
                         >
                             <option value="all">Semua Jabatan (14)</option>
                             <option v-for="[jKey, jLabel] in jabatanEntries" :key="jKey" :value="jKey">
@@ -1064,11 +1064,11 @@ function formatUpdatedAt(iso) {
                             </p>
                         </div>
                     </div>
-                    <div class="flex items-center justify-end gap-2 pt-2">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
                         <button
                             type="button"
                             @click="resetConfirmOpen = false"
-                            class="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            class="w-full sm:w-auto min-h-[38px] px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                         >
                             Batal
                         </button>
@@ -1076,7 +1076,7 @@ function formatUpdatedAt(iso) {
                             type="button"
                             @click="confirmReset"
                             :disabled="isResetting"
-                            class="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                         >
                             <Loader2 v-if="isResetting" class="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                             <span>Ya, Reset Default</span>

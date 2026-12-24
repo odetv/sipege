@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Map container with floating controls -->
-    <div class="relative w-full rounded-lg border border-slate-200 shadow-inner overflow-hidden">
+    <div class="relative z-0 isolate w-full rounded-lg border border-slate-200 shadow-inner overflow-hidden">
       <!-- Floating Center Button on Top-Right -->
       <div class="absolute top-2.5 right-2.5 select-none" style="z-index: 400;">
         <Button

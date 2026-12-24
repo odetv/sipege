@@ -627,7 +627,7 @@ const {
 <template>
     <div class="space-y-2.5">
         <!-- Header Dokumentasi -->
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div class="min-w-0 flex items-center gap-2 flex-wrap">
                 <span
                     class="text-xs font-bold text-slate-700"
@@ -649,7 +649,7 @@ const {
                 </span>
             </div>
 
-            <div v-if="!readOnly" class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+            <div v-if="!readOnly" class="flex items-center gap-1.5 flex-wrap justify-start sm:justify-end">
                 <button
                     v-if="files.length > 0"
                     type="button"

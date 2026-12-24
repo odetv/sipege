@@ -554,18 +554,18 @@ function getBankBadgeStyle(bank) {
                     </div>
 
                     <!-- Tombol Form -->
-                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
                         <button
                             type="button"
                             @click="showModal = false"
-                            class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             :disabled="isSubmitting"
-                            class="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                         >
                             {{ isSubmitting ? 'Menyimpan...' : (isEditing ? 'Simpan Perubahan' : 'Tambah Rekening') }}
                         </button>
@@ -585,11 +585,11 @@ function getBankBadgeStyle(bank) {
                     Apakah Anda yakin ingin menghapus rekening <span class="font-bold text-slate-800">{{ itemToDelete?.jenis_bank }} - {{ itemToDelete?.nomor_rekening }}</span>?
                 </p>
 
-                <div class="flex items-center justify-center gap-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-center gap-2">
                     <button
                         type="button"
                         @click="showDeleteModal = false"
-                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
                     >
                         Batal
                     </button>
@@ -597,7 +597,7 @@ function getBankBadgeStyle(bank) {
                         type="button"
                         @click="executeDelete"
                         :disabled="isDeleting"
-                        class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                         {{ isDeleting ? 'Menghapus...' : 'Ya, Hapus Rekening' }}
                     </button>

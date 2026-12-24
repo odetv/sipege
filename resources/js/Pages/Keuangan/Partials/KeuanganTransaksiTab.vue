@@ -2365,7 +2365,7 @@ onUnmounted(() => {
             <!-- Sisi Kiri: Filter Status & Kategori -->
             <div class="flex flex-wrap items-center gap-2">
                 <!-- Filter Status Transaksi: Cukup teks saja tanpa icon (Tinggi diselaraskan h-10) -->
-                <div class="inline-flex items-center h-10 rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs">
+                <div class="inline-flex flex-wrap sm:flex-nowrap items-center min-h-[40px] rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs max-w-full">
                     <button
                         type="button"
                         @click="statusFilter = 'semua'"
@@ -2456,7 +2456,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Sisi Kanan: Search & Download & Tambah Transaksi (Tinggi disamakan h-10) -->
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
                 <div class="relative w-full sm:w-64">
                     <Search class="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
@@ -2585,10 +2585,10 @@ onUnmounted(() => {
         <Card className="bg-white border-slate-200/80 shadow-xs overflow-hidden">
             <CardHeader className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <CardTitle className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                        <CreditCard class="h-5 w-5 text-primary" />
+                    <CardTitle className="text-base font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
+                        <CreditCard class="h-5 w-5 text-primary shrink-0" />
                         <span>Riwayat Transaksi Keuangan</span>
-                        <span class="text-xs px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 font-bold">
+                        <span class="text-xs px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 font-bold whitespace-nowrap shrink-0">
                             {{ filteredTransactions.length }} Data
                         </span>
                     </CardTitle>
@@ -2605,7 +2605,7 @@ onUnmounted(() => {
                     >
                         Pilih Semua ({{ selectableFilteredTransactions.length }})
                     </button>
-                    <div class="text-right">
+                    <div class="text-left sm:text-right w-full sm:w-auto">
                         <span class="text-[11px] uppercase font-bold text-slate-600 block">Total Transaksi Sesuai Filter</span>
                         <span class="text-base sm:text-lg font-black text-slate-900">{{ formatRupiah(totalNominalTabel) }}</span>
                     </div>
@@ -2874,7 +2874,7 @@ onUnmounted(() => {
                                 <p class="text-xs text-slate-400 mt-0.5">
                                     Belum ada transaksi pada rentang waktu atau kriteria filter yang dipilih.
                                 </p>
-                                <div class="mt-4 flex items-center justify-center gap-2">
+                                <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
                                     <button
                                         type="button"
                                         @click="resetFilters"
@@ -3436,11 +3436,11 @@ onUnmounted(() => {
                         </span>
                     </div>
 
-                    <div class="flex items-center gap-2.5 justify-end">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2.5 sm:justify-end w-full sm:w-auto">
                         <button
                             type="button"
                             @click="showMultiModal = false"
-                            class="h-9 px-4 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+                            class="w-full sm:w-auto h-9 px-4 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
@@ -3449,7 +3449,7 @@ onUnmounted(() => {
                             type="button"
                             @click="submitMultiTransactions"
                             :disabled="isSubmittingMulti || filledMultiRowsCount === 0"
-                            class="h-9 px-5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                            class="w-full sm:w-auto h-9 px-5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <span v-if="isSubmittingMulti">Menyimpan...</span>
                             <span v-else>Simpan {{ filledMultiRowsCount }} Transaksi ({{ formatRupiah(totalNominalMulti) }})</span>
@@ -3804,18 +3804,18 @@ onUnmounted(() => {
                     </div>
 
                     <!-- Modal Actions -->
-                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
                         <button
                             type="button"
                             @click="showManualModal = false"
-                            class="px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             :disabled="isSubmitting"
-                            class="px-5 py-2 text-xs font-black rounded-xl bg-primary hover:bg-primary/90 text-white shadow-xs cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto px-5 py-2 text-xs font-black rounded-xl bg-primary hover:bg-primary/90 text-white shadow-xs cursor-pointer disabled:opacity-50"
                         >
                             {{ isSubmitting ? 'Menyimpan...' : (isEditing ? 'Simpan Perubahan' : 'Tambah Transaksi') }}
                         </button>
@@ -4111,11 +4111,11 @@ onUnmounted(() => {
                         <span class="font-bold text-slate-800">"{{ itemToDelete?.nama_transaksi }}"</span>?
                     </p>
                 </div>
-                <div class="flex items-center justify-center gap-2 pt-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-center gap-2 pt-2">
                     <button
                         type="button"
                         @click="showDeleteModal = false"
-                        class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                     >
                         Batal
                     </button>
@@ -4123,7 +4123,7 @@ onUnmounted(() => {
                         type="button"
                         @click="executeDelete"
                         :disabled="isSubmitting"
-                        class="px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl cursor-pointer disabled:opacity-50"
                     >
                         {{ isSubmitting ? 'Menghapus...' : 'Ya, Hapus' }}
                     </button>
@@ -4171,12 +4171,12 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
                     <button
                         type="button"
                         @click="closeBulkDeleteModal"
                         :disabled="isBulkDeleting"
-                        class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer disabled:opacity-50"
                     >
                         Batal
                     </button>
@@ -4184,7 +4184,7 @@ onUnmounted(() => {
                         type="button"
                         @click="executeBulkDelete"
                         :disabled="isBulkDeleting || selectedTransactions.length === 0"
-                        class="px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl cursor-pointer disabled:opacity-50"
                     >
                         {{ isBulkDeleting ? "Menghapus..." : `Ya, Hapus ${selectedTransactions.length} Transaksi` }}
                     </button>
@@ -4205,11 +4205,11 @@ onUnmounted(() => {
                         ({{ formatRupiah(trxToApprove.nominal) }}) agar sah terhitung ke realisasi keuangan?
                     </p>
                 </div>
-                <div class="flex items-center justify-center gap-2 pt-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-center gap-2 pt-2">
                     <button
                         type="button"
                         @click="showConfirmApproveModal = false"
-                        class="h-10 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"
+                        class="w-full sm:w-auto h-10 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"
                     >
                         Batal
                     </button>
@@ -4217,7 +4217,7 @@ onUnmounted(() => {
                         type="button"
                         @click="executeQuickApproveTrx"
                         :disabled="isUpdatingStatus"
-                        class="h-10 px-4 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto h-10 px-4 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl cursor-pointer disabled:opacity-50"
                     >
                         {{ isUpdatingStatus ? 'Menyetujui...' : 'Ya, Setujui' }}
                     </button>

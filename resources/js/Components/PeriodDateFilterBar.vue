@@ -474,10 +474,10 @@ onMounted(() => {
             <slot name="left" />
 
             <!-- Baris Atas Mobile / Bagian Kiri Desktop: Segmented Switcher + Archive Button di Mobile jika tidak ada slot right -->
-            <div class="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
+            <div class="flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
                 <!-- Switcher Segmented 3 Opsi -->
                 <div
-                    class="grid grid-cols-3 sm:inline-flex items-center p-1 rounded-xl bg-white border border-emerald-200/90 shadow-2xs flex-1 sm:flex-initial"
+                    class="flex sm:inline-flex items-center p-1 rounded-xl bg-white border border-emerald-200/90 shadow-2xs flex-1 sm:flex-initial min-w-0"
                     :class="compact ? 'h-8 sm:h-9' : 'h-9 sm:h-10'"
                 >
                     <!-- 1. Hari Ini -->
@@ -485,15 +485,15 @@ onMounted(() => {
                         type="button"
                         @click="pilihFilterMode('hari_ini')"
                         :class="[
-                            'h-full px-2 sm:px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 select-none',
+                            'h-full flex-1 sm:flex-initial min-w-0 px-1 sm:px-3.5 rounded-lg text-[10.5px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 select-none whitespace-nowrap',
                             activeFilterMode === 'hari_ini' && !isFilterAllTime
                                 ? 'bg-emerald-600 text-white shadow-xs'
                                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50',
                         ]"
                         title="Tampilkan data untuk hari ini saja"
                     >
-                        <Clock class="h-3.5 w-3.5 shrink-0" />
-                        <span class="truncate">Hari Ini</span>
+                        <Clock class="hidden sm:block h-3.5 w-3.5 shrink-0" />
+                        <span>Hari Ini</span>
                     </button>
 
                     <!-- 2. Periode -->
@@ -501,15 +501,15 @@ onMounted(() => {
                         type="button"
                         @click="pilihFilterMode('periode')"
                         :class="[
-                            'h-full px-2 sm:px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 select-none',
+                            'h-full flex-1 sm:flex-initial min-w-0 px-1 sm:px-3.5 rounded-lg text-[10.5px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 select-none whitespace-nowrap',
                             activeFilterMode === 'periode' && !isFilterAllTime
                                 ? 'bg-emerald-600 text-white shadow-xs'
                                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50',
                         ]"
                         title="Filter berdasarkan siklus periode SPPG"
                     >
-                        <CalendarRange class="h-3.5 w-3.5 shrink-0" />
-                        <span class="truncate">Periode</span>
+                        <CalendarRange class="hidden sm:block h-3.5 w-3.5 shrink-0" />
+                        <span>Periode</span>
                     </button>
 
                     <!-- 3. Rentang -->
@@ -517,15 +517,15 @@ onMounted(() => {
                         type="button"
                         @click="pilihFilterMode('rentang')"
                         :class="[
-                            'h-full px-2 sm:px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 select-none',
+                            'h-full flex-1 sm:flex-initial min-w-0 px-1 sm:px-3.5 rounded-lg text-[10.5px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 sm:gap-1.5 select-none whitespace-nowrap',
                             activeFilterMode === 'rentang' && !isFilterAllTime
                                 ? 'bg-emerald-600 text-white shadow-xs'
                                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50',
                         ]"
                         title="Filter berdasarkan rentang tanggal kalender"
                     >
-                        <CalendarDays class="h-3.5 w-3.5 shrink-0" />
-                        <span class="truncate">Rentang</span>
+                        <CalendarDays class="hidden sm:block h-3.5 w-3.5 shrink-0" />
+                        <span>Rentang</span>
                     </button>
                 </div>
 

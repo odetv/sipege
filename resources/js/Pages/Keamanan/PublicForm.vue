@@ -6771,7 +6771,7 @@ const formattedTanggalHariIni = computed(() => {
                     </p>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     <button
                         type="button"
                         @click="showConfirmSetAmanModal = false"
@@ -7253,7 +7253,7 @@ const formattedTanggalHariIni = computed(() => {
                     Keamanan SPPG.
                 </p>
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     <button
                         type="button"
                         @click="showConfirmKirimPengecekanModal = false"
@@ -7363,7 +7363,7 @@ const formattedTanggalHariIni = computed(() => {
                     Mutasi Keamanan.
                 </p>
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     <button
                         type="button"
                         @click="showConfirmKirimKeluarModal = false"
@@ -7470,7 +7470,7 @@ const formattedTanggalHariIni = computed(() => {
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     <button
                         type="button"
                         @click="showConfirmSedangDiluarModal = false"
@@ -7573,7 +7573,7 @@ const formattedTanggalHariIni = computed(() => {
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     <button
                         type="button"
                         @click="showConfirmKembaliJagaModal = false"
@@ -7646,7 +7646,7 @@ const formattedTanggalHariIni = computed(() => {
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     <button
                         type="button"
                         @click="showConfirmKembaliModal = false"
@@ -7791,7 +7791,7 @@ const formattedTanggalHariIni = computed(() => {
                     monitoring dashboard.
                 </p>
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     <button
                         type="button"
                         @click="showConfirmSerahTerimaModal = false"
@@ -7875,7 +7875,7 @@ const formattedTanggalHariIni = computed(() => {
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     <button
                         type="button"
                         @click="showConfirmKlarifikasiModal = false"

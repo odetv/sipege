@@ -572,15 +572,15 @@ function pembayaranBadgeClass(status) {
                         placeholder="Ketik ID SPPG di sini..."
                         class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono uppercase"
                     />
-                    <div class="flex items-center justify-end gap-2">
-                        <button type="button" @click="deleteTarget = null" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+                        <button type="button" @click="deleteTarget = null" class="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer">
                             Batal
                         </button>
                         <button
                             type="button"
                             @click="submitDelete"
                             :disabled="deleting || deleteConfirmCode.toUpperCase() !== String(deleteTarget.id_sppg).toUpperCase()"
-                            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-40"
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-40"
                         >
                             {{ deleting ? "Menghapus..." : "Hapus Permanen" }}
                         </button>

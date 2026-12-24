@@ -617,12 +617,12 @@ const toast = useToast();
                         </div>
 
                         <!-- Selector Personil Spesifik (Saat mode Per Orangan) -->
-                        <div v-if="viewMode === 'single'" class="flex items-center gap-2 flex-1 sm:max-w-md">
+                        <div v-if="viewMode === 'single'" class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 flex-1 min-w-0 sm:max-w-md">
                             <label for="insentif-single-sasaran" class="text-slate-600 font-semibold shrink-0">Pilih Sasaran:</label>
                             <select
                                 id="insentif-single-sasaran"
                                 v-model="singleItemId"
-                                class="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 bg-white focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                                class="w-full min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 bg-white focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                             >
                                 <option
                                     v-for="(r, idx) in receiptList"
@@ -751,16 +751,16 @@ const toast = useToast();
 
                             <!-- Kop Dokumen Resmi -->
                             <div class="border-b-2 border-slate-900 pb-3 mb-5">
-                                <div class="flex items-center justify-between gap-4">
+                                <div class="flex items-center justify-between gap-2 sm:gap-4">
                                     <img
                                         :src="getResolvedLogoUrl('kop_kiri')"
                                         alt="Logo Kiri"
                                         width="56"
                                         height="56"
-                                        class="h-14 w-14 object-contain shrink-0"
+                                        class="h-10 w-10 sm:h-14 sm:w-14 object-contain shrink-0"
                                         @error="$event.target.src = kopKiriPlaceholder"
                                     />
-                                    <div class="text-center flex-1">
+                                    <div class="text-center flex-1 min-w-0">
                                         <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-900 leading-tight">
                                             {{ kopConfig?.nama_instansi_1 || "SATUAN PELAYANAN PEMENUHAN GIZI" }}
                                         </h2>
@@ -779,7 +779,7 @@ const toast = useToast();
                                         alt="Logo Kanan"
                                         width="56"
                                         height="56"
-                                        class="h-14 w-14 object-contain shrink-0"
+                                        class="h-10 w-10 sm:h-14 sm:w-14 object-contain shrink-0"
                                         @error="$event.target.src = kopKananPlaceholder"
                                     />
                                 </div>
@@ -798,10 +798,10 @@ const toast = useToast();
 
                             <!-- Badan Kuitansi -->
                             <div class="space-y-4 text-xs sm:text-sm mt-6">
-                                <div class="grid grid-cols-12 gap-1 items-start">
-                                    <div class="col-span-3 sm:col-span-3 text-slate-700 font-normal">Sudah Terima dari</div>
-                                    <div class="col-span-1 text-center">:</div>
-                                    <div class="col-span-8 sm:col-span-8 text-black font-normal">
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-1 items-start">
+                                    <div class="sm:col-span-3 text-slate-700 font-normal">Sudah Terima dari</div>
+                                    <div class="hidden sm:block sm:col-span-1 text-center">:</div>
+                                    <div class="sm:col-span-8 text-black font-normal min-w-0">
                                         Staf Pengawas Keuangan {{ fullSppgName }}
                                         <div class="text-xs font-mono text-slate-600 font-normal mt-0.5">
                                             ID SPPG : <span class="font-bold text-slate-800">{{ unitSppg?.id_sppg || '-' }}</span>
@@ -809,10 +809,10 @@ const toast = useToast();
                                     </div>
                                 </div>
 
-                                <div class="grid grid-cols-12 gap-1 items-start">
-                                    <div class="col-span-3 sm:col-span-3 text-slate-700 font-normal">Uang Sejumlah</div>
-                                    <div class="col-span-1 text-center">:</div>
-                                    <div class="col-span-8 sm:col-span-8">
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-1 items-start">
+                                    <div class="sm:col-span-3 text-slate-700 font-normal">Uang Sejumlah</div>
+                                    <div class="hidden sm:block sm:col-span-1 text-center">:</div>
+                                    <div class="sm:col-span-8 min-w-0">
                                         <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs sm:text-sm italic text-slate-900 leading-relaxed font-serif">
                                             # {{ angkaKeTerbilang(row.amount) }} Rupiah #
                                         </div>
@@ -822,17 +822,17 @@ const toast = useToast();
                                     </div>
                                 </div>
 
-                                <div class="grid grid-cols-12 gap-1 items-start">
-                                    <div class="col-span-3 sm:col-span-3 text-slate-700 font-normal">Untuk Pembayaran</div>
-                                    <div class="col-span-1 text-center">:</div>
-                                    <div class="col-span-8 sm:col-span-8 text-black leading-relaxed text-justify">
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-1 items-start">
+                                    <div class="sm:col-span-3 text-slate-700 font-normal">Untuk Pembayaran</div>
+                                    <div class="hidden sm:block sm:col-span-1 text-center">:</div>
+                                    <div class="sm:col-span-8 text-black leading-relaxed text-justify min-w-0">
                                         {{ getKeteranganPembayaran(row) }}
                                     </div>
                                 </div>
                             </div>
 
                             <!-- Tanda Tangan 2 Kolom (Nama SPPG Lengkap & Tanpa Embel-embel) -->
-                            <div class="mt-14 pt-4 grid grid-cols-2 gap-8 text-center text-xs sm:text-sm">
+                            <div class="mt-14 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-8 text-center text-xs sm:text-sm">
                                 <!-- Kolom Kiri: Staf Pengawas Keuangan (Nama SPPG Lengkap) -->
                                 <div>
                                     <p class="text-slate-800">Staf Pengawas Keuangan</p>

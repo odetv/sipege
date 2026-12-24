@@ -269,14 +269,14 @@ function formatTanggalShort(tgl) {
                 </div>
             </div>
 
-            <div class="flex items-center gap-1.5 w-full sm:w-auto">
-                <div ref="datePickerContainerRef" class="relative flex-1 sm:flex-initial">
+            <div class="flex items-center gap-1.5 w-full sm:w-auto min-w-0">
+                <div ref="datePickerContainerRef" class="relative flex-1 sm:flex-initial min-w-0 max-w-full">
                     <button
                         type="button"
                         @click="toggleDatePickerPopover"
                         :aria-expanded="showDatePickerPopover"
                         aria-label="Pilih tanggal peninjauan historis"
-                        class="w-full sm:w-auto sm:min-w-[230px] h-9 flex items-center justify-between gap-2.5 text-xs font-bold rounded-xl border px-3 bg-white cursor-pointer transition select-none shadow-2xs hover:border-primary/60 text-left"
+                        class="w-full sm:w-auto sm:min-w-[230px] h-9 flex items-center justify-between gap-2 text-xs font-bold rounded-xl border px-3 bg-white cursor-pointer transition select-none shadow-2xs hover:border-primary/60 text-left overflow-hidden"
                         :class="[
                             asOfDate
                                 ? 'border-primary/60 text-slate-900 bg-blue-50/30'

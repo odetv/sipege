@@ -160,7 +160,7 @@ defineEmits(["update:customAlergiInput"]);
                         </p>
                     </div>
                     <div
-                        class="flex items-stretch gap-2 max-w-lg"
+                        class="flex flex-col sm:flex-row items-stretch gap-2 max-w-lg"
                     >
                         <input
                             :value="customAlergiInput"
@@ -168,7 +168,7 @@ defineEmits(["update:customAlergiInput"]);
                             @keyup.enter.prevent="addCustomAlergi"
                             type="text"
                             placeholder="Ketik nama pantangan lain (misal: Kiwi, Madu, Gandum)..."
-                            class="flex-1 h-10 px-3.5 text-xs rounded-xl border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all text-slate-900 shadow-2xs"
+                            class="flex-1 min-w-0 h-10 px-3.5 text-xs rounded-xl border border-slate-200 bg-white focus-visible:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all text-slate-900 shadow-2xs"
                         />
                         <button
                             type="button"

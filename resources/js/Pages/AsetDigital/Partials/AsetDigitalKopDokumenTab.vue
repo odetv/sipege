@@ -283,7 +283,7 @@ const fontClass = computed(() => {
             <!-- LEFT COLUMN: Compact Tabbed Settings Panel (5 Columns) -->
             <div class="lg:col-span-5 space-y-3">
                 <!-- Section Navigation Pills -->
-                <div class="flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl border border-slate-300/80 text-xs font-bold">
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-slate-200/70 rounded-xl border border-slate-300/80 text-xs font-bold overflow-x-auto">
                     <button
                         type="button"
                         @click="activeFormTab = 'instansi'"
@@ -502,7 +502,7 @@ const fontClass = computed(() => {
                             <!-- Tata Letak Logo -->
                             <div>
                                 <label class="block font-bold text-slate-700 mb-1.5">Tata Letak Logo</label>
-                                <div class="grid grid-cols-3 gap-2">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                     <label
                                         class="p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer text-center transition"
                                         :class="form.layout_logo === 'dual' ? 'border-teal-500 bg-teal-50/60 text-teal-950 font-bold' : 'border-slate-200 bg-slate-50 text-slate-600'"
@@ -731,9 +731,9 @@ const fontClass = computed(() => {
                 </div>
 
                 <!-- Simulation Desk of Physical A4 Paper -->
-                <div class="p-3 sm:p-4 rounded-2xl bg-slate-200/60 border border-slate-300/70 overflow-x-auto flex justify-center shadow-inner">
+                <div class="p-3 sm:p-4 rounded-2xl bg-slate-200/60 border border-slate-300/70 overflow-x-auto flex justify-start md:justify-center shadow-inner">
                     <div
-                        class="bg-white rounded-lg shadow-md transition-all duration-200 p-6 sm:px-9 sm:py-7 text-black border border-slate-200 shrink-0"
+                        class="bg-white rounded-lg shadow-md transition-all duration-200 p-6 sm:px-9 sm:py-7 text-black border border-slate-200 shrink-0 mx-auto"
                         :class="[
                             previewOrientation === 'portrait' ? 'w-[680px] min-h-[820px]' : 'w-[880px] min-h-[580px]',
                             fontClass

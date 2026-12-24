@@ -1461,7 +1461,7 @@ async function downloadPdf() {
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-2.5">
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto">
                         <div class="relative w-full sm:w-64">
                             <Search
                                 class="w-4 h-4 absolute left-3 top-3 text-slate-500"
@@ -1490,7 +1490,7 @@ async function downloadPdf() {
                             variant="default"
                             size="sm"
                             @click="startNewSurvey()"
-                            class="bg-primary hover:bg-primary/90 text-white font-bold gap-1.5 text-xs h-9 px-3.5 rounded-xl cursor-pointer shrink-0 shadow-xs"
+                            class="w-full sm:w-auto bg-primary hover:bg-primary/90 text-white font-bold gap-1.5 text-xs h-9 px-3.5 rounded-xl cursor-pointer shrink-0 shadow-xs justify-center"
                             title="Buat Formulir Survei Baru"
                         >
                             <Plus class="w-4 h-4" />
@@ -2103,7 +2103,7 @@ async function downloadPdf() {
                 </Card>
 
                 <!-- 2. STATS & QUICK FILTER BAR -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div
                         class="p-4 bg-white border border-slate-200/80 rounded-xl shadow-2xs"
                     >
@@ -2166,7 +2166,7 @@ async function downloadPdf() {
                 >
                     <!-- Category Tabs -->
                     <div
-                        class="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0"
+                        class="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto sm:flex-1 min-w-0 pb-1 sm:pb-0"
                     >
                         <button
                             type="button"
@@ -2552,9 +2552,10 @@ async function downloadPdf() {
                 </div>
 
                 <!-- OFFICIAL DOCUMENT PAPER SHEET -->
+                <div class="overflow-x-auto pb-2">
                 <div
                     id="officialSurveiPaper"
-                    class="bg-white mx-auto p-6 sm:p-10 border border-slate-300 shadow-lg rounded-sm text-slate-950 max-w-4xl font-sans print:shadow-none print:border-0 print:p-0 print:m-0 print:bg-white print:w-full print:min-h-screen"
+                    class="bg-white mx-auto p-6 sm:p-10 border border-slate-300 shadow-lg rounded-sm text-slate-950 min-w-[740px] max-w-4xl font-sans print:min-w-0 print:shadow-none print:border-0 print:p-0 print:m-0 print:bg-white print:w-full print:min-h-screen"
                 >
                     <!-- HEADER BOX WITH 3 PANELS (LOGO, TITLE, DOC NUMBER GRID) -->
                     <div class="border-2 border-slate-900 flex mb-3">
@@ -2832,6 +2833,7 @@ async function downloadPdf() {
                         </div>
                     </div>
                 </div>
+                </div>
             </div>
         </div>
 
@@ -3107,14 +3109,14 @@ async function downloadPdf() {
                     </div>
                 </div>
 
-                <div class="flex items-center justify-end gap-2.5 pt-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-2">
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         @click="showDeleteModal = false"
                         :disabled="isDeleting"
-                        class="text-xs font-bold border-slate-200 text-slate-700 cursor-pointer"
+                        class="w-full sm:w-auto text-xs font-bold border-slate-200 text-slate-700 cursor-pointer"
                     >
                         Batal
                     </Button>
@@ -3124,7 +3126,7 @@ async function downloadPdf() {
                         size="sm"
                         @click="confirmDeleteSurvey"
                         :disabled="isDeleting"
-                        class="bg-red-600 hover:bg-red-700 text-white text-xs font-bold gap-1.5 cursor-pointer shadow-xs"
+                        class="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white text-xs font-bold gap-1.5 cursor-pointer shadow-xs justify-center"
                     >
                         <Trash2 class="w-3.5 h-3.5" />
                         <span>{{
@@ -3159,13 +3161,13 @@ async function downloadPdf() {
                     </div>
                 </div>
 
-                <div class="flex items-center justify-end gap-2 pt-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         @click="showClearDraftModal = false"
-                        class="text-xs font-bold cursor-pointer"
+                        class="w-full sm:w-auto text-xs font-bold cursor-pointer"
                     >
                         Batal
                     </Button>
@@ -3173,7 +3175,7 @@ async function downloadPdf() {
                         type="button"
                         size="sm"
                         @click="confirmClearDraft"
-                        class="bg-red-600 hover:bg-red-700 text-white text-xs font-bold gap-1.5 cursor-pointer shadow-xs"
+                        class="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white text-xs font-bold gap-1.5 cursor-pointer shadow-xs justify-center"
                     >
                         <Trash2 class="w-3.5 h-3.5" />
                         <span>Ya, Buang Draft</span>

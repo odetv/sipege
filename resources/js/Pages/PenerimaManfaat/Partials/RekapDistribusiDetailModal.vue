@@ -38,14 +38,14 @@ function formatNumber(num) {
         >
         <div class="relative w-full max-w-xl bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden">
             <!-- Modal Header -->
-            <div class="px-6 py-4 bg-emerald-800 text-white flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <div class="h-10 w-10 rounded-xl bg-white/15 flex items-center justify-center">
+            <div class="px-6 py-4 bg-emerald-800 text-white flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="h-10 w-10 shrink-0 rounded-xl bg-white/15 flex items-center justify-center">
                         <Building2 class="h-5 w-5 text-emerald-100" />
                     </div>
-                    <div>
-                        <h3 class="text-base font-bold tracking-tight">{{ item.nama_kelompok }}</h3>
-                        <p class="text-xs text-emerald-100">
+                    <div class="min-w-0">
+                        <h3 class="text-base font-bold tracking-tight truncate">{{ item.nama_kelompok }}</h3>
+                        <p class="text-xs text-emerald-100 truncate">
                             {{ item.tipe_identitas || 'NPSN' }}: {{ item.kode_identitas || '-' }} - {{ item.kategori }}
                         </p>
                     </div>
@@ -54,7 +54,7 @@ function formatNumber(num) {
                     type="button"
                     aria-label="Tutup detail penerima manfaat"
                     @click="$emit('close')"
-                    class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                    class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white shrink-0 transition-colors cursor-pointer"
                 >
                     <X class="h-5 w-5" />
                 </button>
@@ -127,7 +127,7 @@ function formatNumber(num) {
                 <button
                     type="button"
                     @click="$emit('close')"
-                    class="px-4 py-2 rounded-xl bg-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-300 transition-colors cursor-pointer"
+                    class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-300 transition-colors cursor-pointer"
                 >
                     Tutup
                 </button>

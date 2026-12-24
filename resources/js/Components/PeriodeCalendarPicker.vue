@@ -399,18 +399,18 @@ const selectedDaysCount = computed(() => {
         </div>
 
         <!-- ─── KALENDER GRID CONTAINER (Responsive 1 Col di HP, 2 Col di Desktop) ──── -->
-        <div class="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-sm">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6">
+        <div class="rounded-2xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-sm overflow-hidden">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                 <!-- ─── BULAN 1 (KIRI) ───────────────────────────────────────── -->
-                <div class="w-full">
+                <div class="w-full min-w-0">
                     <!-- Header Bulan 1 -->
-                    <div class="flex items-center justify-between gap-1 pb-2.5 border-b border-slate-100">
-                        <div class="flex items-center gap-1.5">
+                    <div class="flex flex-wrap items-center justify-between gap-1.5 pb-2.5 border-b border-slate-100">
+                        <div class="flex items-center gap-1 min-w-0">
                             <select
                                 aria-label="Pilih bulan pertama"
                                 :value="currentMonth1"
                                 @change="onMonth1Change"
-                                class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
+                                class="pl-2 pr-6 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                             >
                                 <option v-for="(mName, idx) in monthNames" :key="idx" :value="idx">
                                     {{ mName }}
@@ -421,7 +421,7 @@ const selectedDaysCount = computed(() => {
                                 aria-label="Pilih tahun pertama"
                                 :value="currentYear1"
                                 @change="onYear1Change"
-                                class="pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
+                                class="pl-2 pr-6 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus-visible:outline-none cursor-pointer"
                             >
                                 <option v-for="y in years" :key="y" :value="y">
                                     {{ y }}

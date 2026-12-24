@@ -294,7 +294,7 @@ function submitForm() {
             </div>
 
             <!-- ─── 4 KARTU KPI RINGKASAN METRIK (PERSIS GAYA SIPEGE) ─── -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <!-- Card 1: Platform Aktif -->
                 <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3.5">
                     <div class="p-3 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0">
@@ -687,12 +687,12 @@ function submitForm() {
                             </span>
                         </div>
 
-                        <div class="flex items-center gap-2.5">
+                        <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto">
                             <button
                                 type="button"
                                 @click="runTestConnection(true)"
                                 :disabled="isTesting || !form.api_key"
-                                class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                             >
                                 <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': isTesting }" />
                                 <span>Tes Sambungan</span>
@@ -701,7 +701,7 @@ function submitForm() {
                             <button
                                 type="submit"
                                 :disabled="form.processing"
-                                class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
                             >
                                 <Loader2 v-if="form.processing" class="h-3.5 w-3.5 animate-spin" />
                                 <Check v-else class="h-3.5 w-3.5" />

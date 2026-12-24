@@ -90,9 +90,9 @@ function formatDateTimeWita(dateString) {
         <div v-if="activeKelompok" class="p-6 space-y-6">
             <!-- Modal Header -->
             <div
-                class="flex items-start justify-between border-b border-slate-100 pb-4"
+                class="flex items-start justify-between gap-3 border-b border-slate-100 pb-4"
             >
-                <div>
+                <div class="min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
                         <h3 class="text-xl font-bold text-slate-900">
                             {{ activeKelompok.nama_kelompok }}
@@ -136,7 +136,7 @@ function formatDateTimeWita(dateString) {
                     type="button"
                     @click="emit('close')"
                     aria-label="Tutup modal detail kelompok"
-                    class="text-slate-500 hover:text-slate-700 p-2 rounded-lg hover:bg-slate-100 cursor-pointer transition duration-150 ease-in-out"
+                    class="text-slate-500 hover:text-slate-700 p-2 rounded-lg hover:bg-slate-100 shrink-0 cursor-pointer transition duration-150 ease-in-out"
                 >
                     <X class="h-4 w-4" />
                 </button>
@@ -187,10 +187,10 @@ function formatDateTimeWita(dateString) {
                                 {{ activeKelompok.nama_kepala }}
                             </p>
                             <p
-                                class="text-slate-600 text-[11px] mt-0.5 flex items-center gap-1"
+                                class="text-slate-600 text-[11px] mt-0.5 flex items-center gap-1 min-w-0"
                             >
-                                <Mail class="h-3 w-3 text-slate-400" />
-                                <span>{{
+                                <Mail class="h-3 w-3 text-slate-400 shrink-0" />
+                                <span class="min-w-0 break-all">{{
                                     activeKelompok.email_kepala
                                 }}</span>
                             </p>
@@ -218,10 +218,10 @@ function formatDateTimeWita(dateString) {
                                 {{ activeKelompok.nama_pic }}
                             </p>
                             <p
-                                class="text-slate-600 text-[11px] mt-0.5 flex items-center gap-1"
+                                class="text-slate-600 text-[11px] mt-0.5 flex items-center gap-1 min-w-0"
                             >
-                                <Mail class="h-3 w-3 text-slate-400" />
-                                <span>{{ activeKelompok.email_pic }}</span>
+                                <Mail class="h-3 w-3 text-slate-400 shrink-0" />
+                                <span class="min-w-0 break-all">{{ activeKelompok.email_pic }}</span>
                             </p>
                             <p
                                 class="text-slate-600 text-[11px] mt-0.5 flex items-center gap-1"
@@ -283,9 +283,9 @@ function formatDateTimeWita(dateString) {
                         </div>
 
                         <div
-                            class="p-2.5 rounded-lg bg-white border border-slate-200/70 flex items-center justify-between"
+                            class="p-2.5 rounded-lg bg-white border border-slate-200/70 flex flex-wrap items-center justify-between gap-2"
                         >
-                            <div>
+                            <div class="min-w-0">
                                 <p
                                     class="text-[10px] font-bold text-slate-400 uppercase"
                                 >
@@ -322,7 +322,7 @@ function formatDateTimeWita(dateString) {
 
             <!-- TABEL RINCIAN JUMLAH PENERIMA MANFAAT -->
             <div class="space-y-3">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <h4
                         class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5"
                     >
@@ -456,7 +456,7 @@ function formatDateTimeWita(dateString) {
                                 class="bg-slate-50 font-bold border-t border-slate-200 text-xs"
                             >
                                 <td
-                                    colspan="3"
+                                    colspan="4"
                                     class="py-2.5 px-4 text-right uppercase tracking-wider text-slate-600"
                                 >
                                     Total Penerima Manfaat
@@ -621,7 +621,7 @@ function formatDateTimeWita(dateString) {
                     </p>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                     <Link
                         :href="
                             route(
@@ -629,7 +629,7 @@ function formatDateTimeWita(dateString) {
                                 activeKelompok.uid || activeKelompok.id,
                             )
                         "
-                        class="px-4 py-2 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-600 text-white shadow-xs"
+                        class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-600 text-white shadow-xs"
                     >
                         Edit Data
                     </Link>
@@ -637,6 +637,7 @@ function formatDateTimeWita(dateString) {
                         type="button"
                         variant="outline"
                         size="sm"
+                        className="w-full sm:w-auto"
                         @click="emit('close')"
                     >
                         Tutup

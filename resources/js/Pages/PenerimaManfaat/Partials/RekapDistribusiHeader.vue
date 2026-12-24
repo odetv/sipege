@@ -96,7 +96,7 @@ function handleDateRangeChange(range) {
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-4">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <!-- Mode Buttons -->
-                <div class="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200/80 self-start">
+                <div class="inline-flex flex-wrap sm:flex-nowrap p-1 bg-slate-100 rounded-xl border border-slate-200/80 self-start max-w-full">
                     <button
                         v-for="btn in modeButtons"
                         :key="btn.id"
@@ -114,25 +114,25 @@ function handleDateRangeChange(range) {
                 </div>
 
                 <!-- Date Filter Section -->
-                <div class="flex flex-wrap items-center gap-2.5">
+                <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
                     <!-- Single Date (Hari Ini) -->
-                    <div v-if="mode === 'hari_ini'" class="flex items-center gap-2">
-                        <span class="text-xs font-semibold text-slate-600">Tanggal:</span>
+                    <div v-if="mode === 'hari_ini'" class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                        <span class="text-xs font-semibold text-slate-600 shrink-0">Tanggal:</span>
                         <input
                             type="date"
                             :value="tanggalMulai"
                             @input="$emit('update:tanggalMulai', $event.target.value); $emit('applyFilters')"
-                            class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                            class="w-full sm:w-auto min-w-0 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                         />
                     </div>
 
                     <!-- Periode Selector -->
-                    <div v-else-if="mode === 'periodik' || mode === 'bulanan'" class="flex items-center gap-2">
-                        <span class="text-xs font-semibold text-slate-600">Siklus Periode:</span>
+                    <div v-else-if="mode === 'periodik' || mode === 'bulanan'" class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                        <span class="text-xs font-semibold text-slate-600 shrink-0">Siklus Periode:</span>
                         <select
                             :value="periodeId"
                             @change="$emit('update:periodeId', $event.target.value); $emit('applyFilters')"
-                            class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-white"
+                            class="w-full sm:w-auto min-w-0 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 bg-white"
                         >
                             <option value="all">Hitung Berdasarkan Tanggal Mulai</option>
                             <option v-for="p in periodes" :key="p.id" :value="p.id">

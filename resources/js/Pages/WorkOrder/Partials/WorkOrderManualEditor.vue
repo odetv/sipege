@@ -706,7 +706,7 @@ defineExpose({
                                     type="text"
                                     @paste="handlePasteSubMenu($event, sIdx)"
                                     :placeholder="`Nama Sub Menu ${sIdx + 1} (contoh: Nasi, Lauk Hewani, Lauk Nabati, Sayur, Buah)`"
-                                    class="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all shadow-2xs"
+                                    class="flex-1 min-w-0 px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all shadow-2xs"
                                 />
                                 <button
                                     v-if="subMenus.length > 1"
@@ -721,15 +721,15 @@ defineExpose({
 
                             <!-- Opsi Menu Alergi Pengganti pada Sub Menu Ini -->
                             <div class="pl-3 border-l-2 border-amber-300 space-y-2.5 pt-1">
-                                <div class="flex items-center justify-between">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
                                     <span class="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
-                                        <ShieldAlert class="h-3.5 w-3.5 text-amber-600" />
+                                        <ShieldAlert class="h-3.5 w-3.5 text-amber-600 shrink-0" />
                                         <span>Menu Pengganti Alergi untuk Sub-{{ sIdx + 1 }}:</span>
                                     </span>
                                     <button
                                         type="button"
                                         @click="addAlergiPengganti(`sub_menu_${sIdx + 1}`)"
-                                        class="px-2 py-1 rounded-lg bg-amber-100/80 hover:bg-amber-200 text-amber-900 text-[11px] font-black transition-colors cursor-pointer flex items-center gap-1"
+                                        class="px-2 py-1 rounded-lg bg-amber-100/80 hover:bg-amber-200 text-amber-900 text-[11px] font-black transition-colors cursor-pointer flex items-center gap-1 shrink-0"
                                     >
                                         <Plus class="h-3 w-3" />
                                         <span>Tambah Varian Alergi</span>
@@ -743,12 +743,12 @@ defineExpose({
                                     <div
                                         v-for="(alItem, aIdx) in subMenuAlergi[`sub_menu_${sIdx + 1}`]"
                                         :key="aIdx"
-                                        class="flex items-center gap-2 bg-white p-2.5 rounded-xl border border-amber-200 text-xs shadow-2xs"
+                                        class="flex flex-col sm:flex-row sm:items-center gap-2 bg-white p-2.5 rounded-xl border border-amber-200 text-xs shadow-2xs"
                                     >
                                         <!-- Select Dropdown dengan Label Bersih (Bukan Object JSON) -->
                                         <select
                                             v-model="alItem.jenis_alergi"
-                                            class="px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 outline-none focus:ring-1 focus:ring-amber-500 max-w-[150px] sm:max-w-[180px] shrink-0"
+                                            class="w-full sm:w-auto px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 outline-none focus:ring-1 focus:ring-amber-500 sm:max-w-[180px] shrink-0"
                                         >
                                             <option
                                                 v-for="opt in formattedAllergyOptions"
@@ -764,7 +764,7 @@ defineExpose({
                                             v-model="alItem.menu_pengganti"
                                             type="text"
                                             :placeholder="`Pengganti (cth: ${getRekomendasiPengganti(alItem.jenis_alergi)})`"
-                                            class="flex-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:ring-1 focus:ring-amber-500"
+                                            class="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:ring-1 focus:ring-amber-500"
                                         />
 
                                         <button
@@ -831,8 +831,8 @@ defineExpose({
 
                     <div v-if="activeTabGizi === 'normal'" class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="p-4 sm:p-5 bg-blue-50 rounded-2xl border border-blue-200 space-y-3.5 shadow-2xs">
-                            <div class="flex items-center justify-between gap-2">
-                                <div>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="min-w-0">
                                     <h4 class="text-sm font-bold text-blue-950 flex items-center gap-1.5">
                                         <HeartPulse class="h-4 w-4 text-blue-700" aria-hidden="true" />
                                         <span>Porsi Kecil (PK) - Normal</span>
@@ -1289,19 +1289,20 @@ defineExpose({
 
                 <div class="flex items-center gap-2.5 w-full sm:w-auto justify-end">
                     <button
-                        type="button"
-                        @click="handleRequestClose"
-                        class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer border border-slate-200"
-                    >
-                        Tutup
-                    </button>
+                        <button
+                            type="button"
+                            @click="handleRequestClose"
+                            class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer border border-slate-200"
+                        >
+                            Tutup
+                        </button>
 
-                    <button
-                        type="button"
-                        @click="handleSave()"
-                        :disabled="isSubmitting"
-                        class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black transition-all flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
-                    >
+                        <button
+                            type="button"
+                            @click="handleSave()"
+                            :disabled="isSubmitting"
+                            class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                        >
                         <Save class="h-4 w-4" />
                         <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Data Manual' }}</span>
                     </button>
@@ -1409,11 +1410,11 @@ defineExpose({
                     </div>
                 </div>
 
-                <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-slate-100">
                     <button
                         type="button"
                         @click="showModalPasteSubMenu = false"
-                        class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
                     >
                         Batal
                     </button>
@@ -1421,7 +1422,7 @@ defineExpose({
                         type="button"
                         @click="handleApplyPasteFromModal"
                         :disabled="!pasteModalInputText.trim()"
-                        class="px-4 py-2.5 rounded-xl text-xs font-black bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
+                        class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-black bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
                     >
                         <span>Terapkan ke Sub Menu</span>
                     </button>

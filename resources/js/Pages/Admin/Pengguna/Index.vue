@@ -1137,7 +1137,7 @@ function formatRp(val) {
                     </button>
                 </div>
 
-                <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                <div class="flex items-center gap-2 flex-wrap">
                     <!-- Role Filter: Hanya Guest, Member, atau Administrator -->
                     <select
                         v-model="role"
@@ -1664,7 +1664,7 @@ function formatRp(val) {
                         total pengguna
                     </div>
 
-                    <div class="flex items-center gap-1">
+                    <div class="flex flex-wrap items-center gap-1">
                         <template v-for="(link, idx) in users.links" :key="idx">
                             <Link
                                 v-if="link.url"
@@ -1715,10 +1715,10 @@ function formatRp(val) {
                     class="relative z-10 bg-white rounded-2xl shadow-lg max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 my-8 animate-in zoom-in-95 duration-200"
                 >
                     <!-- Modal Header -->
-                    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
-                        <div class="flex items-center gap-3">
+                    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-start sm:items-center justify-between gap-3 bg-slate-50/80">
+                        <div class="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                             <div
-                                class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm text-white shadow-xs"
+                                class="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm text-white shadow-xs shrink-0"
                                 :class="
                                     selectedUser.role === 'administrator'
                                         ? 'bg-indigo-600'
@@ -1727,12 +1727,12 @@ function formatRp(val) {
                             >
                                 {{ getInitials(selectedUser.nama) }}
                             </div>
-                            <div>
-                                <h3 class="text-sm sm:text-base font-bold text-slate-900 leading-tight">
+                            <div class="min-w-0 flex-1">
+                                <h3 class="text-sm sm:text-base font-bold text-slate-900 leading-tight break-words">
                                     {{ selectedUser.nama_lengkap || selectedUser.nama }}
                                 </h3>
-                                <p class="text-xs text-slate-600 mt-0.5 flex items-center gap-1.5">
-                                    <span>{{ selectedUser.email }}</span>
+                                <p class="text-xs text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                    <span class="break-all">{{ selectedUser.email }}</span>
                                     <span>|</span>
                                     <span class="font-semibold text-indigo-600">{{ formatRole(selectedUser.role) }}</span>
                                 </p>
@@ -1743,19 +1743,19 @@ function formatRp(val) {
                             type="button"
                             @click="closeDetail"
                             aria-label="Tutup modal detail"
-                            class="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                            class="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
                         >
                             <X class="w-5 h-5" />
                         </button>
                     </div>
 
                     <!-- Tab Nav -->
-                    <div class="flex items-center gap-2 px-5 pt-3 border-b border-slate-100 bg-white">
+                    <div class="flex items-center gap-2 px-5 pt-3 border-b border-slate-100 bg-white overflow-x-auto">
                         <button
                             type="button"
                             @click="activeDetailTab = 'profil'"
                             :class="[
-                                'px-4 py-2 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5',
+                                'px-4 py-2 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
                                 activeDetailTab === 'profil'
                                     ? 'border-indigo-600 text-indigo-600'
                                     : 'border-transparent text-slate-500 hover:text-slate-800',
@@ -1768,7 +1768,7 @@ function formatRp(val) {
                             type="button"
                             @click="activeDetailTab = 'unit'"
                             :class="[
-                                'px-4 py-2 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5',
+                                'px-4 py-2 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
                                 activeDetailTab === 'unit'
                                     ? 'border-indigo-600 text-indigo-600'
                                     : 'border-transparent text-slate-500 hover:text-slate-800',
@@ -1781,7 +1781,7 @@ function formatRp(val) {
                             type="button"
                             @click="activeDetailTab = 'langganan'"
                             :class="[
-                                'px-4 py-2 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5',
+                                'px-4 py-2 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
                                 activeDetailTab === 'langganan'
                                     ? 'border-indigo-600 text-indigo-600'
                                     : 'border-transparent text-slate-500 hover:text-slate-800',
@@ -2109,15 +2109,15 @@ function formatRp(val) {
                     </div>
 
                     <!-- Modal Footer -->
-                    <div class="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div class="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                         <span class="text-[11px] text-slate-400 font-mono">ID Pengguna: #{{ selectedUser.id }}</span>
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                             <button
                                 v-if="canImpersonateUser(selectedUser)"
                                 type="button"
                                 @click="impersonateUser(selectedUser)"
                                 :disabled="impersonatingUserId === selectedUser.id"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-60"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-60"
                             >
                                 <LogIn class="w-3.5 h-3.5 shrink-0" />
                                 <span>{{ impersonatingUserId === selectedUser.id ? 'Membuka...' : 'Masuk ke Tampilan Akun' }}</span>
@@ -2125,7 +2125,7 @@ function formatRp(val) {
                             <button
                                 type="button"
                                 @click="closeDetail"
-                                class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-xs transition-colors cursor-pointer"
+                                class="w-full sm:w-auto px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-xs transition-colors cursor-pointer"
                             >
                                 Tutup
                             </button>
@@ -2607,12 +2607,12 @@ function formatRp(val) {
                         Apakah Anda yakin ingin menghapus akun <span class="font-bold text-slate-900">{{ userToDelete.nama }}</span> (<span class="font-mono text-slate-800">{{ userToDelete.email }}</span>) beserta seluruh data operasional SPPG terkait?
                     </p>
 
-                    <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-2 border-t border-slate-100">
                         <button
                             type="button"
                             @click="closeDeleteModal"
                             :disabled="isDeleting"
-                            class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
@@ -2620,7 +2620,7 @@ function formatRp(val) {
                             type="button"
                             @click="submitDeleteUser"
                             :disabled="isDeleting"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                         >
                             <Trash2 class="w-3.5 h-3.5" />
                             <span>{{ isDeleting ? 'Menghapus...' : 'Ya, Hapus Akun' }}</span>
@@ -2669,18 +2669,18 @@ function formatRp(val) {
                         Tandai email <span class="font-mono font-semibold text-slate-900">{{ userToVerify.email }}</span> milik <span class="font-bold text-slate-900">{{ userToVerify.nama }}</span> sebagai terverifikasi tanpa menunggu pengguna mengklik tautan email?
                     </p>
 
-                    <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-2 border-t border-slate-100">
                         <button
                             type="button"
                             @click="closeVerifyModal"
-                            class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="button"
                             @click="submitVerifyEmail"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                         >
                             <Check class="w-3.5 h-3.5" />
                             <span>Verifikasi Sekarang</span>
@@ -2761,12 +2761,12 @@ function formatRp(val) {
                         </p>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-2 border-t border-slate-100">
                         <button
                             type="button"
                             @click="closeToggleStatusModal"
                             :disabled="statusForm.processing"
-                            class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
@@ -2774,7 +2774,7 @@ function formatRp(val) {
                             type="submit"
                             :disabled="statusForm.processing"
                             :class="[
-                                'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50',
+                                'w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50',
                                 userToToggleStatus.is_active
                                     ? 'bg-amber-600 hover:bg-amber-700'
                                     : 'bg-emerald-600 hover:bg-emerald-700',

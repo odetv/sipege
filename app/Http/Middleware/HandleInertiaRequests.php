@@ -163,6 +163,7 @@ class HandleInertiaRequests extends Middleware
                 'warning' => fn () => $request->session()->get('warning'),
                 'info' => fn () => $request->session()->get('info'),
                 'initialization_success' => fn () => $request->session()->get('initialization_success'),
+                'superadmin_access_warning' => fn () => $request->session()->get('superadmin_access_warning'),
             ],
             'unitSppg' => $unitSppg,
             'resolvedLogos' => function () use ($unitId, $skipUnitContext) {

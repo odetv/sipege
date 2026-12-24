@@ -313,10 +313,10 @@ async function downloadGeneratedPdf() {
                     </div>
                     <div
                         v-else-if="safeBodyHtmlPreview"
-                        class="p-4 sm:p-6 rounded-xl border border-slate-200 bg-slate-50 max-h-96 overflow-y-auto"
+                        class="p-4 sm:p-6 rounded-xl border border-slate-200 bg-slate-200/80 max-h-[540px] overflow-auto"
                     >
                         <div
-                            class="bg-white p-5 sm:p-6 border border-slate-200 rounded-sm text-xs sm:text-sm leading-relaxed text-slate-900 shadow-2xs"
+                            class="md:mx-auto w-[794px] min-w-[794px] bg-white px-[75px] py-[45px] border border-slate-300 rounded-sm text-[14.4px] leading-[1.42] text-slate-900 shadow-md"
                             style="font-family: 'Times New Roman', Times, serif;"
                             v-html="safeBodyHtmlPreview"
                         ></div>
@@ -500,20 +500,20 @@ async function downloadGeneratedPdf() {
 
             <!-- Footer -->
             <div
-                class="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50/90 shrink-0"
+                class="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50/90 shrink-0"
             >
                 <button
                     v-if="canManage"
                     type="button"
                     @click="emit('edit', surat)"
-                    class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                     Edit Data Surat
                 </button>
                 <button
                     type="button"
                     @click="emit('close')"
-                    class="ml-auto px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 cursor-pointer"
+                    class="w-full sm:w-auto sm:ml-auto px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 cursor-pointer"
                 >
                     Tutup
                 </button>

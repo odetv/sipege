@@ -165,7 +165,7 @@ async function removeUnitPhoto() {
 
 <template>
     <div
-        class="rounded-2xl bg-gradient-to-br from-sky-50/90 via-white to-blue-50/75 border border-sky-200/80 shadow-2xs p-5 sm:p-7 text-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-6"
+        class="rounded-2xl bg-gradient-to-br from-sky-50/90 via-white to-blue-50/75 border border-sky-200/80 shadow-2xs p-5 sm:p-7 text-slate-900 flex flex-col lg:flex-row-reverse lg:items-center justify-between gap-6 mb-6"
     >
         <div class="flex-1 min-w-0 space-y-4">
             <div class="space-y-1.5">
@@ -193,37 +193,37 @@ async function removeUnitPhoto() {
             <div
                 class="flex flex-wrap items-start gap-x-6 gap-y-3 pt-3 border-t border-sky-200/60"
             >
-                <div class="shrink-0">
+                <div class="min-w-0">
                     <p class="text-xs text-slate-600 font-medium">
                         Role Akun
                     </p>
                     <p
-                        class="text-sm font-bold text-slate-900 mt-0.5 capitalize whitespace-nowrap"
+                        class="text-sm font-bold text-slate-900 mt-0.5 capitalize"
                     >
                         {{ user.role || "-" }}
                     </p>
                 </div>
-                <div class="shrink-0">
+                <div class="min-w-0">
                     <p class="text-xs text-slate-600 font-medium">
                         Terdaftar Pada
                     </p>
-                    <p class="text-xs font-semibold text-slate-800 mt-0.5 whitespace-nowrap">
+                    <p class="text-xs font-semibold text-slate-800 mt-0.5 sm:whitespace-nowrap break-words">
                         {{ formatTanggalWaktuIndo(user.created_at) }}
                     </p>
                 </div>
-                <div class="shrink-0">
+                <div class="min-w-0">
                     <p class="text-xs text-slate-600 font-medium">
                         Diperbaharui Pada
                     </p>
-                    <p class="text-xs font-semibold text-slate-800 mt-0.5 whitespace-nowrap">
+                    <p class="text-xs font-semibold text-slate-800 mt-0.5 sm:whitespace-nowrap break-words">
                         {{ formatTanggalWaktuIndo(user.updated_at || user.created_at) }}
                     </p>
                 </div>
             </div>
         </div>
 
-        <!-- Sisi Kanan: Foto Unit SPPG Rasio 4:3 -->
-        <div class="w-full lg:w-[280px] shrink-0 flex flex-col items-stretch lg:items-end gap-1.5">
+        <!-- Sisi Kiri (Desktop): Foto Unit SPPG Rasio 4:3 -->
+        <div class="w-full lg:w-[280px] shrink-0 flex flex-col items-stretch lg:items-start gap-1.5">
             <input
                 ref="fileInputRef"
                 type="file"

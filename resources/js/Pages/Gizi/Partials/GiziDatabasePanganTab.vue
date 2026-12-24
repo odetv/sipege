@@ -579,7 +579,7 @@ function formatVal(val) {
 
                 <!-- Stat Summary Grid (Sejajar 4 Card) -->
                 <div
-                    class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5"
+                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5"
                 >
                     <div
                         class="p-3 sm:p-3.5 bg-blue-50/60 rounded-xl border border-blue-100 text-center flex flex-col justify-center"
@@ -740,10 +740,10 @@ function formatVal(val) {
                         <tr
                             class="bg-slate-100/90 border-b border-slate-200 text-[11px] font-bold text-slate-700 uppercase tracking-wider select-none sticky top-0 z-20"
                         >
-                            <th class="py-3.5 px-3 sticky left-0 bg-slate-100 z-30 min-w-[90px] border-r border-slate-200/60 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                            <th class="py-3.5 px-3 sm:sticky sm:left-0 bg-slate-100 sm:z-30 min-w-[90px] border-r border-slate-200/60 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                                 Kode
                             </th>
-                            <th class="py-3.5 px-3 sticky left-[90px] bg-slate-100 z-30 min-w-[240px] border-r border-slate-200/60 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                            <th class="py-3.5 px-3 sm:sticky sm:left-[90px] bg-slate-100 sm:z-30 min-w-[200px] sm:min-w-[240px] border-r border-slate-200/60 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                                 Nama Bahan Pangan
                             </th>
                             <th class="py-3.5 px-3 min-w-[160px]">Kategori</th>
@@ -788,11 +788,11 @@ function formatVal(val) {
                             class="hover:bg-slate-50/80 transition-colors group"
                         >
                             <td
-                                class="p-3 font-mono font-bold text-slate-500 text-[11px] sticky left-0 bg-white group-hover:bg-slate-50/90 z-10 border-r border-slate-200/50 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]"
+                                class="p-3 font-mono font-bold text-slate-500 text-[11px] sm:sticky sm:left-0 bg-white group-hover:bg-slate-50/90 sm:z-10 border-r border-slate-200/50 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]"
                             >
                                 {{ item.code || item.id }}
                             </td>
-                            <td class="p-3 font-bold text-slate-900 sticky left-[90px] bg-white group-hover:bg-slate-50/90 z-10 border-r border-slate-200/50 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
+                            <td class="p-3 font-bold text-slate-900 sm:sticky sm:left-[90px] bg-white group-hover:bg-slate-50/90 sm:z-10 border-r border-slate-200/50 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                                 {{ item.nama }}
                             </td>
                             <td class="p-3">
@@ -903,7 +903,7 @@ function formatVal(val) {
 
             <!-- Pagination Controls -->
             <div
-                class="p-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-xs text-slate-600"
+                class="p-3 border-t border-slate-100 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600"
             >
                 <span>
                     Menampilkan
@@ -929,7 +929,7 @@ function formatVal(val) {
                     >
                         Sebelumnya
                     </button>
-                    <span class="font-bold text-slate-800">
+                    <span class="font-bold text-slate-800 whitespace-nowrap shrink-0">
                         Hal {{ tkpiCurrentPage }} / {{ tkpiTotalPages }}
                     </span>
                     <button
@@ -1043,7 +1043,7 @@ function formatVal(val) {
                 </div>
 
                 <div
-                    class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-600"
+                    class="p-3.5 sm:p-4 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600"
                 >
                     <span class="text-xs text-slate-600">
                         Klik pada salah satu negara untuk mengaktifkan database komposisi pangannya.
@@ -1051,7 +1051,7 @@ function formatVal(val) {
                     <button
                         type="button"
                         @click="isFtaModalOpen = false"
-                        class="h-9 px-4 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 font-semibold transition-colors cursor-pointer"
+                        class="w-full sm:w-auto h-9 px-4 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 font-semibold transition-colors cursor-pointer shrink-0"
                     >
                         Tutup
                     </button>

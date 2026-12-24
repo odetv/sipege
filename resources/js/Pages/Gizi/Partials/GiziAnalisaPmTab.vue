@@ -234,7 +234,7 @@ const filteredKelompokList = computed(() => {
 <template>
     <div class="space-y-6">
         <!-- Summary Metrics -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Card className="bg-white border-slate-200 shadow-xs">
                 <CardContent className="p-4 flex items-center gap-3">
                     <div
@@ -348,15 +348,15 @@ const filteredKelompokList = computed(() => {
                 <CardContent className="p-4 sm:p-5 space-y-3.5">
                     <!-- Header -->
                     <div
-                        class="flex items-center justify-between gap-3 pb-3 border-b border-slate-100"
+                        class="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100"
                     >
-                        <div class="flex items-center gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
                             <div
                                 class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100 shadow-2xs"
                             >
                                 <GraduationCap class="h-5 w-5 sm:h-6 sm:w-6" />
                             </div>
-                            <div>
+                            <div class="min-w-0">
                                 <h4
                                     class="text-sm sm:text-base font-bold text-slate-900 leading-tight"
                                 >
@@ -368,14 +368,14 @@ const filteredKelompokList = computed(() => {
                             </div>
                         </div>
                         <span
-                            class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200"
+                            class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 shrink-0"
                         >
                             {{ sekolahStats.count }} Sekolah
                         </span>
                     </div>
 
                     <!-- 3 Metric Columns: PK, PB, Total -->
-                    <div class="grid grid-cols-3 gap-2 sm:gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
                         <!-- PK -->
                         <div
                             class="p-3 rounded-xl bg-amber-50/60 border border-amber-200/70 text-center flex flex-col justify-between"
@@ -457,15 +457,15 @@ const filteredKelompokList = computed(() => {
                 <CardContent className="p-4 sm:p-5 space-y-3.5">
                     <!-- Header -->
                     <div
-                        class="flex items-center justify-between gap-3 pb-3 border-b border-slate-100"
+                        class="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100"
                     >
-                        <div class="flex items-center gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
                             <div
                                 class="h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100 shadow-2xs"
                             >
                                 <Baby class="h-5 w-5 sm:h-6 sm:w-6" />
                             </div>
-                            <div>
+                            <div class="min-w-0">
                                 <h4
                                     class="text-sm sm:text-base font-bold text-slate-900 leading-tight"
                                 >
@@ -477,14 +477,14 @@ const filteredKelompokList = computed(() => {
                             </div>
                         </div>
                         <span
-                            class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0"
                         >
                             {{ posyanduStats.count }} Posyandu
                         </span>
                     </div>
 
                     <!-- 3 Metric Columns: PK, PB, Total -->
-                    <div class="grid grid-cols-3 gap-2 sm:gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
                         <!-- PK -->
                         <div
                             class="p-3 rounded-xl bg-amber-50/60 border border-amber-200/70 text-center flex flex-col justify-between"
@@ -636,7 +636,7 @@ const filteredKelompokList = computed(() => {
                     <div
                         v-for="(al, alIdx) in filteredRekapAlergi"
                         :key="alIdx"
-                        class="flex-1 min-w-[280px] sm:min-w-[320px] rounded-xl border border-slate-200/90 bg-slate-50/40 p-3.5 space-y-3 flex flex-col justify-start hover:border-rose-300 transition-colors shadow-2xs"
+                        class="w-full sm:flex-1 sm:min-w-[300px] rounded-xl border border-slate-200/90 bg-slate-50/40 p-3.5 space-y-3 flex flex-col justify-start hover:border-rose-300 transition-colors shadow-2xs"
                     >
                         <!-- Header Jenis Alergen -->
                         <div

@@ -1166,7 +1166,7 @@ async function downloadSlipBonusSinglePetugas(p) {
             </PeriodDateFilterBar>
 
             <!-- ─── KPI SUMMARY CARDS ─── -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                 <!-- Card 1: Penerima Aktif -->
                 <div class="p-2.5 sm:p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
                     <div class="flex items-center justify-between">
@@ -1258,11 +1258,11 @@ async function downloadSlipBonusSinglePetugas(p) {
                     </button>
                 </div>
 
-                <div v-if="activeViewTab === 'harian'" class="flex items-center gap-2">
-                    <span class="text-xs font-semibold text-slate-600">Filter Tanggal:</span>
+                <div v-if="activeViewTab === 'harian'" class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    <span class="text-xs font-semibold text-slate-600 shrink-0">Filter Tanggal:</span>
                     <select
                         v-model="selectedLogDateFilter"
-                        class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 shadow-2xs"
+                        class="w-full sm:w-auto min-w-0 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 shadow-2xs"
                     >
                         <option value="all">Semua Tanggal ({{ dateColumns.length }} Hari)</option>
                         <option v-for="dt in dateColumns" :key="dt.dateStr" :value="dt.dateStr">
@@ -1780,12 +1780,12 @@ async function downloadSlipBonusSinglePetugas(p) {
                     <div class="text-slate-600">
                         Menampilkan <span class="font-bold text-slate-900">{{ filteredPetugas.length }}</span> personil • Rentang <span class="font-bold text-slate-900">{{ dateColumns.length }}</span> Hari Kerja
                     </div>
-                    <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-3 w-full sm:w-auto">
                         <button
                             type="button"
                             @click="handleSimpanBonus"
                             :disabled="isSaving"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                         >
                             <Save class="h-3.5 w-3.5" />
                             <span>{{ isSaving ? 'Menyimpan...' : 'Simpan Bonus' }}</span>
@@ -2140,7 +2140,7 @@ async function downloadSlipBonusSinglePetugas(p) {
                     class="fixed inset-0 z-[99999] min-h-screen w-screen overflow-y-auto bg-slate-950/80 flex items-center justify-center p-4"
                     style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
                 >
-                    <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto">
+                    <div class="relative w-full max-w-lg rounded-2xl bg-white shadow-lg border border-slate-200 overflow-hidden my-auto flex flex-col max-h-[92dvh]">
                         <div class="px-5 py-4 bg-emerald-800 text-white flex items-center justify-between">
                             <div class="flex items-center gap-2.5">
                                 <Coins class="h-5 w-5 text-amber-200" />
@@ -2257,7 +2257,7 @@ async function downloadSlipBonusSinglePetugas(p) {
 
                             <!-- Tabel Rincian Riwayat Harian di Modal Slip -->
                             <div class="p-3.5 rounded-xl border border-slate-200 space-y-2">
-                                <div class="flex items-center justify-between">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
                                     <p class="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                                         <Clock class="h-3.5 w-3.5 text-amber-600" />
                                         <span>Rincian Log Harian ({{ dateColumns.length }} Hari Kerja)</span>
@@ -2327,7 +2327,7 @@ async function downloadSlipBonusSinglePetugas(p) {
                             </div>
                         </div>
 
-                        <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2">
+                        <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0">
                             <button
                                 type="button"
                                 @click="downloadSlipBonusSinglePetugas(detailPetugas)"

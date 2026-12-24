@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureModuleAccess;
 use App\Models\TenantFile;
 use App\Models\User;
 use App\Services\PaketLanggananService;
@@ -24,7 +25,7 @@ class PaketLanggananController extends Controller
         $user = $request->user();
 
         if ($user->isSuperAdmin()) {
-            return redirect()->route('dashboard');
+            return EnsureModuleAccess::rejectSuperadminOperationalAccess($request, 'paket_langganan', 'view');
         }
 
         if ($user->isChildOfUnitOwner()) {
@@ -61,7 +62,7 @@ class PaketLanggananController extends Controller
         $user = $request->user();
 
         if ($user->isSuperAdmin()) {
-            return redirect()->route('dashboard');
+            return EnsureModuleAccess::rejectSuperadminOperationalAccess($request, 'paket_langganan', 'view');
         }
 
         if ($user->isChildOfUnitOwner()) {

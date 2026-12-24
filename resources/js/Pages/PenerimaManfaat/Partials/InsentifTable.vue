@@ -145,8 +145,8 @@ function isItemDisabled(item) {
 <template>
     <div class="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
         <!-- Toolbar Atas Tabel (Style Persis Pembayaran Gaji) -->
-        <div class="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
-            <div class="flex items-center gap-2">
+        <div class="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
                 <span class="text-xs font-bold text-slate-800">
                     Daftar Penerima Insentif Tunai ({{ activeTitikCount }} Terlayani / {{ totalTitikCount }} Titik)
                 </span>

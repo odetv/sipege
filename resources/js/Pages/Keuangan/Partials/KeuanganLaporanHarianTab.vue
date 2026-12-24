@@ -106,7 +106,7 @@ function printReport() {
         <!-- Tabel Rekap Harian -->
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
             <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-xs">
+                <table class="w-full min-w-[720px] text-left border-collapse text-xs">
                     <thead>
                         <tr class="border-b border-slate-200 bg-slate-50 text-slate-700 font-bold text-xs">
                             <th class="p-3.5 text-center w-12">No</th>

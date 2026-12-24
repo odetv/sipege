@@ -520,7 +520,7 @@ const fieldErrorsForSelected = computed(() => {
                     </p>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-2">
                     <Link
                         :href="route('admin.pengguna.index')"
                         class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
@@ -570,7 +570,7 @@ const fieldErrorsForSelected = computed(() => {
             </div>
 
             <!-- Strip Metrik Terpadu (1 kontainer rata dengan pemisah) -->
-            <div class="bg-white rounded-xl border border-slate-200 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+            <div class="bg-white rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200">
                 <div class="p-4">
                     <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Pengguna</p>
                     <p class="text-xl font-extrabold text-slate-900 mt-1 tabular-nums">{{ summaryStats.total_pengguna || 0 }}</p>
@@ -689,7 +689,7 @@ const fieldErrorsForSelected = computed(() => {
                     <section class="lg:col-span-7 rounded-xl bg-white border border-slate-200 overflow-hidden">
                         <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                             <div>
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
                                     <h2 class="text-sm sm:text-base font-bold text-slate-900">
                                         Ubah {{ selectedPaket.nama || selectedKode.toUpperCase() }}
                                     </h2>
@@ -708,7 +708,7 @@ const fieldErrorsForSelected = computed(() => {
                                 </p>
                             </div>
 
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
                                 <button
                                     v-if="selectedKode !== 'free'"
                                     type="button"
@@ -894,7 +894,7 @@ const fieldErrorsForSelected = computed(() => {
                             <div class="space-y-3 pt-3 border-t border-slate-200">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                     <div>
-                                        <div class="flex items-center gap-2">
+                                        <div class="flex flex-wrap items-center gap-2">
                                             <span class="font-bold text-slate-900 text-xs">
                                                 Akses Fitur Pada Paket Ini
                                             </span>
@@ -907,7 +907,7 @@ const fieldErrorsForSelected = computed(() => {
                                         </p>
                                     </div>
 
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex flex-wrap items-center gap-2">
                                         <button
                                             type="button"
                                             @click="setAllPackageFeatures(selectedKode, true)"
@@ -990,7 +990,7 @@ const fieldErrorsForSelected = computed(() => {
                                     </p>
                                 </div>
 
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
                                     <div
                                         v-if="selectedKode !== 'free'"
                                         class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold"
@@ -1305,7 +1305,7 @@ const fieldErrorsForSelected = computed(() => {
                             />
                         </div>
 
-                        <div class="sm:col-span-4 space-y-1">
+                        <div class="sm:col-span-3 space-y-1">
                             <label :for="`bank-num-${bIdx}`" class="block font-semibold text-slate-800">
                                 Nomor Rekening <span class="text-rose-600">*</span>
                             </label>
@@ -1333,7 +1333,7 @@ const fieldErrorsForSelected = computed(() => {
                             />
                         </div>
 
-                        <div class="sm:col-span-2 flex items-center justify-end gap-2">
+                        <div class="sm:col-span-3 flex items-center justify-end gap-2">
                             <button
                                 type="button"
                                 @click="bank.is_active = !bank.is_active"

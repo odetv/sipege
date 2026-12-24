@@ -97,8 +97,8 @@ const totalRealisasi = computed(() => {
         <Card className="bg-white border-slate-200 shadow-xs overflow-hidden">
             <CardHeader className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div>
-                    <CardTitle className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                        <Package class="h-5 w-5 text-emerald-700" aria-hidden="true" />
+                    <CardTitle className="text-base sm:text-lg font-bold text-slate-900 flex items-start sm:items-center gap-2">
+                        <Package class="h-5 w-5 text-emerald-700 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
                         <span>Buku Pembantu (BP) Pembelanjaan Bahan Baku</span>
                     </CardTitle>
                     <CardDescription class="text-xs sm:text-sm text-slate-600 mt-0.5">

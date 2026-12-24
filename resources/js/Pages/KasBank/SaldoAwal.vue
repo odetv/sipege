@@ -221,11 +221,11 @@ function executeTarikSaldoAwal() {
                     </div>
                 </div>
 
-                <div v-if="props.saldoAwal" class="flex items-center gap-2">
+                <div v-if="props.saldoAwal" class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                     <button
                         type="button"
                         @click="openEditSaldoAwal"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300/80 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+                        class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-300/80 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
                     >
                         <Edit3 class="h-3.5 w-3.5 text-amber-600" />
                         <span>Ubah Saldo Awal</span>
@@ -233,7 +233,7 @@ function executeTarikSaldoAwal() {
                     <button
                         type="button"
                         @click="confirmTarikSaldoAwal"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+                        class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
                     >
                         <RotateCcw class="h-3.5 w-3.5 text-rose-600" />
                         <span>Tarik / Reset</span>
@@ -399,25 +399,25 @@ function executeTarikSaldoAwal() {
                 </div>
 
                 <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 mb-4 space-y-2 text-xs">
-                    <div class="flex justify-between">
-                        <span class="text-slate-600">Tanggal:</span>
-                        <span class="font-bold text-slate-800">{{ formatTanggalIndo(saldoAwalForm.tanggal) }}</span>
+                    <div class="flex justify-between gap-3">
+                        <span class="text-slate-600 shrink-0">Tanggal:</span>
+                        <span class="font-bold text-slate-800 text-right">{{ formatTanggalIndo(saldoAwalForm.tanggal) }}</span>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-slate-600">Nominal:</span>
-                        <span class="text-base font-black text-emerald-700">{{ saldoAwalForm.nominalDisplay }}</span>
+                    <div class="flex justify-between gap-3">
+                        <span class="text-slate-600 shrink-0">Nominal:</span>
+                        <span class="text-base font-black text-emerald-700 text-right">{{ saldoAwalForm.nominalDisplay }}</span>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-slate-600">Keterangan:</span>
-                        <span class="font-medium text-slate-700">{{ saldoAwalForm.keterangan }}</span>
+                    <div class="flex justify-between gap-3">
+                        <span class="text-slate-600 shrink-0">Keterangan:</span>
+                        <span class="font-medium text-slate-700 text-right min-w-0 break-words">{{ saldoAwalForm.keterangan }}</span>
                     </div>
                 </div>
 
-                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
                     <button
                         type="button"
                         @click="showSaldoAwalConfirmModal = false"
-                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
                     >
                         Batal
                     </button>
@@ -425,7 +425,7 @@ function executeTarikSaldoAwal() {
                         type="button"
                         @click="submitSaldoAwal"
                         :disabled="isSubmittingSaldoAwal"
-                        class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                         {{ isSubmittingSaldoAwal ? 'Menyimpan...' : 'Ya, Tetapkan Saldo Awal' }}
                     </button>
@@ -495,18 +495,18 @@ function executeTarikSaldoAwal() {
                         />
                     </div>
 
-                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
                         <button
                             type="button"
                             @click="showEditSaldoAwalModal = false"
-                            class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                            class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
                             :disabled="isSubmittingEditSaldoAwal"
-                            class="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            class="w-full sm:w-auto px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                         >
                             {{ isSubmittingEditSaldoAwal ? 'Menyimpan...' : 'Simpan Perubahan' }}
                         </button>
@@ -526,11 +526,11 @@ function executeTarikSaldoAwal() {
                     Apakah Anda yakin ingin menarik / me-reset Saldo Awal sebesar <strong class="text-slate-800">{{ formatRupiah(props.saldoAwal?.nominal) }}</strong>? Data akan di-reset ke status belum ditetapkan.
                 </p>
 
-                <div class="flex items-center justify-center gap-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-center gap-2">
                     <button
                         type="button"
                         @click="showTarikSaldoAwalModal = false"
-                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
                     >
                         Batal
                     </button>
@@ -538,7 +538,7 @@ function executeTarikSaldoAwal() {
                         type="button"
                         @click="executeTarikSaldoAwal"
                         :disabled="isSubmittingTarikSaldoAwal"
-                        class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                         {{ isSubmittingTarikSaldoAwal ? 'Menarik...' : 'Ya, Tarik Saldo Awal' }}
                     </button>
