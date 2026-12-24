@@ -1,12 +1,15 @@
 <script setup>
 import { ref, computed } from "vue";
-import { Camera, Upload, FileText, Eye, Trash2, Loader2, CheckCircle2 } from "lucide-vue-next";
+import { Camera, Upload, FileText, Eye, Trash2, Loader2, CheckCircle2, X } from "lucide-vue-next";
 import { useToast } from "@/Services/toast";
 import { getBuktiSlotsForKategori } from "@/Services/keuanganBuktiConfig";
 import {
     KEUANGAN_MAX_PDF_BYTES,
     formatBytesReadable,
+    isImageFile,
+    isPdfFile,
     prepareKeuanganEvidencePdf,
+    convertImagesToPdfMaxBytes,
 } from "@/Services/fileCompressionHelper";
 import CameraCaptureModal from "@/Components/Common/CameraCaptureModal.vue";
 
@@ -14,6 +17,14 @@ const props = defineProps({
     kategori: {
         type: String,
         default: "Bahan Baku",
+    },
+    perluNpo: {
+        type: Boolean,
+        default: undefined,
+    },
+    slotsOverride: {
+        type: Array,
+        default: null,
     },
     modelValue: {
         type: Object,
@@ -32,14 +43,21 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue"]);
 const toast = useToast();
 
-const slots = computed(() => getBuktiSlotsForKategori(props.kategori));
+const slots = computed(() => {
+    if (Array.isArray(props.slotsOverride) && props.slotsOverride.length > 0) {
+        return props.slotsOverride;
+    }
+    return getBuktiSlotsForKategori(props.kategori, { perluNpo: props.perluNpo });
+});
 const processingKey = ref(null);
 const cameraModalOpen = ref(false);
 const cameraTargetKey = ref(null);
 const cameraTargetLabel = ref("");
 
+const MAX_PHOTOS_PER_SLOT = 4;
+
 function getSlotState(key) {
-    return props.modelValue?.[key] || { file: null, existing: null, remove: false, previewUrl: "" };
+    return props.modelValue?.[key] || { file: null, photos: [], existing: null, remove: false, previewUrl: "" };
 }
 
 function updateSlot(key, patch) {
@@ -48,8 +66,69 @@ function updateSlot(key, patch) {
     emit("update:modelValue", current);
 }
 
-async function handleIncomingFile(key, rawFile) {
-    if (!rawFile) return;
+async function rebuildPhotoPdfForSlot(key, nextPhotos) {
+    processingKey.value = key;
+    try {
+        if (!nextPhotos || nextPhotos.length === 0) {
+            const state = getSlotState(key);
+            if (state.previewUrl && state.previewUrl.startsWith("blob:")) {
+                URL.revokeObjectURL(state.previewUrl);
+            }
+            updateSlot(key, {
+                file: null,
+                photos: [],
+                previewUrl: "",
+                remove: Boolean(state.existing),
+            });
+            return;
+        }
+
+        const result = await convertImagesToPdfMaxBytes(nextPhotos, KEUANGAN_MAX_PDF_BYTES);
+        const oldPreview = getSlotState(key).previewUrl;
+        if (oldPreview && oldPreview.startsWith("blob:")) {
+            URL.revokeObjectURL(oldPreview);
+        }
+        const previewUrl = URL.createObjectURL(result.file);
+        updateSlot(key, {
+            file: result.file,
+            photos: nextPhotos,
+            remove: false,
+            previewUrl,
+        });
+        toast.success(
+            `${nextPhotos.length} foto otomatis dijadikan PDF (${formatBytesReadable(result.finalSize)}).`,
+        );
+    } catch (err) {
+        toast.error(err?.message || "Gagal memproses foto bukti transaksi.");
+    } finally {
+        processingKey.value = null;
+    }
+}
+
+async function handleIncomingFiles(key, rawFiles) {
+    const fileList = Array.from(rawFiles || []).filter(Boolean);
+    if (fileList.length === 0) return;
+
+    const imageFiles = fileList.filter((f) => isImageFile(f));
+    const pdfFiles = fileList.filter((f) => isPdfFile(f));
+
+    if (imageFiles.length > 0 && pdfFiles.length > 0) {
+        toast.error("Pilih PDF saja atau gambar saja (maks. 4 foto) dalam satu kali unggah.");
+        return;
+    }
+
+    if (imageFiles.length > 0) {
+        const existingPhotos = Array.isArray(getSlotState(key).photos) ? getSlotState(key).photos : [];
+        const combined = [...existingPhotos, ...imageFiles];
+        if (combined.length > MAX_PHOTOS_PER_SLOT) {
+            toast.error(`Maksimal ${MAX_PHOTOS_PER_SLOT} foto per kolom bukti.`);
+            return;
+        }
+        await rebuildPhotoPdfForSlot(key, combined);
+        return;
+    }
+
+    const rawFile = pdfFiles[0] || fileList[0];
     processingKey.value = key;
     try {
         const result = await prepareKeuanganEvidencePdf(rawFile, KEUANGAN_MAX_PDF_BYTES);
@@ -60,6 +139,7 @@ async function handleIncomingFile(key, rawFile) {
         const previewUrl = URL.createObjectURL(result.file);
         updateSlot(key, {
             file: result.file,
+            photos: [],
             remove: false,
             previewUrl,
         });
@@ -83,26 +163,42 @@ async function handleIncomingFile(key, rawFile) {
 }
 
 function onFileInputChange(key, event) {
-    const file = event?.target?.files?.[0];
+    const files = event?.target?.files ? Array.from(event.target.files) : [];
     if (event?.target) event.target.value = "";
-    if (file) {
-        handleIncomingFile(key, file);
+    if (files.length > 0) {
+        handleIncomingFiles(key, files);
     }
 }
 
 function openCameraForSlot(slot) {
+    const existingPhotos = Array.isArray(getSlotState(slot.key).photos) ? getSlotState(slot.key).photos : [];
+    if (existingPhotos.length >= MAX_PHOTOS_PER_SLOT) {
+        toast.warning(`Maksimal ${MAX_PHOTOS_PER_SLOT} foto untuk "${slot.label}".`);
+        return;
+    }
     cameraTargetKey.value = slot.key;
-    cameraTargetLabel.value = `Foto ${slot.label}`;
+    cameraTargetLabel.value = `Foto ${slot.label} (${existingPhotos.length + 1}/${MAX_PHOTOS_PER_SLOT})`;
     cameraModalOpen.value = true;
 }
 
-function onCameraCaptured(payload) {
+async function onCameraCaptured(payload) {
     const key = cameraTargetKey.value;
     cameraModalOpen.value = false;
     const file = payload instanceof File ? payload : payload?.file;
     if (key && file) {
-        handleIncomingFile(key, file);
+        const existingPhotos = Array.isArray(getSlotState(key).photos) ? getSlotState(key).photos : [];
+        if (existingPhotos.length >= MAX_PHOTOS_PER_SLOT) {
+            toast.error(`Maksimal ${MAX_PHOTOS_PER_SLOT} foto per kolom bukti.`);
+            return;
+        }
+        await rebuildPhotoPdfForSlot(key, [...existingPhotos, file]);
     }
+}
+
+async function removePhotoAt(key, photoIdx) {
+    const existingPhotos = Array.isArray(getSlotState(key).photos) ? getSlotState(key).photos : [];
+    const nextPhotos = existingPhotos.filter((_, idx) => idx !== photoIdx);
+    await rebuildPhotoPdfForSlot(key, nextPhotos);
 }
 
 function previewSlot(key) {
@@ -120,6 +216,7 @@ function clearSlot(key) {
     }
     updateSlot(key, {
         file: null,
+        photos: [],
         previewUrl: "",
         remove: Boolean(state.existing),
     });
@@ -140,9 +237,12 @@ function clearSlot(key) {
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div
-                v-for="slot in slots"
+                v-for="(slot, sIdx) in slots"
                 :key="slot.key"
-                class="rounded-xl border border-slate-200 bg-white p-2.5 flex flex-col justify-between gap-2"
+                :class="[
+                    'rounded-xl border border-slate-200 bg-white p-2.5 flex flex-col justify-between gap-2',
+                    slots.length % 2 === 1 && sIdx === slots.length - 1 ? 'sm:col-span-2' : ''
+                ]"
             >
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
@@ -202,6 +302,28 @@ function clearSlot(key) {
                     </div>
                 </div>
 
+                <div
+                    v-if="Array.isArray(getSlotState(slot.key).photos) && getSlotState(slot.key).photos.length > 0"
+                    class="flex flex-wrap items-center gap-1.5 pt-1"
+                >
+                    <span
+                        v-for="(_, pIdx) in getSlotState(slot.key).photos"
+                        :key="`${slot.key}-p-${pIdx}`"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                    >
+                        <span>Foto {{ pIdx + 1 }}</span>
+                        <button
+                            type="button"
+                            :disabled="disabled || processingKey === slot.key"
+                            @click="removePhotoAt(slot.key, pIdx)"
+                            class="text-emerald-700 hover:text-rose-700 cursor-pointer disabled:opacity-50"
+                            :title="`Hapus Foto ${pIdx + 1}`"
+                        >
+                            <X class="h-3 w-3" />
+                        </button>
+                    </span>
+                </div>
+
                 <div class="flex items-center gap-1.5 pt-1 border-t border-slate-100">
                     <label
                         class="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors"
@@ -213,6 +335,7 @@ function clearSlot(key) {
                         <input
                             type="file"
                             accept=".pdf,image/*"
+                            multiple
                             class="hidden"
                             :disabled="disabled || processingKey === slot.key"
                             @change="onFileInputChange(slot.key, $event)"
@@ -221,12 +344,19 @@ function clearSlot(key) {
 
                     <button
                         type="button"
-                        :disabled="disabled || processingKey === slot.key"
+                        :disabled="disabled || processingKey === slot.key || (getSlotState(slot.key).photos?.length || 0) >= MAX_PHOTOS_PER_SLOT"
                         @click="openCameraForSlot(slot)"
                         class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 cursor-pointer transition-colors disabled:opacity-50"
+                        :title="(getSlotState(slot.key).photos?.length || 0) >= MAX_PHOTOS_PER_SLOT ? 'Maksimal 4 foto tercapai' : 'Ambil foto kamera (maks. 4 foto)'"
                     >
                         <Camera class="h-3.5 w-3.5" />
-                        <span>Foto</span>
+                        <span>
+                            {{
+                                (getSlotState(slot.key).photos?.length || 0) > 0
+                                    ? `Foto (${getSlotState(slot.key).photos.length}/${MAX_PHOTOS_PER_SLOT})`
+                                    : 'Foto'
+                            }}
+                        </span>
                     </button>
                 </div>
             </div>
@@ -235,10 +365,9 @@ function clearSlot(key) {
         <CameraCaptureModal
             :show="cameraModalOpen"
             :title="cameraTargetLabel || 'Foto Bukti Transaksi'"
-            :teleport="false"
             z-index-class="z-[100000]"
             @close="cameraModalOpen = false"
-            @captured="onCameraCaptured"
+            @capture="onCameraCaptured"
         />
     </div>
 </template>

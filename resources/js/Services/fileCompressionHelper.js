@@ -504,6 +504,113 @@ export async function convertImageToPdfMaxBytes(
     );
 }
 
+export async function convertImagesToPdfMaxBytes(
+    files,
+    maxBytes = KEUANGAN_MAX_PDF_BYTES,
+) {
+    const fileList = Array.from(files || []).filter(Boolean);
+    if (fileList.length === 0) {
+        throw new Error("Berkas gambar tidak ditemukan.");
+    }
+    if (fileList.length > 4) {
+        throw new Error("Maksimal 4 foto/gambar dalam satu dokumen bukti.");
+    }
+    if (fileList.length === 1) {
+        return convertImageToPdfMaxBytes(fileList[0], maxBytes);
+    }
+
+    const loaded = [];
+    let totalOriginalSize = 0;
+    for (const f of fileList) {
+        totalOriginalSize += f.size || 0;
+        const img = await loadImageElement(f);
+        loaded.push({
+            file: f,
+            img,
+            width: Math.max(1, img.naturalWidth || img.width || 800),
+            height: Math.max(1, img.naturalHeight || img.height || 600),
+        });
+    }
+
+    const stem = (fileList[0].name || "bukti").replace(/\.[^/.]+$/, "");
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+
+    const attempts = [
+        { maxDim: 1100, quality: 0.65 },
+        { maxDim: 920, quality: 0.5 },
+        { maxDim: 760, quality: 0.36 },
+        { maxDim: 640, quality: 0.26 },
+        { maxDim: 520, quality: 0.2 },
+        { maxDim: 420, quality: 0.16 },
+        { maxDim: 340, quality: 0.13 },
+    ];
+
+    let bestBlob = null;
+
+    for (const attempt of attempts) {
+        let doc = null;
+
+        for (let i = 0; i < loaded.length; i++) {
+            const item = loaded[i];
+            const largestSide = Math.max(item.width, item.height);
+            const scale = largestSide > attempt.maxDim ? attempt.maxDim / largestSide : 1;
+            const targetW = Math.max(1, Math.round(item.width * scale));
+            const targetH = Math.max(1, Math.round(item.height * scale));
+
+            canvas.width = targetW;
+            canvas.height = targetH;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, targetW, targetH);
+            ctx.drawImage(item.img, 0, 0, targetW, targetH);
+
+            const jpegBlob = await canvasToBlobAsync(canvas, "image/jpeg", attempt.quality);
+            if (!jpegBlob) continue;
+            const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
+            const orientation = targetW > targetH ? "l" : "p";
+
+            if (!doc) {
+                doc = new jsPDF({
+                    orientation,
+                    unit: "pt",
+                    format: [targetW, targetH],
+                    compress: true,
+                });
+            } else {
+                doc.addPage([targetW, targetH], orientation);
+            }
+            doc.addImage(jpegBytes, "JPEG", 0, 0, targetW, targetH, `img_${i}`, "FAST");
+        }
+
+        if (!doc) continue;
+        const pdfBlob = doc.output("blob");
+
+        if (!bestBlob || pdfBlob.size < bestBlob.size) {
+            bestBlob = pdfBlob;
+        }
+
+        if (pdfBlob.size <= maxBytes) {
+            const pdfFile = new File([pdfBlob], `${stem}-${fileList.length}foto.pdf`, {
+                type: "application/pdf",
+                lastModified: Date.now(),
+            });
+            return {
+                file: pdfFile,
+                compressed: true,
+                convertedFromImage: true,
+                photoCount: fileList.length,
+                originalSize: totalOriginalSize,
+                finalSize: pdfFile.size,
+            };
+        }
+    }
+
+    const bestSize = bestBlob ? formatBytesReadable(bestBlob.size) : "-";
+    throw new Error(
+        `Gabungan ${fileList.length} foto paling kecil terkompresi menjadi PDF ${bestSize}, masih melebihi batas ${formatBytesReadable(maxBytes)}.`,
+    );
+}
+
 /**
  * Menyiapkan berkas bukti transaksi keuangan (PDF maks. 100 KB).
  * - Gambar otomatis dikonversi menjadi PDF dan dikompres <= 100 KB.
@@ -526,4 +633,77 @@ export async function prepareKeuanganEvidencePdf(
     throw new Error(
         `Format berkas "${file.name}" tidak didukung. Gunakan berkas PDF atau gambar (akan otomatis dijadikan PDF).`,
     );
+}
+
+/**
+ * Mengambil PDF dari URL (mis. bukti transaksi tersimpan) dan menambahkan seluruh halamannya
+ * ke dokumen jsPDF yang sedang dibuat.
+ */
+export async function appendPdfUrlPagesToJsPdf(doc, pdfUrl, options = {}) {
+    if (!doc || !pdfUrl) return 0;
+    const response = await fetch(pdfUrl, { credentials: "same-origin" });
+    if (!response.ok) {
+        throw new Error(`Gagal mengunduh berkas bukti (${response.status}).`);
+    }
+    const buffer = await response.arrayBuffer();
+    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
+    const pdf = await loadingTask.promise;
+    const totalPages = pdf.numPages || 1;
+    const headerTitle = String(options.headerTitle || "").trim();
+    const headerSubtitle = String(options.headerSubtitle || "").trim();
+
+    for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const targetScale = Math.min(
+            3.5,
+            Math.max(2.4, 2100 / Math.max(1, baseViewport.width, baseViewport.height))
+        );
+        const viewport = page.getViewport({ scale: targetScale });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const imgDataUrl = canvas.toDataURL("image/jpeg", 0.95);
+
+        const isLandscape = canvas.width > canvas.height;
+        doc.addPage("a4", isLandscape ? "landscape" : "portrait");
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        const margin = 10;
+        let topY = margin;
+
+        if (headerTitle) {
+            doc.setFillColor(241, 245, 249);
+            doc.rect(margin, topY, pageW - margin * 2, headerSubtitle ? 13 : 8, "F");
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(8.5);
+            doc.setTextColor(15, 23, 42);
+            doc.text(headerTitle, margin + 3, topY + 5);
+            if (headerSubtitle) {
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(7.5);
+                doc.setTextColor(71, 85, 105);
+                doc.text(headerSubtitle, margin + 3, topY + 10);
+            }
+            topY += headerSubtitle ? 16 : 11;
+        }
+
+        const availW = pageW - margin * 2;
+        const availH = pageH - topY - margin - 6;
+        const ratio = Math.min(availW / canvas.width, availH / canvas.height);
+        const drawW = canvas.width * ratio;
+        const drawH = canvas.height * ratio;
+        const drawX = margin + (availW - drawW) / 2;
+
+        doc.addImage(imgDataUrl, "JPEG", drawX, topY, drawW, drawH, undefined, "FAST");
+    }
+
+    return totalPages;
 }

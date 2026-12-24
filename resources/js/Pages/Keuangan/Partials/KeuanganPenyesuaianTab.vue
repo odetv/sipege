@@ -5,7 +5,8 @@ import { useToast } from "@/Services/toast";
 import Modal from "@/Components/Modal.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
 import BuktiTransaksiUploader from "@/Components/Keuangan/BuktiTransaksiUploader.vue";
-import { KEUANGAN_KATEGORI_LIST, getBuktiSlotsForKategori } from "@/Services/keuanganBuktiConfig";
+import { useModalFormGuard } from "@/Composables/useModalFormGuard";
+import { KEUANGAN_KATEGORI_LIST, KEUANGAN_OPERASIONAL_SUB_LIST, getBuktiSlotsForKategori } from "@/Services/keuanganBuktiConfig";
 import {
     SlidersHorizontal,
     Plus,
@@ -433,11 +434,33 @@ const formPenyesuaian = ref({
     tanggal: getTodayStr(),
     arah: "keluar", // 'masuk' atau 'keluar'
     jenis: "Bahan Baku",
+    sub_jenis: "",
     jumlah: "",
     jumlahDisplay: "",
     alasan: "",
 });
 const buktiPenyesuaian = ref({});
+
+const {
+    showDiscardModal: showDiscardPenyesuaianModal,
+    attemptClose: attemptClosePenyesuaian,
+    cancelDiscard: cancelDiscardPenyesuaian,
+    confirmDiscard: confirmDiscardPenyesuaian,
+} = useModalFormGuard({
+    isActive: () => showModalPenyesuaian.value,
+    isDirty: () => {
+        if (!showModalPenyesuaian.value) return false;
+        const f = formPenyesuaian.value;
+        return Boolean(
+            f.jumlah ||
+            String(f.alasan || "").trim() ||
+            Object.values(buktiPenyesuaian.value || {}).some((s) => Boolean(s?.file || s?.remove))
+        );
+    },
+    onConfirmClose: () => {
+        showModalPenyesuaian.value = false;
+    },
+});
 
 function buildBuktiStateFromExisting(existingObj) {
     const out = {};
@@ -483,6 +506,7 @@ function openTambahPenyesuaian() {
         tanggal: "",
         arah: "",
         jenis: "",
+        sub_jenis: "",
         jumlah: "",
         jumlahDisplay: "",
         alasan: "",
@@ -495,13 +519,23 @@ function openEditPenyesuaian(item) {
     isEditing.value = true;
     editingId.value = item.id;
     const num = Number(item.jumlah) || 0;
+    let parsedSubJenis = "";
+    let cleanAlasan = item.alasan || "";
+    if (item.jenis === "Operasional") {
+        const m = cleanAlasan.match(/^\[([^\]]+)\]\s*(.*)$/s);
+        if (m && KEUANGAN_OPERASIONAL_SUB_LIST.includes(m[1])) {
+            parsedSubJenis = m[1];
+            cleanAlasan = m[2] || "";
+        }
+    }
     formPenyesuaian.value = {
         tanggal: item.tanggal || getTodayStr(),
         arah: item.arah || "keluar",
         jenis: item.jenis || "Bahan Baku",
+        sub_jenis: parsedSubJenis,
         jumlah: num,
         jumlahDisplay: num ? "Rp " + num.toLocaleString("id-ID") : "",
-        alasan: item.alasan || "",
+        alasan: cleanAlasan,
     };
     buktiPenyesuaian.value = buildBuktiStateFromExisting(item.bukti_dokumen);
     showModalPenyesuaian.value = true;
@@ -520,6 +554,10 @@ function submitPenyesuaian() {
         toast.error("Jenis penyesuaian wajib dipilih.");
         return;
     }
+    if (formPenyesuaian.value.jenis === "Operasional" && !formPenyesuaian.value.sub_jenis) {
+        toast.error("Jenis operasional wajib dipilih.");
+        return;
+    }
     if (!formPenyesuaian.value.jumlah || Number(formPenyesuaian.value.jumlah) <= 0) {
         toast.error("Jumlah nominal wajib diisi dan lebih dari 0.");
         return;
@@ -529,7 +567,7 @@ function submitPenyesuaian() {
         return;
     }
 
-    const requiredSlots = getBuktiSlotsForKategori(formPenyesuaian.value.jenis).filter((s) => !s.optional);
+    const requiredSlots = getBuktiSlotsForKategori("Penyesuaian Kas").filter((s) => !s.optional);
     for (const slot of requiredSlots) {
         const st = buktiPenyesuaian.value?.[slot.key];
         const hasFile = Boolean(st?.file || (st?.existing && !st?.remove));
@@ -546,7 +584,11 @@ function submitPenyesuaian() {
     formData.append("arah", formPenyesuaian.value.arah);
     formData.append("jenis", formPenyesuaian.value.jenis);
     formData.append("jumlah", String(formPenyesuaian.value.jumlah));
-    formData.append("alasan", formPenyesuaian.value.alasan.trim());
+    const finalAlasan =
+        formPenyesuaian.value.jenis === "Operasional" && formPenyesuaian.value.sub_jenis
+            ? `[${formPenyesuaian.value.sub_jenis}] ${formPenyesuaian.value.alasan.trim()}`
+            : formPenyesuaian.value.alasan.trim();
+    formData.append("alasan", finalAlasan);
 
     Object.entries(buktiPenyesuaian.value || {}).forEach(([slotKey, slotVal]) => {
         if (slotVal?.file) {
@@ -1006,7 +1048,7 @@ const totalSaldoBerjalan = computed(() => {
             </div>
         </div>
 
-        <Modal :show="showModalPenyesuaian" @close="showModalPenyesuaian = false" max-width="md">
+        <Modal :show="showModalPenyesuaian" @close="attemptClosePenyesuaian" :closeable="false" max-width="2xl">
             <div class="p-5 sm:p-6 space-y-4">
                 <div class="flex items-center justify-between pb-3 border-b border-slate-200">
                     <div class="flex items-center gap-2">
@@ -1080,12 +1122,30 @@ const totalSaldoBerjalan = computed(() => {
                         <select
                             id="penyesuaian-jenis"
                             v-model="formPenyesuaian.jenis"
+                            @change="() => { if (formPenyesuaian.jenis !== 'Operasional') formPenyesuaian.sub_jenis = ''; }"
                             required
                             class="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white transition-colors cursor-pointer"
                         >
                             <option value="" disabled>-- Pilih Jenis Penyesuaian --</option>
                             <option v-for="j in DAFTAR_JENIS_PENYESUAIAN" :key="j" :value="j">
                                 {{ j }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div v-if="formPenyesuaian.jenis === 'Operasional'">
+                        <label for="penyesuaian-sub-jenis" class="block text-xs font-semibold text-slate-700 mb-1">
+                            Jenis Operasional <span class="text-rose-600">*</span>
+                        </label>
+                        <select
+                            id="penyesuaian-sub-jenis"
+                            v-model="formPenyesuaian.sub_jenis"
+                            required
+                            class="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white transition-colors cursor-pointer"
+                        >
+                            <option value="" disabled>-- Pilih Jenis Operasional --</option>
+                            <option v-for="sub in KEUANGAN_OPERASIONAL_SUB_LIST" :key="sub" :value="sub">
+                                {{ sub }}
                             </option>
                         </select>
                     </div>
@@ -1125,9 +1185,8 @@ const totalSaldoBerjalan = computed(() => {
                     </div>
 
                     <BuktiTransaksiUploader
-                        v-if="formPenyesuaian.jenis"
                         v-model="buktiPenyesuaian"
-                        :kategori="formPenyesuaian.jenis"
+                        kategori="Penyesuaian Kas"
                         :disabled="isSubmittingPenyesuaian"
                         title="Bukti Penyesuaian Kas (PDF Maks. 100 KB)"
                     />
@@ -1135,7 +1194,7 @@ const totalSaldoBerjalan = computed(() => {
                     <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-200">
                         <button
                             type="button"
-                            @click="showModalPenyesuaian = false"
+                            @click="attemptClosePenyesuaian"
                             class="w-full sm:w-auto h-10 px-4 text-xs font-semibold rounded-xl text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
                             Batal
@@ -1149,6 +1208,33 @@ const totalSaldoBerjalan = computed(() => {
                         </button>
                     </div>
                 </form>
+            </div>
+        </Modal>
+
+        <Modal :show="showDiscardPenyesuaianModal" @close="cancelDiscardPenyesuaian" max-width="sm">
+            <div class="p-5 sm:p-6 space-y-4">
+                <div>
+                    <h3 class="text-sm font-black text-slate-900">Perubahan Belum Disimpan</h3>
+                    <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                        Data penyesuaian kas yang sudah Anda isi akan hilang jika keluar sekarang. Yakin ingin menutup form?
+                    </p>
+                </div>
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="cancelDiscardPenyesuaian"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                        Lanjut Mengisi
+                    </button>
+                    <button
+                        type="button"
+                        @click="confirmDiscardPenyesuaian"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-black rounded-xl bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                    >
+                        Ya, Keluar
+                    </button>
+                </div>
             </div>
         </Modal>
 

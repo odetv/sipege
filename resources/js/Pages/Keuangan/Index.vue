@@ -8,9 +8,9 @@ import KeuanganSkeleton from "@/Components/Skeletons/KeuanganSkeleton.vue";
 import KeuanganPenyesuaianTab from "@/Pages/Keuangan/Partials/KeuanganPenyesuaianTab.vue";
 import KeuanganRabTab from "@/Pages/Keuangan/Partials/KeuanganRabTab.vue";
 import KeuanganAnggaranTab from "@/Pages/Keuangan/Partials/KeuanganAnggaranTab.vue";
-import KeuanganVerifikasiPoTab from "@/Pages/Keuangan/Partials/KeuanganVerifikasiPoTab.vue";
 import KeuanganDaftarPoTab from "@/Pages/Keuangan/Partials/KeuanganDaftarPoTab.vue";
 import KeuanganTransaksiTab from "@/Pages/Keuangan/Partials/KeuanganTransaksiTab.vue";
+import KeuanganBukuBantuTransaksiTab from "@/Pages/Keuangan/Partials/KeuanganBukuBantuTransaksiTab.vue";
 import KeuanganBkuTab from "@/Pages/Keuangan/Partials/KeuanganBkuTab.vue";
 import KeuanganBpBankTab from "@/Pages/Keuangan/Partials/KeuanganBpBankTab.vue";
 import KeuanganBpPettyCashTab from "@/Pages/Keuangan/Partials/KeuanganBpPettyCashTab.vue";
@@ -142,7 +142,7 @@ const props = defineProps({
 const normalizeTab = (tab) => {
     if (tab === "rab" || tab === "perencanaan" || tab === "rab-anggaran" || tab === "rencana-anggaran-biaya") return "rab";
     if (tab === "penyesuaian" || tab === "penyesuaian-kas" || tab === "penyesuaian-keuangan" || tab === "saldo-awal") return "penyesuaian";
-    if (tab === "persetujuan" || tab === "persetujuan-transaksi" || tab === "verifikasi" || tab === "verifikasi-po" || tab === "verifikasi_po") return "verifikasi_po";
+    if (tab === "persetujuan" || tab === "persetujuan-transaksi" || tab === "verifikasi" || tab === "verifikasi-po" || tab === "verifikasi_po") return "transaksi";
     if (tab === "transaksi" || tab === "pencatatan-transaksi" || tab === "arus_kas") return "transaksi";
     if (tab === "daftar-po" || tab === "daftar_po") return "daftar_po";
     if (tab === "ringkasan" || tab === "anggaran") return "anggaran";
@@ -363,6 +363,22 @@ const pageTitle = computed(() => {
             return "Survei Harga Pasar - SIPEGE";
         case "transaksi":
             return "Pencatatan Transaksi - SIPEGE";
+        case "buku-bantu-bahan-baku":
+            return "Buku Bantu Bahan Baku - SIPEGE";
+        case "buku-bantu-operasional":
+            return "Buku Bantu Operasional - SIPEGE";
+        case "buku-bantu-gaji-pengawas-gizi":
+            return "Buku Bantu Gaji Pengawas Gizi - SIPEGE";
+        case "buku-bantu-gaji-pengawas-keuangan":
+            return "Buku Bantu Gaji Pengawas Keuangan - SIPEGE";
+        case "buku-bantu-insentif-fasilitas":
+            return "Buku Bantu Insentif Fasilitas - SIPEGE";
+        case "buku-bantu-dana-bantuan-pemerintah":
+            return "Buku Bantu Dana Bantuan Pemerintah - SIPEGE";
+        case "buku-bantu-petty-cash":
+            return "Buku Bantu Petty Cash - SIPEGE";
+        case "buku-bantu-neraca-besar":
+            return "Buku Bantu Neraca Besar - SIPEGE";
         case "bku":
             return "BKU - SIPEGE";
         case "bp_bank":
@@ -442,17 +458,7 @@ const pageTitle = computed(() => {
                 :format-rupiah="formatRupiah"
             />
 
-            <!-- 2. VERIFIKASI PO (TELAAH & PERSETUJUAN DARI TIM GIZI) -->
-            <KeuanganVerifikasiPoTab
-                v-if="activeTab === 'verifikasi_po'"
-                :verifikasi-po-list="props.verifikasiPoList || []"
-                :suppliers="props.suppliers || []"
-                :periodes="props.periodes || []"
-                :format-rupiah="formatRupiah"
-                :format-tanggal-indo="formatTanggalIndo"
-            />
-
-            <!-- 3. DAFTAR PO (PURCHASE ORDER RESMI) -->
+            <!-- 2. DAFTAR PO (PURCHASE ORDER RESMI) -->
             <KeuanganDaftarPoTab
                 v-if="activeTab === 'daftar_po'"
                 :po-list="poList"
@@ -472,6 +478,19 @@ const pageTitle = computed(() => {
                 :transaksi-list="props.transaksiList || []"
                 :suppliers="props.suppliers || []"
                 :work-orders-list="props.workOrdersList || []"
+                :periodes="props.periodes || []"
+                :unit-sppg="props.unitSppg"
+                :pejabat-sppg="props.pejabatSppg"
+                :kop-dokumen="props.kopDokumen"
+                :format-rupiah="formatRupiah"
+                :format-tanggal-indo="formatTanggalIndo"
+            />
+
+            <!-- BUKU BANTU TRANSAKSI (8 SUB-MENU) -->
+            <KeuanganBukuBantuTransaksiTab
+                v-if="activeTab && activeTab.startsWith('buku-bantu-')"
+                :book-key="activeTab.replace('buku-bantu-', '')"
+                :transaksi-list="props.transaksiList || []"
                 :periodes="props.periodes || []"
                 :unit-sppg="props.unitSppg"
                 :pejabat-sppg="props.pejabatSppg"

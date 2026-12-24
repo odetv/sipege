@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onBeforeUnmount } from "vue";
+import { ref, computed, watch, onBeforeUnmount, nextTick } from "vue";
 import { Camera, X, RefreshCw, Check, RotateCcw, Loader2, AlertCircle } from "lucide-vue-next";
 import {
     computeRelativeDeviceRotation,
@@ -52,6 +52,7 @@ const props = defineProps({
 
 const emit = defineEmits(["close", "capture", "fallback-file"]);
 
+const dialogRef = ref(null);
 const videoRef = ref(null);
 const previewBoxRef = ref(null);
 const streamRef = ref(null);
@@ -401,8 +402,12 @@ function handleClose() {
 
 watch(
     () => props.show,
-    (open) => {
+    async (open) => {
         if (open) {
+            await nextTick();
+            if (dialogRef.value && !dialogRef.value.open) {
+                dialogRef.value.showModal();
+            }
             facingMode.value = props.defaultFacingMode === "user" ? "user" : "environment";
             videoDims.value = { w: 4, h: 3 };
             attachOrientationListeners();
@@ -410,6 +415,9 @@ watch(
             document.addEventListener("visibilitychange", handleModalVisibilityRecheck);
             startCamera();
         } else {
+            if (dialogRef.value && dialogRef.value.open) {
+                dialogRef.value.close();
+            }
             detachOrientationListeners();
             window.removeEventListener("focus", handleModalVisibilityRecheck);
             document.removeEventListener("visibilitychange", handleModalVisibilityRecheck);
@@ -452,20 +460,25 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <Teleport to="body" :disabled="!teleport">
-        <div
-            v-if="show"
+    <Teleport to="body">
+        <dialog
+            ref="dialogRef"
             role="dialog"
             aria-modal="true"
-            tabindex="-1"
+            @cancel.prevent="handleClose"
             @keydown.esc="handleClose"
             :class="[
-                'fixed inset-0 flex items-center justify-center p-4 bg-slate-950/80',
+                'm-0 min-h-full min-w-full overflow-y-auto bg-transparent backdrop:bg-transparent p-0 border-none outline-none focus:outline-none',
                 zIndexClass,
             ]"
+            style="top: 0; left: 0; right: 0; bottom: 0; margin: 0;"
         >
-            <button type="button" aria-label="Tutup kamera" tabindex="-1" class="fixed inset-0 cursor-default" @click="handleClose"></button>
-            <div class="relative z-10 w-full max-w-lg rounded-2xl bg-slate-900 border border-white/15 shadow-lg overflow-hidden text-white">
+            <div
+                v-if="show"
+                class="fixed inset-0 flex items-center justify-center p-4 bg-slate-950/75"
+            >
+                <button type="button" aria-label="Tutup kamera" tabindex="-1" class="fixed inset-0 cursor-default" @click="handleClose"></button>
+                <div class="relative z-10 w-full max-w-lg rounded-2xl bg-slate-900 border border-white/15 shadow-lg overflow-hidden text-white outline-none">
                 <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
                     <div class="flex items-center gap-2 min-w-0">
                         <Camera class="h-4 w-4 text-emerald-400 shrink-0" />
@@ -645,6 +658,7 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
             </div>
-        </div>
+            </div>
+        </dialog>
     </Teleport>
 </template>

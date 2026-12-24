@@ -43,12 +43,7 @@ watch(
                 dialog.value.showModal();
             }
             await nextTick();
-            const focusables = getFocusableElements();
-            if (focusables.length > 0) {
-                focusables[0].focus();
-            } else {
-                panelRef.value?.focus();
-            }
+            panelRef.value?.focus({ preventScroll: true });
         } else {
             document.body.style.overflow = '';
 
@@ -123,7 +118,7 @@ const maxWidthClass = computed(() => {
 <template>
     <Teleport to="body">
         <dialog
-            class="z-[99999] m-0 min-h-full min-w-full overflow-y-auto bg-transparent backdrop:bg-transparent p-0 border-none"
+            class="z-[99999] m-0 min-h-full min-w-full overflow-y-auto bg-transparent backdrop:bg-transparent p-0 border-none outline-none focus:outline-none"
             ref="dialog"
             role="dialog"
             aria-modal="true"
@@ -162,7 +157,7 @@ const maxWidthClass = computed(() => {
                         ref="panelRef"
                         tabindex="-1"
                         v-show="show"
-                        class="relative transform overflow-x-hidden overflow-y-auto rounded-2xl bg-white shadow-lg transition-all w-full max-w-[95vw] max-h-[92dvh] border border-slate-200 my-auto"
+                        class="relative transform overflow-x-hidden overflow-y-auto rounded-2xl bg-white shadow-lg transition-all w-full max-w-[95vw] max-h-[92dvh] border border-slate-200 my-auto outline-none focus:outline-none"
                         :class="maxWidthClass"
                     >
                         <slot v-if="showSlot" />

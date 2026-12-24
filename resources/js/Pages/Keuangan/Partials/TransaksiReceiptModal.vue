@@ -12,6 +12,7 @@ import {
 import jsPDF from "jspdf";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
+import { formatNomorDokumenKeuangan, formatSppgTitleCase, downscaleLogoForPdf, formatKeuanganExportFilename, expandKuitansiRows } from "@/Services/keuanganBuktiConfig";
 import { confirmLogoWarningIfNeeded, getPlaceholderLogoSvgDataUrl, getResolvedLogoUrl, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
 const kopKiriPlaceholder = getPlaceholderLogoSvgDataUrl("kop_kiri");
 const kopKananPlaceholder = getPlaceholderLogoSvgDataUrl("kop_kanan");
@@ -21,7 +22,9 @@ const props = defineProps({
     item: { type: Object, default: null },
     allRows: { type: Array, default: () => [] },
     unitSppg: { type: Object, default: null },
-    defaultPengawasKeuangan: { type: String, default: "Staf Pengawas Keuangan" },
+    pejabatSppg: { type: Object, default: () => ({}) },
+    suppliers: { type: Array, default: () => [] },
+    defaultPengawasKeuangan: { type: String, default: "Pengawas Keuangan" },
 });
 
 const emit = defineEmits(["close"]);
@@ -118,15 +121,12 @@ function angkaKeTerbilang(nilai) {
     );
 }
 
-// List data kuitansi
+// List data kuitansi (ekspansi 1-per-1 jika ada daftar penerima)
 const receiptList = computed(() => {
-    if (props.item) {
-        return [props.item];
-    }
-    if (props.allRows && props.allRows.length > 0) {
-        return props.allRows;
-    }
-    return [];
+    const base = props.item
+        ? [props.item]
+        : (props.allRows && props.allRows.length > 0 ? props.allRows : []);
+    return expandKuitansiRows(base);
 });
 
 const currentIndex = ref(0);
@@ -150,8 +150,8 @@ const currentItem = computed(() => {
 
 const toast = useToast();
 const kopConfig = ref(getActiveKopConfig());
-const lokasiKuitansi = ref("Lokasi Unit SPPG");
-const namaPengawasKeuangan = ref(props.defaultPengawasKeuangan || "Staf Pengawas Keuangan");
+const lokasiKuitansi = computed(() => props.unitSppg?.kabupaten || props.unitSppg?.desa || "Lokasi Unit SPPG");
+const namaPengawasKeuangan = computed(() => props.pejabatSppg?.pengawas_keuangan || props.unitSppg?.nama_pengawas_keuangan || props.defaultPengawasKeuangan || "Pengawas Keuangan");
 const isGeneratingPdf = ref(false);
 
 const handleKeydown = (e) => {
@@ -164,39 +164,110 @@ onMounted(() => window.addEventListener("keydown", handleKeydown));
 onUnmounted(() => window.removeEventListener("keydown", handleKeydown));
 
 const fullSppgName = computed(() => {
-    return (
-        kopConfig.value?.nama_instansi_1 ||
-        props.unitSppg?.nama_sppg ||
-        "Unit SPPG Aktif"
-    );
+    const raw = kopConfig.value?.nama_instansi_1 || props.unitSppg?.nama_sppg || props.unitSppg?.nama || "Satuan Pelayanan Pemenuhan Gizi (SPPG)";
+    return formatSppgTitleCase(raw);
 });
 
 function getNomorKuitansi(row, idx) {
-    if (row?.nomor_transaksi) {
-        return `KWT-${row.nomor_transaksi}`;
+    return formatNomorDokumenKeuangan(row, "KUI", idx);
+}
+
+function resolveSupplierForRow(row) {
+    const suppliers = props.suppliers || [];
+    if (row?.supplier_id) {
+        const byId = suppliers.find((s) => String(s.id) === String(row.supplier_id));
+        if (byId) return byId;
     }
-    const tgl = (row?.tanggal || new Date().toISOString().slice(0, 10)).replace(/-/g, "");
-    const seq = String(idx + 1).padStart(3, "0");
-    return `KWT/TRX/${tgl}/${seq}`;
+    const vendorName = (row?.vendor || row?.supplier?.nama_usaha || "").trim().toLowerCase();
+    if (vendorName && vendorName !== "-") {
+        const byName = suppliers.find((s) => (s.nama_usaha || "").trim().toLowerCase() === vendorName);
+        if (byName) return byName;
+    }
+    return row?.supplier || {};
+}
+
+function getNamaDagangPenerima(row) {
+    if (!row) return "";
+    if (row._recipient_item) {
+        return row._recipient_item.jabatan && row._recipient_item.jabatan !== "-" ? row._recipient_item.jabatan : "";
+    }
+    const supObj = resolveSupplierForRow(row);
+    if (supObj?.nama_usaha) return supObj.nama_usaha;
+    if (row.supplier_id && row.vendor && row.vendor !== "-") return row.vendor;
+    const pList = Array.isArray(row.snapshot_supplier?.penerima_list) ? row.snapshot_supplier.penerima_list : [];
+    if (pList.length === 1 && pList[0]?.jabatan && pList[0].jabatan !== "-") return pList[0].jabatan;
+    return "";
+}
+
+function getNamaPenerima(row) {
+    if (!row) return "Penerima";
+    if (row._recipient_item) {
+        return row._recipient_item.nama && row._recipient_item.nama !== "-" ? row._recipient_item.nama : "Penerima";
+    }
+    const supObj = resolveSupplierForRow(row);
+    const ownerName = supObj?.nama_sesuai_nib || supObj?.nama_pemilik_rekening || supObj?.nama_pemilik;
+    if (ownerName) return ownerName;
+    const pList = Array.isArray(row.snapshot_supplier?.penerima_list) ? row.snapshot_supplier.penerima_list : [];
+    if (pList.length === 1 && pList[0]?.nama && pList[0].nama !== "-") return pList[0].nama;
+    if (row.vendor && row.vendor !== "-") return row.vendor;
+    const kat = String(row.kategori || "");
+    if (kat === "Gaji Pengawas Gizi") return props.pejabatSppg?.pengawas_gizi || props.unitSppg?.nama_pengawas_gizi || "Pengawas Gizi SPPG";
+    if (kat === "Gaji Pengawas Keuangan") return props.pejabatSppg?.pengawas_keuangan || props.unitSppg?.nama_pengawas_keuangan || "Pengawas Keuangan SPPG";
+    if (kat === "Gaji Relawan") return "Relawan SPPG";
+    if (kat === "Insentif PIC PM") return "PIC Penerima Manfaat";
+    if (kat === "Insentif Fasilitas") return props.unitSppg?.nama_mitra || props.unitSppg?.nama_yayasan || "Pengelola Fasilitas / Mitra";
+    if (kat === "Dana Bantuan Pemerintah") return "Badan Gizi Nasional (BGN)";
+    return "Penerima";
 }
 
 function getUraianPembayaran(row) {
     if (!row) return "-";
     const parts = [];
     if (row.nama_transaksi) {
-        parts.push(`Pembelian ${row.nama_transaksi}`);
+        const nm = String(row.nama_transaksi).trim();
+        const isAlreadyPaymentTitle = /^(pembayaran|gaji|insentif|dana|honor)/i.test(nm);
+        parts.push(isAlreadyPaymentTitle ? nm : `Pembelian ${nm}`);
     }
-    if (row.volume || row.qty) {
+    if (!row._recipient_item && (row.volume || row.qty)) {
         parts.push(`(${row.volume || row.qty} ${row.satuan && row.satuan !== '-' ? row.satuan : 'Kg'})`);
     }
     if (row.kategori) {
         parts.push(`- Kategori ${row.kategori}`);
     }
-    if (row.vendor && row.vendor !== "-") {
-        parts.push(`Supplier: ${row.vendor}`);
+    const rec = row._recipient_item || (Array.isArray(row.snapshot_supplier?.penerima_list) && row.snapshot_supplier.penerima_list.length === 1 ? row.snapshot_supplier.penerima_list[0] : null);
+    if (rec && rec.nama) {
+        const satPm = rec.satuan_pm || (String(rec.jabatan || "").toLowerCase().includes("posyandu") ? "PM" : "Siswa");
+        const pmPerHari = Number(rec.jumlah_pm) || 0;
+        const hariKerja = Number(rec.hari_kerja) || 0;
+        const totalPmAkum = Number(rec.total_pm_akumulasi) || (pmPerHari * hariKerja);
+        const detailParts = [
+            rec.jabatan && rec.jabatan !== "-" ? rec.jabatan : null,
+            pmPerHari > 0 ? `${pmPerHari.toLocaleString("id-ID")} ${satPm}/hari` : null,
+            hariKerja > 0 ? `${hariKerja} hari kerja` : null,
+            totalPmAkum > 0 ? `Total ${totalPmAkum.toLocaleString("id-ID")} ${satPm}` : null,
+        ].filter(Boolean);
+        parts.push(`Penerima: ${rec.nama}${detailParts.length ? ` (${detailParts.join(", ")})` : ""}`);
+        if (Array.isArray(rec.rincian_harian) && rec.rincian_harian.length > 0) {
+            const harianText = rec.rincian_harian
+                .map((h) => {
+                    try {
+                        const d = new Date(h.tanggal);
+                        const lbl = isNaN(d.getTime()) ? h.tanggal : d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+                        return `${lbl}: ${Number(h.jumlah || 0).toLocaleString("id-ID")} ${satPm}`;
+                    } catch {
+                        return `${h.tanggal}: ${h.jumlah} ${satPm}`;
+                    }
+                })
+                .join(", ");
+            parts.push(`| Rincian Harian: ${harianText}`);
+        }
+    } else if (row.vendor && row.vendor !== "-") {
+        const label = row.supplier_id ? "Supplier" : "Penerima";
+        parts.push(`${label}: ${row.vendor}`);
     }
-    if (row.keterangan && row.keterangan !== "-") {
-        parts.push(`- ${row.keterangan}`);
+    if (!row._recipient_item && row.keterangan && row.keterangan !== "-") {
+        const cleanKet = String(row.keterangan).replace(/\s*\[REF:[^\]]+\]/g, "").trim();
+        if (cleanKet) parts.push(`- ${cleanKet}`);
     }
     return parts.join(" ");
 }
@@ -214,10 +285,13 @@ async function downloadPdfKwitansi(singleOnly = false) {
 
     try {
         const kopLogos = await resolveKopLogosForExport(kopConfig.value);
+        const logoKiriSmall = kopLogos.kiri?.dataUrl ? await downscaleLogoForPdf(kopLogos.kiri.dataUrl, 120) : null;
+        const logoKananSmall = kopLogos.kanan?.dataUrl ? await downscaleLogoForPdf(kopLogos.kanan.dataUrl, 120) : null;
         const doc = new jsPDF({
             orientation: "portrait",
             unit: "mm",
             format: "a4",
+            compress: true,
         });
 
         items.forEach((row, idx) => {
@@ -229,14 +303,14 @@ async function downloadPdfKwitansi(singleOnly = false) {
 
             // 1. Kop Dokumen Resmi (cek Pribadi -> Publik)
             try {
-                if (kopLogos.kiri?.dataUrl) {
-                    doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || "PNG", 18, 14, 18, 18);
+                if (logoKiriSmall) {
+                    doc.addImage(logoKiriSmall, "JPEG", 18, 14, 18, 18, "kop_kiri", "FAST");
                 }
             } catch (e) {}
 
             try {
-                if (kopLogos.kanan?.dataUrl) {
-                    doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || "PNG", 174, 14, 18, 18);
+                if (logoKananSmall) {
+                    doc.addImage(logoKananSmall, "JPEG", 174, 14, 18, 18, "kop_kanan", "FAST");
                 }
             } catch (e) {}
 
@@ -299,7 +373,7 @@ async function downloadPdfKwitansi(singleOnly = false) {
             // Baris 1: Sudah Terima dari
             doc.text("Sudah Terima dari", 20, curY);
             doc.text(":", 58, curY);
-            doc.text(`Staf Pengawas Keuangan ${fullSppgName.value}`, 62, curY);
+            doc.text(`Pengawas Keuangan ${fullSppgName.value}`, 62, curY);
 
             curY += 5.5;
             doc.setFont("times", "normal");
@@ -316,7 +390,7 @@ async function downloadPdfKwitansi(singleOnly = false) {
 
             doc.setFont("times", "italic");
             doc.setFontSize(10.5);
-            const terbilangText = `# ${angkaKeTerbilang(row.nominal || 0)} Rupiah #`;
+            const terbilangText = `${angkaKeTerbilang(row.nominal || 0)} Rupiah`;
             const terbilangLines = doc.splitTextToSize(terbilangText, 122);
             const boxH = Math.max(9, terbilangLines.length * 4.8 + 4.5);
 
@@ -346,8 +420,8 @@ async function downloadPdfKwitansi(singleOnly = false) {
             const ketLines = doc.splitTextToSize(ketText, 128);
             doc.text(ketLines, 62, curY);
 
-            // 4. Tanda Tangan 2 Kolom
-            const sigY = Math.max(curY + ketLines.length * 5.2 + 20, 205);
+            // 4. Tanda Tangan 2 Kolom (Dinaikkan dengan gap proporsional)
+            const sigY = curY + ketLines.length * 5.2 + 16;
             const tglBayar = row.tanggal ? formatTanggalIndo(row.tanggal) : formatTanggalIndo(new Date());
 
             // Tanggal di atas kolom kanan
@@ -360,36 +434,41 @@ async function downloadPdfKwitansi(singleOnly = false) {
                 { align: "center" }
             );
 
-            // Kolom Kiri: Staf Pengawas Keuangan SPPG
-            doc.text("Staf Pengawas Keuangan", 58, sigY + 6, { align: "center" });
+            // Kolom Kiri: Pengawas Keuangan SPPG
+            doc.text("Pengawas Keuangan", 58, sigY + 6, { align: "center" });
             doc.text(fullSppgName.value, 58, sigY + 11.5, { align: "center" });
 
             // Tanda Tangan Kiri
             doc.setFont("times", "bold");
             const namaKiri = `( ${namaPengawasKeuangan.value} )`;
-            doc.text(namaKiri, 58, sigY + 45, { align: "center" });
+            doc.text(namaKiri, 58, sigY + 42, { align: "center" });
             const namaKiriW = doc.getTextWidth(namaKiri);
             doc.setLineWidth(0.3);
-            doc.line(58 - namaKiriW / 2, sigY + 46, 58 + namaKiriW / 2, sigY + 46);
+            doc.line(58 - namaKiriW / 2, sigY + 43, 58 + namaKiriW / 2, sigY + 43);
 
             // Kolom Kanan: Yang Menerima (Supplier / Rekanan)
+            const namaDagang = getNamaDagangPenerima(row);
             doc.setFont("times", "normal");
             doc.text("Yang Menerima,", 152, sigY + 6, { align: "center" });
+            if (namaDagang) {
+                doc.text(namaDagang, 152, sigY + 11.5, { align: "center" });
+            }
 
             doc.setFont("times", "bold");
-            const penerimaNama = row.vendor && row.vendor !== '-' ? row.vendor : (row.supplier?.nama_usaha || "Penyedia / Rekanan");
+            const penerimaNama = getNamaPenerima(row);
             const namaKanan = `( ${penerimaNama} )`;
-            doc.text(namaKanan, 152, sigY + 45, { align: "center" });
+            doc.text(namaKanan, 152, sigY + 42, { align: "center" });
             const namaKananW = doc.getTextWidth(namaKanan);
             doc.setLineWidth(0.3);
-            doc.line(152 - namaKananW / 2, sigY + 46, 152 + namaKananW / 2, sigY + 46);
+            doc.line(152 - namaKananW / 2, sigY + 43, 152 + namaKananW / 2, sigY + 43);
         });
 
-        const timeStamp = new Date().toISOString().slice(0, 10);
+        const firstDate = items[0]?.tanggal || new Date().toISOString().slice(0, 10);
+        const lastDate = items[items.length - 1]?.tanggal || firstDate;
         const fileName =
-            items.length === 1
-                ? `Kuitansi_Transaksi_${(items[0].nomor_transaksi || 'TRX').replace(/\s+/g, '_')}_${timeStamp}.pdf`
-                : `Kuitansi_Transaksi_SPPG_${timeStamp}.pdf`;
+            singleOnly && items[0]
+                ? formatKeuanganExportFilename("Kuitansi", props.unitSppg, firstDate, firstDate, "pdf", getNamaDagangPenerima(items[0]) || items[0].kategori || "Transaksi")
+                : formatKeuanganExportFilename("Rekap Kuitansi", props.unitSppg, firstDate, lastDate, "pdf");
 
         doc.save(fileName);
     } catch (e) {
@@ -513,7 +592,7 @@ function printReceipt() {
                                     <div class="sm:col-span-3 font-semibold text-slate-700">Sudah Terima dari</div>
                                     <div class="hidden sm:block sm:col-span-1 text-center font-bold">:</div>
                                     <div class="sm:col-span-8 font-medium">
-                                        Staf Pengawas Keuangan {{ fullSppgName }}
+                                        Pengawas Keuangan {{ fullSppgName }}
                                         <div class="text-[11px] font-sans font-bold text-slate-600 mt-0.5">
                                             ID SPPG: <span class="text-slate-900">{{ unitSppg?.id_sppg || "-" }}</span>
                                         </div>
@@ -525,7 +604,7 @@ function printReceipt() {
                                     <div class="hidden sm:block sm:col-span-1 text-center font-bold">:</div>
                                     <div class="sm:col-span-8">
                                         <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl italic font-serif text-slate-800 font-bold">
-                                            # {{ angkaKeTerbilang(currentItem.nominal || 0) }} Rupiah #
+                                            {{ angkaKeTerbilang(currentItem.nominal || 0) }} Rupiah
                                         </div>
                                         <div class="mt-2 text-base font-black font-sans text-emerald-800">
                                             {{ formatRupiah(currentItem.nominal) }}
@@ -545,7 +624,7 @@ function printReceipt() {
                             <!-- Tanda Tangan Kuitansi -->
                             <div class="mt-12 pt-6 grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs sm:text-sm">
                                 <div class="text-center space-y-1">
-                                    <p class="font-sans font-medium text-slate-600">Staf Pengawas Keuangan</p>
+                                    <p class="font-sans font-medium text-slate-600">Pengawas Keuangan</p>
                                     <p class="font-bold text-slate-900">{{ fullSppgName }}</p>
                                     <div class="h-20"></div>
                                     <p class="font-bold underline text-slate-900">
@@ -558,9 +637,12 @@ function printReceipt() {
                                         {{ lokasiKuitansi }}, {{ currentItem.tanggal ? formatTanggalIndo(currentItem.tanggal) : formatTanggalIndo(new Date()) }}
                                     </p>
                                     <p class="font-bold text-slate-900">Yang Menerima,</p>
+                                    <p v-if="getNamaDagangPenerima(currentItem)" class="font-bold text-slate-900">
+                                        {{ getNamaDagangPenerima(currentItem) }}
+                                    </p>
                                     <div class="h-20"></div>
                                     <p class="font-bold underline text-slate-900">
-                                        ( {{ currentItem.vendor && currentItem.vendor !== '-' ? currentItem.vendor : (currentItem.supplier?.nama_usaha || "Penyedia / Rekanan") }} )
+                                        ( {{ getNamaPenerima(currentItem) }} )
                                     </p>
                                 </div>
                             </div>

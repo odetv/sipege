@@ -1318,18 +1318,42 @@ class PetugasController extends Controller
 
         // Cek status transaksi pengajuan pembayaran gaji untuk rentang tanggal aktif
         $refTag = "[REF:GAJI-PETUGAS:{$startDate->format('Y-m-d')}_{$endDate->format('Y-m-d')}]";
-        $existingTrx = TransaksiKeuangan::where('unit_sppg_id', $unitSppg?->id)
-            ->where('kategori', 'Operasional')
+        $activeTrxs = TransaksiKeuangan::where('unit_sppg_id', $unitSppg?->id)
+            ->whereIn('kategori', ['Operasional', 'Gaji Relawan', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan'])
             ->where('arus', 'Keluar')
             ->where('keterangan', 'like', "%{$refTag}%")
-            ->latest('id')
-            ->first();
+            ->whereNotIn('status', ['Dibatalkan', 'Ditolak'])
+            ->orderByDesc('id')
+            ->get();
 
-        $transaksiPengajuan = $existingTrx ? [
-            'id' => $existingTrx->id,
-            'nomor_transaksi' => $existingTrx->nomor_transaksi,
-            'status' => $existingTrx->status,
-            'nominal' => (float) $existingTrx->nominal,
+        $submittedRecipientKeys = [];
+        foreach ($activeTrxs as $t) {
+            $pList = is_array($t->snapshot_supplier) ? ($t->snapshot_supplier['penerima_list'] ?? []) : [];
+            foreach ($pList as $p) {
+                if (!empty($p['petugas_id'])) {
+                    $submittedRecipientKeys[] = 'id:' . $p['petugas_id'];
+                } elseif (!empty($p['nama']) && $p['nama'] !== '-') {
+                    $submittedRecipientKeys[] = 'nama:' . strtolower(trim($p['nama']));
+                }
+            }
+        }
+        $submittedRecipientKeys = array_values(array_unique($submittedRecipientKeys));
+
+        $eligiblePetugas = $petugas->filter(fn ($p) => ($p->status ?? '') === 'Aktif' && !empty($p->nomor_rekening));
+        $allSubmitted = $activeTrxs->isNotEmpty() && (
+            empty($submittedRecipientKeys) ||
+            $eligiblePetugas->every(function ($p) use ($submittedRecipientKeys) {
+                return in_array('id:' . $p->id, $submittedRecipientKeys, true)
+                    || in_array('nama:' . strtolower(trim($p->nama ?? '')), $submittedRecipientKeys, true);
+            })
+        );
+
+        $latestTrx = $activeTrxs->first();
+        $transaksiPengajuan = ($allSubmitted && $latestTrx) ? [
+            'id' => $latestTrx->id,
+            'nomor_transaksi' => $latestTrx->nomor_transaksi,
+            'status' => $latestTrx->status,
+            'nominal' => (float) $latestTrx->nominal,
         ] : null;
 
         return Inertia::render('Petugas/PembayaranGaji', [
@@ -1348,6 +1372,7 @@ class PetugasController extends Controller
             'initialSelectedDates' => $selectedDatesList,
             'transaksiPengajuan' => $transaksiPengajuan,
             'statusPengajuan' => $transaksiPengajuan['status'] ?? null,
+            'submittedRecipientKeys' => $submittedRecipientKeys,
         ]);
     }
 
@@ -1960,6 +1985,8 @@ class PetugasController extends Controller
             'total_personil' => ['nullable', 'integer'],
             'total_mandays' => ['nullable', 'numeric'],
             'metode_bayar' => ['nullable', 'string', 'max:50'],
+            'penerima_nama' => ['nullable', 'string', 'max:255'],
+            'penerima_details' => ['nullable', 'array'],
         ]);
 
         $user = $request->user();
@@ -1967,60 +1994,94 @@ class PetugasController extends Controller
         if (!$unitSppg) {
             abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
         }
+        $tglTransaksi = $validated['tanggal_transaksi'];
         $tglMulai = $validated['tanggal_mulai'] ?: $tglTransaksi;
         $tglSelesai = $validated['tanggal_selesai'] ?: $tglTransaksi;
-        $label = $validated['periode_label'] ?: ($tglMulai === $tglSelesai ? Carbon::parse($tglTransaksi)->translatedFormat('d F Y') : Carbon::parse($tglMulai)->translatedFormat('d M Y') . ' s/d ' . Carbon::parse($tglSelesai)->translatedFormat('d M Y'));
+        $tglRangeStr = $tglMulai === $tglSelesai
+            ? Carbon::parse($tglMulai)->locale('id')->translatedFormat('d F Y')
+            : Carbon::parse($tglMulai)->locale('id')->translatedFormat('d M Y') . ' s/d ' . Carbon::parse($tglSelesai)->locale('id')->translatedFormat('d M Y');
+        $label = $validated['periode_label']
+            ? "{$validated['periode_label']} ({$tglRangeStr})"
+            : $tglRangeStr;
 
         $namaTransaksi = "Pembayaran Gaji Petugas SPPG - " . $label;
         $refTag = "[REF:GAJI-PETUGAS:{$tglMulai}_{$tglSelesai}]";
 
-        // Cek apakah transaksi pengajuan gaji untuk rentang ini sudah pernah dibuat
-        $existing = TransaksiKeuangan::where('unit_sppg_id', $unitSppg?->id)
-            ->where('kategori', 'Operasional')
+        // Cek apakah penerima yang dipilih sudah pernah diajukan pada rentang tanggal ini (yang belum dibatalkan)
+        $activeTrxs = TransaksiKeuangan::where('unit_sppg_id', $unitSppg?->id)
+            ->whereIn('kategori', ['Operasional', 'Gaji Relawan', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan'])
             ->where('arus', 'Keluar')
             ->where('keterangan', 'like', "%{$refTag}%")
-            ->first();
+            ->whereNotIn('status', ['Dibatalkan', 'Ditolak'])
+            ->orderByDesc('id')
+            ->get();
 
-        $personilCount = $validated['total_personil'] ?? 0;
-        $mandaysCount = $validated['total_mandays'] ?? 0;
-        $keteranganDetail = "Pengajuan otomatis Pembayaran Gaji Petugas SPPG ({$label}) sejumlah {$personilCount} personil ({$mandaysCount} mandays/hari kerja). {$refTag}";
-
-        if ($existing) {
-            if ($existing->status === 'Disetujui') {
-                return response()->json([
-                    'status' => 'already_approved',
-                    'message' => "Pengajuan pembayaran gaji untuk periode ini sudah pernah DISETUJUI pada Menu Transaksi ({$existing->nomor_transaksi}) dan tidak dapat diajukan kembali.",
-                    'data' => $existing,
-                ], 422);
+        $alreadySubmittedIds = [];
+        $alreadySubmittedNames = [];
+        foreach ($activeTrxs as $t) {
+            $pList = is_array($t->snapshot_supplier) ? ($t->snapshot_supplier['penerima_list'] ?? []) : [];
+            foreach ($pList as $p) {
+                if (!empty($p['petugas_id'])) {
+                    $alreadySubmittedIds[(string) $p['petugas_id']] = $t;
+                }
+                if (!empty($p['nama']) && $p['nama'] !== '-') {
+                    $alreadySubmittedNames[strtolower(trim($p['nama']))] = $t;
+                }
             }
-
-            if ($existing->status === 'Ditunda') {
-                return response()->json([
-                    'status' => 'already_pending',
-                    'message' => "Pengajuan pembayaran gaji untuk periode ini sudah TELAH DIAJUKAN dengan status DITUNDA pada Menu Transaksi ({$existing->nomor_transaksi}). Pengajuan hanya bisa dilakukan 1 kali dan tidak boleh duplikasi.",
-                    'data' => $existing,
-                ], 422);
-            }
-
-            // Jika status sebelumnya Ditolak atau Dibatalkan, perbarui transaksi tersebut kembali ke status Ditunda (diajukan ulang)
-            $existing->update([
-                'tanggal' => $tglTransaksi,
-                'tanggal_pesanan' => $tglTransaksi,
-                'nama_transaksi' => $namaTransaksi,
-                'nominal' => $validated['nominal'],
-                'volume' => $personilCount > 0 ? $personilCount : 1,
-                'satuan' => 'Personil',
-                'status' => 'Ditunda',
-                'metode_bayar' => $validated['metode_bayar'] ?: 'Transfer',
-                'keterangan' => $keteranganDetail,
-            ]);
-
-            return response()->json([
-                'status' => 'updated',
-                'message' => "Pengajuan ulang pembayaran gaji berhasil dikirim ke Menu Transaksi dengan status DITUNDA (Nomor: {$existing->nomor_transaksi}). Silakan disetujui di Menu Keuangan agar sah terhitung.",
-                'data' => $existing,
-            ]);
         }
+
+        $incomingDetails = is_array($validated['penerima_details'] ?? null) ? $validated['penerima_details'] : [];
+        $filteredDetails = [];
+        if (count($incomingDetails) > 0) {
+            foreach ($incomingDetails as $det) {
+                $pid = isset($det['petugas_id']) ? (string) $det['petugas_id'] : '';
+                $pnm = strtolower(trim((string) ($det['nama'] ?? '')));
+                $isDup = ($pid !== '' && isset($alreadySubmittedIds[$pid])) || ($pnm !== '' && isset($alreadySubmittedNames[$pnm]));
+                if (!$isDup) {
+                    $filteredDetails[] = $det;
+                }
+            }
+            if (count($filteredDetails) === 0) {
+                $refTrx = $activeTrxs->first();
+                return response()->json([
+                    'status' => in_array($refTrx?->status, ['Disetujui', 'Berhasil'], true) ? 'already_approved' : 'already_pending',
+                    'message' => "Seluruh personil yang dipilih sudah pernah diajukan pada periode ini ({$refTrx?->nomor_transaksi}). Pilih personil lain yang belum diajukan.",
+                    'data' => $refTrx,
+                ], 422);
+            }
+        } elseif ($activeTrxs->isNotEmpty()) {
+            $refTrx = $activeTrxs->first();
+            return response()->json([
+                'status' => in_array($refTrx->status, ['Disetujui', 'Berhasil'], true) ? 'already_approved' : 'already_pending',
+                'message' => "Pengajuan pembayaran gaji untuk periode ini sudah pernah diajukan ({$refTrx->nomor_transaksi}).",
+                'data' => $refTrx,
+            ], 422);
+        }
+
+        $finalDetails = count($filteredDetails) > 0 ? $filteredDetails : $incomingDetails;
+        $personilCount = count($finalDetails) > 0 ? count($finalDetails) : ($validated['total_personil'] ?? 0);
+        $mandaysCount = count($finalDetails) > 0
+            ? array_sum(array_map(fn ($d) => (float) ($d['hari_kerja'] ?? 0), $finalDetails))
+            : ($validated['total_mandays'] ?? 0);
+        $finalNominal = count($filteredDetails) > 0 && count($filteredDetails) < count($incomingDetails)
+            ? array_sum(array_map(fn ($d) => (float) ($d['nominal'] ?? 0), $filteredDetails))
+            : $validated['nominal'];
+        $firstNama = $finalDetails[0]['nama'] ?? '';
+        $penerimaNama = count($finalDetails) === 1 && $firstNama && $firstNama !== '-'
+            ? $firstNama
+            : ($firstNama && $firstNama !== '-'
+                ? "{$firstNama} dkk. ({$personilCount} Personil)"
+                : (!empty($validated['penerima_nama']) ? $validated['penerima_nama'] : ($personilCount > 0 ? "{$personilCount} Personil Relawan SPPG" : "Relawan SPPG")));
+        $snapshotData = [
+            'tipe' => 'gaji_petugas',
+            'periode_label' => $label,
+            'tanggal_mulai' => $tglMulai,
+            'tanggal_selesai' => $tglSelesai,
+            'total_penerima' => $personilCount,
+            'total_mandays' => $mandaysCount,
+            'penerima_list' => $finalDetails,
+        ];
+        $keteranganDetail = "Pengajuan otomatis Pembayaran Gaji Petugas SPPG {$refTag}";
 
         // Buat transaksi baru
         $tglStr = date('Ymd', strtotime($tglTransaksi));
@@ -2033,15 +2094,17 @@ class PetugasController extends Controller
             'nomor_transaksi' => $nomorTrx,
             'tanggal' => $tglTransaksi,
             'tanggal_pesanan' => $tglTransaksi,
-            'kategori' => 'Operasional',
+            'kategori' => 'Gaji Relawan',
             'arus' => 'Keluar',
             'nama_transaksi' => $namaTransaksi,
             'volume' => $personilCount > 0 ? $personilCount : 1,
             'satuan' => 'Personil',
-            'nominal' => $validated['nominal'],
-            'status' => 'Ditunda',
+            'nominal' => $finalNominal,
+            'status' => 'Tertunda',
             'perlu_npo' => false,
             'metode_bayar' => $validated['metode_bayar'] ?: 'Transfer',
+            'vendor' => $penerimaNama,
+            'snapshot_supplier' => $snapshotData,
             'keterangan' => $keteranganDetail,
         ]);
 

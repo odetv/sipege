@@ -10,7 +10,8 @@ import CardContent from "@/Components/ui/CardContent.vue";
 import Modal from "@/Components/Modal.vue";
 import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
 import BuktiTransaksiUploader from "@/Components/Keuangan/BuktiTransaksiUploader.vue";
-import { getBuktiSlotsForKategori } from "@/Services/keuanganBuktiConfig";
+import { useModalFormGuard } from "@/Composables/useModalFormGuard";
+import { getBuktiSlotsForKategori, formatNomorDokumenKeuangan, formatSppgTitleCase, downscaleLogoForPdf, formatKeuanganExportFilename, expandKuitansiRows, KEUANGAN_KATEGORI_LIST, KEUANGAN_OPERASIONAL_SUB_LIST } from "@/Services/keuanganBuktiConfig";
 import { SATUAN_LIST } from "@/Services/satuanConfig";
 import {
     ArrowDownLeft,
@@ -42,12 +43,15 @@ import {
     Users,
     UserCheck,
     Landmark,
+    Upload,
+    Ban,
 } from "lucide-vue-next";
 import jsPDF from "jspdf";
 import { formatTanggalIndo } from "@/Services/exportPetugasHelper";
 import { getActiveKopConfig } from "@/Services/kopDokumenHelper";
-import { exportPoExcel } from "@/Services/exportDocHelper";
+import { exportPoExcel, exportPoPdfDirect } from "@/Services/exportDocHelper";
 import { confirmLogoWarningIfNeeded, resolveKopLogosForExport } from "@/Services/unitLogoResolver";
+import { appendPdfUrlPagesToJsPdf } from "@/Services/fileCompressionHelper";
 import TransaksiReceiptModal from "./TransaksiReceiptModal.vue";
 
 const props = defineProps({
@@ -108,6 +112,15 @@ const props = defineProps({
         },
     },
 });
+
+// Format jam WITA dari timestamp created_at (mis. "2026-12-24 20:15:30" -> "20:15 WITA")
+function formatJamWita(dtStr) {
+    if (!dtStr) return "";
+    const str = String(dtStr).trim();
+    const match = str.match(/(\d{2}):(\d{2})(?::\d{2})?/);
+    if (!match) return "";
+    return `${match[1]}:${match[2]} WITA`;
+}
 
 // Format today's date YYYY-MM-DD
 const getTodayStr = () => {
@@ -278,46 +291,30 @@ function handleDateFilterChange(filterPayload) {
     syncFilterToUrl();
 }
 
-// State Modal Tambah/Edit Transaksi
-const JENIS_TRANSAKSI_OPERASIONAL = [
-    "Gaji Pengawas Gizi",
-    "Gaji Pengawas Keuangan",
+// State Modal Tambah/Edit Transaksi (Gaji Relawan & Insentif Satdik/Posyandu diajukan otomatis dari menunya masing-masing)
+const AUTO_SUBMITTED_OPERASIONAL_OPTIONS = [
     "Gaji Relawan",
     "Insentif Satuan Pendidikan",
     "Insentif Satuan Posyandu",
-    "Iuran Sampah",
-    "Iuran BPJS Ketenagakerjaan",
-    "Bensin",
-    "Gas",
-    "Listrik",
-    "Air Desa",
-    "Air PDAM",
-    "Air Galon",
-    "Air Minum Kemasan",
-    "Internet Pulsa",
-    "Internet Kuota",
-    "Internet Wifi",
-    "ATK Pulpen",
-    "ATK Map Berkas",
-    "ATK Kertas",
-    "ATK Tinta Printer",
-    "APD Masker Hijab",
-    "APD Masker Non-Hijab",
-    "APD Sarung Tangan Plastik",
-    "APD Sarung Tangan Karet",
-    "APD Penutup Kepala",
-    "Tali Rafia",
-    "Trash Bag",
-    "Kresek",
-    "Plastik",
-    "Cairan Pembersih",
-    "Sabun Cuci",
-    "Tisu",
-    "Wrap Makanan",
-    "Perjalanan Survei Pasar",
-    "Rapat",
-    "Lainnya",
 ];
+const JENIS_TRANSAKSI_OPERASIONAL = KEUANGAN_OPERASIONAL_SUB_LIST.filter(
+    (item) => !AUTO_SUBMITTED_OPERASIONAL_OPTIONS.includes(item)
+);
+
+function isAutoSubmittedPayroll(trx) {
+    if (!trx) return false;
+    const kat = String(trx.kategori || "");
+    const ket = String(trx.keterangan || "");
+    const tipe = String(trx.snapshot_supplier?.tipe || "");
+    return (
+        kat === "Gaji Relawan" ||
+        kat === "Insentif PIC PM" ||
+        ket.includes("[REF:GAJI-PETUGAS:") ||
+        ket.includes("[REF:INSENTIF-KPM:") ||
+        tipe === "gaji_petugas" ||
+        tipe === "insentif_kpm"
+    );
+}
 
 const showManualModal = ref(false);
 const isEditing = ref(false);
@@ -348,16 +345,7 @@ function onJenisOperasionalChange() {
     // Tetap kosongkan / jangan otomatis isi nama_transaksi agar diisi secara manual oleh pengguna
 }
 
-const TRANSAKSI_CATEGORIES = [
-    "Bahan Baku",
-    "Operasional",
-    "Insentif Fasilitas",
-    "Gaji Pengawas Gizi",
-    "Gaji Pengawas Keuangan",
-    "Gaji Relawan",
-    "Insentif PIC PM",
-    "Dana Bantuan Pemerintah",
-];
+const TRANSAKSI_CATEGORIES = KEUANGAN_KATEGORI_LIST;
 
 const SIMPLIFIED_CATEGORIES = [
     "Insentif Fasilitas",
@@ -512,7 +500,7 @@ const multiBatchDefaults = ref({
     kategori: "Bahan Baku",
     jenis_transaksi: "",
     arus: "Keluar",
-    status: "Disetujui",
+    status: "Tertunda",
     perlu_npo: true,
     work_order_id: "manual",
     supplier_id: "",
@@ -545,7 +533,7 @@ function createNewMultiRow(overrides = {}) {
         kategori: kat,
         jenis_transaksi: jenisOp,
         arus: rowArus,
-        status: overrides.status || multiBatchDefaults.value.status || "Disetujui",
+        status: "Tertunda",
         perlu_npo: isSimp ? false : (overrides.perlu_npo !== undefined ? overrides.perlu_npo : multiBatchDefaults.value.perlu_npo),
         work_order_id: isSimp ? "manual" : (overrides.work_order_id || multiBatchDefaults.value.work_order_id || "manual"),
         nama_transaksi: overrides.nama_transaksi || "",
@@ -555,30 +543,7 @@ function createNewMultiRow(overrides = {}) {
         vendor: overrides.vendor || "",
         nominal: overrides.nominal !== undefined && overrides.nominal !== null ? overrides.nominal : "",
         keterangan: overrides.keterangan || "",
-        bukti_dokumen: {},
     };
-}
-
-const activeMultiBuktiRow = ref(null);
-
-function getMultiRowRequiredBuktiStats(row) {
-    const reqSlots = getBuktiSlotsForKategori(row?.kategori || "Bahan Baku").filter((s) => !s.optional);
-    const filled = reqSlots.filter((s) => {
-        const st = row?.bukti_dokumen?.[s.key];
-        return Boolean(st?.file || (st?.existing && !st?.remove));
-    }).length;
-    return {
-        filled,
-        total: reqSlots.length,
-        complete: reqSlots.length > 0 && filled >= reqSlots.length,
-    };
-}
-
-function openMultiRowBuktiModal(row) {
-    if (!row.bukti_dokumen || typeof row.bukti_dokumen !== "object") {
-        row.bukti_dokumen = {};
-    }
-    activeMultiBuktiRow.value = row;
 }
 
 function onMultiRowCategoryChange(row) {
@@ -973,15 +938,6 @@ function submitMultiTransactions() {
                 return;
             }
         }
-
-        const reqSlots = getBuktiSlotsForKategori(row.kategori).filter((s) => !s.optional);
-        for (const slot of reqSlots) {
-            const st = row.bukti_dokumen?.[slot.key];
-            if (!st?.file) {
-                toast.error(`Baris #${rowNum}: Bukti "${slot.label}" wajib diunggah (PDF maks. 100 KB).`);
-                return;
-            }
-        }
     }
 
     const payloadItems = filledRows.map((r) => {
@@ -999,7 +955,7 @@ function submitMultiTransactions() {
             tanggal_pesanan: isSimp ? r.tanggal : (r.perlu_npo ? (r.tanggal_pesanan || r.tanggal) : r.tanggal),
             kategori: r.kategori,
             arus: r.arus || "Keluar",
-            status: r.status || "Disetujui",
+            status: "Tertunda",
             perlu_npo: isSimp ? false : Boolean(r.perlu_npo),
             work_order_id: isSimp ? null : (r.work_order_id === "manual" ? null : (r.work_order_id || null)),
             nama_transaksi: r.nama_transaksi.trim(),
@@ -1015,34 +971,14 @@ function submitMultiTransactions() {
 
     isSubmittingMulti.value = true;
 
-    const formData = new FormData();
-    payloadItems.forEach((item, idx) => {
-        Object.entries(item).forEach(([k, v]) => {
-            if (k === "perlu_npo") {
-                formData.append(`items[${idx}][${k}]`, v ? "1" : "0");
-            } else if (v !== null && v !== undefined) {
-                formData.append(`items[${idx}][${k}]`, String(v));
-            }
-        });
-
-        const rowBukti = filledRows[idx]?.bukti_dokumen || {};
-        Object.entries(rowBukti).forEach(([slotKey, slotVal]) => {
-            if (slotVal?.file) {
-                formData.append(`bukti_files[${idx}][${slotKey}]`, slotVal.file);
-            }
-        });
-    });
-
     router.post(
         "/keuangan/transaksi/batch",
-        formData,
+        { items: payloadItems },
         {
-            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 isSubmittingMulti.value = false;
                 showMultiModal.value = false;
-                activeMultiBuktiRow.value = null;
                 multiRows.value = [];
             },
             onError: () => {
@@ -1051,6 +987,67 @@ function submitMultiTransactions() {
             },
         }
     );
+}
+
+// Mode input harga: 'ringkas' (input harga total -> hitung satuan) | 'detail' (input harga satuan -> hitung total)
+const hargaInputMode = ref("detail");
+const hargaSatuanInput = ref("");
+
+const formattedHargaSatuan = computed({
+    get() {
+        if (hargaSatuanInput.value === "" || hargaSatuanInput.value === null || hargaSatuanInput.value === undefined) {
+            return "";
+        }
+        const num = Math.round(Number(hargaSatuanInput.value) || 0);
+        return num > 0 ? num.toLocaleString("id-ID") : (num === 0 ? "0" : "");
+    },
+    set(val) {
+        if (!val) {
+            hargaSatuanInput.value = "";
+            return;
+        }
+        const clean = String(val).replace(/\D/g, "");
+        hargaSatuanInput.value = clean ? parseInt(clean, 10) : "";
+    },
+});
+
+const computedTotalFromDetail = computed(() => {
+    const vol = Number(manualForm.value.volume) || 0;
+    const hSat = Number(hargaSatuanInput.value) || 0;
+    return Math.round(vol * hSat);
+});
+
+const computedHargaSatuanFromTotal = computed(() => {
+    const vol = Number(manualForm.value.volume) || 0;
+    const tot = Number(manualForm.value.nominal) || 0;
+    if (vol <= 0 || tot <= 0) return 0;
+    return tot / vol;
+});
+
+watch(
+    [hargaInputMode, hargaSatuanInput, () => manualForm.value.volume],
+    ([mode]) => {
+        if (!showManualModal.value || isSimplifiedCategory.value) return;
+        if (mode === "detail") {
+            const vol = Number(manualForm.value.volume) || 0;
+            const hSat = Number(hargaSatuanInput.value) || 0;
+            manualForm.value.nominal = vol > 0 && hSat > 0 ? Math.round(vol * hSat) : "";
+        }
+    },
+);
+
+function switchHargaInputMode(nextMode) {
+    if (hargaInputMode.value === nextMode) return;
+    const vol = Number(manualForm.value.volume) || 0;
+    if (nextMode === "detail") {
+        const tot = Number(manualForm.value.nominal) || 0;
+        hargaSatuanInput.value = vol > 0 && tot > 0 ? Math.round(tot / vol) : "";
+    } else {
+        if (hargaSatuanInput.value !== "" && vol > 0) {
+            manualForm.value.nominal = Math.round(vol * Number(hargaSatuanInput.value));
+        }
+    }
+    hargaInputMode.value = nextMode;
 }
 
 // Formatter dua arah untuk field input nominal (dengan format Rp dan titik ribuan)
@@ -1213,236 +1210,382 @@ async function handleDownloadKuitansiSingleDirect(trx) {
             orientation: "portrait",
             unit: "mm",
             format: "a4",
+            compress: true,
         });
 
-        const noKwt = trx.nomor_transaksi ? `KWT-${trx.nomor_transaksi}` : `KWT/TRX/${new Date().toISOString().slice(0, 10).replace(/-/g, "")}/001`;
+        const kuitansiRows = expandKuitansiRows([trx]);
         const kopConfig = getActiveKopConfig(props.unitSppg);
         const kopLogos = await resolveKopLogosForExport(kopConfig);
-        const fullSppgName = kopConfig?.nama_instansi_1 || props.unitSppg?.nama_sppg || props.unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)";
+        const logoKiriSmall = kopLogos.kiri?.dataUrl ? await downscaleLogoForPdf(kopLogos.kiri.dataUrl, 120) : null;
+        const logoKananSmall = kopLogos.kanan?.dataUrl ? await downscaleLogoForPdf(kopLogos.kanan.dataUrl, 120) : null;
+        const rawSppgName = kopConfig?.nama_instansi_1 || props.unitSppg?.nama_sppg || props.unitSppg?.nama || "Satuan Pelayanan Pemenuhan Gizi (SPPG)";
+        const titleSppgName = formatSppgTitleCase(rawSppgName);
+        const supObjKwt = resolveSupplierForTrx(trx);
+        const ownerName = supObjKwt?.nama_sesuai_nib || supObjKwt?.nama_pemilik_rekening || supObjKwt?.nama_pemilik;
+        const fallbackKatPenerima = (() => {
+            const kat = String(trx.kategori || "");
+            if (kat === "Gaji Pengawas Gizi") return props.pejabatSppg?.pengawas_gizi || props.unitSppg?.nama_pengawas_gizi || "Pengawas Gizi SPPG";
+            if (kat === "Gaji Pengawas Keuangan") return props.pejabatSppg?.pengawas_keuangan || props.unitSppg?.nama_pengawas_keuangan || "Pengawas Keuangan SPPG";
+            if (kat === "Gaji Relawan") return "Relawan SPPG";
+            if (kat === "Insentif PIC PM") return "PIC Penerima Manfaat";
+            if (kat === "Insentif Fasilitas") return props.unitSppg?.nama_mitra || props.unitSppg?.nama_yayasan || "Pengelola Fasilitas / Mitra";
+            if (kat === "Dana Bantuan Pemerintah") return "Badan Gizi Nasional (BGN)";
+            return "Penerima";
+        })();
 
-        // 1. Kop Dokumen Resmi (cek Pribadi -> Publik)
-        try {
-            if (kopLogos.kiri?.dataUrl) {
-                doc.addImage(kopLogos.kiri.dataUrl, kopLogos.kiri.format || "PNG", 18, 14, 18, 18);
+        kuitansiRows.forEach((row, idx) => {
+            if (idx > 0) doc.addPage();
+            const noKwt = formatNomorDokumenKeuangan(row, "KUI", idx);
+
+            // 1. Kop Dokumen Resmi (cek Pribadi -> Publik)
+            try {
+                if (logoKiriSmall) {
+                    doc.addImage(logoKiriSmall, "JPEG", 18, 14, 18, 18, "kop_kiri", "FAST");
+                }
+            } catch (e) {}
+
+            try {
+                if (logoKananSmall) {
+                    doc.addImage(logoKananSmall, "JPEG", 174, 14, 18, 18, "kop_kanan", "FAST");
+                }
+            } catch (e) {}
+
+            doc.setFont("times", "bold");
+            doc.setFontSize(11.5);
+            doc.setTextColor(0, 0, 0);
+            doc.text(
+                (kopConfig?.nama_instansi_1 || props.unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)").toUpperCase(),
+                105,
+                18.5,
+                { align: "center" }
+            );
+
+            const instansi2Pdf = (kopConfig?.nama_instansi_2 || props.unitSppg?.nama_yayasan || "").toUpperCase();
+            if (instansi2Pdf) {
+                doc.setFontSize(10.5);
+                doc.text(instansi2Pdf, 105, 23.5, { align: "center" });
             }
-        } catch (e) {}
 
-        try {
-            if (kopLogos.kanan?.dataUrl) {
-                doc.addImage(kopLogos.kanan.dataUrl, kopLogos.kanan.format || "PNG", 174, 14, 18, 18);
+            doc.setFont("times", "normal");
+            doc.setFontSize(8.5);
+            doc.setTextColor(30, 41, 59);
+            const alamatPdf = kopConfig?.alamat_lengkap || props.unitSppg?.alamat_lengkap || "";
+            if (alamatPdf) {
+                doc.text(alamatPdf, 105, 28, { align: "center" });
             }
-        } catch (e) {}
 
-        doc.setFont("times", "bold");
-        doc.setFontSize(11.5);
-        doc.setTextColor(0, 0, 0);
-        doc.text(
-            (kopConfig?.nama_instansi_1 || props.unitSppg?.nama || "SATUAN PELAYANAN PEMENUHAN GIZI (SPPG)").toUpperCase(),
-            105,
-            18.5,
-            { align: "center" }
-        );
+            const emailStr = (kopConfig?.email || props.unitSppg?.email) ? `E-mail: ${kopConfig?.email || props.unitSppg?.email}` : "";
+            if (emailStr) {
+                doc.text(emailStr, 105, 32, { align: "center" });
+            }
 
-        const instansi2Pdf = (kopConfig?.nama_instansi_2 || props.unitSppg?.nama_yayasan || "").toUpperCase();
-        if (instansi2Pdf) {
+            // Garis Ganda Pembatas Kop
+            doc.setDrawColor(0, 0, 0);
+            doc.setLineWidth(0.6);
+            doc.line(18, 36, 192, 36);
+            doc.setLineWidth(0.2);
+            doc.line(18, 37, 192, 37);
+
+            // 2. Judul K U I T A N S I & Nomor
+            doc.setFont("times", "bold");
+            doc.setFontSize(15);
+            doc.setTextColor(0, 0, 0);
+            doc.text("K U I T A N S I", 105, 47, { align: "center" });
+
+            doc.setLineWidth(0.4);
+            doc.line(82, 48.5, 128, 48.5);
+
+            doc.setFont("times", "normal");
             doc.setFontSize(10.5);
-            doc.text(instansi2Pdf, 105, 23.5, { align: "center" });
-        }
+            doc.setTextColor(30, 41, 59);
+            doc.text(noKwt, 105, 54, { align: "center" });
 
-        doc.setFont("times", "normal");
-        doc.setFontSize(8.5);
-        doc.setTextColor(30, 41, 59);
-        const alamatPdf = kopConfig?.alamat_lengkap || props.unitSppg?.alamat_lengkap || "";
-        if (alamatPdf) {
-            doc.text(alamatPdf, 105, 28, { align: "center" });
-        }
+            // 3. Rincian Badan Kuitansi
+            let curY = 66;
+            doc.setFont("times", "normal");
+            doc.setFontSize(11);
+            doc.setTextColor(0, 0, 0);
 
-        const emailStr = (kopConfig?.email || props.unitSppg?.email) ? `E-mail: ${kopConfig?.email || props.unitSppg?.email}` : "";
-        if (emailStr) {
-            doc.text(emailStr, 105, 32, { align: "center" });
-        }
+            // Baris 1: Sudah Terima dari
+            doc.text("Sudah Terima dari", 20, curY);
+            doc.text(":", 58, curY);
+            doc.text(`Pengawas Keuangan ${titleSppgName}`, 62, curY);
 
-        // Garis Ganda Pembatas Kop
-        doc.setDrawColor(0, 0, 0);
-        doc.setLineWidth(0.6);
-        doc.line(18, 36, 192, 36);
-        doc.setLineWidth(0.2);
-        doc.line(18, 37, 192, 37);
+            curY += 5.5;
+            doc.setFont("times", "normal");
+            doc.text("ID SPPG : ", 62, curY);
+            const idW = doc.getTextWidth("ID SPPG : ");
+            doc.setFont("times", "bold");
+            doc.text(props.unitSppg?.id_sppg || "-", 62 + idW, curY);
 
-        // 2. Judul K U I T A N S I & Nomor
-        doc.setFont("times", "bold");
-        doc.setFontSize(15);
-        doc.setTextColor(0, 0, 0);
-        doc.text("K U I T A N S I", 105, 47, { align: "center" });
+            // Baris 2: Uang Sejumlah
+            curY += 10.5;
+            doc.setFont("times", "normal");
+            doc.text("Uang Sejumlah", 20, curY);
+            doc.text(":", 58, curY);
 
-        doc.setLineWidth(0.4);
-        doc.line(82, 48.5, 128, 48.5);
+            doc.setFont("times", "italic");
+            doc.setFontSize(10.5);
+            const terbilangText = `${angkaKeTerbilang(row.nominal || 0)} Rupiah`;
+            const terbilangLines = doc.splitTextToSize(terbilangText, 122);
+            const boxH = Math.max(9, terbilangLines.length * 4.8 + 4.5);
 
-        doc.setFont("times", "normal");
-        doc.setFontSize(10.5);
-        doc.setTextColor(30, 41, 59);
-        doc.text(noKwt, 105, 54, { align: "center" });
+            doc.setFillColor(248, 250, 252);
+            doc.setDrawColor(203, 213, 225);
+            doc.setLineWidth(0.25);
+            doc.roundedRect(62, curY - 5, 128, boxH, 1.5, 1.5, "FD");
 
-        // 3. Rincian Badan Kuitansi
-        let curY = 66;
-        doc.setFont("times", "normal");
-        doc.setFontSize(11);
-        doc.setTextColor(0, 0, 0);
+            doc.setTextColor(15, 23, 42);
+            doc.text(terbilangLines, 65, curY);
 
-        // Baris 1: Sudah Terima dari
-        doc.text("Sudah Terima dari", 20, curY);
-        doc.text(":", 58, curY);
-        doc.text(`Staf Pengawas Keuangan ${fullSppgName}`, 62, curY);
+            // Nominal Rp
+            curY += boxH + 4.5;
+            doc.setFont("times", "bold");
+            doc.setFontSize(13);
+            doc.setTextColor(0, 0, 0);
+            const fmtNom = new Intl.NumberFormat("id-ID").format(row.nominal || 0);
+            doc.text(`Rp. ${fmtNom},-`, 62, curY);
 
-        curY += 5.5;
-        doc.setFont("times", "normal");
-        doc.text("ID SPPG : ", 62, curY);
-        const idW = doc.getTextWidth("ID SPPG : ");
-        doc.setFont("times", "bold");
-        doc.text(props.unitSppg?.id_sppg || "-", 62 + idW, curY);
+            // Baris 3: Untuk Pembayaran
+            curY += 10.5;
+            doc.setFont("times", "normal");
+            doc.setFontSize(11);
+            doc.text("Untuk Pembayaran", 20, curY);
+            doc.text(":", 58, curY);
 
-        // Baris 2: Uang Sejumlah
-        curY += 10.5;
-        doc.setFont("times", "normal");
-        doc.text("Uang Sejumlah", 20, curY);
-        doc.text(":", 58, curY);
+            const uraianParts = [];
+            if (row.nama_transaksi) {
+                const nm = String(row.nama_transaksi).trim();
+                const isAlreadyPaymentTitle = /^(pembayaran|gaji|insentif|dana|honor)/i.test(nm);
+                uraianParts.push(isAlreadyPaymentTitle ? nm : `Pembelian ${nm}`);
+            }
+            if (!row._recipient_item && (row.volume || row.qty)) {
+                uraianParts.push(`(${row.volume || row.qty} ${row.satuan && row.satuan !== '-' ? row.satuan : 'Kg'})`);
+            }
+            if (row.kategori) uraianParts.push(`- Kategori ${row.kategori}`);
+            const rec = row._recipient_item || (Array.isArray(row.snapshot_supplier?.penerima_list) && row.snapshot_supplier.penerima_list.length === 1 ? row.snapshot_supplier.penerima_list[0] : null);
+            if (rec && rec.nama) {
+                const satPm = rec.satuan_pm || (String(rec.jabatan || "").toLowerCase().includes("posyandu") ? "PM" : "Siswa");
+                const pmPerHari = Number(rec.jumlah_pm) || 0;
+                const hariKerja = Number(rec.hari_kerja) || 0;
+                const totalPmAkum = Number(rec.total_pm_akumulasi) || (pmPerHari * hariKerja);
+                const detailParts = [
+                    rec.jabatan && rec.jabatan !== "-" ? rec.jabatan : null,
+                    pmPerHari > 0 ? `${pmPerHari.toLocaleString("id-ID")} ${satPm}/hari` : null,
+                    hariKerja > 0 ? `${hariKerja} hari kerja` : null,
+                    totalPmAkum > 0 ? `Total ${totalPmAkum.toLocaleString("id-ID")} ${satPm}` : null,
+                ].filter(Boolean);
+                uraianParts.push(`Penerima: ${rec.nama}${detailParts.length ? ` (${detailParts.join(", ")})` : ""}`);
+                if (Array.isArray(rec.rincian_harian) && rec.rincian_harian.length > 0) {
+                    const harianText = rec.rincian_harian
+                        .map((h) => {
+                            try {
+                                const d = new Date(h.tanggal);
+                                const lbl = isNaN(d.getTime()) ? h.tanggal : d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+                                return `${lbl}: ${Number(h.jumlah || 0).toLocaleString("id-ID")} ${satPm}`;
+                            } catch {
+                                return `${h.tanggal}: ${h.jumlah} ${satPm}`;
+                            }
+                        })
+                        .join(", ");
+                    uraianParts.push(`| Rincian Harian: ${harianText}`);
+                }
+            } else if (row.vendor && row.vendor !== "-") {
+                const label = row.supplier_id ? "Supplier" : "Penerima";
+                uraianParts.push(`${label}: ${row.vendor}`);
+            }
+            if (!row._recipient_item && row.keterangan && row.keterangan !== "-") {
+                const cleanKet = String(row.keterangan).replace(/\s*\[REF:[^\]]+\]/g, "").trim();
+                if (cleanKet) uraianParts.push(`- ${cleanKet}`);
+            }
+            const ketText = uraianParts.join(" ");
+            const ketLines = doc.splitTextToSize(ketText, 128);
+            doc.text(ketLines, 62, curY);
 
-        doc.setFont("times", "italic");
-        doc.setFontSize(10.5);
-        const terbilangText = `# ${angkaKeTerbilang(trx.nominal || 0)} Rupiah #`;
-        const terbilangLines = doc.splitTextToSize(terbilangText, 122);
-        const boxH = Math.max(9, terbilangLines.length * 4.8 + 4.5);
+            // 4. Tanda Tangan 2 Kolom
+            const sigY = curY + ketLines.length * 5.2 + 16;
+            const tglBayar = row.tanggal ? formatTanggalIndo(row.tanggal) : formatTanggalIndo(new Date());
 
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(203, 213, 225);
-        doc.setLineWidth(0.25);
-        doc.roundedRect(62, curY - 5, 128, boxH, 1.5, 1.5, "FD");
+            doc.setFont("times", "normal");
+            doc.setFontSize(11);
+            const lokasiUnit = props.unitSppg?.kabupaten || props.unitSppg?.desa || "Lokasi Unit SPPG";
+            doc.text(`${lokasiUnit}, ${tglBayar}`, 152, sigY, { align: "center" });
 
-        doc.setTextColor(15, 23, 42);
-        doc.text(terbilangLines, 65, curY);
+            doc.text("Pengawas Keuangan", 58, sigY + 6, { align: "center" });
+            doc.text(titleSppgName, 58, sigY + 11.5, { align: "center" });
 
-        // Nominal Rp
-        curY += boxH + 4.5;
-        doc.setFont("times", "bold");
-        doc.setFontSize(13);
-        doc.setTextColor(0, 0, 0);
-        const fmtNom = new Intl.NumberFormat("id-ID").format(trx.nominal || 0);
-        doc.text(`Rp. ${fmtNom},-`, 62, curY);
+            doc.setFont("times", "bold");
+            const pengawasNama = props.pejabatSppg?.pengawas_keuangan || props.unitSppg?.nama_pengawas_keuangan || "Pengawas Keuangan";
+            const namaKiri = `( ${pengawasNama} )`;
+            doc.text(namaKiri, 58, sigY + 42, { align: "center" });
+            const namaKiriW = doc.getTextWidth(namaKiri);
+            doc.setLineWidth(0.3);
+            doc.line(58 - namaKiriW / 2, sigY + 43, 58 + namaKiriW / 2, sigY + 43);
 
-        // Baris 3: Untuk Pembayaran
-        curY += 10.5;
-        doc.setFont("times", "normal");
-        doc.setFontSize(11);
-        doc.text("Untuk Pembayaran", 20, curY);
-        doc.text(":", 58, curY);
+            const namaDagang = row._recipient_item
+                ? (row._recipient_item.jabatan && row._recipient_item.jabatan !== "-" ? row._recipient_item.jabatan : "")
+                : (supObjKwt?.nama_usaha || (row.supplier_id && row.vendor && row.vendor !== "-" ? row.vendor : ""));
+            const penerimaNama = row._recipient_item
+                ? (row._recipient_item.nama && row._recipient_item.nama !== "-" ? row._recipient_item.nama : "Penerima")
+                : (ownerName || (row.vendor && row.vendor !== "-" ? row.vendor : "") || fallbackKatPenerima);
 
-        const uraianParts = [];
-        if (trx.nama_transaksi) uraianParts.push(`Pembelian ${trx.nama_transaksi}`);
-        if (trx.volume || trx.qty) uraianParts.push(`(${trx.volume || trx.qty} ${trx.satuan && trx.satuan !== '-' ? trx.satuan : 'Kg'})`);
-        if (trx.kategori) uraianParts.push(`- Kategori ${trx.kategori}`);
-        if (trx.vendor && trx.vendor !== "-") uraianParts.push(`Supplier: ${trx.vendor}`);
-        if (trx.keterangan && trx.keterangan !== "-") uraianParts.push(`- ${trx.keterangan}`);
-        const ketText = uraianParts.join(" ");
-        const ketLines = doc.splitTextToSize(ketText, 128);
-        doc.text(ketLines, 62, curY);
+            doc.setFont("times", "normal");
+            doc.text("Yang Menerima,", 152, sigY + 6, { align: "center" });
+            if (namaDagang) {
+                doc.text(namaDagang, 152, sigY + 11.5, { align: "center" });
+            }
 
-        // 4. Tanda Tangan 2 Kolom
-        const sigY = Math.max(curY + ketLines.length * 5.2 + 20, 205);
-        const tglBayar = trx.tanggal ? formatTanggalIndo(trx.tanggal) : formatTanggalIndo(new Date());
+            doc.setFont("times", "bold");
+            const namaKanan = `( ${penerimaNama} )`;
+            doc.text(namaKanan, 152, sigY + 42, { align: "center" });
+            const namaKananW = doc.getTextWidth(namaKanan);
+            doc.setLineWidth(0.3);
+            doc.line(152 - namaKananW / 2, sigY + 43, 152 + namaKananW / 2, sigY + 43);
+        });
 
-        doc.setFont("times", "normal");
-        doc.setFontSize(11);
-        const lokasiUnit = props.unitSppg?.desa || props.unitSppg?.kabupaten || "Lokasi Unit SPPG";
-        doc.text(`${lokasiUnit}, ${tglBayar}`, 152, sigY, { align: "center" });
-
-        doc.text("Staf Pengawas Keuangan", 58, sigY + 6, { align: "center" });
-        doc.text(fullSppgName, 58, sigY + 11.5, { align: "center" });
-
-        doc.setFont("times", "bold");
-        const pengawasNama = props.unitSppg?.nama_pengawas_keuangan || "Staf Pengawas Keuangan";
-        const namaKiri = `( ${pengawasNama} )`;
-        doc.text(namaKiri, 58, sigY + 45, { align: "center" });
-        const namaKiriW = doc.getTextWidth(namaKiri);
-        doc.setLineWidth(0.3);
-        doc.line(58 - namaKiriW / 2, sigY + 46, 58 + namaKiriW / 2, sigY + 46);
-
-        doc.setFont("times", "normal");
-        doc.text("Yang Menerima,", 152, sigY + 6, { align: "center" });
-
-        doc.setFont("times", "bold");
-        const penerimaNama = trx.vendor && trx.vendor !== '-' ? trx.vendor : (trx.supplier?.nama_usaha || "Penyedia / Rekanan");
-        const namaKanan = `( ${penerimaNama} )`;
-        doc.text(namaKanan, 152, sigY + 45, { align: "center" });
-        const namaKananW = doc.getTextWidth(namaKanan);
-        doc.setLineWidth(0.3);
-        doc.line(152 - namaKananW / 2, sigY + 46, 152 + namaKananW / 2, sigY + 46);
-
-        const cleanNoTrx = (trx.nomor_transaksi || 'TRX').replace(/[^a-zA-Z0-9_-]/g, '_');
-        doc.save(`Kuitansi_${cleanNoTrx}.pdf`);
+        const firstRowSup = supObjKwt?.nama_usaha || (trx.supplier_id && trx.vendor && trx.vendor !== "-" ? trx.vendor : "");
+        const kuitansiLabel = kuitansiRows.length > 1
+            ? (trx.kategori || "Transaksi")
+            : (firstRowSup || (kuitansiRows[0]?._recipient_item?.nama) || trx.kategori || "Transaksi");
+        const filename = formatKeuanganExportFilename("Kuitansi", props.unitSppg, trx.tanggal || getTodayStr(), trx.tanggal || getTodayStr(), "pdf", kuitansiLabel);
+        doc.save(filename);
     } catch (e) {
         toast.error("Gagal mengunduh PDF kuitansi: " + (e?.message || "kesalahan sistem"));
     }
 }
 
+const notaPoRowDropdown = ref({
+    open: false,
+    trx: null,
+    top: 0,
+    left: 0,
+});
+
+function closeNotaPoRowDropdown() {
+    notaPoRowDropdown.value = { open: false, trx: null, top: 0, left: 0 };
+}
+
+function toggleNotaPoRowDropdown(trx, event) {
+    if (notaPoRowDropdown.value.open && notaPoRowDropdown.value.trx?.id === trx?.id) {
+        closeNotaPoRowDropdown();
+        return;
+    }
+    const rect = event?.currentTarget?.getBoundingClientRect?.();
+    if (!rect) return;
+    const menuWidth = 176;
+    const menuHeight = 86;
+    const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+    const openUp = rect.bottom + 6 + menuHeight > window.innerHeight;
+    const top = openUp ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6;
+    notaPoRowDropdown.value = { open: true, trx, top, left };
+}
+
+function resolveSupplierForTrx(trx) {
+    const suppliers = props.suppliers || [];
+    if (trx?.supplier_id) {
+        const byId = suppliers.find((s) => String(s.id) === String(trx.supplier_id));
+        if (byId) return byId;
+    }
+    const vendorName = (trx?.vendor || trx?.supplier?.nama_usaha || "").trim().toLowerCase();
+    if (vendorName && vendorName !== "-") {
+        const byName = suppliers.find((s) => (s.nama_usaha || "").trim().toLowerCase() === vendorName);
+        if (byName) return byName;
+    }
+    return trx?.supplier || {};
+}
+
+function buildSingleNotaPoPayload(trx) {
+    const supObj = resolveSupplierForTrx(trx);
+    const vol = Number(trx.volume) || Number(trx.qty) || 1;
+    const nom = Number(trx.nominal) || 0;
+    const basePesananDate = trx.tanggal_pesanan || trx.tanggal || getTodayStr();
+    const poNumberFormatted = formatNomorDokumenKeuangan(trx, "PO", 0);
+
+    const item = {
+        nama: trx.nama_transaksi,
+        nama_bahan: trx.nama_transaksi,
+        qty_beli_po_kg: vol,
+        gross_kg: vol,
+        stok_digunakan_kg: 0,
+        satuan: trx.satuan && trx.satuan !== '-' ? trx.satuan : 'Kg',
+        harga_aktual: vol > 0 ? nom / vol : nom,
+        harga_master: vol > 0 ? nom / vol : nom,
+        total_harga: nom,
+        jenis_transaksi: (trx.kategori || '').toLowerCase().includes('operasional') ? 'Operasional' : 'Bahan Baku',
+        kategori: trx.kategori || 'Bahan Baku',
+        supplier: {
+            id: trx.supplier_id || supObj.id || null,
+            nama_usaha: supObj.nama_usaha || trx.vendor || 'Supplier',
+            namaPemilik: supObj.nama_sesuai_nib || supObj.nama_pemilik_rekening || supObj.nama_pemilik || '-',
+            alamat: supObj.alamat_lengkap || supObj.alamat || '-'
+        },
+        vendor: supObj.nama_usaha || trx.vendor || 'Supplier',
+        keterangan: trx.keterangan && trx.keterangan !== '-' ? trx.keterangan : '-'
+    };
+
+    const poData = {
+        nomor_transaksi: poNumberFormatted,
+        tanggal: trx.tanggal || getTodayStr(),
+        tanggal_pesanan: basePesananDate,
+        created_at: basePesananDate,
+        kategori: trx.kategori || 'Bahan Baku',
+        total_nominal: nom,
+        porsi_pk: 0,
+        porsi_pb: 0,
+        total_porsi: 0,
+        items: [item],
+        supplier: item.supplier,
+        vendor: item.vendor
+    };
+
+    return { poData, basePesananDate, poNumberFormatted };
+}
+
 async function handleDownloadNotaPoSingle(trx) {
     if (!trx) return;
+    closeNotaPoRowDropdown();
     try {
         isDownloadingNotaPo.value = true;
-        const supObj = (props.suppliers || []).find((s) => String(s.id) === String(trx.supplier_id)) || trx.supplier || {};
-        const vol = Number(trx.volume) || Number(trx.qty) || 1;
-        const nom = Number(trx.nominal) || 0;
-        const cleanNoTrx = (trx.nomor_transaksi || 'TRX').replace(/[^a-zA-Z0-9_-]/g, '_');
-        const filename = `Nota_PO_${cleanNoTrx}.xlsx`;
-
-        const item = {
-            nama: trx.nama_transaksi,
-            nama_bahan: trx.nama_transaksi,
-            qty_beli_po_kg: vol,
-            gross_kg: vol,
-            stok_digunakan_kg: 0,
-            satuan: trx.satuan && trx.satuan !== '-' ? trx.satuan : 'Kg',
-            harga_aktual: vol > 0 ? Math.round(nom / vol) : nom,
-            harga_master: vol > 0 ? Math.round(nom / vol) : nom,
-            total_harga: nom,
-            jenis_transaksi: (trx.kategori || '').toLowerCase().includes('operasional') ? 'Operasional' : 'Bahan Baku',
-            kategori: trx.kategori || 'Bahan Baku',
-            supplier: {
-                id: trx.supplier_id || supObj.id || null,
-                nama_usaha: supObj.nama_usaha || trx.vendor || 'Supplier',
-                namaPemilik: supObj.nama_pemilik || '-',
-                alamat: supObj.alamat_lengkap || supObj.alamat || '-'
-            },
-            vendor: supObj.nama_usaha || trx.vendor || 'Supplier',
-            keterangan: trx.keterangan && trx.keterangan !== '-' ? trx.keterangan : '-'
-        };
-
-        const basePesananDate = trx.tanggal_pesanan || trx.tanggal || getTodayStr();
-        const poData = {
-            nomor_transaksi: trx.nomor_transaksi,
-            tanggal: trx.tanggal || getTodayStr(),
-            tanggal_pesanan: basePesananDate,
-            created_at: basePesananDate,
-            kategori: trx.kategori || 'Bahan Baku',
-            total_nominal: nom,
-            porsi_pk: 0,
-            porsi_pb: 0,
-            total_porsi: 0,
-            items: [item],
-            supplier: item.supplier,
-            vendor: item.vendor
-        };
+        const { poData, basePesananDate, poNumberFormatted } = buildSingleNotaPoPayload(trx);
+        const poLabel = (poData.vendor && poData.vendor !== 'Supplier' && poData.vendor !== '-') ? poData.vendor : (trx.kategori || 'Transaksi');
+        const filename = formatKeuanganExportFilename("Nota PO", props.unitSppg, basePesananDate, basePesananDate, "xlsx", poLabel);
 
         await exportPoExcel(poData, {
             tanggalPesanan: basePesananDate,
             filename: filename,
             singleOnly: true,
-            poNumber: trx.nomor_transaksi,
+            poNumber: poNumberFormatted,
             unitSppg: props.unitSppg,
             pejabatSppg: props.pejabatSppg,
             kopConfig: getActiveKopConfig(props.kopDokumen || props.unitSppg),
         });
     } catch (err) {
         toast.error("Gagal mengunduh file Nota PO: " + (err?.message || "kesalahan sistem"));
+    } finally {
+        isDownloadingNotaPo.value = false;
+    }
+}
+
+async function handleDownloadNotaPoPdfSingle(trx) {
+    if (!trx) return;
+    closeNotaPoRowDropdown();
+    try {
+        isDownloadingNotaPo.value = true;
+        const { poData, basePesananDate, poNumberFormatted } = buildSingleNotaPoPayload(trx);
+        const poLabel = (poData.vendor && poData.vendor !== 'Supplier' && poData.vendor !== '-') ? poData.vendor : (trx.kategori || 'Transaksi');
+        const filename = formatKeuanganExportFilename("Nota PO", props.unitSppg, basePesananDate, basePesananDate, "pdf", poLabel);
+
+        await exportPoPdfDirect(poData, {
+            tanggalPesanan: basePesananDate,
+            filename: filename,
+            singleOnly: true,
+            poNumber: poNumberFormatted,
+            unitSppg: props.unitSppg,
+            pejabatSppg: props.pejabatSppg,
+            kopConfig: getActiveKopConfig(props.kopDokumen || props.unitSppg),
+        });
+    } catch (err) {
+        toast.error("Gagal mengunduh PDF Nota PO: " + (err?.message || "kesalahan sistem"));
     } finally {
         isDownloadingNotaPo.value = false;
     }
@@ -1458,7 +1601,7 @@ async function handleDownloadNotaPoAll() {
     try {
         isDownloadingNotaPo.value = true;
         const items = list.map((trx) => {
-            const supObj = (props.suppliers || []).find((s) => String(s.id) === String(trx.supplier_id)) || trx.supplier || {};
+            const supObj = resolveSupplierForTrx(trx);
             const vol = Number(trx.volume) || Number(trx.qty) || 1;
             const nom = Number(trx.nominal) || 0;
             return {
@@ -1468,15 +1611,15 @@ async function handleDownloadNotaPoAll() {
                 gross_kg: vol,
                 stok_digunakan_kg: 0,
                 satuan: trx.satuan && trx.satuan !== '-' ? trx.satuan : 'Kg',
-                harga_aktual: vol > 0 ? Math.round(nom / vol) : nom,
-                harga_master: vol > 0 ? Math.round(nom / vol) : nom,
+                harga_aktual: vol > 0 ? nom / vol : nom,
+                harga_master: vol > 0 ? nom / vol : nom,
                 total_harga: nom,
                 jenis_transaksi: (trx.kategori || '').toLowerCase().includes('operasional') ? 'Operasional' : 'Bahan Baku',
                 kategori: trx.kategori || 'Bahan Baku',
                 supplier: {
                     id: trx.supplier_id || supObj.id || null,
                     nama_usaha: supObj.nama_usaha || trx.vendor || 'Supplier',
-                    namaPemilik: supObj.nama_pemilik || '-',
+                    namaPemilik: supObj.nama_sesuai_nib || supObj.nama_pemilik_rekening || supObj.nama_pemilik || '-',
                     alamat: supObj.alamat_lengkap || supObj.alamat || '-'
                 },
                 vendor: supObj.nama_usaha || trx.vendor || 'Supplier',
@@ -1497,8 +1640,10 @@ async function handleDownloadNotaPoAll() {
             items: items
         };
 
+        const filenameAll = formatKeuanganExportFilename("Rekap Nota PO", props.unitSppg, filterStartDate.value || getTodayStr(), filterEndDate.value || filterStartDate.value || getTodayStr(), "xlsx");
         await exportPoExcel(poData, {
             tanggalPesanan: basePesananDate,
+            filename: filenameAll,
             unitSppg: props.unitSppg,
             pejabatSppg: props.pejabatSppg,
             kopConfig: getActiveKopConfig(props.kopDokumen || props.unitSppg),
@@ -1510,27 +1655,185 @@ async function handleDownloadNotaPoAll() {
     }
 }
 
-// Filter data berdasarkan rentang waktu
+async function handleDownloadNotaPoPdfAll() {
+    const list = filteredTransactions.value.filter(t => t.perlu_npo !== false);
+    if (list.length === 0) {
+        toast.warning("Tidak ada data transaksi dengan status Perlu NPO pada filter yang dipilih.");
+        return;
+    }
+
+    try {
+        isDownloadingNotaPo.value = true;
+        const items = list.map((trx) => {
+            const supObj = resolveSupplierForTrx(trx);
+            const vol = Number(trx.volume) || Number(trx.qty) || 1;
+            const nom = Number(trx.nominal) || 0;
+            return {
+                nama: trx.nama_transaksi,
+                qty_beli_po_kg: vol,
+                satuan: trx.satuan && trx.satuan !== '-' ? trx.satuan : 'Kg',
+                harga_aktual: vol > 0 ? nom / vol : nom,
+                total_harga: nom,
+                jenis_transaksi: (trx.kategori || '').toLowerCase().includes('operasional') ? 'Operasional' : 'Bahan Baku',
+                kategori: trx.kategori || 'Bahan Baku',
+                supplier: {
+                    id: trx.supplier_id || supObj.id || null,
+                    nama_usaha: supObj.nama_usaha || trx.vendor || 'Supplier',
+                    namaPemilik: supObj.nama_sesuai_nib || supObj.nama_pemilik_rekening || supObj.nama_pemilik || '-',
+                    alamat: supObj.alamat_lengkap || supObj.alamat || '-',
+                },
+                vendor: supObj.nama_usaha || trx.vendor || 'Supplier',
+                keterangan: trx.keterangan && trx.keterangan !== '-' ? trx.keterangan : '-',
+            };
+        });
+
+        const basePesananDate = filterStartDate.value || getTodayStr();
+        const filename = formatKeuanganExportFilename("Rekap Nota PO", props.unitSppg, filterStartDate.value || getTodayStr(), filterEndDate.value || filterStartDate.value || getTodayStr(), "pdf");
+        await exportPoPdfDirect(
+            {
+                nomor_transaksi: formatNomorDokumenKeuangan(list[0], "PO", 0),
+                tanggal: filterEndDate.value || basePesananDate,
+                items,
+            },
+            {
+                filename,
+                poNumber: formatNomorDokumenKeuangan(list[0], "PO", 0),
+                tanggalLabel: formatTanggalIndo(basePesananDate),
+                unitSppg: props.unitSppg,
+                pejabatSppg: props.pejabatSppg,
+                kopConfig: getActiveKopConfig(props.kopDokumen || props.unitSppg),
+            },
+        );
+    } catch (err) {
+        toast.error("Gagal mengunduh PDF Nota PO: " + (err?.message || "kesalahan sistem"));
+    } finally {
+        isDownloadingNotaPo.value = false;
+    }
+}
+
+// Filter data berdasarkan rentang waktu (Tertunda tetap tampil sejak tanggal pesanan hingga tanggal bayar)
 const dateFilteredList = computed(() => {
     return (props.transaksiList || []).filter((trx) => {
         if (!isFilterAllTime.value) {
-            const tgl = String(trx.tanggal || "").substring(0, 10);
-            if (tgl) {
-                if (filterStartDate.value && tgl < filterStartDate.value) return false;
-                if (filterEndDate.value && tgl > filterEndDate.value) return false;
+            const tglBayar = String(trx.tanggal || "").substring(0, 10);
+            const tglPesanan = String(trx.tanggal_pesanan || tglBayar).substring(0, 10);
+            const start = filterStartDate.value;
+            const end = filterEndDate.value;
+
+            if (trx.status === "Tertunda") {
+                const rangeStart = tglPesanan && tglBayar ? (tglPesanan <= tglBayar ? tglPesanan : tglBayar) : (tglPesanan || tglBayar);
+                const rangeEnd = tglPesanan && tglBayar ? (tglBayar >= tglPesanan ? tglBayar : tglPesanan) : (tglBayar || tglPesanan);
+                if (rangeStart && rangeEnd) {
+                    if (start && rangeEnd < start) return false;
+                    if (end && rangeStart > end) return false;
+                }
+            } else if (tglBayar) {
+                if (start && tglBayar < start) return false;
+                if (end && tglBayar > end) return false;
             }
         }
         return true;
     });
 });
 
-// Perhitungan 4 Card Banner (Kategori Transaksi) mencakup Total, Masuk & Keluar
-function calculateCategoryStats(kategoriName) {
+const OPERASIONAL_GROUP_KEYS = ["Operasional", "Gaji Relawan", "Insentif PIC PM"];
+const OPERASIONAL_SUB_FILTER_KEYS = [
+    "Operasional",
+    "Gaji Relawan",
+    "Insentif Satuan Pendidikan",
+    "Insentif Satuan Posyandu",
+];
+
+function isPosyanduRecipient(p) {
+    return p?.satuan_pm === "PM" || String(p?.jabatan || "").toLowerCase().includes("posyandu");
+}
+
+function getInsentifSplitForTrx(trx) {
+    const pList = Array.isArray(trx?.snapshot_supplier?.penerima_list) ? trx.snapshot_supplier.penerima_list : [];
+    if (pList.length > 0) {
+        let satdikNominal = 0;
+        let posyanduNominal = 0;
+        let hasSatdik = false;
+        let hasPosyandu = false;
+        pList.forEach((p) => {
+            const nom = Number(p?.nominal) || 0;
+            if (isPosyanduRecipient(p)) {
+                posyanduNominal += nom;
+                hasPosyandu = true;
+            } else {
+                satdikNominal += nom;
+                hasSatdik = true;
+            }
+        });
+        return { satdikNominal, posyanduNominal, hasSatdik, hasPosyandu };
+    }
+    const isPos = String(trx?.nama_transaksi || "").toLowerCase().includes("posyandu");
+    const nom = Number(trx?.nominal) || 0;
+    return {
+        satdikNominal: isPos ? 0 : nom,
+        posyanduNominal: isPos ? nom : 0,
+        hasSatdik: !isPos,
+        hasPosyandu: isPos,
+    };
+}
+
+// Perhitungan Card Banner (Kategori Transaksi) mencakup Total, Masuk, Keluar & rincian sub-bagian
+function calculateCategoryStats(meta) {
+    const targetKeys = Array.isArray(meta.subCategories) && meta.subCategories.length > 0
+        ? meta.subCategories
+        : [meta.key];
     const items = dateFilteredList.value.filter(
-        (t) => (t.kategori || "").toLowerCase() === kategoriName.toLowerCase() && t.status === "Disetujui"
+        (t) => targetKeys.some((k) => (t.kategori || "").toLowerCase() === k.toLowerCase()) && t.status === "Berhasil"
     );
     const masukItems = items.filter((it) => it.arus === "Masuk");
     const keluarItems = items.filter((it) => it.arus !== "Masuk");
+
+    let breakdown = [];
+    if (meta.key === "Operasional") {
+        let opsUmumNom = 0;
+        let opsUmumCnt = 0;
+        let gajiRelawanNom = 0;
+        let gajiRelawanCnt = 0;
+        let satdikNom = 0;
+        let satdikCnt = 0;
+        let posyanduNom = 0;
+        let posyanduCnt = 0;
+
+        items.forEach((it) => {
+            const kat = String(it.kategori || "");
+            const nom = Number(it.nominal) || 0;
+            if (kat === "Gaji Relawan") {
+                gajiRelawanNom += nom;
+                gajiRelawanCnt++;
+            } else if (kat === "Insentif PIC PM") {
+                const sp = getInsentifSplitForTrx(it);
+                if (sp.hasSatdik) {
+                    satdikNom += sp.satdikNominal;
+                    satdikCnt++;
+                }
+                if (sp.hasPosyandu) {
+                    posyanduNom += sp.posyanduNominal;
+                    posyanduCnt++;
+                }
+            } else if (it.nama_transaksi === "Insentif Satuan Pendidikan") {
+                satdikNom += nom;
+                satdikCnt++;
+            } else if (it.nama_transaksi === "Insentif Satuan Posyandu") {
+                posyanduNom += nom;
+                posyanduCnt++;
+            } else {
+                opsUmumNom += nom;
+                opsUmumCnt++;
+            }
+        });
+
+        breakdown = [
+            { key: "Operasional", label: "Operasional Umum", nominal: opsUmumNom, count: opsUmumCnt },
+            { key: "Gaji Relawan", label: "Gaji Relawan", nominal: gajiRelawanNom, count: gajiRelawanCnt },
+            { key: "Insentif Satuan Pendidikan", label: "Insentif Satuan Pendidikan", nominal: satdikNom, count: satdikCnt },
+            { key: "Insentif Satuan Posyandu", label: "Insentif Satuan Posyandu", nominal: posyanduNom, count: posyanduCnt },
+        ];
+    }
 
     return {
         nominal: items.reduce((sum, it) => sum + (Number(it.nominal) || 0), 0),
@@ -1539,6 +1842,7 @@ function calculateCategoryStats(kategoriName) {
         masukCount: masukItems.length,
         keluar: keluarItems.reduce((sum, it) => sum + (Number(it.nominal) || 0), 0),
         keluarCount: keluarItems.length,
+        breakdown,
     };
 }
 
@@ -1557,7 +1861,14 @@ const CATEGORY_CARD_META = [
     },
     {
         key: "Operasional",
-        desc: "Biaya gas LPG, utilitas dapur, kebersihan & logistik",
+        filterKey: "__OPERASIONAL_ALL__",
+        subCategories: ["Operasional", "Gaji Relawan", "Insentif PIC PM"],
+        subLabels: {
+            Operasional: "Operasional Umum",
+            "Gaji Relawan": "Gaji Relawan",
+            "Insentif PIC PM": "Insentif PIC PM",
+        },
+        desc: "Gas LPG, utilitas, gaji relawan & insentif PIC PM",
         icon: Sliders,
         activeBg: "bg-blue-700 text-white border-blue-800 shadow-sm ring-2 ring-blue-600/40",
         idleBg: "bg-white hover:bg-blue-50 border-slate-200 hover:border-blue-300 text-slate-800",
@@ -1604,30 +1915,6 @@ const CATEGORY_CARD_META = [
         badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
     },
     {
-        key: "Gaji Relawan",
-        desc: "Pembayaran honor / gaji harian relawan dapur SPPG",
-        icon: Users,
-        activeBg: "bg-cyan-700 text-white border-cyan-800 shadow-sm ring-2 ring-cyan-600/40",
-        idleBg: "bg-white hover:bg-cyan-50 border-slate-200 hover:border-cyan-300 text-slate-800",
-        activeSub: "text-cyan-100",
-        idleLabel: "text-cyan-700",
-        idleIconBg: "bg-cyan-100/80 text-cyan-700 group-hover:bg-cyan-200/80",
-        idleNominal: "text-cyan-700",
-        badgeClass: "bg-cyan-50 text-cyan-800 border-cyan-200",
-    },
-    {
-        key: "Insentif PIC PM",
-        desc: "Pembayaran insentif PIC Penerima Manfaat",
-        icon: UserCheck,
-        activeBg: "bg-rose-700 text-white border-rose-800 shadow-sm ring-2 ring-rose-600/40",
-        idleBg: "bg-white hover:bg-rose-50 border-slate-200 hover:border-rose-300 text-slate-800",
-        activeSub: "text-rose-100",
-        idleLabel: "text-rose-700",
-        idleIconBg: "bg-rose-100/80 text-rose-700 group-hover:bg-rose-200/80",
-        idleNominal: "text-rose-700",
-        badgeClass: "bg-rose-50 text-rose-800 border-rose-200",
-    },
-    {
         key: "Dana Bantuan Pemerintah",
         desc: "Penerimaan / pembiayaan bantuan pemerintah unit SPPG",
         icon: Landmark,
@@ -1641,15 +1928,76 @@ const CATEGORY_CARD_META = [
     },
 ];
 
+const EXTRA_CATEGORY_BADGES = {
+    "Gaji Relawan": "bg-cyan-50 text-cyan-800 border-cyan-200",
+    "Insentif PIC PM": "bg-rose-50 text-rose-800 border-rose-200",
+};
+
 const categoryCards = computed(() =>
     CATEGORY_CARD_META.map((meta) => ({
         ...meta,
-        stats: calculateCategoryStats(meta.key),
+        stats: calculateCategoryStats(meta),
     })),
 );
 
 function getCategoryBadgeClass(kategori) {
-    return CATEGORY_CARD_META.find((c) => c.key === kategori)?.badgeClass || "bg-blue-50 text-blue-800 border-blue-200";
+    return (
+        EXTRA_CATEGORY_BADGES[kategori] ||
+        CATEGORY_CARD_META.find((c) => c.key === kategori)?.badgeClass ||
+        "bg-blue-50 text-blue-800 border-blue-200"
+    );
+}
+
+function getCategoryBadgesForTrx(trx) {
+    if (!trx) return [];
+    const kat = String(trx.kategori || "Operasional");
+    const ket = String(trx.keterangan || "");
+    const tipe = String(trx.snapshot_supplier?.tipe || "");
+    const pList = Array.isArray(trx.snapshot_supplier?.penerima_list) ? trx.snapshot_supplier.penerima_list : [];
+
+    const isGajiRelawan = kat === "Gaji Relawan" || ket.includes("[REF:GAJI-PETUGAS:") || tipe === "gaji_petugas";
+    const isInsentifPic = kat === "Insentif PIC PM" || ket.includes("[REF:INSENTIF-KPM:") || tipe === "insentif_kpm";
+
+    if (isGajiRelawan) {
+        return [
+            { label: "Operasional", cls: "bg-indigo-50 text-indigo-800" },
+            { label: "Gaji Relawan", cls: "bg-cyan-50 text-cyan-800" },
+        ];
+    }
+
+    if (isInsentifPic) {
+        const badges = [{ label: "Operasional", cls: "bg-indigo-50 text-indigo-800" }];
+        if (pList.length > 0) {
+            const hasSekolah = pList.some((p) => p.satuan_pm !== "PM" && !String(p.jabatan || "").toLowerCase().includes("posyandu"));
+            const hasPosyandu = pList.some((p) => p.satuan_pm === "PM" || String(p.jabatan || "").toLowerCase().includes("posyandu"));
+            if (hasSekolah) badges.push({ label: "Insentif Satuan Pendidikan", cls: "bg-rose-50 text-rose-800" });
+            if (hasPosyandu) badges.push({ label: "Insentif Satuan Posyandu", cls: "bg-purple-50 text-purple-800" });
+            if (!hasSekolah && !hasPosyandu) badges.push({ label: "Insentif PIC PM", cls: "bg-rose-50 text-rose-800" });
+        } else {
+            badges.push({ label: "Insentif Satuan Pendidikan", cls: "bg-rose-50 text-rose-800" });
+            badges.push({ label: "Insentif Satuan Posyandu", cls: "bg-purple-50 text-purple-800" });
+        }
+        return badges;
+    }
+
+    if (kat === "Operasional") {
+        const badges = [{ label: "Operasional", cls: "bg-indigo-50 text-indigo-800" }];
+        const subJenis =
+            trx.jenis_transaksi ||
+            trx.snapshot_supplier?.jenis_transaksi ||
+            (KEUANGAN_OPERASIONAL_SUB_LIST.includes(trx.nama_transaksi) ? trx.nama_transaksi : "");
+        if (subJenis) {
+            badges.push({ label: subJenis, cls: "bg-slate-100 text-slate-700" });
+        }
+        return badges;
+    }
+
+    return [
+        {
+            label: kat,
+            cls: getCategoryBadgeClass(kat).replace(/\bborder[^\s]*/g, ""),
+        },
+    ];
 }
 
 // Toggle filter kategori via Banner Card
@@ -1659,6 +2007,17 @@ function toggleCategoryFilter(cat) {
     } else {
         kategoriFilter.value = cat;
     }
+}
+
+function isCardFilterActive(card) {
+    if (card.filterKey) {
+        return (
+            kategoriFilter.value === card.filterKey ||
+            OPERASIONAL_SUB_FILTER_KEYS.includes(kategoriFilter.value) ||
+            (Array.isArray(card.subCategories) && card.subCategories.includes(kategoriFilter.value))
+        );
+    }
+    return kategoriFilter.value === card.key;
 }
 
 // Data tabel yang telah disaring (Tanggal + Status + Kategori + Search)
@@ -1671,7 +2030,19 @@ const filteredTransactions = computed(() => {
 
         // Kategori Filter
         if (kategoriFilter.value !== "semua") {
-            if (trx.kategori !== kategoriFilter.value) return false;
+            if (kategoriFilter.value === "__OPERASIONAL_ALL__") {
+                if (!OPERASIONAL_GROUP_KEYS.includes(trx.kategori)) return false;
+            } else if (kategoriFilter.value === "Insentif Satuan Pendidikan") {
+                const isSatdikManual = trx.kategori === "Operasional" && trx.nama_transaksi === "Insentif Satuan Pendidikan";
+                const isSatdikPic = trx.kategori === "Insentif PIC PM" && getInsentifSplitForTrx(trx).hasSatdik;
+                if (!isSatdikManual && !isSatdikPic) return false;
+            } else if (kategoriFilter.value === "Insentif Satuan Posyandu") {
+                const isPosManual = trx.kategori === "Operasional" && trx.nama_transaksi === "Insentif Satuan Posyandu";
+                const isPosPic = trx.kategori === "Insentif PIC PM" && getInsentifSplitForTrx(trx).hasPosyandu;
+                if (!isPosManual && !isPosPic) return false;
+            } else if (trx.kategori !== kategoriFilter.value) {
+                return false;
+            }
         }
 
         // Search Query
@@ -1705,6 +2076,95 @@ const totalNominalTabel = computed(() => {
         0
     );
 });
+
+const pendingTransactions = computed(() =>
+    filteredTransactions.value.filter((t) => t.status === "Tertunda" || t.status === "Dibatalkan"),
+);
+
+const successTransactions = computed(() =>
+    filteredTransactions.value.filter((t) => t.status === "Berhasil"),
+);
+
+const visibleTableSections = computed(() => {
+    const sections = [];
+    if (statusFilter.value !== "Berhasil") {
+        const onlyTertunda = pendingTransactions.value.filter((it) => it.status === "Tertunda");
+        sections.push({
+            key: "pending",
+            title: statusFilter.value === "Dibatalkan" ? "Transaksi Dibatalkan" : "Transaksi Tertunda",
+            description: "Transaksi yang baru dicatat berstatus Tertunda hingga bukti transaksi diunggah melalui kolom Aksi.",
+            rows: pendingTransactions.value,
+            totalLabel: statusFilter.value === "Dibatalkan" ? "Total Dibatalkan" : "Total Tertunda",
+            totalNominal: (statusFilter.value === "Dibatalkan" ? pendingTransactions.value : onlyTertunda)
+                .reduce((s, it) => s + (Number(it.nominal) || 0), 0),
+            badgeClass: "bg-amber-100 text-amber-800",
+            headerBg: "bg-amber-50/40",
+            emptyTitle: "Tidak ada transaksi tertunda",
+            emptyDesc: "Semua transaksi yang baru ditambahkan akan masuk ke sini sampai bukti transaksi dilengkapi.",
+            showAddButtons: true,
+        });
+    }
+    if (statusFilter.value === "semua" || statusFilter.value === "Berhasil") {
+        sections.push({
+            key: "success",
+            title: "Riwayat Transaksi Berhasil",
+            description: "Transaksi dari Rancang Menu Otomatis dan pencatatan yang bukti transaksinya telah dilengkapi.",
+            rows: successTransactions.value,
+            totalLabel: "Total Berhasil",
+            totalNominal: successTransactions.value.reduce((s, it) => s + (Number(it.nominal) || 0), 0),
+            badgeClass: "bg-emerald-100 text-emerald-800",
+            headerBg: "bg-slate-50/50",
+            emptyTitle: "Belum ada transaksi berhasil",
+            emptyDesc: "Lengkapi bukti transaksi pada tabel Transaksi Tertunda untuk memindahkannya ke sini.",
+            showAddButtons: statusFilter.value === "Berhasil",
+        });
+    }
+    return sections;
+});
+
+function getSectionSelectableIds(section) {
+    return (section?.rows || []).map((t) => getDeletableManualId(t)).filter(Boolean);
+}
+
+function getSectionSelectedRows(section) {
+    const idSet = new Set(getSectionSelectableIds(section));
+    return (section?.rows || []).filter((t) => {
+        const id = getDeletableManualId(t);
+        return id && idSet.has(id) && selectedManualIds.value.includes(id);
+    });
+}
+
+function getSectionSelectedNominal(section) {
+    return getSectionSelectedRows(section).reduce((s, it) => s + (Number(it.nominal) || 0), 0);
+}
+
+function isSectionAllSelected(section) {
+    const ids = getSectionSelectableIds(section);
+    return ids.length > 0 && ids.every((id) => selectedManualIds.value.includes(id));
+}
+
+function isSectionPartiallySelected(section) {
+    const ids = getSectionSelectableIds(section);
+    const count = ids.filter((id) => selectedManualIds.value.includes(id)).length;
+    return count > 0 && count < ids.length;
+}
+
+function toggleSelectSectionAll(section) {
+    const ids = getSectionSelectableIds(section);
+    if (ids.length === 0) return;
+    if (isSectionAllSelected(section)) {
+        const removeSet = new Set(ids);
+        selectedManualIds.value = selectedManualIds.value.filter((id) => !removeSet.has(id));
+    } else {
+        const merged = new Set([...selectedManualIds.value, ...ids]);
+        selectedManualIds.value = Array.from(merged);
+    }
+}
+
+function clearSectionSelection(section) {
+    const removeSet = new Set(getSectionSelectableIds(section));
+    selectedManualIds.value = selectedManualIds.value.filter((id) => !removeSet.has(id));
+}
 
 // ─── Seleksi / Centang Hapus Sekaligus (Hanya Transaksi Manual) ──────────────
 function getDeletableManualId(trx) {
@@ -1790,13 +2250,15 @@ function openAddManualModal() {
         volume: "",
         satuan: "",
         nominal: "",
-        status: "",
+        status: "Tertunda",
         supplier_id: "",
         vendor: "",
         keterangan: "",
         metode_bayar: "Tunai",
     };
     selectedWoPeriodeId.value = findPeriodeIdForDate(getTodayStr());
+    hargaInputMode.value = "detail";
+    hargaSatuanInput.value = "";
     buktiTransaksi.value = {};
     showManualModal.value = true;
 }
@@ -1804,6 +2266,10 @@ function openAddManualModal() {
 // Buka Modal Edit Transaksi
 function openEditManualModal(trx) {
     if (trx.source_type !== "manual") return;
+    if (isAutoSubmittedPayroll(trx)) {
+        toast.warning("Transaksi pengajuan otomatis dari Pembayaran Gaji / Insentif tidak dapat diedit secara manual.");
+        return;
+    }
     isEditing.value = true;
     editingId.value = trx.manual_id || trx.db_id;
 
@@ -1840,7 +2306,7 @@ function openEditManualModal(trx) {
         volume: trx.volume !== undefined && trx.volume !== null ? trx.volume : (trx.qty || ""),
         satuan: trx.satuan && trx.satuan !== "-" ? trx.satuan : "Kg",
         nominal: trx.nominal || "",
-        status: trx.status || "Disetujui",
+        status: trx.status || "Tertunda",
         supplier_id: supId,
         vendor: vendorVal,
         keterangan: trx.keterangan !== "-" ? trx.keterangan : "",
@@ -1851,6 +2317,11 @@ function openEditManualModal(trx) {
     selectedWoPeriodeId.value = existingWo?.periode_id
         ? String(existingWo.periode_id)
         : findPeriodeIdForDate(manualForm.value.tanggal_pesanan || manualForm.value.tanggal);
+
+    hargaInputMode.value = "detail";
+    const initVol = Number(manualForm.value.volume) || 0;
+    const initNom = Number(manualForm.value.nominal) || 0;
+    hargaSatuanInput.value = initVol > 0 && initNom > 0 ? Math.round(initNom / initVol) : "";
 
     const buktiState = {};
     if (trx.bukti_dokumen && typeof trx.bukti_dokumen === "object") {
@@ -1912,6 +2383,13 @@ function submitManualTransaction() {
             toast.error("Supplier wajib dipilih dari daftar supplier yang tersedia.");
             return;
         }
+        if (hargaInputMode.value === "detail") {
+            if (hargaSatuanInput.value === "" || hargaSatuanInput.value === null || Number(hargaSatuanInput.value) < 0) {
+                toast.error("Harga per satuan wajib diisi.");
+                return;
+            }
+            manualForm.value.nominal = computedTotalFromDetail.value;
+        }
         if (manualForm.value.nominal === "" || manualForm.value.nominal === null || manualForm.value.nominal === undefined) {
             toast.error("Harga barang/bahan wajib diisi.");
             return;
@@ -1949,43 +2427,24 @@ function submitManualTransaction() {
         }
     }
 
-    // Validasi bukti transaksi wajib (non-opsional)
-    const requiredSlots = getBuktiSlotsForKategori(manualForm.value.kategori).filter((s) => !s.optional);
-    for (const slot of requiredSlots) {
-        const st = buktiTransaksi.value?.[slot.key];
-        const hasFile = Boolean(st?.file || (st?.existing && !st?.remove));
-        if (!hasFile) {
-            toast.error(`Bukti "${slot.label}" wajib diunggah (PDF maks. 100 KB).`);
-            return;
-        }
+    if (!isEditing.value) {
+        manualForm.value.status = "Tertunda";
     }
 
     isSubmitting.value = true;
 
-    const formData = new FormData();
-    Object.entries(manualForm.value).forEach(([k, v]) => {
-        if (k === "perlu_npo") {
-            formData.append(k, v ? "1" : "0");
-        } else if (v !== null && v !== undefined) {
-            formData.append(k, String(v));
-        }
-    });
-
-    Object.entries(buktiTransaksi.value || {}).forEach(([slotKey, slotVal]) => {
-        if (slotVal?.file) {
-            formData.append(`bukti_files[${slotKey}]`, slotVal.file);
-        } else if (slotVal?.remove) {
-            formData.append("bukti_remove[]", slotKey);
-        }
-    });
+    const payload = {
+        ...manualForm.value,
+        supplier_id: manualForm.value.supplier_id || null,
+        volume: manualForm.value.volume,
+        satuan: manualForm.value.satuan,
+    };
 
     if (isEditing.value && editingId.value) {
-        formData.append("_method", "put");
-        router.post(
+        router.put(
             `/keuangan/transaksi/${editingId.value}`,
-            formData,
+            payload,
             {
-                forceFormData: true,
                 preserveScroll: true,
                 onSuccess: () => {
                     isSubmitting.value = false;
@@ -1997,8 +2456,7 @@ function submitManualTransaction() {
             }
         );
     } else {
-        router.post("/keuangan/transaksi", formData, {
-            forceFormData: true,
+        router.post("/keuangan/transaksi", payload, {
             preserveScroll: true,
             onSuccess: () => {
                 isSubmitting.value = false;
@@ -2070,43 +2528,234 @@ function executeBulkDelete() {
     );
 }
 
-// ─── Setujui Cepat Transaksi (Ditunda -> Disetujui) ─────────────────────────
+// ─── Modal Input Bukti Transaksi (Tertunda -> Berhasil) & Batalkan ─────────
 const isUpdatingStatus = ref(false);
+const showBuktiModal = ref(false);
+const buktiTargetTrx = ref(null);
+const buktiModalFiles = ref({});
+const isUploadingBukti = ref(false);
 
-function quickApproveTrx(trx) {
-    if (!trx) return;
-    trxToApprove.value = trx;
-    showConfirmApproveModal.value = true;
+const showViewBuktiModal = ref(false);
+const viewBuktiTargetTrx = ref(null);
+
+const BUKTI_SLOT_LABEL_MAP = {
+    nota_po: "Nota PO",
+    nota_lunas: "Nota Lunas",
+    kuitansi_pembayaran: "Kuitansi Pembayaran",
+    bukti_pembayaran: "Bukti Pembayaran",
+    bukti_tanda_terima: "Bukti Tanda Terima",
+    bukti_penyesuaian: "Bukti Penyesuaian Kas",
+};
+
+function getBuktiSlotLabel(slotKey) {
+    return (
+        BUKTI_SLOT_LABEL_MAP[slotKey] ||
+        String(slotKey || "Dokumen")
+            .replace(/_/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase())
+    );
 }
 
-function executeQuickApproveTrx() {
-    const trx = trxToApprove.value;
+function formatBuktiSize(bytes) {
+    const b = Number(bytes || 0);
+    if (!b) return "";
+    if (b < 1024) return `${b} B`;
+    return `${(b / 1024).toFixed(1)} KB`;
+}
+
+const isDownloadingRowBukti = ref(false);
+
+async function handleDownloadRowBukti(trx) {
+    const docs = Object.entries(trx?.bukti_dokumen || {}).filter(([, d]) => d && (d.download_url || d.url || d.path));
+    if (docs.length === 0) {
+        toast.warning("Tidak ada file bukti transaksi terlampir.");
+        return;
+    }
+
+    if (docs.length === 1) {
+        const [slotKey, docObj] = docs[0];
+        const a = document.createElement("a");
+        a.href = docObj.download_url || docObj.url || docObj.path;
+        a.download = docObj.name || `Bukti_${trx.nomor_transaksi || "TRX"}_${slotKey}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        return;
+    }
+
+    isDownloadingRowBukti.value = true;
+    try {
+        const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+        doc.deletePage(1);
+        for (const [slotKey, docObj] of docs) {
+            const url = docObj.url || docObj.download_url || docObj.path;
+            await appendPdfUrlPagesToJsPdf(doc, url, {
+                headerTitle: `${trx.nomor_transaksi || "-"} — ${getBuktiSlotLabel(slotKey)}`,
+                headerSubtitle: trx.nama_transaksi || "",
+            });
+        }
+        const safeNo = String(trx.nomor_transaksi || "TRX").replace(/[^a-zA-Z0-9_-]/g, "_");
+        doc.save(`Bukti_${safeNo}.pdf`);
+        toast.success(`Berhasil mengunduh gabungan bukti ${trx.nomor_transaksi || ""}`);
+    } catch (err) {
+        console.error(err);
+        toast.error(err?.message || "Gagal mengunduh berkas bukti transaksi.");
+    } finally {
+        isDownloadingRowBukti.value = false;
+    }
+}
+
+function openViewBuktiModal(trx) {
+    if (!trx || !trx.bukti_dokumen) return;
+    viewBuktiTargetTrx.value = trx;
+    showViewBuktiModal.value = true;
+}
+
+function openBuktiModal(trx) {
+    if (!trx || trx.source_type !== "manual") return;
+    buktiTargetTrx.value = trx;
+    const state = {};
+    if (trx.bukti_dokumen && typeof trx.bukti_dokumen === "object") {
+        Object.entries(trx.bukti_dokumen).forEach(([k, v]) => {
+            if (v && v.uuid) {
+                state[k] = { file: null, existing: v, remove: false, previewUrl: "" };
+            }
+        });
+    }
+    buktiModalFiles.value = state;
+    showBuktiModal.value = true;
+}
+
+const showConfirmBuktiModal = ref(false);
+
+const {
+    showDiscardModal,
+    attemptClose: attemptCloseFormModal,
+    cancelDiscard: cancelDiscardFormModal,
+    confirmDiscard: confirmDiscardFormModal,
+} = useModalFormGuard({
+    isActive: () => showManualModal.value || showMultiModal.value || showBuktiModal.value,
+    isDirty: () => {
+        if (showManualModal.value) {
+            const f = manualForm.value;
+            return Boolean(
+                String(f.nama_transaksi || "").trim() ||
+                f.nominal ||
+                f.volume ||
+                String(f.keterangan || "").trim() ||
+                hargaSatuanInput.value
+            );
+        }
+        if (showMultiModal.value) {
+            return (multiRows.value || []).some((r) =>
+                Boolean(
+                    String(r.nama_transaksi || "").trim() ||
+                    r.nominal ||
+                    r.volume ||
+                    String(r.keterangan || "").trim()
+                )
+            );
+        }
+        if (showBuktiModal.value) {
+            return Object.values(buktiModalFiles.value || {}).some((s) => Boolean(s?.file || s?.remove));
+        }
+        return false;
+    },
+    onConfirmClose: () => {
+        showConfirmBuktiModal.value = false;
+        showManualModal.value = false;
+        showMultiModal.value = false;
+        showBuktiModal.value = false;
+    },
+});
+
+function submitBuktiModal() {
+    const trx = buktiTargetTrx.value;
     if (!trx) return;
+    const targetId = trx.manual_id || trx.db_id || trx.id;
+    if (!targetId) return;
+
+    const requiredSlots = getBuktiSlotsForKategori(trx.kategori || "Bahan Baku", {
+        perluNpo: Boolean(trx.perlu_npo),
+    }).filter((s) => !s.optional);
+    for (const slot of requiredSlots) {
+        const st = buktiModalFiles.value?.[slot.key];
+        const hasFile = Boolean(st?.file || (st?.existing && !st?.remove));
+        if (!hasFile) {
+            toast.error(`Bukti "${slot.label}" wajib diunggah (PDF maks. 100 KB).`);
+            return;
+        }
+    }
+
+    showConfirmBuktiModal.value = true;
+}
+
+function executeSubmitBuktiModal() {
+    const trx = buktiTargetTrx.value;
+    if (!trx) return;
+    const targetId = trx.manual_id || trx.db_id || trx.id;
+    if (!targetId) return;
+
+    const formData = new FormData();
+    Object.entries(buktiModalFiles.value || {}).forEach(([slotKey, slotVal]) => {
+        if (slotVal?.file) {
+            formData.append(`bukti_files[${slotKey}]`, slotVal.file);
+        } else if (slotVal?.remove) {
+            formData.append("bukti_remove[]", slotKey);
+        }
+    });
+
+    isUploadingBukti.value = true;
+    router.post(`/keuangan/transaksi/${targetId}/upload-bukti`, formData, {
+        forceFormData: true,
+        preserveScroll: true,
+        onSuccess: () => {
+            isUploadingBukti.value = false;
+            showConfirmBuktiModal.value = false;
+            showBuktiModal.value = false;
+            buktiTargetTrx.value = null;
+        },
+        onError: () => {
+            isUploadingBukti.value = false;
+        },
+    });
+}
+
+function updateTrxStatus(trx, nextStatus) {
+    if (!trx || trx.source_type !== "manual") return;
     const targetId = trx.manual_id || trx.db_id || trx.id;
     if (!targetId) return;
 
     isUpdatingStatus.value = true;
     router.patch(
-        `/transaksi/${targetId}/status`,
-        { status: "Disetujui" },
+        `/keuangan/transaksi/${targetId}/status`,
+        { status: nextStatus },
         {
             preserveScroll: true,
             onSuccess: () => {
                 isUpdatingStatus.value = false;
-                showConfirmApproveModal.value = false;
-                trx.status = "Disetujui";
-                if (selectedTrx.value && (selectedTrx.value.manual_id === targetId || selectedTrx.value.db_id === targetId || selectedTrx.value.id === targetId)) {
-                    selectedTrx.value.status = "Disetujui";
+                trx.status = nextStatus;
+                if (selectedTrx.value && (selectedTrx.value.manual_id === targetId || selectedTrx.value.db_id === targetId)) {
+                    selectedTrx.value.status = nextStatus;
                 }
-                trxToApprove.value = null;
             },
             onError: () => {
                 isUpdatingStatus.value = false;
-                showConfirmApproveModal.value = false;
-                toast.error("Gagal menyetujui transaksi. Silakan coba lagi.");
+                toast.error("Gagal memperbarui status transaksi.");
             },
-        }
+        },
     );
+}
+
+function quickApproveTrx(trx) {
+    openBuktiModal(trx);
+}
+
+function executeQuickApproveTrx() {
+    showConfirmApproveModal.value = false;
+    if (trxToApprove.value) {
+        openBuktiModal(trxToApprove.value);
+    }
 }
 
 // Buka Modal Detail Transaksi
@@ -2189,102 +2838,221 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="space-y-6">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <button
-                v-for="card in categoryCards"
-                :key="card.key"
-                type="button"
-                @click="toggleCategoryFilter(card.key)"
-                :aria-pressed="kategoriFilter === card.key"
-                class="relative p-5 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs"
-                :class="kategoriFilter === card.key ? card.activeBg : card.idleBg"
-            >
-                <div class="flex items-start justify-between">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span
-                                class="text-[11px] font-extrabold uppercase tracking-wider"
-                                :class="kategoriFilter === card.key ? card.activeSub : card.idleLabel"
+    <div class="space-y-4">
+        <!-- CATEGORY CARDS: 5 Card Standar (Grid Responsif) + Card Operasional Gabungan (Full Width) -->
+        <div class="space-y-3">
+            <!-- 5 Card Kategori Standar (Sama Tinggi, Tanpa White Space Berlebih) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
+                <button
+                    v-for="card in categoryCards.filter((c) => !c.subCategories)"
+                    :key="card.key"
+                    type="button"
+                    @click="toggleCategoryFilter(card.filterKey || card.key)"
+                    :aria-pressed="isCardFilterActive(card)"
+                    class="relative p-3.5 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs flex flex-col justify-between"
+                    :class="isCardFilterActive(card) ? card.activeBg : card.idleBg"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span
+                                    class="text-[10px] font-extrabold uppercase tracking-wider"
+                                    :class="isCardFilterActive(card) ? card.activeSub : card.idleLabel"
+                                >
+                                    Kategori
+                                </span>
+                                <span
+                                    v-if="isCardFilterActive(card)"
+                                    class="px-1.5 py-0.2 rounded text-[9.5px] font-black bg-white/20 text-white"
+                                >
+                                    Aktif
+                                </span>
+                            </div>
+                            <h4
+                                class="text-sm font-black mt-0.5 truncate"
+                                :class="isCardFilterActive(card) ? 'text-white' : 'text-slate-900'"
+                                :title="card.key"
                             >
-                                Kategori Transaksi
+                                {{ card.key }}
+                            </h4>
+                        </div>
+                        <div
+                            class="p-2 rounded-xl transition-colors shrink-0"
+                            :class="isCardFilterActive(card) ? 'bg-white/20 text-white' : card.idleIconBg"
+                        >
+                            <component :is="card.icon" class="h-4 w-4" />
+                        </div>
+                    </div>
+
+                    <div class="mt-2.5 pt-2 border-t" :class="isCardFilterActive(card) ? 'border-white/20' : 'border-slate-100'">
+                        <div class="flex items-baseline justify-between gap-1.5">
+                            <span
+                                class="text-base sm:text-lg font-black tracking-tight"
+                                :class="isCardFilterActive(card) ? 'text-white' : card.idleNominal"
+                            >
+                                {{ formatRupiah(card.stats.nominal) }}
                             </span>
                             <span
-                                v-if="kategoriFilter === card.key"
-                                class="px-1.5 py-0.2 rounded text-[10px] font-black bg-white/20 text-white"
+                                class="text-[10.5px] font-bold shrink-0"
+                                :class="isCardFilterActive(card) ? card.activeSub : 'text-slate-500'"
                             >
-                                Filter Aktif
+                                {{ card.stats.count }} Trx
                             </span>
                         </div>
-                        <h4
-                            class="text-base sm:text-lg font-black mt-1"
-                            :class="kategoriFilter === card.key ? 'text-white' : 'text-slate-900'"
-                        >
-                            {{ card.key }}
-                        </h4>
-                    </div>
-                    <div
-                        class="p-2.5 rounded-xl transition-colors shrink-0"
-                        :class="kategoriFilter === card.key ? 'bg-white/20 text-white' : card.idleIconBg"
-                    >
-                        <component :is="card.icon" class="h-5 w-5" />
-                    </div>
-                </div>
 
-                <div class="mt-4 pt-3 border-t" :class="kategoriFilter === card.key ? 'border-white/20' : 'border-slate-100'">
-                    <div class="flex items-baseline justify-between gap-2">
-                        <span
-                            class="text-xl sm:text-2xl font-black tracking-tight"
-                            :class="kategoriFilter === card.key ? 'text-white' : card.idleNominal"
-                        >
-                            {{ formatRupiah(card.stats.nominal) }}
-                        </span>
-                        <span
-                            class="text-xs font-bold shrink-0"
-                            :class="kategoriFilter === card.key ? card.activeSub : 'text-slate-500'"
-                        >
-                            {{ card.stats.count }} Transaksi
-                        </span>
-                    </div>
+                        <div class="grid grid-cols-2 gap-1.5 mt-2 pt-1.5 border-t" :class="isCardFilterActive(card) ? 'border-white/15' : 'border-slate-100'">
+                            <div
+                                class="py-1 px-1.5 rounded-lg flex items-center justify-between gap-1 text-[10px]"
+                                :class="isCardFilterActive(card)
+                                    ? 'bg-white/15 text-white'
+                                    : 'bg-emerald-50 text-emerald-800 border border-emerald-100/80'"
+                            >
+                                <span class="inline-flex items-center gap-0.5 font-extrabold" :class="isCardFilterActive(card) ? 'text-emerald-100' : 'text-emerald-700'">
+                                    <ArrowDownLeft class="w-2.5 h-2.5 text-emerald-500" />
+                                    Masuk
+                                </span>
+                                <span class="font-black truncate" :title="formatRupiah(card.stats.masuk)">
+                                    {{ formatRupiah(card.stats.masuk) }}
+                                </span>
+                            </div>
+                            <div
+                                class="py-1 px-1.5 rounded-lg flex items-center justify-between gap-1 text-[10px]"
+                                :class="isCardFilterActive(card)
+                                    ? 'bg-white/15 text-white'
+                                    : 'bg-rose-50 text-rose-800 border border-rose-100/80'"
+                            >
+                                <span class="inline-flex items-center gap-0.5 font-extrabold" :class="isCardFilterActive(card) ? 'text-rose-100' : 'text-rose-700'">
+                                    <ArrowUpRight class="w-2.5 h-2.5 text-rose-500" />
+                                    Keluar
+                                </span>
+                                <span class="font-black truncate" :title="formatRupiah(card.stats.keluar)">
+                                    {{ formatRupiah(card.stats.keluar) }}
+                                </span>
+                            </div>
+                        </div>
 
-                    <!-- Rincian Arus Masuk & Keluar -->
-                    <div class="grid grid-cols-2 gap-2 mt-2.5 pt-2 border-t" :class="kategoriFilter === card.key ? 'border-white/15' : 'border-slate-100'">
+                        <p
+                            class="text-[10.5px] leading-snug mt-1.5 font-medium truncate"
+                            :class="isCardFilterActive(card) ? card.activeSub : 'text-slate-600'"
+                            :title="card.desc"
+                        >
+                            {{ card.desc }}
+                        </p>
+                    </div>
+                </button>
+            </div>
+
+            <!-- Card Operasional Gabungan (Operasional Umum + Gaji Relawan + Insentif PIC PM) -->
+            <button
+                v-for="card in categoryCards.filter((c) => Array.isArray(c.subCategories))"
+                :key="card.key"
+                type="button"
+                @click="toggleCategoryFilter(card.filterKey || card.key)"
+                :aria-pressed="isCardFilterActive(card)"
+                class="w-full relative p-3.5 sm:p-4 rounded-2xl border transition-colors cursor-pointer overflow-hidden group text-left shadow-2xs"
+                :class="isCardFilterActive(card) ? card.activeBg : card.idleBg"
+            >
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <!-- Kiri: Judul & Total Gabungan -->
+                    <div class="flex items-center gap-3 min-w-0">
                         <div
-                            class="p-1.5 px-2 rounded-xl flex items-center justify-between gap-1 text-[11px]"
-                            :class="kategoriFilter === card.key
+                            class="p-2.5 rounded-xl transition-colors shrink-0"
+                            :class="isCardFilterActive(card) ? 'bg-white/20 text-white' : card.idleIconBg"
+                        >
+                            <component :is="card.icon" class="h-5 w-5" />
+                        </div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span
+                                    class="text-[10px] font-extrabold uppercase tracking-wider"
+                                    :class="isCardFilterActive(card) ? card.activeSub : card.idleLabel"
+                                >
+                                    Kategori Transaksi (Gabungan)
+                                </span>
+                                <span
+                                    v-if="isCardFilterActive(card)"
+                                    class="px-1.5 py-0.2 rounded text-[9.5px] font-black bg-white/20 text-white"
+                                >
+                                    Filter Aktif
+                                </span>
+                            </div>
+                            <div class="flex items-baseline gap-2.5 flex-wrap mt-0.5">
+                                <h4
+                                    class="text-sm sm:text-base font-black"
+                                    :class="isCardFilterActive(card) ? 'text-white' : 'text-slate-900'"
+                                >
+                                    {{ card.key }}
+                                </h4>
+                                <span
+                                    class="text-lg sm:text-xl font-black tracking-tight"
+                                    :class="isCardFilterActive(card) ? 'text-white' : card.idleNominal"
+                                >
+                                    {{ formatRupiah(card.stats.nominal) }}
+                                </span>
+                                <span
+                                    class="text-[11px] font-bold"
+                                    :class="isCardFilterActive(card) ? card.activeSub : 'text-slate-500'"
+                                >
+                                    ({{ card.stats.count }} Transaksi)
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Kanan: Arus Masuk & Keluar Gabungan -->
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                        <div
+                            class="py-1 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[11px]"
+                            :class="isCardFilterActive(card)
                                 ? 'bg-white/15 text-white'
                                 : 'bg-emerald-50 text-emerald-800 border border-emerald-100/80'"
                         >
-                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === card.key ? 'text-emerald-100' : 'text-emerald-700'">
+                            <span class="inline-flex items-center gap-0.5 font-extrabold" :class="isCardFilterActive(card) ? 'text-emerald-100' : 'text-emerald-700'">
                                 <ArrowDownLeft class="w-3 h-3 text-emerald-500" />
                                 Masuk:
                             </span>
-                            <span class="font-black truncate" :title="formatRupiah(card.stats.masuk)">
-                                {{ formatRupiah(card.stats.masuk) }}
-                            </span>
+                            <span class="font-black">{{ formatRupiah(card.stats.masuk) }}</span>
                         </div>
                         <div
-                            class="p-1.5 px-2 rounded-xl flex items-center justify-between gap-1 text-[11px]"
-                            :class="kategoriFilter === card.key
+                            class="py-1 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[11px]"
+                            :class="isCardFilterActive(card)
                                 ? 'bg-white/15 text-white'
                                 : 'bg-rose-50 text-rose-800 border border-rose-100/80'"
                         >
-                            <span class="inline-flex items-center gap-1 font-extrabold text-[10px]" :class="kategoriFilter === card.key ? 'text-rose-100' : 'text-rose-700'">
+                            <span class="inline-flex items-center gap-0.5 font-extrabold" :class="isCardFilterActive(card) ? 'text-rose-100' : 'text-rose-700'">
                                 <ArrowUpRight class="w-3 h-3 text-rose-500" />
                                 Keluar:
                             </span>
-                            <span class="font-black truncate" :title="formatRupiah(card.stats.keluar)">
-                                {{ formatRupiah(card.stats.keluar) }}
-                            </span>
+                            <span class="font-black">{{ formatRupiah(card.stats.keluar) }}</span>
                         </div>
                     </div>
+                </div>
 
-                    <p
-                        class="text-xs mt-2 font-medium"
-                        :class="kategoriFilter === card.key ? card.activeSub : 'text-slate-600'"
+                <!-- Rincian 4 Sub-Bagian Sejajar (Operasional Umum, Gaji Relawan, Insentif Satdik, Insentif Posyandu) -->
+                <div
+                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mt-3 pt-2.5 border-t"
+                    :class="isCardFilterActive(card) ? 'border-white/15' : 'border-slate-100'"
+                >
+                    <div
+                        v-for="sub in card.stats.breakdown"
+                        :key="sub.key"
+                        @click.stop="toggleCategoryFilter(sub.key)"
+                        class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs transition-colors cursor-pointer"
+                        :class="
+                            kategoriFilter === sub.key
+                                ? 'bg-white text-indigo-800 font-black shadow-2xs ring-1 ring-indigo-300'
+                                : (isCardFilterActive(card)
+                                    ? 'bg-white/10 hover:bg-white/20 text-white'
+                                    : 'bg-slate-50 hover:bg-indigo-50/80 text-slate-700')
+                        "
+                        :title="`Filter khusus ${sub.label}`"
                     >
-                        {{ card.desc }}
-                    </p>
+                        <span class="font-bold truncate">{{ sub.label }}</span>
+                        <span class="font-black tabular-nums whitespace-nowrap">
+                            {{ formatRupiah(sub.nominal) }}
+                            <span class="opacity-75 font-semibold text-[11px]">({{ sub.count }})</span>
+                        </span>
+                    </div>
                 </div>
             </button>
         </div>
@@ -2309,9 +3077,8 @@ onUnmounted(() => {
                     <button
                         v-for="st in [
                             { value: 'semua', label: 'Semua Status', active: 'bg-white text-slate-900 shadow-xs' },
-                            { value: 'Disetujui', label: 'Disetujui', active: 'bg-emerald-600 text-white shadow-xs' },
-                            { value: 'Ditunda', label: 'Ditunda', active: 'bg-amber-500 text-white shadow-xs' },
-                            { value: 'Ditolak', label: 'Ditolak', active: 'bg-rose-600 text-white shadow-xs' },
+                            { value: 'Tertunda', label: 'Tertunda', active: 'bg-amber-500 text-white shadow-xs' },
+                            { value: 'Berhasil', label: 'Berhasil', active: 'bg-emerald-600 text-white shadow-xs' },
                             { value: 'Dibatalkan', label: 'Dibatalkan', active: 'bg-slate-700 text-white shadow-xs' },
                         ]"
                         :key="'st-' + st.value"
@@ -2360,27 +3127,27 @@ onUnmounted(() => {
                     />
                 </div>
 
-                <!-- Tombol Dropdown Download (Nota PO & Kuitansi) -->
+                <!-- Tombol Dropdown Export (Seragam) -->
                 <div class="relative inline-block text-left shrink-0">
                     <button
                         type="button"
                         @click="showDownloadDropdown = !showDownloadDropdown"
-                        class="h-10 px-3.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 cursor-pointer transition-colors"
-                        title="Download Format Nota PO (.xlsx) atau Kuitansi (.pdf)"
+                        class="h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                        title="Export Nota PO (Excel/PDF) atau Kuitansi (PDF)"
                     >
-                        <Download class="h-4 w-4" />
-                        <span>Download</span>
-                        <ChevronDown class="h-3.5 w-3.5 opacity-80" />
+                        <Download class="h-3.5 w-3.5 text-emerald-600" />
+                        <span>Export</span>
+                        <ChevronDown class="h-3.5 w-3.5 text-slate-400" />
                     </button>
 
                     <!-- Popover Dropdown Menu -->
                     <div
                         v-if="showDownloadDropdown"
-                        class="absolute right-0 mt-1.5 w-56 rounded-2xl bg-white shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+                        class="absolute right-0 mt-1.5 w-60 rounded-2xl bg-white shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
                         @mouseleave="showDownloadDropdown = false"
                     >
                         <div class="px-3 py-1.5 border-b border-slate-100 text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">
-                            Pilihan Format Unduh
+                            Export Sesuai Filter
                         </div>
                         <button
                             type="button"
@@ -2392,20 +3159,34 @@ onUnmounted(() => {
                                 <FileSpreadsheet class="h-4 w-4" />
                             </div>
                             <div>
-                                <span class="block text-slate-900 font-extrabold">Download Nota PO</span>
+                                <span class="block text-slate-900 font-extrabold">Export Excel (Nota PO)</span>
                                 <span class="block text-[10.5px] text-slate-500 font-normal">Format Excel (.xlsx) Resmi</span>
                             </div>
                         </button>
                         <button
                             type="button"
-                            @click="openReceiptModal(null); showDownloadDropdown = false;"
-                            class="w-full text-left px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                            @click="handleDownloadNotaPoPdfAll(); showDownloadDropdown = false;"
+                            :disabled="isDownloadingNotaPo"
+                            class="w-full text-left px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-rose-50 hover:text-rose-800 flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
                         >
-                            <div class="p-1.5 rounded-lg bg-emerald-100 text-emerald-700">
+                            <div class="p-1.5 rounded-lg bg-rose-100 text-rose-700">
+                                <FileText class="h-4 w-4" />
+                            </div>
+                            <div>
+                                <span class="block text-slate-900 font-extrabold">Export PDF (Nota PO)</span>
+                                <span class="block text-[10.5px] text-slate-500 font-normal">Dokumen PDF (.pdf) Resmi</span>
+                            </div>
+                        </button>
+                        <button
+                            type="button"
+                            @click="openReceiptModal(null); showDownloadDropdown = false;"
+                            class="w-full text-left px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-sky-50 hover:text-sky-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                        >
+                            <div class="p-1.5 rounded-lg bg-sky-100 text-sky-700">
                                 <Receipt class="h-4 w-4" />
                             </div>
                             <div>
-                                <span class="block text-slate-900 font-extrabold">Download Kuitansi</span>
+                                <span class="block text-slate-900 font-extrabold">Export PDF (Kuitansi)</span>
                                 <span class="block text-[10.5px] text-slate-500 font-normal">Format PDF Resmi Tanda Terima</span>
                             </div>
                         </button>
@@ -2474,54 +3255,50 @@ onUnmounted(() => {
             </div>
         </div>
 
-        <!-- TABEL TRANSAKSI -->
-        <Card className="bg-white border-slate-200/80 shadow-xs overflow-hidden">
-            <CardHeader className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <!-- TABEL TRANSAKSI TERPISAH (TERTUNDA/DIBATALKAN & BERHASIL) -->
+        <Card
+            v-for="section in visibleTableSections"
+            :key="section.key"
+            className="bg-white border-slate-200/80 shadow-xs overflow-hidden"
+        >
+            <CardHeader :className="`p-4 sm:p-5 border-b border-slate-100 ${section.headerBg} flex flex-col sm:flex-row sm:items-center justify-between gap-3`">
                 <div>
                     <CardTitle className="text-base font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
                         <CreditCard class="h-5 w-5 text-primary shrink-0" />
-                        <span>Riwayat Transaksi Keuangan</span>
-                        <span class="text-xs px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 font-bold whitespace-nowrap shrink-0">
-                            {{ filteredTransactions.length }} Data
+                        <span>{{ section.title }}</span>
+                        <span :class="`text-xs px-2 py-0.5 rounded-md font-bold whitespace-nowrap shrink-0 ${section.badgeClass}`">
+                            {{ section.rows.length }} Data
                         </span>
                     </CardTitle>
                     <CardDescription className="text-xs text-slate-600">
-                        Menampilkan transaksi dari Rancang Menu Otomatis & transaksi pencatatan yang disetujui / ditolak.
+                        {{ section.description }}
                     </CardDescription>
                 </div>
                 <div class="flex flex-wrap items-center gap-3 sm:gap-4 justify-between sm:justify-end">
-                    <button
-                        v-if="selectableFilteredTransactions.length > 0 && selectedTransactions.length === 0"
-                        type="button"
-                        @click="toggleSelectAll"
-                        class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold transition-colors cursor-pointer shadow-2xs"
-                    >
-                        Pilih Semua ({{ selectableFilteredTransactions.length }})
-                    </button>
                     <div class="text-left sm:text-right w-full sm:w-auto">
-                        <span class="text-[11px] uppercase font-bold text-slate-600 block">Total Transaksi Sesuai Filter</span>
-                        <span class="text-base sm:text-lg font-black text-slate-900">{{ formatRupiah(totalNominalTabel) }}</span>
+                        <span class="text-[11px] uppercase font-bold text-slate-600 block">{{ section.totalLabel }}</span>
+                        <span class="text-base sm:text-lg font-black text-slate-900">{{ formatRupiah(section.totalNominal) }}</span>
                     </div>
                 </div>
             </CardHeader>
 
-            <!-- Bar Aksi Seleksi Hapus Sekaligus -->
+            <!-- Bar Aksi Seleksi Hapus Sekaligus (Per Tabel Independen) -->
             <div
-                v-if="selectedTransactions.length > 0"
+                v-if="getSectionSelectedRows(section).length > 0"
                 class="px-4 sm:px-5 py-2.5 bg-rose-50/90 border-b border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-in fade-in"
             >
                 <div class="flex items-center gap-2 flex-wrap text-xs">
                     <span class="px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-extrabold">
-                        {{ selectedTransactions.length }} Dipilih
+                        {{ getSectionSelectedRows(section).length }} Dipilih
                     </span>
                     <span class="font-semibold text-rose-900">
-                        Total nominal terpilih: <strong class="font-black">{{ formatRupiah(selectedTotalNominal) }}</strong>
+                        Total nominal terpilih: <strong class="font-black">{{ formatRupiah(getSectionSelectedNominal(section)) }}</strong>
                     </span>
                 </div>
                 <div class="flex items-center gap-2">
                     <button
                         type="button"
-                        @click="clearSelection"
+                        @click="clearSectionSelection(section)"
                         class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer"
                     >
                         Batal Pilih
@@ -2532,24 +3309,24 @@ onUnmounted(() => {
                         class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
                     >
                         <Trash2 class="h-3.5 w-3.5" />
-                        <span>Hapus Sekaligus ({{ selectedTransactions.length }})</span>
+                        <span>Hapus Sekaligus ({{ getSectionSelectedRows(section).length }})</span>
                     </button>
                 </div>
             </div>
 
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs border-collapse min-w-[950px]">
+                <table class="w-full text-left text-xs border-collapse min-w-[1050px]">
                     <thead class="bg-slate-50 text-slate-700 font-extrabold uppercase text-[10.5px] border-b border-slate-200">
                         <tr>
                             <th class="p-3.5 text-center w-11">
                                 <input
                                     type="checkbox"
-                                    :checked="isAllSelected"
-                                    :indeterminate.prop="isPartiallySelected"
-                                    :disabled="selectableFilteredTransactions.length === 0"
-                                    @change="toggleSelectAll"
+                                    :checked="isSectionAllSelected(section)"
+                                    :indeterminate.prop="isSectionPartiallySelected(section)"
+                                    :disabled="getSectionSelectableIds(section).length === 0"
+                                    @change="toggleSelectSectionAll(section)"
                                     class="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                                    title="Pilih Semua Transaksi Manual"
+                                    title="Pilih Semua Transaksi Manual di Tabel Ini"
                                 />
                             </th>
                             <th class="p-3.5 text-center w-12">No</th>
@@ -2564,12 +3341,13 @@ onUnmounted(() => {
                             <th class="p-3.5">Supplier</th>
                             <th class="p-3.5 text-center">Sumber</th>
                             <th class="p-3.5 text-center">Status</th>
-                            <th class="p-3.5 text-center w-24">Aksi</th>
+                            <th class="p-3.5 text-left">Bukti</th>
+                            <th class="p-3.5 text-left min-w-[120px]">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-800">
                         <tr
-                            v-for="(trx, idx) in filteredTransactions"
+                            v-for="(trx, idx) in section.rows"
                             :key="trx.id || idx"
                             :class="[
                                 'transition-colors',
@@ -2607,8 +3385,11 @@ onUnmounted(() => {
                                 <div class="space-y-1">
                                     <div>
                                         <span class="text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider block leading-tight">Tanggal Pesanan</span>
-                                        <span class="font-semibold text-slate-700 text-xs">
+                                        <span class="font-semibold text-slate-700 text-xs block">
                                             {{ trx.tanggal_pesanan ? formatTanggalIndo(trx.tanggal_pesanan) : (trx.tanggal ? formatTanggalIndo(trx.tanggal) : '-') }}
+                                        </span>
+                                        <span v-if="formatJamWita(trx.created_at)" class="text-[10px] font-semibold text-slate-400 block leading-tight">
+                                            {{ formatJamWita(trx.created_at) }}
                                         </span>
                                     </div>
                                     <div class="pt-0.5 border-t border-slate-100">
@@ -2631,14 +3412,14 @@ onUnmounted(() => {
                             </td>
 
                             <!-- 4. Nama Barang/Bahan -->
-                            <td class="p-3.5 font-semibold text-slate-900 max-w-xs">
+                            <td class="p-3.5 font-semibold text-slate-900 min-w-[240px] max-w-sm">
                                 <div>{{ trx.nama_transaksi }}</div>
                                 <div v-if="trx.work_order" class="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-1.5 py-0.5 rounded-md">
                                     <Package class="w-3 h-3 text-indigo-500" />
                                     <span>{{ trx.work_order.nomor_wo }}</span>
                                 </div>
-                                <div v-if="trx.keterangan && trx.keterangan !== '-'" class="text-[10.5px] text-slate-400 truncate max-w-xs mt-0.5">
-                                    {{ trx.keterangan }}
+                                <div v-if="trx.keterangan && trx.keterangan !== '-'" class="text-[10.5px] font-normal text-slate-500 whitespace-normal break-words leading-relaxed mt-0.5">
+                                    {{ String(trx.keterangan).replace(/\s*\[REF:[^\]]+\]/g, '').trim() }}
                                 </div>
                             </td>
 
@@ -2652,28 +3433,32 @@ onUnmounted(() => {
 
                             <!-- 5. Kategori -->
                             <td class="p-3.5 text-center whitespace-nowrap">
-                                <span
-                                    :class="[
-                                        'px-2.5 py-0.5 text-[10.5px] font-bold rounded-full border inline-block',
-                                        getCategoryBadgeClass(trx.kategori)
-                                    ]"
-                                >
-                                    {{ trx.kategori }}
-                                </span>
+                                <div class="flex flex-col items-center gap-1">
+                                    <span
+                                        v-for="(b, bIdx) in getCategoryBadgesForTrx(trx)"
+                                        :key="bIdx"
+                                        :class="[
+                                            'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
+                                            b.cls
+                                        ]"
+                                    >
+                                        {{ b.label }}
+                                    </span>
+                                </div>
                             </td>
 
                             <!-- 5b. Arus Transaksi (Masuk / Keluar) -->
                             <td class="p-3.5 text-center whitespace-nowrap">
                                 <span
                                     v-if="trx.arus === 'Masuk'"
-                                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800"
                                 >
                                     <ArrowDownLeft class="h-3 w-3 text-emerald-600" />
                                     Masuk
                                 </span>
                                 <span
                                     v-else
-                                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold bg-rose-50 text-rose-800 border border-rose-200"
+                                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-800"
                                 >
                                     <ArrowUpRight class="h-3 w-3 text-rose-600" />
                                     Keluar
@@ -2684,10 +3469,10 @@ onUnmounted(() => {
                             <td class="p-3.5 text-center whitespace-nowrap">
                                 <span
                                     :class="[
-                                        'px-2 py-0.5 text-[10px] font-bold rounded-full border inline-block',
+                                        'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
                                         trx.perlu_npo
-                                            ? 'bg-teal-50 text-teal-800 border-teal-200'
-                                            : 'bg-slate-100 text-slate-500 border-slate-200'
+                                            ? 'bg-teal-50 text-teal-800'
+                                            : 'bg-slate-100 text-slate-500'
                                     ]"
                                 >
                                     {{ trx.perlu_npo ? 'Ya' : 'Tidak' }}
@@ -2711,57 +3496,137 @@ onUnmounted(() => {
                             <td class="p-3.5 text-center whitespace-nowrap">
                                 <span
                                     :class="[
-                                        'px-2 py-0.5 text-[10px] font-bold rounded-md border',
+                                        'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
                                         trx.source_type === 'manual'
-                                            ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                            : 'bg-cyan-50 text-cyan-800 border-cyan-200'
+                                            ? 'bg-amber-50 text-amber-800'
+                                            : 'bg-cyan-50 text-cyan-800'
                                     ]"
                                 >
                                     {{ trx.source_type === 'manual' ? 'Manual' : 'PO Menu' }}
                                 </span>
                             </td>
 
-                            <!-- 10. Status: Disetujui, Ditunda, Ditolak, Dibatalkan -->
+                            <!-- 10. Status: Tertunda, Berhasil, Dibatalkan -->
                             <td class="p-3.5 text-center whitespace-nowrap">
                                 <span
                                     :class="[
-                                        'px-2.5 py-0.5 text-[10.5px] font-bold rounded-full border inline-block',
-                                        trx.status === 'Disetujui'
-                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                            : (trx.status === 'Ditunda'
-                                                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                                : (trx.status === 'Ditolak'
-                                                    ? 'bg-rose-50 text-rose-800 border-rose-200'
-                                                    : 'bg-slate-100 text-slate-700 border-slate-300'))
+                                        'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
+                                        trx.status === 'Berhasil'
+                                            ? 'bg-emerald-50 text-emerald-800'
+                                            : (trx.status === 'Tertunda'
+                                                ? 'bg-amber-50 text-amber-800'
+                                                : 'bg-slate-100 text-slate-700')
                                     ]"
                                 >
                                     {{ trx.status }}
                                 </span>
                             </td>
 
-                            <!-- 11. Aksi (Ringkas via Modal Aksi) -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 10b. Kolom Bukti Terpisah -->
+                            <td class="p-3.5 text-left whitespace-nowrap">
                                 <button
+                                    v-if="trx.source_type === 'manual' && trx.status === 'Tertunda'"
                                     type="button"
-                                    @click="openRowActionModal(trx)"
-                                    class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-primary hover:text-white text-slate-700 border border-slate-200 hover:border-primary text-[11px] font-bold transition-all cursor-pointer shadow-2xs"
-                                    title="Buka Menu Aksi Transaksi"
+                                    @click="openBuktiModal(trx)"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                                    title="Input Bukti Transaksi untuk menyelesaikan"
                                 >
-                                    <MoreHorizontal class="h-3.5 w-3.5" />
-                                    <span>Aksi</span>
+                                    <Upload class="h-3 w-3 shrink-0" />
+                                    <span>Bukti</span>
                                 </button>
+                                <button
+                                    v-else-if="trx.bukti_dokumen && Object.keys(trx.bukti_dokumen).length > 0"
+                                    type="button"
+                                    @click="openViewBuktiModal(trx)"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition-colors cursor-pointer"
+                                    title="Lihat Bukti Terlampir"
+                                >
+                                    <Check class="h-3 w-3 shrink-0" />
+                                    <span>Lengkap</span>
+                                </button>
+                                <span v-else class="text-slate-300 text-xs">-</span>
+                            </td>
+
+                            <!-- 11. Aksi Rapi: Vertikal per baris agar hemat lebar tabel -->
+                            <td class="p-3.5 text-left whitespace-nowrap">
+                                <div v-if="trx.status === 'Berhasil'" class="flex flex-col items-stretch gap-1.5 w-[104px]">
+                                    <button
+                                        v-if="trx.bukti_dokumen && Object.keys(trx.bukti_dokumen).length > 0"
+                                        type="button"
+                                        @click="handleDownloadRowBukti(trx)"
+                                        :disabled="isDownloadingRowBukti"
+                                        class="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                        title="Unduh Bukti Transaksi (PDF)"
+                                    >
+                                        <Download class="h-3.5 w-3.5 shrink-0" />
+                                        <span>Bukti</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="openDetail(trx)"
+                                        class="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+                                        title="Lihat Rincian Transaksi"
+                                    >
+                                        <Eye class="h-3.5 w-3.5 shrink-0" />
+                                        <span>Rincian</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="openRowActionModal(trx)"
+                                        class="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+                                        title="Menu Aksi Lainnya"
+                                    >
+                                        <MoreHorizontal class="h-3.5 w-3.5 shrink-0" />
+                                        <span>Lainnya</span>
+                                    </button>
+                                </div>
+                                <div v-else class="flex flex-col items-stretch gap-1.5 w-[104px]">
+                                    <button
+                                        v-if="trx.perlu_npo"
+                                        type="button"
+                                        @click.stop="toggleNotaPoRowDropdown(trx, $event)"
+                                        class="w-full inline-flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition-colors cursor-pointer"
+                                        title="Download Nota PO (Excel / PDF)"
+                                    >
+                                        <span class="inline-flex items-center gap-1">
+                                            <FileSpreadsheet class="h-3 w-3 shrink-0" />
+                                            <span>Nota PO</span>
+                                        </span>
+                                        <ChevronDown class="h-3 w-3 shrink-0 opacity-75" />
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        @click="handleDownloadKuitansiSingleDirect(trx)"
+                                        class="w-full inline-flex items-center justify-start gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition-colors cursor-pointer"
+                                        title="Download Kuitansi (PDF)"
+                                    >
+                                        <Receipt class="h-3 w-3 shrink-0" />
+                                        <span>Kuitansi</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        @click="openRowActionModal(trx)"
+                                        class="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
+                                        title="Menu Aksi Lainnya"
+                                    >
+                                        <MoreHorizontal class="h-3.5 w-3.5 shrink-0" />
+                                        <span>Lainnya</span>
+                                    </button>
+                                </div>
                             </td>
                         </tr>
 
                         <!-- Empty State -->
-                        <tr v-if="filteredTransactions.length === 0">
-                            <td colspan="14" class="py-12 text-center text-slate-400">
-                                <Receipt class="h-10 w-10 mx-auto text-slate-300 mb-2" />
-                                <p class="text-sm font-bold text-slate-600">Tidak ada data transaksi</p>
+                        <tr v-if="section.rows.length === 0">
+                            <td colspan="15" class="py-10 text-center text-slate-400">
+                                <Receipt class="h-9 w-9 mx-auto text-slate-300 mb-2" />
+                                <p class="text-sm font-bold text-slate-600">{{ section.emptyTitle }}</p>
                                 <p class="text-xs text-slate-400 mt-0.5">
-                                    Belum ada transaksi pada rentang waktu atau kriteria filter yang dipilih.
+                                    {{ section.emptyDesc }}
                                 </p>
-                                <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+                                <div v-if="section.showAddButtons" class="mt-4 flex flex-wrap items-center justify-center gap-2">
                                     <button
                                         type="button"
                                         @click="resetFilters"
@@ -2794,7 +3659,7 @@ onUnmounted(() => {
         </Card>
 
         <!-- MODAL TAMBAH TRANSAKSI MULTI (INPUT TABEL & COPY-PASTE EXCEL) -->
-        <Modal :show="showMultiModal" @close="showMultiModal = false" max-width="full">
+        <Modal :show="showMultiModal" @close="attemptCloseFormModal" :closeable="false" max-width="full">
             <div class="p-4 sm:p-6 space-y-4 max-h-[90vh] flex flex-col">
                 <!-- Header Modal Multi -->
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
@@ -2816,7 +3681,7 @@ onUnmounted(() => {
                     <button
                         type="button"
                         aria-label="Tutup modal transaksi multi"
-                        @click="showMultiModal = false"
+                        @click="attemptCloseFormModal"
                         class="p-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
                     >
                         <X class="h-5 w-5" aria-hidden="true" />
@@ -2876,20 +3741,6 @@ onUnmounted(() => {
                                 >
                                     <option value="Keluar">Keluar</option>
                                     <option value="Masuk">Masuk</option>
-                                </select>
-                            </div>
-
-                            <!-- Default Status -->
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-slate-600 font-bold">Status:</span>
-                                <select
-                                    v-model="multiBatchDefaults.status"
-                                    class="h-8 px-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"
-                                >
-                                    <option value="Disetujui">Disetujui</option>
-                                    <option value="Ditunda">Ditunda</option>
-                                    <option value="Ditolak">Ditolak</option>
-                                    <option value="Dibatalkan">Dibatalkan</option>
                                 </select>
                             </div>
 
@@ -3048,7 +3899,6 @@ onUnmounted(() => {
                                 <th class="p-2.5 w-40 bg-slate-100">Kategori *</th>
                                 <th class="p-2.5 w-48 bg-slate-100">Jenis Transaksi</th>
                                 <th class="p-2.5 w-28 bg-slate-100">Arus *</th>
-                                <th class="p-2.5 w-32 bg-slate-100">Status *</th>
                                 <th class="p-2.5 text-center w-24 bg-slate-100">PO</th>
                                 <th class="p-2.5 w-32 bg-slate-100">Tgl Pesanan</th>
                                 <th class="p-2.5 w-44 bg-slate-100">Sandingkan WO</th>
@@ -3057,7 +3907,6 @@ onUnmounted(() => {
                                 <th class="p-2.5 w-24 bg-slate-100">Satuan</th>
                                 <th class="p-2.5 w-44 bg-slate-100">Supplier *</th>
                                 <th class="p-2.5 w-36 bg-slate-100">Nominal (Rp) *</th>
-                                <th class="p-2.5 w-40 bg-slate-100">Bukti Transaksi *</th>
                                 <th class="p-2.5 w-36 bg-slate-100">Keterangan</th>
                                 <th class="p-2.5 text-center w-12 bg-slate-100">Hapus</th>
                             </tr>
@@ -3126,21 +3975,6 @@ onUnmounted(() => {
                                     >
                                         <option value="Keluar">Keluar</option>
                                         <option value="Masuk">Masuk</option>
-                                    </select>
-                                </td>
-
-                                <!-- 3c. Status Transaksi -->
-                                <td class="p-2">
-                                    <select
-                                        v-model="row.status"
-                                        required
-                                        class="h-8 w-full px-2 text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                                        :class="row.status === 'Disetujui' ? 'text-emerald-700' : (row.status === 'Ditunda' ? 'text-amber-700' : (row.status === 'Ditolak' ? 'text-rose-700' : 'text-slate-700'))"
-                                    >
-                                        <option value="Disetujui">Disetujui</option>
-                                        <option value="Ditunda">Ditunda</option>
-                                        <option value="Ditolak">Ditolak</option>
-                                        <option value="Dibatalkan">Dibatalkan</option>
                                     </select>
                                 </td>
 
@@ -3276,24 +4110,7 @@ onUnmounted(() => {
                                     />
                                 </td>
 
-                                <!-- 12. Bukti Transaksi Wajib (Per Baris) -->
-                                <td class="p-2 text-center">
-                                    <button
-                                        type="button"
-                                        @click="openMultiRowBuktiModal(row)"
-                                        class="h-8 w-full px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap"
-                                        :class="getMultiRowRequiredBuktiStats(row).complete
-                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                            : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'"
-                                    >
-                                        <FileText class="h-3.5 w-3.5 shrink-0" />
-                                        <span>
-                                            Bukti ({{ getMultiRowRequiredBuktiStats(row).filled }}/{{ getMultiRowRequiredBuktiStats(row).total }})
-                                        </span>
-                                    </button>
-                                </td>
-
-                                <!-- 13. Keterangan Menggunakan Textarea -->
+                                <!-- 12. Keterangan Menggunakan Textarea -->
                                 <td class="p-2">
                                     <textarea
                                         v-model="row.keterangan"
@@ -3338,7 +4155,7 @@ onUnmounted(() => {
                     <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2.5 sm:justify-end w-full sm:w-auto">
                         <button
                             type="button"
-                            @click="showMultiModal = false"
+                            @click="attemptCloseFormModal"
                             class="w-full sm:w-auto h-9 px-4 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
                         >
                             Batal
@@ -3356,52 +4173,10 @@ onUnmounted(() => {
                     </div>
                 </div>
             </div>
-
-            <!-- Sub-modal Bukti Transaksi per Baris Multi -->
-            <div
-                v-if="activeMultiBuktiRow"
-                class="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/60"
-            >
-                <div class="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto">
-                    <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                        <div>
-                            <h4 class="text-sm font-black text-slate-900">
-                                Bukti Transaksi — {{ activeMultiBuktiRow.nama_transaksi || activeMultiBuktiRow.kategori || 'Baris Transaksi' }}
-                            </h4>
-                            <p class="text-[11px] text-slate-500 mt-0.5">
-                                Kategori: <span class="font-bold text-slate-700">{{ activeMultiBuktiRow.kategori }}</span> • Wajib PDF maks. 100 KB (Foto otomatis dijadikan PDF)
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            @click="activeMultiBuktiRow = null"
-                            class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
-                        >
-                            <X class="h-4 w-4" />
-                        </button>
-                    </div>
-
-                    <BuktiTransaksiUploader
-                        v-model="activeMultiBuktiRow.bukti_dokumen"
-                        :kategori="activeMultiBuktiRow.kategori || 'Bahan Baku'"
-                        :disabled="isSubmittingMulti"
-                    />
-
-                    <div class="flex justify-end pt-2 border-t border-slate-100">
-                        <button
-                            type="button"
-                            @click="activeMultiBuktiRow = null"
-                            class="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold cursor-pointer"
-                        >
-                            Selesai
-                        </button>
-                    </div>
-                </div>
-            </div>
         </Modal>
 
         <!-- MODAL TAMBAH / EDIT TRANSAKSI -->
-        <Modal :show="showManualModal" @close="showManualModal = false" max-width="lg">
+        <Modal :show="showManualModal" @close="attemptCloseFormModal" :closeable="false" max-width="2xl">
             <div class="p-5 sm:p-6 space-y-4">
                 <!-- Header Modal -->
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -3422,7 +4197,7 @@ onUnmounted(() => {
                     <button
                         type="button"
                         aria-label="Tutup modal transaksi"
-                        @click="showManualModal = false"
+                        @click="attemptCloseFormModal"
                         class="p-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 cursor-pointer"
                     >
                         <X class="h-4 w-4" aria-hidden="true" />
@@ -3430,8 +4205,8 @@ onUnmounted(() => {
                 </div>
 
                 <form @submit.prevent="submitManualTransaction" class="space-y-4 text-xs">
-                    <!-- 1. Kategori, Arus Transaksi & Status Transaksi -->
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <!-- 1. Kategori & Arus Transaksi (Status otomatis Tertunda saat awal dibuat) -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <!-- Kategori Transaksi -->
                         <div>
                             <label class="block font-bold text-slate-700 mb-1">
@@ -3477,25 +4252,6 @@ onUnmounted(() => {
                                 </button>
                             </div>
                         </div>
-
-                        <!-- Status Transaksi -->
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1">
-                                Status Transaksi <span class="text-rose-500">*</span>
-                            </label>
-                            <select
-                                v-model="manualForm.status"
-                                required
-                                class="w-full h-[34px] px-3 py-1.5 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-bold text-slate-800"
-                                :class="manualForm.status === 'Disetujui' ? 'text-emerald-700' : (manualForm.status === 'Ditunda' ? 'text-amber-700' : (manualForm.status === 'Ditolak' ? 'text-rose-700' : (manualForm.status === 'Dibatalkan' ? 'text-slate-700' : '')))"
-                            >
-                                <option value="" disabled>-- Pilih Status --</option>
-                                <option value="Disetujui">Disetujui</option>
-                                <option value="Ditunda">Ditunda</option>
-                                <option value="Ditolak">Ditolak</option>
-                                <option value="Dibatalkan">Dibatalkan</option>
-                            </select>
-                        </div>
                     </div>
 
                     <!-- 1b. Jenis Transaksi Khusus Operasional -->
@@ -3514,8 +4270,8 @@ onUnmounted(() => {
                                 {{ item }}
                             </option>
                         </select>
-                        <p class="text-[11px] text-amber-800/80 mt-1">
-                            Pilih jenis operasional standar. Nama barang/bahan/rincian diisi secara manual di bawah.
+                        <p class="text-[11px] text-amber-900 mt-1.5 leading-relaxed">
+                            <span class="font-bold">Info:</span> Gaji Relawan, Insentif Satuan Pendidikan, dan Insentif Posyandu diajukan otomatis melalui menu <span class="font-bold">Pembayaran Gaji</span> / <span class="font-bold">Pembayaran Insentif</span> (bukan ditambah manual di sini).
                         </p>
                     </div>
 
@@ -3733,22 +4489,83 @@ onUnmounted(() => {
                         </p>
                     </div>
 
-                    <!-- 8. Harga Barang/Bahan ATAU Nominal -->
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">
-                            {{ isSimplifiedCategory ? 'Nominal' : 'Harga Barang/Bahan' }} <span class="text-rose-500">*</span>
-                        </label>
-                        <div class="relative flex items-center">
-                            <span class="absolute left-3 font-extrabold text-slate-500 pointer-events-none select-none text-xs">Rp</span>
-                            <input
-                                v-model="formattedNominal"
-                                type="text"
-                                inputmode="numeric"
-                                required
-                                placeholder="0"
-                                @keypress="(e) => !/[0-9]/.test(e.key) && e.preventDefault()"
-                                class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-black text-slate-900"
-                            />
+                    <!-- 8. Harga Barang/Bahan (Pilih Mode Detail per Satuan atau Ringkas Total) ATAU Nominal -->
+                    <div class="space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label class="block font-bold text-slate-700">
+                                {{ isSimplifiedCategory ? 'Nominal' : 'Harga Barang/Bahan' }} <span class="text-rose-500">*</span>
+                            </label>
+                            <div
+                                v-if="!isSimplifiedCategory"
+                                class="inline-flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200"
+                            >
+                                <button
+                                    type="button"
+                                    @click="switchHargaInputMode('ringkas')"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                                    :class="hargaInputMode === 'ringkas' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                                >
+                                    Ringkas (Total)
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="switchHargaInputMode('detail')"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                                    :class="hargaInputMode === 'detail' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                                >
+                                    Detail (Per Satuan)
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Mode Detail: Input Harga per Satuan -> Tampilkan Total -->
+                        <div v-if="!isSimplifiedCategory && hargaInputMode === 'detail'" class="space-y-2">
+                            <div class="relative flex items-center">
+                                <span class="absolute left-3 font-extrabold text-slate-500 pointer-events-none select-none text-xs">Rp</span>
+                                <input
+                                    v-model="formattedHargaSatuan"
+                                    type="text"
+                                    inputmode="numeric"
+                                    required
+                                    placeholder="Harga per satuan..."
+                                    @keypress="(e) => !/[0-9]/.test(e.key) && e.preventDefault()"
+                                    class="w-full pl-9 pr-24 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-black text-slate-900"
+                                />
+                                <span class="absolute right-3 text-[11px] font-bold text-slate-500 pointer-events-none">
+                                    / {{ manualForm.satuan || 'Satuan' }}
+                                </span>
+                            </div>
+                            <div class="px-3 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200 flex items-center justify-between text-[11.5px]">
+                                <span class="font-semibold text-emerald-900">
+                                    Total ({{ manualForm.volume || 0 }} {{ manualForm.satuan || 'Satuan' }} &times; {{ formatRupiah(Number(hargaSatuanInput) || 0) }})
+                                </span>
+                                <span class="font-black text-emerald-700">{{ formatRupiah(computedTotalFromDetail) }}</span>
+                            </div>
+                        </div>
+
+                        <!-- Mode Ringkas (atau Kategori Disederhanakan): Input Harga Total -> Hitung Harga per Satuan -->
+                        <div v-else class="space-y-2">
+                            <div class="relative flex items-center">
+                                <span class="absolute left-3 font-extrabold text-slate-500 pointer-events-none select-none text-xs">Rp</span>
+                                <input
+                                    v-model="formattedNominal"
+                                    type="text"
+                                    inputmode="numeric"
+                                    required
+                                    placeholder="0"
+                                    @keypress="(e) => !/[0-9]/.test(e.key) && e.preventDefault()"
+                                    class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-black text-slate-900"
+                                />
+                            </div>
+                            <div
+                                v-if="!isSimplifiedCategory && Number(manualForm.volume) > 0 && Number(manualForm.nominal) > 0"
+                                class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-[11px] text-slate-600"
+                            >
+                                <span>Perkiraan harga per {{ manualForm.satuan || 'Satuan' }}:</span>
+                                <span class="font-extrabold text-slate-900">
+                                    {{ formatRupiah(Math.round(computedHargaSatuanFromTotal)) }} / {{ manualForm.satuan || 'Satuan' }}
+                                </span>
+                            </div>
                         </div>
                     </div>
 
@@ -3763,19 +4580,11 @@ onUnmounted(() => {
                         ></textarea>
                     </div>
 
-                    <!-- 12. Bukti Transaksi (Sesuai Kategori, PDF Maks. 100 KB, Foto/Gambar otomatis dijadikan PDF) -->
-                    <BuktiTransaksiUploader
-                        v-if="manualForm.kategori"
-                        v-model="buktiTransaksi"
-                        :kategori="manualForm.kategori"
-                        :disabled="isSubmitting"
-                    />
-
                     <!-- Footer Modal -->
                     <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
                         <button
                             type="button"
-                            @click="showManualModal = false"
+                            @click="attemptCloseFormModal"
                             class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
                         >
                             Batal
@@ -3817,18 +4626,64 @@ onUnmounted(() => {
 
                 <div class="space-y-2">
                     <button
-                        v-if="actionTargetTrx.status === 'Ditunda'"
+                        v-if="actionTargetTrx.source_type === 'manual' && actionTargetTrx.status === 'Tertunda'"
                         type="button"
-                        @click="closeRowActionModal(); quickApproveTrx(actionTargetTrx);"
-                        :disabled="isUpdatingStatus"
-                        class="w-full px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 flex items-center gap-3 text-left transition-colors cursor-pointer disabled:opacity-50"
+                        @click="closeRowActionModal(); openBuktiModal(actionTargetTrx);"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 flex items-center gap-3 text-left transition-colors cursor-pointer"
                     >
                         <div class="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                            <Check class="h-4 w-4" />
+                            <Upload class="h-4 w-4" />
                         </div>
                         <div>
-                            <div class="font-extrabold text-xs">Setujui Transaksi</div>
-                            <div class="text-[10.5px] text-emerald-700/80">Ubah status Ditunda menjadi Disetujui</div>
+                            <div class="font-extrabold text-xs">Input Bukti Transaksi</div>
+                            <div class="text-[10.5px] text-emerald-700/80">Unggah PDF maks. 100 KB — otomatis ubah status menjadi Berhasil</div>
+                        </div>
+                    </button>
+
+                    <button
+                        v-if="actionTargetTrx.status === 'Berhasil' && actionTargetTrx.bukti_dokumen && Object.keys(actionTargetTrx.bukti_dokumen).length > 0"
+                        type="button"
+                        @click="closeRowActionModal(); openViewBuktiModal(actionTargetTrx);"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                    >
+                        <div class="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <Download class="h-4 w-4" />
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-xs">Lihat &amp; Unduh Bukti</div>
+                            <div class="text-[10.5px] text-emerald-700/80">Lihat dan unduh berkas bukti PDF terlampir</div>
+                        </div>
+                    </button>
+
+                    <button
+                        v-if="actionTargetTrx.source_type === 'manual' && actionTargetTrx.status === 'Tertunda'"
+                        type="button"
+                        @click="closeRowActionModal(); updateTrxStatus(actionTargetTrx, 'Dibatalkan');"
+                        :disabled="isUpdatingStatus"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 flex items-center gap-3 text-left transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        <div class="h-8 w-8 rounded-lg bg-slate-600 text-white flex items-center justify-center shrink-0">
+                            <Ban class="h-4 w-4" />
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-xs">Batalkan Transaksi</div>
+                            <div class="text-[10.5px] text-slate-500">Ubah status Tertunda menjadi Dibatalkan</div>
+                        </div>
+                    </button>
+
+                    <button
+                        v-if="actionTargetTrx.source_type === 'manual' && actionTargetTrx.status === 'Dibatalkan'"
+                        type="button"
+                        @click="closeRowActionModal(); updateTrxStatus(actionTargetTrx, 'Tertunda');"
+                        :disabled="isUpdatingStatus"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 flex items-center gap-3 text-left transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        <div class="h-8 w-8 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0">
+                            <RotateCcw class="h-4 w-4" />
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-xs">Kembalikan ke Tertunda</div>
+                            <div class="text-[10.5px] text-amber-700/80">Aktifkan kembali transaksi yang dibatalkan</div>
                         </div>
                     </button>
 
@@ -3847,6 +4702,7 @@ onUnmounted(() => {
                     </button>
 
                     <button
+                        v-if="actionTargetTrx.status !== 'Berhasil'"
                         type="button"
                         @click="closeRowActionModal(); handleDownloadKuitansiSingleDirect(actionTargetTrx);"
                         class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 hover:border-emerald-200 text-slate-800 flex items-center gap-3 text-left transition-colors cursor-pointer"
@@ -3861,7 +4717,7 @@ onUnmounted(() => {
                     </button>
 
                     <button
-                        v-if="actionTargetTrx.perlu_npo"
+                        v-if="actionTargetTrx.status !== 'Berhasil' && actionTargetTrx.perlu_npo"
                         type="button"
                         @click="closeRowActionModal(); handleDownloadNotaPoSingle(actionTargetTrx);"
                         class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-slate-800 flex items-center gap-3 text-left transition-colors cursor-pointer"
@@ -3876,7 +4732,7 @@ onUnmounted(() => {
                     </button>
 
                     <button
-                        v-if="actionTargetTrx.source_type === 'manual'"
+                        v-if="actionTargetTrx.status !== 'Berhasil' && actionTargetTrx.source_type === 'manual' && !isAutoSubmittedPayroll(actionTargetTrx)"
                         type="button"
                         @click="closeRowActionModal(); openEditManualModal(actionTargetTrx);"
                         class="w-full px-3.5 py-2.5 rounded-xl bg-amber-50/70 hover:bg-amber-100 border border-amber-200 text-amber-900 flex items-center gap-3 text-left transition-colors cursor-pointer"
@@ -3889,6 +4745,12 @@ onUnmounted(() => {
                             <div class="text-[10.5px] text-amber-700/80">Ubah nominal, supplier, atau uraian transaksi</div>
                         </div>
                     </button>
+                    <div
+                        v-else-if="actionTargetTrx.status !== 'Berhasil' && actionTargetTrx.source_type === 'manual' && isAutoSubmittedPayroll(actionTargetTrx)"
+                        class="px-3.5 py-2 rounded-xl bg-slate-50 text-[11px] text-slate-500 font-medium"
+                    >
+                        Pengajuan otomatis Gaji Relawan / Insentif PIC PM tidak dapat diedit secara manual.
+                    </div>
 
                     <button
                         v-if="actionTargetTrx.source_type === 'manual'"
@@ -3909,7 +4771,7 @@ onUnmounted(() => {
         </Modal>
 
         <!-- MODAL DETAIL TRANSAKSI -->
-        <Modal :show="showDetailModal" @close="showDetailModal = false" max-width="md">
+        <Modal :show="showDetailModal" @close="showDetailModal = false" max-width="3xl">
             <div v-if="selectedTrx" class="p-5 sm:p-6 space-y-4 text-xs">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                     <div class="flex items-center gap-2">
@@ -3957,7 +4819,12 @@ onUnmounted(() => {
                     </div>
                     <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && selectedTrx.tanggal_pesanan" class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Tanggal Pesanan:</span>
-                        <span class="font-bold text-slate-800">{{ formatTanggalIndo(selectedTrx.tanggal_pesanan) }}</span>
+                        <span class="font-bold text-slate-800">
+                            {{ formatTanggalIndo(selectedTrx.tanggal_pesanan) }}
+                            <span v-if="formatJamWita(selectedTrx.created_at)" class="text-[10.5px] font-semibold text-slate-500 ml-1">
+                                ({{ formatJamWita(selectedTrx.created_at) }})
+                            </span>
+                        </span>
                     </div>
                     <div class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Kategori:</span>
@@ -4007,9 +4874,9 @@ onUnmounted(() => {
                             {{ selectedTrx.source_type === 'manual' ? 'Pencatatan Manual' : 'PO Rancang Menu Otomatis' }}
                         </span>
                     </div>
-                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori)" class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Supplier:</span>
-                        <span class="font-bold text-slate-800">{{ selectedTrx.vendor || '-' }}</span>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">{{ selectedTrx.supplier_id ? 'Supplier:' : 'Penerima:' }}</span>
+                        <span class="font-bold text-slate-800">{{ selectedTrx.vendor && selectedTrx.vendor !== '-' ? selectedTrx.vendor : '-' }}</span>
                     </div>
                     <div class="flex items-baseline justify-between pt-2 border-t border-slate-200">
                         <span class="text-slate-700 font-extrabold uppercase">Total Nominal:</span>
@@ -4017,13 +4884,89 @@ onUnmounted(() => {
                     </div>
                 </div>
 
+                <!-- Rincian Penerima (Nama, Jabatan/Instansi, Hari Kerja, Nominal) -->
+                <div
+                    v-if="Array.isArray(selectedTrx.snapshot_supplier?.penerima_list) && selectedTrx.snapshot_supplier.penerima_list.length > 0"
+                    class="rounded-xl border border-slate-200 overflow-hidden bg-white"
+                >
+                    <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <span class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">
+                            Rincian Penerima ({{ selectedTrx.snapshot_supplier.penerima_list.length }})
+                        </span>
+                        <span v-if="selectedTrx.snapshot_supplier.periode_label" class="text-[10.5px] font-semibold text-slate-500">
+                            {{ selectedTrx.snapshot_supplier.periode_label }}
+                        </span>
+                    </div>
+                    <div class="max-h-64 overflow-y-auto">
+                        <table class="w-full text-[11px] text-left border-collapse">
+                            <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 sticky top-0 z-10">
+                                <tr>
+                                    <th class="py-2.5 px-3 w-10 text-center bg-slate-100">No</th>
+                                    <th class="py-2.5 px-3 bg-slate-100">Nama</th>
+                                    <th class="py-2.5 px-3 bg-slate-100">Jabatan / Keterangan</th>
+                                    <th class="py-2.5 px-3 text-right bg-slate-100 whitespace-nowrap">Harian</th>
+                                    <th class="py-2.5 px-3 text-center bg-slate-100 whitespace-nowrap">Hari Kerja</th>
+                                    <th class="py-2.5 px-3 text-right bg-slate-100 whitespace-nowrap">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 bg-white">
+                                <tr v-for="(p, pIdx) in selectedTrx.snapshot_supplier.penerima_list" :key="pIdx">
+                                    <td class="py-2 px-3 text-center text-slate-400 font-semibold">{{ pIdx + 1 }}</td>
+                                    <td class="py-2 px-3 font-bold text-slate-800">{{ p.nama || '-' }}</td>
+                                    <td class="py-2 px-3 text-slate-600">
+                                        <div>{{ p.jabatan || '-' }}</div>
+                                        <div v-if="p.jumlah_pm" class="text-[10px] text-slate-500 mt-0.5">
+                                            {{ Number(p.jumlah_pm).toLocaleString('id-ID') }} {{ p.satuan_pm || (String(p.jabatan || '').toLowerCase().includes('posyandu') ? 'PM' : 'Siswa') }}/hari
+                                            <span v-if="p.total_pm_akumulasi || p.hari_kerja">
+                                                • Total: <b>{{ Number(p.total_pm_akumulasi || (p.jumlah_pm * (p.hari_kerja || 1))).toLocaleString('id-ID') }} {{ p.satuan_pm || (String(p.jabatan || '').toLowerCase().includes('posyandu') ? 'PM' : 'Siswa') }}</b>
+                                            </span>
+                                        </div>
+                                        <div v-if="Array.isArray(p.rincian_harian) && p.rincian_harian.length > 0" class="flex flex-wrap gap-1 mt-1">
+                                            <span
+                                                v-for="(rh, rhIdx) in p.rincian_harian"
+                                                :key="rhIdx"
+                                                class="px-1.5 py-0.5 rounded bg-slate-100 text-[9.5px] font-semibold text-slate-700"
+                                            >
+                                                {{ formatTanggalIndo(rh.tanggal).replace(/ \d{4}$/, '') }}: {{ Number(rh.jumlah || 0).toLocaleString('id-ID') }}
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td class="py-2 px-3 text-right font-semibold text-slate-700 whitespace-nowrap">
+                                        {{ formatRupiah(p.tarif_harian ?? (p.hari_kerja > 0 ? Math.round(p.nominal / p.hari_kerja) : 0)) }}
+                                    </td>
+                                    <td class="py-2 px-3 text-center font-semibold text-slate-700 whitespace-nowrap">{{ p.hari_kerja ?? '-' }} Hari</td>
+                                    <td class="py-2 px-3 text-right font-bold text-slate-900 whitespace-nowrap">{{ formatRupiah(p.nominal) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <div v-if="selectedTrx.keterangan && selectedTrx.keterangan !== '-'" class="p-3 rounded-xl bg-white border border-slate-200">
                     <span class="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Keterangan:</span>
-                    <p class="text-slate-700 font-medium">{{ selectedTrx.keterangan }}</p>
+                    <p class="text-slate-700 font-medium">{{ String(selectedTrx.keterangan).replace(/\s*\[REF:[^\]]+\]/g, '').trim() }}</p>
+                </div>
+
+                <!-- Bukti Terlampir -->
+                <div v-if="selectedTrx.bukti_dokumen && Object.keys(selectedTrx.bukti_dokumen).length > 0" class="rounded-xl border border-slate-200 p-3.5 bg-white space-y-2">
+                    <div class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">Bukti Transaksi Terlampir</div>
+                    <div class="flex flex-wrap gap-2">
+                        <a
+                            v-for="(docObj, slotKey) in selectedTrx.bukti_dokumen"
+                            :key="slotKey"
+                            :href="docObj?.url || docObj?.path || '#'"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-[11px] border border-emerald-200/80 transition-colors"
+                        >
+                            <FileText class="h-3.5 w-3.5 text-emerald-600" />
+                            <span>{{ docObj?.label || getBuktiSlotLabel(slotKey) }}</span>
+                        </a>
+                    </div>
                 </div>
 
                 <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
+                    <div v-if="selectedTrx.status !== 'Berhasil'" class="flex items-center gap-2">
                         <button
                             v-if="selectedTrx.status === 'Ditunda'"
                             type="button"
@@ -4055,6 +4998,7 @@ onUnmounted(() => {
                             <span>Nota PO (Excel)</span>
                         </button>
                     </div>
+                    <div v-else></div>
                     <button
                         type="button"
                         @click="showDetailModal = false"
@@ -4193,13 +5137,258 @@ onUnmounted(() => {
             </div>
         </Modal>
 
+        <!-- MODAL LIHAT BUKTI TRANSAKSI (FILE SAJA) -->
+        <Modal :show="showViewBuktiModal" @close="showViewBuktiModal = false" max-width="2xl">
+            <div v-if="viewBuktiTargetTrx" class="p-5 sm:p-6 space-y-4">
+                <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                    <div class="flex items-start gap-2.5 min-w-0">
+                        <div class="p-2 rounded-xl bg-emerald-50 text-emerald-700 shrink-0">
+                            <FileText class="h-5 w-5" />
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-black text-slate-900">
+                                Bukti Transaksi — {{ viewBuktiTargetTrx.nama_transaksi }}
+                            </h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                No: <span class="font-mono font-bold text-slate-700">{{ viewBuktiTargetTrx.nomor_transaksi }}</span>
+                                · Kategori: <span class="font-bold text-slate-700">{{ viewBuktiTargetTrx.kategori }}</span>
+                                · <span class="font-bold text-slate-900">{{ formatRupiah(viewBuktiTargetTrx.nominal) }}</span>
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showViewBuktiModal = false"
+                        class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                            <FileText class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <span>Dokumen Bukti Terlampir</span>
+                        </div>
+                        <span class="text-[10.5px] font-semibold text-emerald-700">
+                            {{ Object.keys(viewBuktiTargetTrx.bukti_dokumen || {}).length }} Berkas PDF
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div
+                            v-for="(docObj, slotKey, idx) in viewBuktiTargetTrx.bukti_dokumen"
+                            :key="slotKey"
+                            :class="[
+                                'rounded-xl border border-slate-200 bg-white p-3 flex flex-col justify-between gap-2.5',
+                                Object.keys(viewBuktiTargetTrx.bukti_dokumen || {}).length % 2 === 1 && idx === Object.keys(viewBuktiTargetTrx.bukti_dokumen || {}).length - 1 ? 'sm:col-span-2' : ''
+                            ]"
+                        >
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-slate-800">
+                                    {{ docObj?.label || getBuktiSlotLabel(slotKey) }}
+                                </div>
+                                <div class="mt-1 flex items-center gap-1 text-[10.5px] font-semibold text-sky-700 truncate">
+                                    <Check class="h-3 w-3 text-emerald-600 shrink-0" />
+                                    <span class="truncate">{{ docObj?.name || `${slotKey}.pdf` }}</span>
+                                    <span v-if="docObj?.size" class="shrink-0 text-slate-500">({{ formatBuktiSize(docObj.size) }})</span>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-1.5 pt-1.5 border-t border-slate-100">
+                                <a
+                                    :href="docObj?.url || docObj?.path || '#'"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition-colors"
+                                >
+                                    <Eye class="h-3.5 w-3.5" />
+                                    <span>Lihat PDF</span>
+                                </a>
+                                <a
+                                    v-if="docObj?.download_url || docObj?.url"
+                                    :href="docObj?.download_url || docObj?.url"
+                                    class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors"
+                                    title="Unduh PDF"
+                                >
+                                    <Download class="h-3.5 w-3.5" />
+                                    <span>Unduh</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end pt-2 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="showViewBuktiModal = false"
+                        class="px-4 py-2 text-xs font-bold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                    >
+                        Tutup
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- MODAL INPUT BUKTI TRANSAKSI (TERTUNDA -> BERHASIL) -->
+        <Modal :show="showBuktiModal" @close="attemptCloseFormModal" :closeable="false" max-width="2xl">
+            <div v-if="buktiTargetTrx" class="p-5 sm:p-6 space-y-4">
+                <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900">
+                            Input Bukti Transaksi — {{ buktiTargetTrx.nama_transaksi }}
+                        </h3>
+                        <p class="text-[11px] text-slate-500 mt-0.5">
+                            No: <span class="font-mono font-bold text-slate-700">{{ buktiTargetTrx.nomor_transaksi }}</span>
+                            • Kategori: <span class="font-bold text-slate-700">{{ buktiTargetTrx.kategori }}</span>
+                            • {{ formatRupiah(buktiTargetTrx.nominal) }}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="attemptCloseFormModal"
+                        class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <BuktiTransaksiUploader
+                    v-model="buktiModalFiles"
+                    :kategori="buktiTargetTrx.kategori || 'Bahan Baku'"
+                    :perlu-npo="Boolean(buktiTargetTrx.perlu_npo)"
+                    :disabled="isUploadingBukti"
+                />
+
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="attemptCloseFormModal"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="submitBuktiModal"
+                        :disabled="isUploadingBukti"
+                        class="w-full sm:w-auto px-5 py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
+                    >
+                        {{ isUploadingBukti ? 'Menyimpan Bukti...' : 'Simpan Bukti' }}
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- MODAL KONFIRMASI SIMPAN BUKTI -->
+        <Modal :show="showConfirmBuktiModal" @close="showConfirmBuktiModal = false" max-width="md">
+            <div v-if="buktiTargetTrx" class="p-5 sm:p-6 space-y-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900">Konfirmasi Simpan Bukti</h3>
+                        <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                            Apakah Anda yakin ingin menyimpan bukti transaksi ini dan menyelesaikan transaksi
+                            <span class="font-bold text-slate-800">{{ buktiTargetTrx.nama_transaksi }}</span>
+                            ({{ formatRupiah(buktiTargetTrx.nominal) }}) menjadi <span class="font-bold text-emerald-700">Berhasil</span>?
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showConfirmBuktiModal = false"
+                        class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer shrink-0"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="showConfirmBuktiModal = false"
+                        :disabled="isUploadingBukti"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="executeSubmitBuktiModal"
+                        :disabled="isUploadingBukti"
+                        class="w-full sm:w-auto px-5 py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
+                    >
+                        {{ isUploadingBukti ? 'Menyimpan...' : 'Ya, Simpan Bukti' }}
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- MODAL PERINGATAN DATA BELUM DISIMPAN -->
+        <Modal :show="showDiscardModal" @close="cancelDiscardFormModal" max-width="sm">
+            <div class="p-5 sm:p-6 space-y-4">
+                <div>
+                    <h3 class="text-sm font-black text-slate-900">Perubahan Belum Disimpan</h3>
+                    <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                        Data yang sudah Anda isi akan hilang jika keluar sekarang. Yakin ingin membatalkan dan menutup form?
+                    </p>
+                </div>
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="cancelDiscardFormModal"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                        Lanjut Mengisi
+                    </button>
+                    <button
+                        type="button"
+                        @click="confirmDiscardFormModal"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-black rounded-xl bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                    >
+                        Ya, Keluar
+                    </button>
+                </div>
+            </div>
+        </Modal>
+
         <!-- MODAL KUITANSI RESMI TRANSAKSI (PDF & CETAK) -->
         <TransaksiReceiptModal
             :show="showReceiptModal"
             :item="selectedReceiptTrx"
             :all-rows="filteredTransactions"
             :unit-sppg="props.unitSppg"
+            :pejabat-sppg="props.pejabatSppg"
+            :suppliers="props.suppliers"
             @close="showReceiptModal = false"
         />
+
+        <!-- DROPDOWN PER-BARIS NOTA PO (EXCEL / PDF) -->
+        <Teleport to="body">
+            <div v-if="notaPoRowDropdown.open" class="fixed inset-0 z-50" @click="closeNotaPoRowDropdown">
+                <div
+                    class="fixed w-44 rounded-xl bg-white border border-slate-200 shadow-lg py-1.5 z-50"
+                    :style="{ top: `${notaPoRowDropdown.top}px`, left: `${notaPoRowDropdown.left}px` }"
+                    @click.stop
+                >
+                    <button
+                        type="button"
+                        @click="handleDownloadNotaPoSingle(notaPoRowDropdown.trx)"
+                        class="w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                        <FileSpreadsheet class="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                        <span>Export Excel (.xlsx)</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="handleDownloadNotaPoPdfSingle(notaPoRowDropdown.trx)"
+                        class="w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                        <FileText class="h-3.5 w-3.5 text-rose-600 shrink-0" />
+                        <span>Export PDF (.pdf)</span>
+                    </button>
+                </div>
+            </div>
+        </Teleport>
     </div>
 </template>

@@ -284,16 +284,16 @@ class DashboardController extends Controller
                     ", [$todayStr, $todayStr])
                     ->first();
 
-                // 2. Agregasi Transaksi Keuangan (Disetujui + Ditunda) dalam 1 query tunggal
+                // 2. Agregasi Transaksi Keuangan (Berhasil/Disetujui + Tertunda/Ditunda) dalam 1 query tunggal
                 $trxAgg = \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
-                    ->whereIn('status', ['Disetujui', 'Ditunda'])
+                    ->whereIn('status', ['Disetujui', 'Berhasil', 'Ditunda', 'Tertunda'])
                     ->selectRaw("
-                        COALESCE(SUM(CASE WHEN status = 'Disetujui' AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_masuk,
-                        COALESCE(SUM(CASE WHEN status = 'Disetujui' AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_keluar,
-                        COALESCE(SUM(CASE WHEN status = 'Disetujui' AND tanggal::date = ? AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as masuk_hari_ini,
-                        COALESCE(SUM(CASE WHEN status = 'Disetujui' AND tanggal::date = ? AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as keluar_hari_ini,
-                        COALESCE(SUM(CASE WHEN status = 'Ditunda' THEN 1 ELSE 0 END), 0) as jumlah_tertunda,
-                        COALESCE(SUM(CASE WHEN status = 'Ditunda' THEN nominal ELSE 0 END), 0) as nominal_tertunda
+                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_masuk,
+                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_keluar,
+                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND tanggal::date = ? AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as masuk_hari_ini,
+                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND tanggal::date = ? AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as keluar_hari_ini,
+                        COALESCE(SUM(CASE WHEN status IN ('Ditunda', 'Tertunda') THEN 1 ELSE 0 END), 0) as jumlah_tertunda,
+                        COALESCE(SUM(CASE WHEN status IN ('Ditunda', 'Tertunda') THEN nominal ELSE 0 END), 0) as nominal_tertunda
                     ", [$todayStr, $todayStr])
                     ->first();
 

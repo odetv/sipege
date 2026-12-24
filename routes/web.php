@@ -361,8 +361,21 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::post('/transaksi/batch', [KeuanganController::class, 'storeTransaksiBatch'])->middleware('module:keuangan,menu_transaksi+create')->name('transaksi.store-batch');
         Route::post('/transaksi/bulk-destroy', [KeuanganController::class, 'bulkDestroyTransaksi'])->middleware('module:keuangan,menu_transaksi+delete')->name('transaksi.bulk-destroy');
         Route::put('/transaksi/{id}', [KeuanganController::class, 'updateTransaksi'])->middleware('module:keuangan,menu_transaksi+update')->name('transaksi.update');
+        Route::post('/transaksi/{id}/upload-bukti', [KeuanganController::class, 'uploadBuktiTransaksi'])->middleware('module:keuangan,menu_transaksi+update')->name('transaksi.upload-bukti');
         Route::patch('/transaksi/{id}/status', [KeuanganController::class, 'updateStatusTransaksi'])->middleware('module:keuangan,approve')->name('transaksi.update-status');
         Route::delete('/transaksi/{id}', [KeuanganController::class, 'destroyTransaksi'])->middleware('module:keuangan,menu_transaksi+delete')->name('transaksi.destroy');
+
+        // Buku Bantu Transaksi Sub-menus
+        Route::prefix('buku-bantu')->middleware('module:keuangan,menu_transaksi')->name('buku-bantu.')->group(function () {
+            Route::get('/bahan-baku', [KeuanganController::class, 'bukuBantuBahanBaku'])->name('bahan-baku');
+            Route::get('/operasional', [KeuanganController::class, 'bukuBantuOperasional'])->name('operasional');
+            Route::get('/gaji-pengawas-gizi', [KeuanganController::class, 'bukuBantuGajiPengawasGizi'])->name('gaji-pengawas-gizi');
+            Route::get('/gaji-pengawas-keuangan', [KeuanganController::class, 'bukuBantuGajiPengawasKeuangan'])->name('gaji-pengawas-keuangan');
+            Route::get('/insentif-fasilitas', [KeuanganController::class, 'bukuBantuInsentifFasilitas'])->name('insentif-fasilitas');
+            Route::get('/dana-bantuan-pemerintah', [KeuanganController::class, 'bukuBantuDanaBantuanPemerintah'])->name('dana-bantuan-pemerintah');
+            Route::get('/petty-cash', [KeuanganController::class, 'bukuBantuPettyCash'])->name('petty-cash');
+            Route::get('/neraca-besar', [KeuanganController::class, 'bukuBantuNeracaBesar'])->name('neraca-besar');
+        });
         Route::get('/anggaran', [KeuanganController::class, 'anggaran'])->middleware('module:keuangan,menu_persetujuan')->name('anggaran');
         Route::get('/daftar-po', [KeuanganController::class, 'daftarPo'])->middleware('module:keuangan,menu_rab')->name('daftar-po');
         Route::get('/daftar_po', [KeuanganController::class, 'daftarPo'])->middleware('module:keuangan,menu_rab')->name('daftar_po');

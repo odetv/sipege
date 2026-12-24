@@ -280,6 +280,18 @@ class HandleInertiaRequests extends Middleware
             'persuratanWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_persuratan_warn_{$unitId}", 180, fn () => $this->getPersuratanWarning($unitId))
                 : null,
+            'keuanganPendingCount' => function () use ($user, $unitId, $skipUnitContext) {
+                if ($skipUnitContext || !$user || !$unitId || !SchemaCache::hasTable('transaksi_keuangans')) {
+                    return 0;
+                }
+                try {
+                    return (int) \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitId)
+                        ->whereIn('status', ['Tertunda', 'Ditunda'])
+                        ->count();
+                } catch (\Throwable) {
+                    return 0;
+                }
+            },
         ];
     }
 

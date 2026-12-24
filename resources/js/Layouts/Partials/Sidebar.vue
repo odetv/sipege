@@ -61,6 +61,7 @@ const persuratanWarningTooltip = computed(() => {
     if (!persuratanOpenCount.value) return "";
     return `${persuratanOpenCount.value} surat/disposisi menunggu tindak lanjut (${persuratanOverdueCount.value} melewati batas waktu)`;
 });
+const keuanganPendingCount = computed(() => Number(sidebarPage.props?.keuanganPendingCount || 0));
 import {
     LayoutDashboard,
     Users,
@@ -277,6 +278,18 @@ const isKeuanganActive = computed(() => {
     }
 });
 
+const isBukuBantuActive = computed(() => {
+    try {
+        const tab = String(page.props.activeTab || "");
+        return (
+            route().current("keuangan.buku-bantu.*") ||
+            (route().current("keuangan.*") && tab.startsWith("buku-bantu-"))
+        );
+    } catch {
+        return false;
+    }
+});
+
 const isSpjActive = computed(() => {
     try {
         const tab = page.props.activeTab;
@@ -466,6 +479,7 @@ function getInitialMenu() {
 }
 
 function getInitialKeuanganSubMenu() {
+    if (isBukuBantuActive.value) return "buku-bantu";
     if (isSpjActive.value) return "spj";
     if (isLaporanActive.value) return "laporan";
     return null;
@@ -493,6 +507,9 @@ const isLaporanPmExpanded = computed(
 );
 
 const isSpjExpanded = computed(() => activeKeuanganSubMenu.value === "spj");
+const isBukuBantuExpanded = computed(
+    () => activeKeuanganSubMenu.value === "buku-bantu",
+);
 const isLaporanExpanded = computed(
     () => activeKeuanganSubMenu.value === "laporan",
 );
@@ -516,7 +533,9 @@ watch(
             activeExpandedMenu.value = null;
         }
 
-        if (isSpjActive.value) {
+        if (isBukuBantuActive.value) {
+            activeKeuanganSubMenu.value = "buku-bantu";
+        } else if (isSpjActive.value) {
             activeKeuanganSubMenu.value = "spj";
         } else if (isLaporanActive.value) {
             activeKeuanganSubMenu.value = "laporan";
@@ -541,6 +560,11 @@ function toggleDataMasterMenu() {
 function toggleSpjMenu() {
     activeKeuanganSubMenu.value =
         activeKeuanganSubMenu.value === "spj" ? null : "spj";
+}
+
+function toggleBukuBantuMenu() {
+    activeKeuanganSubMenu.value =
+        activeKeuanganSubMenu.value === "buku-bantu" ? null : "buku-bantu";
 }
 
 function toggleLaporanMenu() {
@@ -1204,7 +1228,11 @@ function closeMobile() {
                     <button
                         type="button"
                         @click="toggleKeuanganMenu"
-                        :title="isCollapsed ? 'Keuangan' : ''"
+                        :title="
+                            keuanganPendingCount > 0
+                                ? `Keuangan (${keuanganPendingCount} transaksi tertunda)`
+                                : (isCollapsed ? 'Keuangan' : '')
+                        "
                         :class="[
                             'w-full flex items-center rounded-lg text-sm font-semibold transition-colors cursor-pointer text-left',
                             route().current('keuangan.*')
@@ -1215,7 +1243,16 @@ function closeMobile() {
                                 : 'px-3.5 py-2.5 gap-3',
                         ]"
                     >
-                        <Wallet class="h-4 w-4 shrink-0" />
+                        <div class="relative shrink-0">
+                            <Wallet class="h-4 w-4 shrink-0" />
+                            <span
+                                v-if="keuanganPendingCount > 0"
+                                :class="[
+                                    'absolute -top-1 -right-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white',
+                                    isCollapsed ? 'hidden lg:inline-block' : 'hidden',
+                                ]"
+                            ></span>
+                        </div>
                         <span
                             :class="[
                                 'flex-1 truncate',
@@ -1223,6 +1260,16 @@ function closeMobile() {
                             ]"
                             >Keuangan</span
                         >
+                        <span
+                            v-if="keuanganPendingCount > 0"
+                            :title="`${keuanganPendingCount} transaksi tertunda`"
+                            :class="[
+                                'inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 shrink-0 tabular-nums',
+                                isCollapsed ? 'inline-flex lg:hidden' : 'inline-flex',
+                            ]"
+                        >
+                            {{ keuanganPendingCount }}
+                        </span>
                         <ChevronDown
                             :class="[
                                 'h-3.5 w-3.5 shrink-0 transition-transform duration-200 text-slate-600',
@@ -1239,29 +1286,23 @@ function closeMobile() {
                         v-if="!isCollapsed && isKeuanganExpanded"
                         class="pl-3 pr-1 py-1 space-y-1 border-l-2 border-slate-100 ml-5 my-1 animate-in fade-in slide-in-from-top-1 duration-150"
                     >
-                        <!-- 1. Persetujuan Transaksi (Paling Atas) -->
+                        <!-- 1. Perencanaan (Paling Atas) -->
                         <Link
-                            v-if="canModule('keuangan', 'menu_persetujuan')"
-                            :href="route('keuangan.persetujuan-transaksi')"
+                            v-if="canModule('keuangan', 'menu_rab')"
+                            :href="route('keuangan.perencanaan')"
                             :class="[
                                 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('keuangan.persetujuan-transaksi') ||
-                                route().current('keuangan.persetujuan') ||
-                                route().current('keuangan.verifikasi') ||
-                                route().current('keuangan.verifikasi-po') ||
-                                route().current('keuangan.verifikasi_po') ||
+                                route().current('keuangan.perencanaan') ||
+                                route().current('keuangan.rab') ||
                                 (route().current('keuangan.*') &&
-                                    (page.props.activeTab === 'persetujuan-transaksi' ||
-                                        page.props.activeTab === 'persetujuan' ||
-                                        page.props.activeTab === 'verifikasi' ||
-                                        page.props.activeTab === 'verifikasi-po' ||
-                                        page.props.activeTab === 'verifikasi_po'))
+                                    (page.props.activeTab === 'perencanaan' ||
+                                        page.props.activeTab === 'rab'))
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
-                            <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Persetujuan Transaksi</span>
+                            <Calculator class="h-3.5 w-3.5 shrink-0" />
+                            <span class="truncate">Perencanaan</span>
                         </Link>
 
                         <!-- 2. Penyesuaian Kas -->
@@ -1283,31 +1324,17 @@ function closeMobile() {
                             <span class="truncate">Penyesuaian Kas</span>
                         </Link>
 
-                        <!-- 3. Perencanaan (RAB) -->
-                        <Link
-                            v-if="canModule('keuangan', 'menu_rab')"
-                            :href="route('keuangan.perencanaan')"
-                            :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
-                                route().current('keuangan.perencanaan') ||
-                                route().current('keuangan.rab') ||
-                                (route().current('keuangan.*') &&
-                                    (page.props.activeTab === 'perencanaan' ||
-                                        page.props.activeTab === 'rab'))
-                                    ? 'bg-primary/10 text-primary font-bold shadow-2xs'
-                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                            ]"
-                        >
-                            <Calculator class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Perencanaan</span>
-                        </Link>
-
-                        <!-- 4. Pencatatan Transaksi -->
+                        <!-- 3. Pencatatan Transaksi -->
                         <Link
                             v-if="canModule('keuangan', 'menu_transaksi')"
                             :href="route('keuangan.pencatatan-transaksi')"
+                            :title="
+                                keuanganPendingCount > 0
+                                    ? `${keuanganPendingCount} transaksi tertunda`
+                                    : 'Pencatatan Transaksi'
+                            "
                             :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
                                 route().current('keuangan.pencatatan-transaksi') ||
                                 route().current('keuangan.transaksi') ||
                                 (route().current('keuangan.*') &&
@@ -1318,9 +1345,72 @@ function closeMobile() {
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
-                            <CreditCard class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Pencatatan Transaksi</span>
+                            <div class="flex items-center gap-2 min-w-0">
+                                <CreditCard class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">Pencatatan Transaksi</span>
+                            </div>
+                            <span
+                                v-if="keuanganPendingCount > 0"
+                                class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 shrink-0 tabular-nums"
+                            >
+                                {{ keuanganPendingCount }}
+                            </span>
                         </Link>
+
+                        <!-- 4. Buku Bantu Transaksi (Nested Accordion) -->
+                        <div v-if="canModule('keuangan', 'menu_transaksi')" class="space-y-0.5">
+                            <button
+                                type="button"
+                                @click="toggleBukuBantuMenu"
+                                :class="[
+                                    'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left',
+                                    isBukuBantuActive
+                                        ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                ]"
+                            >
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <BookOpen class="h-3.5 w-3.5 shrink-0" />
+                                    <span class="truncate">Buku Bantu Transaksi</span>
+                                </div>
+                                <ChevronDown
+                                    :class="[
+                                        'h-3 w-3 shrink-0 transition-transform duration-200 text-slate-500',
+                                        isBukuBantuExpanded ? 'rotate-180 text-primary' : '',
+                                    ]"
+                                />
+                            </button>
+
+                            <div
+                                v-if="isBukuBantuExpanded"
+                                class="pl-2.5 pr-0.5 py-1 space-y-0.5 border-l-2 border-slate-100 ml-3.5 my-0.5 animate-in fade-in slide-in-from-top-1 duration-150"
+                            >
+                                <Link
+                                    v-for="bb in [
+                                        { route: 'keuangan.buku-bantu.bahan-baku', tab: 'buku-bantu-bahan-baku', label: 'Bahan Baku' },
+                                        { route: 'keuangan.buku-bantu.operasional', tab: 'buku-bantu-operasional', label: 'Operasional' },
+                                        { route: 'keuangan.buku-bantu.gaji-pengawas-gizi', tab: 'buku-bantu-gaji-pengawas-gizi', label: 'Gaji Pengawas Gizi' },
+                                        { route: 'keuangan.buku-bantu.gaji-pengawas-keuangan', tab: 'buku-bantu-gaji-pengawas-keuangan', label: 'Gaji Pengawas Keuangan' },
+                                        { route: 'keuangan.buku-bantu.insentif-fasilitas', tab: 'buku-bantu-insentif-fasilitas', label: 'Insentif Fasilitas' },
+                                        { route: 'keuangan.buku-bantu.dana-bantuan-pemerintah', tab: 'buku-bantu-dana-bantuan-pemerintah', label: 'Dana Bantuan Pemerintah' },
+                                        { route: 'keuangan.buku-bantu.petty-cash', tab: 'buku-bantu-petty-cash', label: 'Petty Cash' },
+                                        { route: 'keuangan.buku-bantu.neraca-besar', tab: 'buku-bantu-neraca-besar', label: 'Neraca Besar' },
+                                    ]"
+                                    :key="bb.route"
+                                    :href="route(bb.route)"
+                                    :class="[
+                                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold transition-colors cursor-pointer',
+                                        route().current(bb.route) ||
+                                        (route().current('keuangan.*') && page.props.activeTab === bb.tab)
+                                            ? 'bg-primary/10 text-primary font-bold shadow-2xs'
+                                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                                    ]"
+                                >
+                                    <span class="h-1.5 w-1.5 rounded-full shrink-0" :class="route().current(bb.route) || (route().current('keuangan.*') && page.props.activeTab === bb.tab) ? 'bg-primary' : 'bg-slate-300'"></span>
+                                    <span class="truncate">{{ bb.label }}</span>
+                                </Link>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

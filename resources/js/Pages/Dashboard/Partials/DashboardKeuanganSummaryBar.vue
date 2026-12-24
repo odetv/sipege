@@ -73,25 +73,25 @@ const netToday = computed(() => {
 
             <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
                 <Link
-                    :href="route('keuangan.penyesuaian')"
+                    :href="route('keuangan.penyesuaian-kas')"
                     class="min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                    title="Buka menu Penyesuaian & Saldo Awal"
+                    title="Buka menu Penyesuaian Kas & Saldo Awal"
                 >
                     <SlidersHorizontal class="h-3.5 w-3.5 text-slate-600 shrink-0" aria-hidden="true" />
-                    <span>Penyesuaian</span>
+                    <span>Penyesuaian Kas</span>
                 </Link>
 
                 <Link
-                    :href="route('keuangan.transaksi')"
+                    :href="route('keuangan.pencatatan-transaksi')"
                     class="min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                    title="Buka Riwayat Transaksi"
+                    title="Buka Pencatatan Transaksi"
                 >
                     <CreditCard class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Transaksi</span>
+                    <span>Pencatatan Transaksi</span>
                     <span
                         v-if="summary.jumlah_tertunda > 0"
                         class="ml-0.5 px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-800 text-white"
-                        title="Ada transaksi tertunda yang perlu diverifikasi"
+                        title="Ada transaksi tertunda yang perlu dilengkapi"
                     >
                         {{ summary.jumlah_tertunda }}
                     </span>
@@ -224,7 +224,7 @@ const netToday = computed(() => {
             </Link>
 
             <Link
-                :href="route('keuangan.transaksi') + '?status=Ditunda'"
+                :href="route('keuangan.pencatatan-transaksi') + '?status=Tertunda'"
                 class="group rounded-xl p-4 transition-all duration-150 flex flex-col justify-between cursor-pointer border hover:shadow-xs"
                 :class="
                     summary.jumlah_tertunda > 0

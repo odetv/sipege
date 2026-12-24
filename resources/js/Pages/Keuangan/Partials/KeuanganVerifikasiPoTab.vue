@@ -53,6 +53,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    transaksiList: {
+        type: Array,
+        default: () => [],
+    },
     suppliers: {
         type: Array,
         default: () => [],
@@ -171,6 +175,40 @@ const isReadOnlyMode = ref(false);
 const inputCatatanBaru = ref("");
 const searchQuery = ref("");
 const statusFilter = ref("semua");
+const kategoriFilter = ref("semua");
+const selectedTrxDetail = ref(null);
+const showTrxDetailModal = ref(false);
+const isUpdatingTrxApproval = ref(false);
+
+function openTrxDetailModal(item) {
+    selectedTrxDetail.value = item?.raw || item;
+    showTrxDetailModal.value = true;
+}
+
+function handleApproveRejectTrx(item, nextStatus) {
+    const trx = item?.raw || item;
+    const targetId = trx?.manual_id || trx?.db_id || trx?.id;
+    if (!targetId) return;
+    isUpdatingTrxApproval.value = true;
+    router.patch(
+        `/keuangan/transaksi/${targetId}/status`,
+        { status: nextStatus },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                isUpdatingTrxApproval.value = false;
+                if (selectedTrxDetail.value && (selectedTrxDetail.value.manual_id === targetId || selectedTrxDetail.value.id === trx.id)) {
+                    selectedTrxDetail.value.status = nextStatus;
+                }
+                showTrxDetailModal.value = false;
+            },
+            onError: () => {
+                isUpdatingTrxApproval.value = false;
+                toast.error("Gagal memperbarui status persetujuan transaksi.");
+            },
+        },
+    );
+}
 
 // Format today's date YYYY-MM-DD
 const getTodayStr = () => {
@@ -310,45 +348,124 @@ onUnmounted(() => {
 
 
 const activeList = computed(() => {
-    return Array.isArray(props.verifikasiPoList) ? props.verifikasiPoList : [];
+    const poItems = (Array.isArray(props.verifikasiPoList) ? props.verifikasiPoList : []).map((po) => {
+        const st = po.status_po || "Menunggu Verifikasi";
+        const statusGroup =
+            st === "Menunggu Verifikasi" || st === "Diajukan ke Keuangan"
+                ? "menunggu"
+                : st === "Draft Verifikasi"
+                  ? "draft"
+                  : st === "Terverifikasi" || st === "Disetujui" || st === "Menunggu Supplier"
+                    ? "terverifikasi"
+                    : st === "Ditolak"
+                      ? "ditolak"
+                      : "disetujui";
+        return {
+            ...po,
+            approval_type: "po",
+            unique_key: `PO-${po.id}`,
+            ref_kode: po.wo_id || po.id || "-",
+            ref_sub: po.id ? `No. PO: ${po.id}` : "",
+            judul: po.menu || po.nama_menu || "-",
+            subjudul: `${Number(po.total_porsi || po.total_pm || 0).toLocaleString("id-ID")} PM (${po.porsi_pk || 0} PK / ${po.porsi_pb || 0} PB)`,
+            kategori_pengajuan: "Pengajuan PO Bahan Baku",
+            nominal_pengajuan: Number(po.total_nominal_master || po.total_nominal || 0),
+            item_info: `${po.items_count || po.items?.length || 0} Item Bahan`,
+            waktu_pengajuan: po.created_at,
+            waktu_verifikasi: po.diverifikasi_pada,
+            status_group: statusGroup,
+            status_label:
+                st === "Terverifikasi" || st === "Disetujui"
+                    ? "Terverifikasi (Pilih Supplier)"
+                    : st,
+            raw: po,
+        };
+    });
+
+    const trxItems = (Array.isArray(props.transaksiList) ? props.transaksiList : [])
+        .filter((t) => t && t.source_type === "manual")
+        .map((trx) => {
+            const st = trx.status || "Tertunda";
+            const statusGroup =
+                st === "Tertunda"
+                    ? "menunggu"
+                    : st === "Berhasil"
+                      ? "disetujui"
+                      : "ditolak";
+            const volStr = trx.volume ? `${trx.volume} ${trx.satuan && trx.satuan !== "-" ? trx.satuan : ""}`.trim() : "";
+            const vendorStr = trx.vendor && trx.vendor !== "-" ? trx.vendor : "";
+            return {
+                approval_type: "trx",
+                unique_key: `TRX-${trx.id}`,
+                id: trx.id,
+                tanggal: trx.tanggal || trx.tanggal_pesanan || "",
+                ref_kode: trx.nomor_transaksi || "-",
+                ref_sub: trx.arus === "Masuk" ? "Arus Masuk" : "Arus Keluar",
+                judul: trx.nama_transaksi || "-",
+                subjudul: [vendorStr, volStr].filter(Boolean).join(" • ") || (trx.keterangan && trx.keterangan !== "-" ? trx.keterangan : "-"),
+                kategori_pengajuan: trx.kategori || "Operasional",
+                nominal_pengajuan: Number(trx.nominal || 0),
+                item_info: trx.arus === "Masuk" ? "Dana Masuk" : "Pengeluaran",
+                waktu_pengajuan: trx.created_at || trx.tanggal,
+                waktu_verifikasi: null,
+                status_group: statusGroup,
+                status_label:
+                    st === "Tertunda"
+                        ? "Menunggu Persetujuan"
+                        : st === "Berhasil"
+                          ? "Disetujui"
+                          : "Dibatalkan / Ditolak",
+                status_trx: st,
+                raw: trx,
+            };
+        });
+
+    return [...trxItems, ...poItems].sort((a, b) => {
+        const da = String(a.tanggal || a.waktu_pengajuan || "");
+        const db = String(b.tanggal || b.waktu_pengajuan || "");
+        return db.localeCompare(da);
+    });
+});
+
+const availableKategoriOptions = computed(() => {
+    const set = new Set(["Pengajuan PO Bahan Baku"]);
+    activeList.value.forEach((it) => {
+        if (it.kategori_pengajuan) set.add(it.kategori_pengajuan);
+    });
+    return Array.from(set);
 });
 
 const filteredList = computed(() => {
-    return activeList.value.filter((po) => {
-        // Status filter
-        if (statusFilter.value !== "semua") {
-            if (statusFilter.value === "Menunggu Verifikasi") {
-                if (po.status_po !== "Menunggu Verifikasi" && po.status_po !== "Diajukan ke Keuangan") {
-                    return false;
-                }
-            } else if (po.status_po !== statusFilter.value) {
-                return false;
-            }
+    return activeList.value.filter((item) => {
+        if (kategoriFilter.value !== "semua" && item.kategori_pengajuan !== kategoriFilter.value) {
+            return false;
         }
 
-        // Filter Rentang Tanggal / Periode
+        if (statusFilter.value !== "semua") {
+            if (statusFilter.value === "menunggu" && item.status_group !== "menunggu") return false;
+            if (statusFilter.value === "draft" && item.status_group !== "draft") return false;
+            if (statusFilter.value === "terverifikasi" && item.status_group !== "terverifikasi") return false;
+            if (statusFilter.value === "disetujui" && item.status_group !== "disetujui") return false;
+            if (statusFilter.value === "ditolak" && item.status_group !== "ditolak") return false;
+        }
+
         if (!isFilterAllTime.value) {
-            const tgl = String(po.tanggal || po.tanggal_po || po.tanggal_distribusi || "").substring(0, 10);
+            const tgl = String(item.tanggal || item.tanggal_po || item.tanggal_distribusi || "").substring(0, 10);
             if (tgl) {
                 if (filterStartDate.value && tgl < filterStartDate.value) return false;
                 if (filterEndDate.value && tgl > filterEndDate.value) return false;
             }
         }
 
-        // Search query
         if (searchQuery.value.trim()) {
             const q = searchQuery.value.toLowerCase().trim();
-            const woId = (po.wo_id || "").toLowerCase();
-            const poId = (po.id || "").toLowerCase();
-            const menu = (po.menu || "").toLowerCase();
-            const tgl = (po.tanggal || "").toLowerCase();
-            const vendor = (po.vendor || "").toLowerCase();
             return (
-                woId.includes(q) ||
-                poId.includes(q) ||
-                menu.includes(q) ||
-                tgl.includes(q) ||
-                vendor.includes(q)
+                String(item.ref_kode || "").toLowerCase().includes(q) ||
+                String(item.ref_sub || "").toLowerCase().includes(q) ||
+                String(item.judul || "").toLowerCase().includes(q) ||
+                String(item.subjudul || "").toLowerCase().includes(q) ||
+                String(item.kategori_pengajuan || "").toLowerCase().includes(q) ||
+                String(item.tanggal || "").toLowerCase().includes(q)
             );
         }
 
@@ -358,34 +475,20 @@ const filteredList = computed(() => {
 
 // Summary Metrics (sinkron dengan filteredList)
 const totalPengajuanCount = computed(() => filteredList.value.length);
-const totalSasaranPm = computed(() =>
-    filteredList.value.reduce(
-        (acc, po) => acc + (Number(po.total_porsi || po.total_pm) || 0),
-        0,
-    ),
-);
-const totalNominalMaster = computed(() =>
-    filteredList.value.reduce(
-        (acc, po) =>
-            acc + (Number(po.total_nominal_master || po.total_nominal) || 0),
-        0,
-    ),
+const totalNominalPengajuan = computed(() =>
+    filteredList.value.reduce((acc, it) => acc + (Number(it.nominal_pengajuan) || 0), 0),
 );
 const countMenunggu = computed(
-    () =>
-        filteredList.value.filter(
-            (po) =>
-                po.status_po === "Menunggu Verifikasi" ||
-                po.status_po === "Diajukan ke Keuangan",
-        ).length,
+    () => filteredList.value.filter((it) => it.status_group === "menunggu").length,
+);
+const countDisetujui = computed(
+    () => filteredList.value.filter((it) => it.status_group === "disetujui" || it.status_group === "terverifikasi").length,
 );
 const countDraft = computed(
-    () =>
-        filteredList.value.filter((po) => po.status_po === "Draft Verifikasi")
-            .length,
+    () => filteredList.value.filter((it) => it.status_group === "draft").length,
 );
 const countDitolak = computed(
-    () => filteredList.value.filter((po) => po.status_po === "Ditolak").length,
+    () => filteredList.value.filter((it) => it.status_group === "ditolak").length,
 );
 
 function openVerificationModal(po, readOnly = false) {
@@ -825,36 +928,36 @@ function rejectPo() {
                         <h3
                             class="text-lg sm:text-xl font-extrabold text-blue-900 mt-0.5"
                         >
-                            {{ totalPengajuanCount }} PO
+                            {{ totalPengajuanCount }} Pengajuan
                         </h3>
                     </div>
                 </CardContent>
             </Card>
 
-            <!-- Card 2: Total Sasaran PM -->
+            <!-- Card 2: Menunggu Persetujuan -->
             <Card className="bg-white border-slate-200/80 shadow-xs">
                 <CardContent className="p-4 flex items-center gap-3">
                     <div
-                        class="h-11 w-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100"
+                        class="h-11 w-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100"
                     >
-                        <Users class="h-5 w-5" />
+                        <Clock class="h-5 w-5" />
                     </div>
                     <div class="min-w-0">
                         <p
                             class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider"
                         >
-                            Total Sasaran PM
+                            Menunggu Persetujuan
                         </p>
                         <h3
-                            class="text-lg sm:text-xl font-extrabold text-emerald-900 mt-0.5"
+                            class="text-lg sm:text-xl font-extrabold text-indigo-900 mt-0.5"
                         >
-                            {{ totalSasaranPm.toLocaleString("id-ID") }} Porsi
+                            {{ countMenunggu }} Pengajuan
                         </h3>
                     </div>
                 </CardContent>
             </Card>
 
-            <!-- Card 3: Est. Total Belanja Master -->
+            <!-- Card 3: Total Nominal Pengajuan -->
             <Card className="bg-white border-slate-200/80 shadow-xs">
                 <CardContent className="p-4 flex items-center gap-3">
                     <div
@@ -866,22 +969,22 @@ function rejectPo() {
                         <p
                             class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider"
                         >
-                            Est. Belanja Master
+                            Total Nominal Pengajuan
                         </p>
                         <h3
                             class="text-lg sm:text-xl font-bold text-amber-900 mt-0.5"
                         >
-                            {{ formatRupiah(totalNominalMaster) }}
+                            {{ formatRupiah(totalNominalPengajuan) }}
                         </h3>
                     </div>
                 </CardContent>
             </Card>
 
-            <!-- Card 4: Status Verifikasi / Menunggu Verifikasi -->
+            <!-- Card 4: Disetujui / Ditolak -->
             <Card className="bg-white border-slate-200/80 shadow-xs">
                 <CardContent className="p-4 flex items-center gap-3">
                     <div
-                        class="h-11 w-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100"
+                        class="h-11 w-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100"
                     >
                         <ShieldCheck class="h-5 w-5" />
                     </div>
@@ -889,12 +992,12 @@ function rejectPo() {
                         <p
                             class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider"
                         >
-                            Menunggu Telaah
+                            Disetujui / Ditolak
                         </p>
                         <h3
-                            class="text-lg sm:text-xl font-bold text-indigo-900 mt-0.5 flex items-center gap-1.5 flex-wrap"
+                            class="text-lg sm:text-xl font-bold text-emerald-900 mt-0.5 flex items-center gap-1.5 flex-wrap"
                         >
-                            <span>{{ countMenunggu }} PO</span>
+                            <span>{{ countDisetujui }} Disetujui</span>
                             <span
                                 v-if="countDraft > 0"
                                 class="text-[10px] text-amber-700 font-bold bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded"
@@ -933,12 +1036,12 @@ function rejectPo() {
                         class="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500"
                         aria-hidden="true"
                     />
-                    <label class="sr-only" for="verifikasi-po-search">Cari pengajuan PO</label>
+                    <label class="sr-only" for="verifikasi-po-search">Cari pengajuan transaksi</label>
                     <input
                         id="verifikasi-po-search"
                         v-model="searchQuery"
                         type="text"
-                        placeholder="Cari menu, nomor PO, kode WO, atau tanggal..."
+                        placeholder="Cari transaksi, nomor referensi, menu, kategori, atau supplier..."
                         class="w-full h-10 pl-9 pr-8 text-xs rounded-xl border border-slate-200 bg-slate-50 hover:bg-white transition-colors text-slate-800 placeholder-slate-500 font-medium"
                     />
                     <button
@@ -953,23 +1056,36 @@ function rejectPo() {
                 </div>
 
                 <div class="w-full sm:w-auto">
-                    <label class="sr-only" for="verifikasi-po-status">Filter status verifikasi</label>
+                    <label class="sr-only" for="persetujuan-kategori-filter">Filter kategori pengajuan</label>
+                    <select
+                        id="persetujuan-kategori-filter"
+                        v-model="kategoriFilter"
+                        class="w-full sm:w-auto h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-slate-700 transition-colors cursor-pointer"
+                    >
+                        <option value="semua">Semua Kategori Pengajuan</option>
+                        <option
+                            v-for="kat in availableKategoriOptions"
+                            :key="kat"
+                            :value="kat"
+                        >
+                            {{ kat }}
+                        </option>
+                    </select>
+                </div>
+
+                <div class="w-full sm:w-auto">
+                    <label class="sr-only" for="verifikasi-po-status">Filter status persetujuan</label>
                     <select
                         id="verifikasi-po-status"
                         v-model="statusFilter"
                         class="w-full sm:w-auto h-10 px-3.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-slate-700 transition-colors cursor-pointer"
                     >
                         <option value="semua">Semua Status Persetujuan</option>
-                        <option value="Menunggu Verifikasi">
-                            Menunggu Verifikasi
-                        </option>
-                        <option value="Draft Verifikasi">
-                            Draft Verifikasi
-                        </option>
-                        <option value="Terverifikasi">
-                            Terverifikasi (Pilih Supplier)
-                        </option>
-                        <option value="Ditolak">Ditolak</option>
+                        <option value="menunggu">Menunggu Persetujuan</option>
+                        <option value="draft">Draft Verifikasi</option>
+                        <option value="terverifikasi">Terverifikasi (Pilih Supplier)</option>
+                        <option value="disetujui">Disetujui</option>
+                        <option value="ditolak">Ditolak / Dibatalkan</option>
                     </select>
                 </div>
             </div>
@@ -1018,24 +1134,24 @@ function rejectPo() {
                             class="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-700 uppercase tracking-wider select-none"
                         >
                             <th class="py-3.5 px-4 w-12 text-center">No</th>
-                            <th class="py-3.5 px-4 min-w-[170px]">
-                                Kode WO & Tanggal
+                            <th class="py-3.5 px-4 min-w-[180px]">
+                                Tanggal & Referensi
                             </th>
-                            <th class="py-3.5 px-5 min-w-[260px]">Nama Menu</th>
-                            <th class="py-3.5 px-4 text-center min-w-[130px]">
-                                Total PM
+                            <th class="py-3.5 px-5 min-w-[260px]">Uraian / Nama Pengajuan</th>
+                            <th class="py-3.5 px-4 text-center min-w-[150px]">
+                                Kategori
                             </th>
                             <th class="py-3.5 px-4 text-right min-w-[140px]">
-                                Est. Belanja Bahan
+                                Nominal Pengajuan
                             </th>
                             <th class="py-3.5 px-4 min-w-[170px]">
                                 Waktu Pengajuan
                             </th>
-                            <th class="py-3.5 px-4 text-center min-w-[120px]">
-                                Status Verifikasi
+                            <th class="py-3.5 px-4 text-center min-w-[140px]">
+                                Status Persetujuan
                             </th>
                             <th
-                                class="py-3.5 px-4 text-center w-36 sticky right-0 z-20 bg-slate-50 border-l border-slate-200/90 shadow-[-4px_0_8px_-3px_rgba(0,0,0,0.06)]"
+                                class="py-3.5 px-4 text-center w-40 sticky right-0 z-20 bg-slate-50 border-l border-slate-200/90 shadow-[-4px_0_8px_-3px_rgba(0,0,0,0.06)]"
                             >
                                 Aksi
                             </th>
@@ -1043,8 +1159,8 @@ function rejectPo() {
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-slate-800">
                         <tr
-                            v-for="(po, index) in filteredList"
-                            :key="po.id"
+                            v-for="(item, index) in filteredList"
+                            :key="item.unique_key"
                             class="group hover:bg-slate-50/70 transition-colors"
                         >
                             <!-- 1. No Urut -->
@@ -1054,139 +1170,97 @@ function rejectPo() {
                                 {{ index + 1 }}
                             </td>
 
-                            <!-- 2. Kode WO & Tanggal Distribusi -->
+                            <!-- 2. Tanggal & Referensi -->
                             <td class="py-4 px-4">
                                 <div class="space-y-1">
-                                    <div>
-                                        <p
-                                            class="text-xs font-semibold text-slate-700 flex items-center gap-1"
-                                        >
-                                            <Calendar
-                                                class="h-3 w-3 text-slate-400 shrink-0"
-                                            />
-                                            <span>{{
-                                                formatTanggalIndo(po.tanggal)
-                                            }}</span>
-                                        </p>
-                                        <span
-                                            class="font-bold text-xs text-primary bg-primary/10 px-2 py-0.5 rounded inline-block mt-1"
-                                        >
-                                            {{ po.wo_id }}
-                                            <div
-                                                class="text-[10.5px] text-slate-500 font-medium"
-                                            >
-                                                No. PO:
-                                                <span
-                                                    class="font-bold text-slate-700"
-                                                    >{{ po.id }}</span
-                                                >
-                                            </div>
-                                        </span>
+                                    <p
+                                        class="text-xs font-semibold text-slate-700 flex items-center gap-1"
+                                    >
+                                        <Calendar
+                                            class="h-3 w-3 text-slate-400 shrink-0"
+                                        />
+                                        <span>{{ formatTanggalIndo(item.tanggal) }}</span>
+                                    </p>
+                                    <div class="font-bold text-xs text-primary bg-primary/10 px-2 py-0.5 rounded inline-block">
+                                        {{ item.ref_kode }}
+                                    </div>
+                                    <div v-if="item.ref_sub" class="text-[10.5px] text-slate-500 font-medium">
+                                        {{ item.ref_sub }}
                                     </div>
                                 </div>
                             </td>
 
-                            <!-- 3. Nama Menu & Kandungan Nutrisi -->
+                            <!-- 3. Uraian / Nama Pengajuan -->
                             <td class="py-4 px-5 max-w-sm">
                                 <div class="space-y-1">
-                                    <p
-                                        class="font-bold text-slate-900 leading-snug text-xs sm:text-sm"
-                                    >
-                                        {{ po.menu }}
+                                    <p class="font-bold text-slate-900 leading-snug text-xs sm:text-sm">
+                                        {{ item.judul }}
+                                    </p>
+                                    <p class="text-[11px] text-slate-500 font-medium">
+                                        {{ item.subjudul }}
                                     </p>
                                 </div>
                             </td>
 
-                            <!-- 4. Sasaran Porsi -->
+                            <!-- 4. Kategori -->
                             <td class="py-4 px-4 text-center">
                                 <span
-                                    class="font-black text-slate-900 block text-xs"
+                                    :class="[
+                                        'px-2.5 py-1 text-[11px] font-bold rounded-lg inline-block whitespace-nowrap',
+                                        item.approval_type === 'po'
+                                            ? 'bg-indigo-50 text-indigo-700'
+                                            : 'bg-emerald-50 text-emerald-700'
+                                    ]"
                                 >
-                                    {{
-                                        Number(
-                                            po.total_porsi || 0,
-                                        ).toLocaleString("id-ID")
-                                    }}
-                                    PM
-                                </span>
-                                <span
-                                    class="text-[10px] text-slate-500 block mt-0.5"
-                                >
-                                    {{ po.porsi_pk || 0 }} PK /
-                                    {{ po.porsi_pb || 0 }} PB
+                                    {{ item.kategori_pengajuan }}
                                 </span>
                             </td>
 
-                            <!-- 5. Estimasi Belanja Bahan -->
+                            <!-- 5. Nominal Pengajuan -->
                             <td class="py-4 px-4 text-right whitespace-nowrap">
-                                <div
-                                    class="font-black text-slate-900 text-xs sm:text-[13px]"
-                                >
-                                    {{
-                                        formatRupiah(
-                                            po.total_nominal_master ||
-                                                po.total_nominal,
-                                        )
-                                    }}
+                                <div class="font-black text-slate-900 text-xs sm:text-[13px]">
+                                    {{ formatRupiah(item.nominal_pengajuan) }}
                                 </div>
-                                <div
-                                    class="text-[10.5px] font-bold text-slate-500 mt-0.5"
-                                >
-                                    {{
-                                        po.items_count || po.items?.length || 0
-                                    }}
-                                    Item Bahan
+                                <div class="text-[10.5px] font-bold text-slate-500 mt-0.5">
+                                    {{ item.item_info }}
                                 </div>
                             </td>
 
                             <!-- 6. Waktu Pengajuan -->
-                            <td
-                                class="py-4 px-4 whitespace-nowrap text-[10.5px]"
-                            >
+                            <td class="py-4 px-4 whitespace-nowrap text-[10.5px]">
                                 <div class="text-slate-600">
-                                    <span class="text-slate-400"
-                                        >Diajukan:</span
-                                    >
-                                    {{ formatDateTimeIndo(po.created_at) }}
+                                    <span class="text-slate-400">Diajukan:</span>
+                                    {{ formatDateTimeIndo(item.waktu_pengajuan) }}
                                 </div>
                                 <div
-                                    v-if="
-                                        po.diverifikasi_pada &&
-                                        po.status_po === 'Ditolak'
-                                    "
+                                    v-if="item.waktu_verifikasi && item.status_group === 'ditolak'"
                                     class="text-rose-600 font-semibold mt-0.5"
                                 >
-                                    Ditolak:
-                                    {{
-                                        formatDateTimeIndo(po.diverifikasi_pada)
-                                    }}
+                                    Ditolak: {{ formatDateTimeIndo(item.waktu_verifikasi) }}
                                 </div>
                                 <div
-                                    v-else-if="po.diverifikasi_pada"
+                                    v-else-if="item.waktu_verifikasi"
                                     class="text-emerald-700 font-semibold mt-0.5"
                                 >
-                                    Diverifikasi:
-                                    {{
-                                        formatDateTimeIndo(po.diverifikasi_pada)
-                                    }}
+                                    Diverifikasi: {{ formatDateTimeIndo(item.waktu_verifikasi) }}
                                 </div>
                             </td>
 
-                            <!-- 7. Status Verifikasi -->
+                            <!-- 7. Status Persetujuan -->
                             <td class="py-4 px-4 text-center">
                                 <span
                                     :class="[
-                                        'px-2.5 py-1 text-xs font-semibold rounded-md border inline-block whitespace-nowrap',
-                                        po.status_po === 'Draft Verifikasi'
-                                            ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                            : po.status_po === 'Terverifikasi' || po.status_po === 'Disetujui'
-                                              ? 'bg-amber-50 text-amber-900 border-amber-400 ring-1 ring-amber-300'
-                                              : po.status_po === 'Ditolak'
-                                                ? 'bg-rose-50 text-rose-800 border-rose-300'
-                                                : 'bg-blue-50 text-blue-800 border-blue-300',
+                                        'px-2.5 py-1 text-xs font-semibold rounded-md inline-block whitespace-nowrap',
+                                        item.status_group === 'menunggu' || item.status_group === 'draft'
+                                            ? 'bg-amber-50 text-amber-800'
+                                            : item.status_group === 'terverifikasi'
+                                              ? 'bg-amber-100 text-amber-900'
+                                              : item.status_group === 'ditolak'
+                                                ? 'bg-rose-50 text-rose-800'
+                                                : 'bg-emerald-50 text-emerald-800',
                                     ]"
                                 >
-                                    {{ po.status_po === 'Terverifikasi' || po.status_po === 'Disetujui' ? 'Terverifikasi (Pilih Supplier)' : po.status_po }}
+                                    {{ item.status_label }}
                                 </span>
                             </td>
 
@@ -1194,15 +1268,16 @@ function rejectPo() {
                                 class="py-4 px-4 text-center whitespace-nowrap sticky right-0 z-10 bg-white group-hover:bg-slate-50 border-l border-slate-200 shadow-[-4px_0_8px_-3px_rgba(0,0,0,0.06)]"
                             >
                                 <div
+                                    v-if="item.approval_type === 'po'"
                                     class="flex items-center justify-center gap-1.5"
                                 >
                                     <button
                                         v-if="
-                                            po.status_po === 'Terverifikasi' ||
-                                            po.status_po === 'Disetujui'
+                                            item.raw.status_po === 'Terverifikasi' ||
+                                            item.raw.status_po === 'Disetujui'
                                         "
                                         type="button"
-                                        @click="openSupplierModal(po)"
+                                        @click="openSupplierModal(item.raw)"
                                         class="h-9 px-3 rounded-lg bg-amber-700 hover:bg-amber-800 text-white flex items-center justify-center gap-1.5 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                                         title="Tentukan Supplier Rekanan & Terbitkan ke Transaksi"
                                     >
@@ -1212,18 +1287,14 @@ function rejectPo() {
 
                                     <button
                                         v-if="
-                                            po.status_po ===
-                                                'Menunggu Verifikasi' ||
-                                            po.status_po ===
-                                                'Diajukan ke Keuangan' ||
-                                            po.status_po === 'Draft Verifikasi'
+                                            item.raw.status_po === 'Menunggu Verifikasi' ||
+                                            item.raw.status_po === 'Diajukan ke Keuangan' ||
+                                            item.raw.status_po === 'Draft Verifikasi'
                                         "
                                         type="button"
                                         aria-label="Verifikasi dan telaah belanja PO"
-                                        @click="
-                                            openVerificationModal(po, false)
-                                        "
-                                        class="h-9 w-9 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        @click="openVerificationModal(item.raw, false)"
+                                        class="h-9 w-9 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                         title="Verifikasi & Telaah Belanja PO"
                                     >
                                         <ShieldCheck class="h-4 w-4" aria-hidden="true" />
@@ -1232,9 +1303,59 @@ function rejectPo() {
                                     <button
                                         type="button"
                                         aria-label="Lihat detail dan catatan riwayat"
-                                        @click="openVerificationModal(po, true)"
-                                        class="h-9 w-9 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        @click="openVerificationModal(item.raw, true)"
+                                        class="h-9 w-9 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
                                         title="Lihat Detail & Catatan Riwayat"
+                                    >
+                                        <Eye class="h-4 w-4" aria-hidden="true" />
+                                    </button>
+                                </div>
+
+                                <div
+                                    v-else
+                                    class="flex items-center justify-center gap-1.5"
+                                >
+                                    <button
+                                        v-if="item.status_group === 'menunggu'"
+                                        type="button"
+                                        :disabled="isUpdatingTrxApproval"
+                                        @click="handleApproveRejectTrx(item, 'Berhasil')"
+                                        class="h-9 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-1 text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                                        title="Setujui Transaksi"
+                                    >
+                                        <Check class="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Setujui</span>
+                                    </button>
+
+                                    <button
+                                        v-if="item.status_group === 'menunggu'"
+                                        type="button"
+                                        :disabled="isUpdatingTrxApproval"
+                                        @click="handleApproveRejectTrx(item, 'Dibatalkan')"
+                                        class="h-9 w-9 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                                        title="Tolak / Batalkan Transaksi"
+                                    >
+                                        <XCircle class="h-4 w-4" aria-hidden="true" />
+                                    </button>
+
+                                    <button
+                                        v-if="item.status_group === 'ditolak'"
+                                        type="button"
+                                        :disabled="isUpdatingTrxApproval"
+                                        @click="handleApproveRejectTrx(item, 'Tertunda')"
+                                        class="h-9 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 flex items-center justify-center gap-1 text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                                        title="Aktifkan kembali ke Menunggu Persetujuan"
+                                    >
+                                        <Clock class="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Tinjau Ulang</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        aria-label="Lihat detail pengajuan transaksi"
+                                        @click="openTrxDetailModal(item)"
+                                        class="h-9 w-9 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                                        title="Lihat Detail Transaksi"
                                     >
                                         <Eye class="h-4 w-4" aria-hidden="true" />
                                     </button>
@@ -1258,14 +1379,14 @@ function rejectPo() {
                                     >
                                         {{
                                             activeList.length === 0
-                                                ? "Tidak ada pengajuan PO yang perlu diverifikasi."
-                                                : "Tidak ditemukan pengajuan PO yang sesuai dengan kriteria pencarian / filter."
+                                                ? "Tidak ada pengajuan transaksi yang perlu disetujui."
+                                                : "Tidak ditemukan pengajuan transaksi yang sesuai dengan kriteria pencarian / filter."
                                         }}
                                     </p>
                                     <p class="text-xs text-slate-600 max-w-sm">
                                         {{
                                             activeList.length === 0
-                                                ? "Ketika Tim Gizi mengajukan rancangan menu pada modul Gizi, pengajuan belanja bahan baku akan muncul di halaman ini."
+                                                ? "Pengajuan transaksi dari Pencatatan Transaksi, Pembayaran Gaji, Insentif PIC PM, maupun pengajuan belanja Tim Gizi akan muncul di halaman ini."
                                                 : "Coba ubah kata kunci pencarian atau ganti status filter yang dipilih."
                                         }}
                                     </p>
@@ -2610,6 +2731,87 @@ function rejectPo() {
                             <ArrowRight class="h-3.5 w-3.5" />
                         </button>
                     </div>
+                </div>
+            </div>
+        </Modal>
+
+        <!-- MODAL DETAIL & PERSETUJUAN TRANSAKSI KEUANGAN -->
+        <Modal :show="showTrxDetailModal" @close="showTrxDetailModal = false" maxWidth="lg">
+            <div v-if="selectedTrxDetail" class="p-5 sm:p-6 space-y-4 bg-white rounded-2xl">
+                <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                    <div>
+                        <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold uppercase">
+                            {{ selectedTrxDetail.kategori || 'Transaksi' }}
+                        </span>
+                        <h3 class="text-base font-black text-slate-900 mt-1">
+                            {{ selectedTrxDetail.nama_transaksi }}
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            No. Transaksi: <span class="font-mono font-bold text-slate-700">{{ selectedTrxDetail.nomor_transaksi }}</span>
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showTrxDetailModal = false"
+                        class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                    >
+                        <X class="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                    <div>
+                        <p class="text-[10.5px] font-semibold text-slate-500">Tanggal</p>
+                        <p class="font-bold text-slate-800 mt-0.5">{{ formatTanggalIndo(selectedTrxDetail.tanggal) }}</p>
+                    </div>
+                    <div>
+                        <p class="text-[10.5px] font-semibold text-slate-500">Status</p>
+                        <p class="font-bold text-slate-800 mt-0.5">{{ selectedTrxDetail.status === 'Tertunda' ? 'Menunggu Persetujuan' : selectedTrxDetail.status }}</p>
+                    </div>
+                    <div>
+                        <p class="text-[10.5px] font-semibold text-slate-500">Supplier / Penerima</p>
+                        <p class="font-bold text-slate-800 mt-0.5">{{ selectedTrxDetail.vendor && selectedTrxDetail.vendor !== '-' ? selectedTrxDetail.vendor : '-' }}</p>
+                    </div>
+                    <div>
+                        <p class="text-[10.5px] font-semibold text-slate-500">Volume / Satuan</p>
+                        <p class="font-bold text-slate-800 mt-0.5">{{ selectedTrxDetail.volume || 1 }} {{ selectedTrxDetail.satuan && selectedTrxDetail.satuan !== '-' ? selectedTrxDetail.satuan : '' }}</p>
+                    </div>
+                    <div class="col-span-2 pt-2 border-t border-slate-200/70">
+                        <p class="text-[10.5px] font-semibold text-slate-500">Nominal</p>
+                        <p class="text-base font-black text-slate-900 mt-0.5">{{ formatRupiah(selectedTrxDetail.nominal) }}</p>
+                    </div>
+                    <div v-if="selectedTrxDetail.keterangan && selectedTrxDetail.keterangan !== '-'" class="col-span-2">
+                        <p class="text-[10.5px] font-semibold text-slate-500">Keterangan</p>
+                        <p class="font-medium text-slate-700 mt-0.5">{{ selectedTrxDetail.keterangan }}</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                        type="button"
+                        @click="showTrxDetailModal = false"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                        Tutup
+                    </button>
+                    <button
+                        v-if="selectedTrxDetail.status === 'Tertunda'"
+                        type="button"
+                        :disabled="isUpdatingTrxApproval"
+                        @click="handleApproveRejectTrx(selectedTrxDetail, 'Dibatalkan')"
+                        class="w-full sm:w-auto px-4 py-2 text-xs font-bold rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer disabled:opacity-50"
+                    >
+                        Tolak / Batalkan
+                    </button>
+                    <button
+                        v-if="selectedTrxDetail.status === 'Tertunda'"
+                        type="button"
+                        :disabled="isUpdatingTrxApproval"
+                        @click="handleApproveRejectTrx(selectedTrxDetail, 'Berhasil')"
+                        class="w-full sm:w-auto px-5 py-2 text-xs font-black rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer disabled:opacity-50"
+                    >
+                        Setujui Transaksi
+                    </button>
                 </div>
             </div>
         </Modal>

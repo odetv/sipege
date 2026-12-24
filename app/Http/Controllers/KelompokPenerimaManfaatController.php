@@ -1653,6 +1653,7 @@ class KelompokPenerimaManfaatController extends Controller
             $hariDistribusi = 0;
             $totalInsentif = 0;
             $totalPmAkumulasi = 0;
+            $rincianHarian = [];
             $lastWoKpm = null;
 
             $curDate = $startDate->copy();
@@ -1725,6 +1726,11 @@ class KelompokPenerimaManfaatController extends Controller
                         }
                     }
                     $totalInsentif += $tarifHariIni;
+                    $rincianHarian[] = [
+                        'tanggal' => $dateStr,
+                        'jumlah' => $pmHariIni,
+                        'tarif' => $tarifHariIni,
+                    ];
                 }
 
                 $curDate->addDay();
@@ -1806,6 +1812,9 @@ class KelompokPenerimaManfaatController extends Controller
                 'telepon_pic' => $kpm->telepon_pic,
                 'email_pic' => $kpm->email_pic ?: '',
                 'total_penerima' => $totalPm,
+                'total_pm_akumulasi' => $totalPmAkumulasi,
+                'satuan_pm_label' => $isPosyandu ? 'PM' : $komponenLabel,
+                'rincian_harian' => $rincianHarian,
                 'skema_tier' => $skemaTier,
                 'deskripsi_tarif' => $deskripsiTarif,
                 'tarif_harian' => $tarifHarian,
@@ -2101,18 +2110,64 @@ class KelompokPenerimaManfaatController extends Controller
 
         // Cek status transaksi pengajuan pembayaran insentif untuk rentang tanggal aktif
         $refTag = "[REF:INSENTIF-KPM:{$startDate->format('Y-m-d')}_{$endDate->format('Y-m-d')}]";
-        $existingTrx = TransaksiKeuangan::where('unit_sppg_id', $unitSppg?->id)
-            ->whereIn('kategori', ['Operasional', 'Insentif Fasilitas'])
+        $activeTrxs = TransaksiKeuangan::where('unit_sppg_id', $unitSppg?->id)
+            ->whereIn('kategori', ['Operasional', 'Insentif Fasilitas', 'Insentif PIC PM'])
             ->where('arus', 'Keluar')
             ->where('keterangan', 'like', "%{$refTag}%")
-            ->latest('id')
-            ->first();
+            ->whereNotIn('status', ['Dibatalkan', 'Ditolak'])
+            ->orderByDesc('id')
+            ->get();
 
-        $transaksiPengajuan = $existingTrx ? [
-            'id' => $existingTrx->id,
-            'nomor_transaksi' => $existingTrx->nomor_transaksi,
-            'status' => $existingTrx->status,
-            'nominal' => (float) $existingTrx->nominal,
+        $submittedRecipientKeys = [];
+        foreach ($activeTrxs as $t) {
+            $pList = is_array($t->snapshot_supplier) ? ($t->snapshot_supplier['penerima_list'] ?? []) : [];
+            foreach ($pList as $p) {
+                if (!empty($p['kpm_id'])) {
+                    $submittedRecipientKeys[] = 'id:' . $p['kpm_id'];
+                }
+                if (!empty($p['jabatan']) && $p['jabatan'] !== '-') {
+                    $submittedRecipientKeys[] = 'jab:' . strtolower(trim($p['jabatan']));
+                }
+            }
+        }
+        $submittedRecipientKeys = array_values(array_unique($submittedRecipientKeys));
+
+        // Kumpulkan semua titik yang berhak diajukan (hari_distribusi > 0 && amount > 0)
+        $eligibleTitik = [];
+        foreach ($insentifList as $item) {
+            if (!empty($item['rincian_posyandu'])) {
+                foreach ($item['rincian_posyandu'] as $sub) {
+                    if ((int)($sub['hari_distribusi'] ?? 0) > 0 && (float)($sub['amount'] ?? 0) > 0) {
+                        $eligibleTitik[] = [
+                            'id' => $sub['id'] ?? null,
+                            'jab' => 'PIC ' . ($sub['nama_kelompok'] ?? $sub['nama_posyandu'] ?? $item['nama_kelompok'] ?? 'Posyandu'),
+                        ];
+                    }
+                }
+            } else {
+                if ((int)($item['hari_distribusi'] ?? 0) > 0 && (float)($item['amount'] ?? 0) > 0) {
+                    $eligibleTitik[] = [
+                        'id' => $item['id'] ?? null,
+                        'jab' => 'PIC ' . ($item['nama_kelompok'] ?? $item['kategori'] ?? 'KPM'),
+                    ];
+                }
+            }
+        }
+
+        $allSubmitted = $activeTrxs->isNotEmpty() && (
+            empty($submittedRecipientKeys) ||
+            (count($eligibleTitik) > 0 && collect($eligibleTitik)->every(function ($et) use ($submittedRecipientKeys) {
+                return ($et['id'] && in_array('id:' . $et['id'], $submittedRecipientKeys, true))
+                    || in_array('jab:' . strtolower(trim($et['jab'])), $submittedRecipientKeys, true);
+            }))
+        );
+
+        $latestTrx = $activeTrxs->first();
+        $transaksiPengajuan = ($allSubmitted && $latestTrx) ? [
+            'id' => $latestTrx->id,
+            'nomor_transaksi' => $latestTrx->nomor_transaksi,
+            'status' => $latestTrx->status,
+            'nominal' => (float) $latestTrx->nominal,
         ] : null;
 
         return Inertia::render('PenerimaManfaat/PembayaranInsentif', [
@@ -2132,6 +2187,7 @@ class KelompokPenerimaManfaatController extends Controller
             'initialPeriodeId' => $periodeId ?? 'all',
             'transaksiPengajuan' => $transaksiPengajuan,
             'statusPengajuan' => $transaksiPengajuan['status'] ?? null,
+            'submittedRecipientKeys' => $submittedRecipientKeys,
             'filters' => [
                 'mode' => $mode,
                 'tanggal_mulai' => $startDate->format('Y-m-d'),
@@ -2501,6 +2557,8 @@ class KelompokPenerimaManfaatController extends Controller
             'total_titik' => ['nullable', 'integer'],
             'total_pm' => ['nullable', 'integer'],
             'metode_bayar' => ['nullable', 'string', 'max:50'],
+            'penerima_nama' => ['nullable', 'string', 'max:255'],
+            'penerima_details' => ['nullable', 'array'],
         ]);
 
         $user = $request->user();
@@ -2508,61 +2566,94 @@ class KelompokPenerimaManfaatController extends Controller
         if (!$unitSppg) {
             abort(403, 'Unit SPPG aktif Anda tidak ditemukan.');
         }
+        $tglTransaksi = $validated['tanggal_transaksi'];
         $tglMulai = $validated['tanggal_mulai'] ?: $tglTransaksi;
         $tglSelesai = $validated['tanggal_selesai'] ?: $tglTransaksi;
-        $label = $validated['periode_label'] ?: ($tglMulai === $tglSelesai ? Carbon::parse($tglTransaksi)->translatedFormat('d F Y') : Carbon::parse($tglMulai)->translatedFormat('d M Y') . ' s/d ' . Carbon::parse($tglSelesai)->translatedFormat('d M Y'));
+        $tglRangeStr = $tglMulai === $tglSelesai
+            ? Carbon::parse($tglMulai)->locale('id')->translatedFormat('d F Y')
+            : Carbon::parse($tglMulai)->locale('id')->translatedFormat('d M Y') . ' s/d ' . Carbon::parse($tglSelesai)->locale('id')->translatedFormat('d M Y');
+        $label = $validated['periode_label']
+            ? "{$validated['periode_label']} ({$tglRangeStr})"
+            : $tglRangeStr;
 
         $namaTransaksi = "Pembayaran Insentif Penanggung Jawab KPM - " . $label;
         $refTag = "[REF:INSENTIF-KPM:{$tglMulai}_{$tglSelesai}]";
 
-        // Cek apakah transaksi pengajuan insentif untuk rentang ini sudah pernah dibuat
-        $existing = TransaksiKeuangan::where('unit_sppg_id', $unitSppg?->id)
-            ->whereIn('kategori', ['Operasional', 'Insentif Fasilitas'])
+        // Cek apakah KPM yang dipilih sudah pernah diajukan pada rentang tanggal ini (yang belum dibatalkan)
+        $activeTrxs = TransaksiKeuangan::where('unit_sppg_id', $unitSppg?->id)
+            ->whereIn('kategori', ['Operasional', 'Insentif Fasilitas', 'Insentif PIC PM'])
             ->where('arus', 'Keluar')
             ->where('keterangan', 'like', "%{$refTag}%")
-            ->first();
+            ->whereNotIn('status', ['Dibatalkan', 'Ditolak'])
+            ->orderByDesc('id')
+            ->get();
 
-        $titikCount = $validated['total_titik'] ?? 0;
-        $pmCount = $validated['total_pm'] ?? 0;
-        $keteranganDetail = "Pengajuan otomatis Pembayaran Insentif Penanggung Jawab KPM (Satdik & Posyandu) ({$label}) sejumlah {$titikCount} titik terlayani ({$pmCount} PM). {$refTag}";
-
-        if ($existing) {
-            if ($existing->status === 'Disetujui') {
-                return response()->json([
-                    'status' => 'already_approved',
-                    'message' => "Pengajuan pembayaran insentif untuk periode ini sudah pernah DISETUJUI pada Menu Transaksi ({$existing->nomor_transaksi}) dan tidak dapat diajukan kembali.",
-                    'data' => $existing,
-                ], 422);
+        $alreadySubmittedIds = [];
+        $alreadySubmittedJabs = [];
+        foreach ($activeTrxs as $t) {
+            $pList = is_array($t->snapshot_supplier) ? ($t->snapshot_supplier['penerima_list'] ?? []) : [];
+            foreach ($pList as $p) {
+                if (!empty($p['kpm_id'])) {
+                    $alreadySubmittedIds[(string) $p['kpm_id']] = $t;
+                }
+                if (!empty($p['jabatan']) && $p['jabatan'] !== '-') {
+                    $alreadySubmittedJabs[strtolower(trim($p['jabatan']))] = $t;
+                }
             }
-
-            if ($existing->status === 'Ditunda') {
-                return response()->json([
-                    'status' => 'already_pending',
-                    'message' => "Pengajuan pembayaran insentif untuk periode ini sudah TELAH DIAJUKAN dengan status DITUNDA pada Menu Transaksi ({$existing->nomor_transaksi}). Pengajuan hanya bisa dilakukan 1 kali dan tidak boleh duplikasi.",
-                    'data' => $existing,
-                ], 422);
-            }
-
-            // Jika status sebelumnya Ditolak atau Dibatalkan, perbarui nominal dan datanya kembali ke status Ditunda (diajukan ulang)
-            $existing->update([
-                'tanggal' => $tglTransaksi,
-                'tanggal_pesanan' => $tglTransaksi,
-                'kategori' => 'Operasional',
-                'nama_transaksi' => $namaTransaksi,
-                'nominal' => $validated['nominal'],
-                'volume' => $titikCount > 0 ? $titikCount : 1,
-                'satuan' => 'Titik',
-                'status' => 'Ditunda',
-                'metode_bayar' => $validated['metode_bayar'] ?: 'Tunai',
-                'keterangan' => $keteranganDetail,
-            ]);
-
-            return response()->json([
-                'status' => 'updated',
-                'message' => "Pengajuan ulang pembayaran insentif berhasil dikirim ke Menu Transaksi dengan status DITUNDA (Nomor: {$existing->nomor_transaksi}). Silakan disetujui di Menu Keuangan agar sah terhitung.",
-                'data' => $existing,
-            ]);
         }
+
+        $incomingDetails = is_array($validated['penerima_details'] ?? null) ? $validated['penerima_details'] : [];
+        $filteredDetails = [];
+        if (count($incomingDetails) > 0) {
+            foreach ($incomingDetails as $det) {
+                $kid = isset($det['kpm_id']) ? (string) $det['kpm_id'] : '';
+                $kjab = strtolower(trim((string) ($det['jabatan'] ?? '')));
+                $isDup = ($kid !== '' && isset($alreadySubmittedIds[$kid])) || ($kjab !== '' && isset($alreadySubmittedJabs[$kjab]));
+                if (!$isDup) {
+                    $filteredDetails[] = $det;
+                }
+            }
+            if (count($filteredDetails) === 0) {
+                $refTrx = $activeTrxs->first();
+                return response()->json([
+                    'status' => in_array($refTrx?->status, ['Disetujui', 'Berhasil'], true) ? 'already_approved' : 'already_pending',
+                    'message' => "Seluruh KPM yang dipilih sudah pernah diajukan pada periode ini ({$refTrx?->nomor_transaksi}). Pilih KPM lain yang belum diajukan.",
+                    'data' => $refTrx,
+                ], 422);
+            }
+        } elseif ($activeTrxs->isNotEmpty()) {
+            $refTrx = $activeTrxs->first();
+            return response()->json([
+                'status' => in_array($refTrx->status, ['Disetujui', 'Berhasil'], true) ? 'already_approved' : 'already_pending',
+                'message' => "Pengajuan pembayaran insentif untuk periode ini sudah pernah diajukan ({$refTrx->nomor_transaksi}).",
+                'data' => $refTrx,
+            ], 422);
+        }
+
+        $finalDetails = count($filteredDetails) > 0 ? $filteredDetails : $incomingDetails;
+        $titikCount = count($finalDetails) > 0 ? count($finalDetails) : ($validated['total_titik'] ?? 0);
+        $pmCount = count($filteredDetails) > 0 && count($filteredDetails) < count($incomingDetails)
+            ? array_sum(array_map(fn ($d) => (int) ($d['jumlah_pm'] ?? 0), $filteredDetails))
+            : ($validated['total_pm'] ?? 0);
+        $finalNominal = count($filteredDetails) > 0 && count($filteredDetails) < count($incomingDetails)
+            ? array_sum(array_map(fn ($d) => (float) ($d['nominal'] ?? 0), $filteredDetails))
+            : $validated['nominal'];
+        $firstPic = $finalDetails[0]['nama'] ?? '';
+        $penerimaNama = count($finalDetails) === 1 && $firstPic && $firstPic !== '-'
+            ? $firstPic
+            : ($firstPic && $firstPic !== '-'
+                ? "{$firstPic} dkk. ({$titikCount} Titik KPM)"
+                : (!empty($validated['penerima_nama']) ? $validated['penerima_nama'] : ($titikCount > 0 ? "{$titikCount} PIC Penerima Manfaat" : "PIC Penerima Manfaat")));
+        $snapshotData = [
+            'tipe' => 'insentif_kpm',
+            'periode_label' => $label,
+            'tanggal_mulai' => $tglMulai,
+            'tanggal_selesai' => $tglSelesai,
+            'total_penerima' => $titikCount,
+            'total_pm' => $pmCount,
+            'penerima_list' => $finalDetails,
+        ];
+        $keteranganDetail = "Pengajuan otomatis Pembayaran Insentif Penanggung Jawab KPM {$refTag}";
 
         // Buat transaksi baru
         $tglStr = date('Ymd', strtotime($tglTransaksi));
@@ -2575,15 +2666,17 @@ class KelompokPenerimaManfaatController extends Controller
             'nomor_transaksi' => $nomorTrx,
             'tanggal' => $tglTransaksi,
             'tanggal_pesanan' => $tglTransaksi,
-            'kategori' => 'Operasional',
+            'kategori' => 'Insentif PIC PM',
             'arus' => 'Keluar',
             'nama_transaksi' => $namaTransaksi,
             'volume' => $titikCount > 0 ? $titikCount : 1,
             'satuan' => 'Titik',
-            'nominal' => $validated['nominal'],
-            'status' => 'Ditunda',
+            'nominal' => $finalNominal,
+            'status' => 'Tertunda',
             'perlu_npo' => false,
             'metode_bayar' => $validated['metode_bayar'] ?: 'Tunai',
+            'vendor' => $penerimaNama,
+            'snapshot_supplier' => $snapshotData,
             'keterangan' => $keteranganDetail,
         ]);
 

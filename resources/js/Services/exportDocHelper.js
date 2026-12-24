@@ -5313,9 +5313,9 @@ export async function exportPoExcel(po, options = {}) {
         const yayasanNamaPo = options.unitSppg?.nama_yayasan || po?.unit_sppg?.nama_yayasan || activeKopPo?.nama_instansi_2 || '-';
         const kotaPo = options.unitSppg?.kecamatan || options.unitSppg?.kabupaten || po?.unit_sppg?.kecamatan || po?.unit_sppg?.kabupaten || activeKopPo?.kecamatan || activeKopPo?.kabupaten || '-';
         const pejabatPo = options.pejabatSppg || po?.pejabat_sppg || {};
-        const keuNamaPo = pejabatPo?.pengawas_keuangan || po?.pengawas_keuangan_nama || '( .................................... )';
-        const kepalaNamaPo = pejabatPo?.kepala_sppg || po?.kepala_sppg_nama || '( .................................... )';
-        const picYayasanPo = pejabatPo?.pic_yayasan || po?.pic_yayasan || '( .................................... )';
+        const keuNamaPo = pejabatPo?.pengawas_keuangan || po?.pengawas_keuangan_nama || options.unitSppg?.nama_pengawas_keuangan || '( .................................... )';
+        const kepalaNamaPo = pejabatPo?.kepala_sppg || po?.kepala_sppg_nama || options.unitSppg?.nama_kepala_sppg || '( .................................... )';
+        const picYayasanPo = options.unitSppg?.mitra_nama_pimpinan || po?.unit_sppg?.mitra_nama_pimpinan || pejabatPo?.pic_yayasan || po?.pic_yayasan || '( .................................... )';
 
         // 1. Embed Logos (cek Pribadi -> Publik)
         let logoBgnId = null;
@@ -5425,7 +5425,7 @@ export async function exportPoExcel(po, options = {}) {
                 const sup = it.supplier || po.supplier || {};
                 const supId = sup.id || null;
                 const namaUsaha = sup.nama_usaha || it.vendor || po.vendor || '-';
-                const namaPemilik = sup.nama_pemilik || '-';
+                const namaPemilik = sup.namaPemilik || sup.nama_sesuai_nib || sup.nama_pemilik || sup.nama_pemilik_rekening || '-';
                 const alamat = sup.alamat_lengkap || sup.alamat || '-';
 
                 const key = supId ? `id_${supId}` : `name_${namaUsaha}`;
@@ -5628,7 +5628,12 @@ export async function exportPoExcel(po, options = {}) {
                     const qtyBeli = it.qty_beli_po_kg !== undefined && it.qty_beli_po_kg !== null
                         ? Number(it.qty_beli_po_kg)
                         : Math.max(0, gross - stok);
-                    const harga = Math.round(Number(it.harga_aktual !== undefined && it.harga_aktual !== null ? it.harga_aktual : (it.harga_master || 0)));
+                    const rawHarga = Number(it.harga_aktual !== undefined && it.harga_aktual !== null ? it.harga_aktual : (it.harga_master || 0));
+                    const explicitTotal = it.total_harga !== undefined && it.total_harga !== null ? Number(it.total_harga) : null;
+                    const harga = (explicitTotal !== null && qtyBeli > 0 && Math.abs(qtyBeli * Math.round(rawHarga) - explicitTotal) >= 0.5)
+                        ? explicitTotal / qtyBeli
+                        : Math.round(rawHarga);
+                    const expectedSubtotal = explicitTotal !== null ? Math.round(explicitTotal) : Math.round(qtyBeli * harga);
                     const supplierName = it.supplier?.nama_usaha || po.supplier?.nama_usaha || it.vendor || po.vendor || 'CV. Citra Lestari Abadi';
                     const satuan = it.satuan || 'kg';
 
@@ -5641,7 +5646,7 @@ export async function exportPoExcel(po, options = {}) {
                         qtyBeli,
                         satuan,
                         harga,
-                        { formula: `ROUND(D${rNum}*F${rNum}, 0)`, result: Math.round(qtyBeli * harga) },
+                        { formula: `ROUND(D${rNum}*F${rNum}, 0)`, result: expectedSubtotal },
                         ket
                     ]);
 
@@ -5739,7 +5744,9 @@ export async function exportPoExcel(po, options = {}) {
             rSig1.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
             rSig1.height = 20;
 
-            // Space TTD
+            // Space TTD (diperluas)
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
             sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
@@ -5758,8 +5765,11 @@ export async function exportPoExcel(po, options = {}) {
             rSig2.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
             rSig2.height = 18;
 
-            sheet.addRow([]); // Gap row
-            sheet.getRow(sheet.rowCount).height = 12;
+            // Jarak antar orang (atas <-> bawah)
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
 
             // 4. Baris Jabatan 2: Kepala SPPG di tengah bawah (merge A:H melintasi seluruh lebar tabel)
             const rSig3 = sheet.addRow([`Kepala ${unitNamaPo}`, '', '', '', '', '', '', '']);
@@ -5769,7 +5779,9 @@ export async function exportPoExcel(po, options = {}) {
             rSig3.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
             rSig3.height = 20;
 
-            // Space TTD
+            // Space TTD (diperluas)
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
             sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
@@ -5910,7 +5922,12 @@ export async function exportPoExcel(po, options = {}) {
                     const qtyBeli = it.qty_beli_po_kg !== undefined && it.qty_beli_po_kg !== null
                         ? Number(it.qty_beli_po_kg)
                         : Math.max(0, gross - stok);
-                    const harga = Math.round(Number(it.harga_aktual !== undefined && it.harga_aktual !== null ? it.harga_aktual : (it.harga_master || 0)));
+                    const rawHarga = Number(it.harga_aktual !== undefined && it.harga_aktual !== null ? it.harga_aktual : (it.harga_master || 0));
+                    const explicitTotal = it.total_harga !== undefined && it.total_harga !== null ? Number(it.total_harga) : null;
+                    const harga = (explicitTotal !== null && qtyBeli > 0 && Math.abs(qtyBeli * Math.round(rawHarga) - explicitTotal) >= 0.5)
+                        ? explicitTotal / qtyBeli
+                        : Math.round(rawHarga);
+                    const expectedSubtotal = explicitTotal !== null ? Math.round(explicitTotal) : Math.round(qtyBeli * harga);
                     const satuan = it.satuan || 'kg';
                     const ket = resolveItemKeterangan(it);
 
@@ -5920,7 +5937,7 @@ export async function exportPoExcel(po, options = {}) {
                         qtyBeli,
                         satuan,
                         harga,
-                        { formula: `ROUND(C${rNum}*E${rNum}, 0)`, result: Math.round(qtyBeli * harga) },
+                        { formula: `ROUND(C${rNum}*E${rNum}, 0)`, result: expectedSubtotal },
                         ket
                     ]);
 
@@ -5989,7 +6006,9 @@ export async function exportPoExcel(po, options = {}) {
             rSig1.getCell(5).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
             rSig1.height = 26;
 
-            // Space TTD
+            // Space TTD (diperluas)
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
             sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
@@ -6011,8 +6030,11 @@ export async function exportPoExcel(po, options = {}) {
             rSig2.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
             rSig2.height = 18;
 
-            sheet.addRow([]); // Gap row
-            sheet.getRow(sheet.rowCount).height = 12;
+            // Jarak antar orang (atas <-> bawah)
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
 
             // 4. Baris Jabatan 2:
             const rSig3 = sheet.addRow([
@@ -6028,7 +6050,9 @@ export async function exportPoExcel(po, options = {}) {
             rSig3.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
             rSig3.height = 20;
 
-            // Space TTD
+            // Space TTD (diperluas)
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
             sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
@@ -6201,7 +6225,12 @@ export async function exportPoExcel(po, options = {}) {
                     const qtyBeli = it.qty_beli_po_kg !== undefined && it.qty_beli_po_kg !== null
                         ? Number(it.qty_beli_po_kg)
                         : Math.max(0, gross - stok);
-                    const harga = Math.round(Number(it.harga_aktual !== undefined && it.harga_aktual !== null ? it.harga_aktual : (it.harga_master || 0)));
+                    const rawHarga = Number(it.harga_aktual !== undefined && it.harga_aktual !== null ? it.harga_aktual : (it.harga_master || 0));
+                    const explicitTotal = it.total_harga !== undefined && it.total_harga !== null ? Number(it.total_harga) : null;
+                    const harga = (explicitTotal !== null && qtyBeli > 0 && Math.abs(qtyBeli * Math.round(rawHarga) - explicitTotal) >= 0.5)
+                        ? explicitTotal / qtyBeli
+                        : Math.round(rawHarga);
+                    const expectedSubtotal = explicitTotal !== null ? Math.round(explicitTotal) : Math.round(qtyBeli * harga);
                     const supplierName = it.supplier?.nama_usaha || po.supplier?.nama_usaha || it.vendor || po.vendor || 'CV. Citra Lestari Abadi';
                     const satuan = it.satuan || 'kg';
                     const ket = resolveItemKeterangan(it);
@@ -6213,7 +6242,7 @@ export async function exportPoExcel(po, options = {}) {
                         qtyBeli,
                         satuan,
                         harga,
-                        { formula: `ROUND(D${rNum}*F${rNum}, 0)`, result: Math.round(qtyBeli * harga) },
+                        { formula: `ROUND(D${rNum}*F${rNum}, 0)`, result: expectedSubtotal },
                         ket
                     ]);
 
@@ -6400,7 +6429,9 @@ export async function exportPoExcel(po, options = {}) {
             rSig1.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
             rSig1.height = 20;
 
-            // Space TTD
+            // Space TTD (diperluas)
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
             sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
@@ -6419,8 +6450,11 @@ export async function exportPoExcel(po, options = {}) {
             rSig2.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
             rSig2.height = 18;
 
-            sheet.addRow([]); // Gap row
-            sheet.getRow(sheet.rowCount).height = 12;
+            // Jarak antar orang (atas <-> bawah)
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
 
             // Baris Jabatan 2: Kepala SPPG
             const rSig3 = sheet.addRow([`Kepala ${unitNamaPo}`, '', '', '', '', '', '', '']);
@@ -6430,7 +6464,9 @@ export async function exportPoExcel(po, options = {}) {
             rSig3.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
             rSig3.height = 20;
 
-            // Space TTD
+            // Space TTD (diperluas)
+            sheet.addRow([]);
+            sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
             sheet.getRow(sheet.rowCount).height = 16;
             sheet.addRow([]);
@@ -6458,7 +6494,10 @@ export async function exportPoExcel(po, options = {}) {
                 supplier: po.supplier || { namaUsaha: po.vendor || 'Supplier' },
                 items: po.items || []
             };
-            const poNumber = options.poNumber || po.nomor_transaksi || po.nomor_po || `001/PO/${classification}/${orderDateSlash}`;
+            const ROMAN_M = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+            const poRoman = ROMAN_M[pesananDateObj.getMonth()] || 'I';
+            const poYear = pesananDateObj.getFullYear();
+            const poNumber = options.poNumber || po.nomor_transaksi || po.nomor_po || `001/PO-${classification}/${poRoman}/${poYear}`;
             buildSupplierSheet({
                 classification,
                 poNumber,
@@ -6471,12 +6510,15 @@ export async function exportPoExcel(po, options = {}) {
             buildRekapSheet('OPS');
             buildRekapAkhirSheet();
 
+            const ROMAN_M = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+            const poRoman = ROMAN_M[pesananDateObj.getMonth()] || 'I';
+            const poYear = pesananDateObj.getFullYear();
+
             // 5. Generate Supplier Sheets untuk Bahan Baku (BB)
-            // Penomoran urut start dari 001/PO/BB/DD/MM/YYYY
             if (bbSupplierGroups.length > 0) {
                 bbSupplierGroups.forEach((grp, idx) => {
                     const seqStr = String(idx + 1).padStart(3, '0');
-                    const poNumber = `${seqStr}/PO/BB/${orderDateSlash}`;
+                    const poNumber = `${seqStr}/PO-BB/${poRoman}/${poYear}`;
                     buildSupplierSheet({
                         classification: 'BB',
                         poNumber,
@@ -6485,14 +6527,13 @@ export async function exportPoExcel(po, options = {}) {
                     });
                 });
             } else {
-                // Default blank supplier sheet for BB
-                const poNumber = `001/PO/BB/${orderDateSlash}`;
+                const poNumber = `001/PO-BB/${poRoman}/${poYear}`;
                 buildSupplierSheet({
                     classification: 'BB',
                     poNumber,
                     supplier: {
                         namaUsaha: po.supplier?.nama_usaha || po.vendor || '-',
-                        namaPemilik: po.supplier?.nama_pemilik || '-',
+                        namaPemilik: po.supplier?.namaPemilik || po.supplier?.nama_sesuai_nib || po.supplier?.nama_pemilik || po.supplier?.nama_pemilik_rekening || '-',
                         alamat: po.supplier?.alamat_lengkap || '-',
                     },
                     items: [],
@@ -6500,11 +6541,10 @@ export async function exportPoExcel(po, options = {}) {
             }
 
             // 6. Generate Supplier Sheets untuk Operasional (OPS)
-            // Penomoran urut start dari 001/PO/OPS/DD/MM/YYYY
             if (opsSupplierGroups.length > 0) {
                 opsSupplierGroups.forEach((grp, idx) => {
                     const seqStr = String(idx + 1).padStart(3, '0');
-                    const poNumber = `${seqStr}/PO/OPS/${orderDateSlash}`;
+                    const poNumber = `${seqStr}/PO-OPS/${poRoman}/${poYear}`;
                     buildSupplierSheet({
                         classification: 'OPS',
                         poNumber,
@@ -6531,6 +6571,448 @@ export async function exportPoExcel(po, options = {}) {
         console.error('Error exporting multi-sheet PO Excel:', err);
         alert('Terjadi kesalahan saat mengekspor laporan Excel PO: ' + err.message);
     }
+}
+
+export async function exportPoPdfDirect(po, options = {}) {
+    if (!po) return false;
+    const confirmed = await confirmLogoWarningIfNeeded(["kop_kiri", "kop_kanan"], "Nota PO PDF");
+    if (!confirmed) return false;
+
+    const { default: jsPDF } = await import('jspdf');
+    const { default: autoTable } = await import('jspdf-autotable');
+    const { downscaleLogoForPdf, formatSppgTitleCase } = await import('./keuanganBuktiConfig');
+
+    const activeKop = getActiveKopConfig(options.kopConfig || options.unitSppg || po?.unit_sppg || null);
+    const rawUnitNama = options.unitSppg?.nama || options.unitSppg?.nama_sppg || activeKop?.nama_instansi_1 || 'SPPG';
+    const unitNama = formatSppgTitleCase(rawUnitNama);
+    const unitId = options.unitSppg?.id_sppg || activeKop?.id_sppg || '-';
+    const yayasanNama = options.unitSppg?.nama_yayasan || activeKop?.nama_instansi_2 || '-';
+    const kota = options.unitSppg?.kecamatan || options.unitSppg?.kabupaten || activeKop?.kecamatan || activeKop?.kabupaten || 'Lokasi Unit SPPG';
+    const pejabat = options.pejabatSppg || {};
+    const keuNama = pejabat?.pengawas_keuangan || options.unitSppg?.nama_pengawas_keuangan || '( .................................... )';
+    const kepalaNama = pejabat?.kepala_sppg || options.unitSppg?.nama_kepala_sppg || '( .................................... )';
+    const picMitra = options.unitSppg?.mitra_nama_pimpinan || pejabat?.pic_yayasan || '( .................................... )';
+
+    const DAYS_INDO = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const MONTHS_INDO = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const ROMAN_M = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
+    function parseLocalDate(val) {
+        if (!val) return new Date();
+        if (val instanceof Date) return new Date(val.getTime());
+        const parts = String(val).substring(0, 10).split('-');
+        if (parts.length === 3) {
+            return new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), 12, 0, 0);
+        }
+        const d = new Date(val);
+        return isNaN(d.getTime()) ? new Date() : d;
+    }
+
+    function formatIndoFull(dateObj) {
+        return `${DAYS_INDO[dateObj.getDay()]}, ${String(dateObj.getDate()).padStart(2, '0')} ${MONTHS_INDO[dateObj.getMonth()]} ${dateObj.getFullYear()}`;
+    }
+
+    const rawPesananDate = options.tanggalPesanan || po.tanggal_pesanan || po.tanggal || po.created_at;
+    const pesananDateObj = parseLocalDate(rawPesananDate);
+    const orderDateObj = new Date(pesananDateObj);
+    orderDateObj.setDate(orderDateObj.getDate() - 1);
+    const kirimDateObj = new Date(pesananDateObj);
+    kirimDateObj.setDate(kirimDateObj.getDate() + 1);
+    const orderDateFormatted = formatIndoFull(orderDateObj);
+    const kirimDateFormatted = formatIndoFull(kirimDateObj);
+    const poRoman = ROMAN_M[pesananDateObj.getMonth()] || 'I';
+    const poYear = pesananDateObj.getFullYear();
+
+    const rawItems = Array.isArray(po.items) ? po.items : [];
+    const bbItems = rawItems.filter(it => !it.jenis_transaksi || String(it.jenis_transaksi).toLowerCase().includes('bahan'));
+    const opsItems = rawItems.filter(it => it.jenis_transaksi && String(it.jenis_transaksi).toLowerCase().includes('operasional'));
+
+    function groupItemsBySupplier(items) {
+        const groups = new Map();
+        for (const it of items) {
+            const sup = it.supplier || po.supplier || {};
+            const supId = sup.id || null;
+            const namaUsaha = sup.nama_usaha || it.vendor || po.vendor || '-';
+            const namaPemilik = sup.namaPemilik || sup.nama_sesuai_nib || sup.nama_pemilik || sup.nama_pemilik_rekening || '-';
+            const alamat = sup.alamat_lengkap || sup.alamat || '-';
+            const key = supId ? `id_${supId}` : `name_${namaUsaha}`;
+            if (!groups.has(key)) {
+                groups.set(key, { supplier: { id: supId, namaUsaha, namaPemilik, alamat }, items: [] });
+            }
+            groups.get(key).items.push(it);
+        }
+        return Array.from(groups.values());
+    }
+
+    function calcItemValues(it) {
+        const gross = Number(it.gross_kg) || 0;
+        const stok = Number(it.stok_digunakan_kg || 0);
+        const qtyBeli = it.qty_beli_po_kg !== undefined && it.qty_beli_po_kg !== null ? Number(it.qty_beli_po_kg) : Math.max(0, gross - stok);
+        const rawHarga = Number(it.harga_aktual !== undefined && it.harga_aktual !== null ? it.harga_aktual : (it.harga_master || 0));
+        const explicitTotal = it.total_harga !== undefined && it.total_harga !== null ? Number(it.total_harga) : null;
+        const subtotal = explicitTotal !== null ? Math.round(explicitTotal) : Math.round(qtyBeli * rawHarga);
+        const hargaDisplay = qtyBeli > 0 ? Math.round(subtotal / qtyBeli) : Math.round(rawHarga);
+        return { qtyBeli, hargaDisplay, subtotal, satuan: it.satuan || 'Kg' };
+    }
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    const kopLogos = await resolveKopLogosForExport(activeKop, 'Nota PO PDF');
+    const logoKiri = kopLogos.kiri?.dataUrl ? await downscaleLogoForPdf(kopLogos.kiri.dataUrl, 120) : null;
+    const logoKanan = kopLogos.kanan?.dataUrl ? await downscaleLogoForPdf(kopLogos.kanan.dataUrl, 120) : null;
+
+    let isFirstPage = true;
+    function startPageWithKop() {
+        if (!isFirstPage) doc.addPage();
+        isFirstPage = false;
+
+        if (logoKiri) doc.addImage(logoKiri, 'JPEG', 16, 12, 16, 16, 'kop_kiri', 'FAST');
+        if (logoKanan) doc.addImage(logoKanan, 'JPEG', 178, 12, 16, 16, 'kop_kanan', 'FAST');
+
+        doc.setFont('times', 'bold');
+        doc.setFontSize(11.5);
+        doc.text((activeKop?.nama_instansi_1 || rawUnitNama).toUpperCase(), 105, 17, { align: 'center' });
+        if (activeKop?.nama_instansi_2 || yayasanNama !== '-') {
+            doc.setFontSize(10);
+            doc.text(String(activeKop?.nama_instansi_2 || yayasanNama).toUpperCase(), 105, 22, { align: 'center' });
+        }
+        doc.setFont('times', 'normal');
+        doc.setFontSize(8.5);
+        if (activeKop?.alamat_lengkap) doc.text(activeKop.alamat_lengkap, 105, 26.5, { align: 'center' });
+        if (activeKop?.email) doc.text(`E-mail: ${activeKop.email}`, 105, 30.5, { align: 'center' });
+
+        doc.setLineWidth(0.6);
+        doc.line(16, 33.5, 194, 33.5);
+        doc.setLineWidth(0.2);
+        doc.line(16, 34.5, 194, 34.5);
+    }
+
+    function drawStandard3Sig(startY) {
+        let y = startY + 12;
+        if (y > 200) {
+            doc.addPage();
+            y = 24;
+        }
+        doc.setFont('times', 'normal');
+        doc.setFontSize(9.5);
+        doc.text(`${kota}, ${orderDateFormatted}`, 58, y, { align: 'center' });
+        y += 6;
+        doc.text(`Pengawas Keuangan`, 58, y, { align: 'center' });
+        doc.text(unitNama, 58, y + 4.5, { align: 'center' });
+        doc.text(yayasanNama !== '-' ? `PIC ${yayasanNama}` : 'PIC Yayasan', 152, y, { align: 'center' });
+
+        doc.setFont('times', 'bold');
+        doc.text(keuNama, 58, y + 28, { align: 'center' });
+        doc.text(picMitra, 152, y + 28, { align: 'center' });
+
+        doc.setFont('times', 'normal');
+        doc.text(`Kepala ${unitNama}`, 105, y + 42, { align: 'center' });
+        doc.setFont('times', 'bold');
+        doc.text(kepalaNama, 105, y + 68, { align: 'center' });
+    }
+
+    function renderRekapPage(classification) {
+        startPageWithKop();
+        const isBB = classification === 'BB';
+        const currentItems = isBB ? bbItems : opsItems;
+        const docTitle = isBB ? 'REKAP NOTA PESANAN BAHAN BAKU' : 'REKAP NOTA PESANAN BARANG OPERASIONAL';
+
+        doc.setFont('times', 'bold');
+        doc.setFontSize(11);
+        doc.text(docTitle, 105, 42, { align: 'center' });
+
+        const porsiPk = Number(po.porsi_pk || 0);
+        const porsiPb = Number(po.porsi_pb || 0);
+        const totalPorsi = Number(po.total_porsi || (porsiPk + porsiPb) || 0);
+        const paguNominal = isBB
+            ? (Math.round((porsiPk * Number(po.cost_pk || 8000)) + (porsiPb * Number(po.cost_pb || 10000))) || Math.round(Number(po.total_nominal || 0)))
+            : 0;
+
+        doc.setFont('times', 'normal');
+        doc.setFontSize(8.5);
+        const leftMeta = [
+            ['Nama SPPG', unitNama],
+            ['ID SPPG', unitId],
+            ['Nama Yayasan', yayasanNama],
+            ['Hari/Tanggal Order', orderDateFormatted],
+            ['Hari/Tanggal Kirim', kirimDateFormatted],
+        ];
+        leftMeta.forEach(([lbl, val], idx) => {
+            const y = 49 + idx * 4.5;
+            doc.text(lbl, 16, y);
+            doc.text(`: ${val}`, 48, y);
+        });
+
+        autoTable(doc, {
+            startY: 46,
+            margin: { left: 128, right: 16 },
+            tableWidth: 66,
+            body: [
+                ['Jumlah Porsi Kecil', porsiPk.toLocaleString('id-ID')],
+                ['Jumlah Porsi Besar', porsiPb.toLocaleString('id-ID')],
+                ['Total Porsi', totalPorsi.toLocaleString('id-ID')],
+                ['Pagu Anggaran', `Rp ${paguNominal.toLocaleString('id-ID')}`],
+                ['Catatan', po.catatan_rancang_menu && po.catatan_rancang_menu !== '-' ? po.catatan_rancang_menu : '-'],
+            ],
+            styles: { font: 'times', fontSize: 7.5, cellPadding: 1.2, lineColor: [0, 0, 0], lineWidth: 0.2 },
+            columnStyles: { 0: { cellWidth: 34 }, 1: { halign: 'right', cellWidth: 32 } },
+            theme: 'grid',
+        });
+
+        let totalBelanja = 0;
+        const bodyRows = currentItems.length > 0
+            ? currentItems.map((it, idx) => {
+                const { qtyBeli, hargaDisplay, subtotal, satuan } = calcItemValues(it);
+                totalBelanja += subtotal;
+                const supName = it.supplier?.nama_usaha || it.vendor || '-';
+                return [
+                    idx + 1,
+                    it.nama || it.nama_bahan || '-',
+                    supName,
+                    qtyBeli.toLocaleString('id-ID'),
+                    satuan,
+                    `Rp ${hargaDisplay.toLocaleString('id-ID')}`,
+                    `Rp ${subtotal.toLocaleString('id-ID')}`,
+                    it.keterangan || '-',
+                ];
+            })
+            : [['-', 'Tidak ada data transaksi', '-', '0', '-', 'Rp 0', 'Rp 0', '-']];
+
+        autoTable(doc, {
+            startY: 74,
+            head: [
+                [
+                    { content: 'No', rowSpan: 2 },
+                    { content: 'Uraian Pesanan', rowSpan: 2 },
+                    { content: 'Nama Supplier', rowSpan: 2 },
+                    { content: 'Kuantitas', colSpan: 2 },
+                    { content: 'Harga', rowSpan: 2 },
+                    { content: 'Jumlah', rowSpan: 2 },
+                    { content: 'Keterangan', rowSpan: 2 },
+                ],
+                ['Jml', 'Satuan'],
+            ],
+            body: bodyRows,
+            foot: [[{ content: 'Subtotal Belanja', colSpan: 5, styles: { halign: 'right' } }, 'Rp', `Rp ${totalBelanja.toLocaleString('id-ID')}`, '']],
+            styles: { font: 'times', fontSize: 8, cellPadding: 1.8, lineColor: [0, 0, 0], lineWidth: 0.2 },
+            headStyles: { fillColor: [217, 217, 217], textColor: 0, fontStyle: 'bold', halign: 'center', valign: 'middle' },
+            footStyles: { fillColor: [255, 255, 255], textColor: 0, fontStyle: 'bold' },
+            columnStyles: {
+                0: { halign: 'center', cellWidth: 9 },
+                3: { halign: 'right', cellWidth: 14 },
+                4: { halign: 'center', cellWidth: 14 },
+                5: { halign: 'right', cellWidth: 23 },
+                6: { halign: 'right', cellWidth: 25 },
+            },
+            margin: { left: 16, right: 16 },
+            theme: 'grid',
+        });
+
+        drawStandard3Sig(doc.lastAutoTable?.finalY || 110);
+    }
+
+    function renderSupplierPage({ classification, poNumber, supplier, items }) {
+        startPageWithKop();
+        const isBB = classification === 'BB';
+        const docTitle = isBB ? 'NOTA PESANAN BAHAN BAKU' : 'NOTA PESANAN BARANG OPERASIONAL';
+
+        doc.setFont('times', 'bold');
+        doc.setFontSize(11);
+        doc.text(docTitle, 105, 42, { align: 'center' });
+        doc.setFontSize(9.5);
+        doc.text(`No. ${poNumber}`, 105, 47, { align: 'center' });
+
+        doc.setFont('times', 'normal');
+        doc.setFontSize(8.5);
+        const meta = [
+            ['Nama SPPG', unitNama],
+            ['ID SPPG', unitId],
+            ['Nama Yayasan', yayasanNama],
+            ['Kepada Supplier', supplier.namaUsaha || '-'],
+            ['Nama Pemilik Supplier', supplier.namaPemilik || '-'],
+            ['Alamat Usaha Supplier', supplier.alamat || '-'],
+            ['Hari/Tanggal Order', orderDateFormatted],
+            ['Hari/Tanggal Kirim', kirimDateFormatted],
+        ];
+        meta.forEach(([lbl, val], idx) => {
+            const y = 54 + idx * 4.5;
+            doc.text(lbl, 16, y);
+            doc.text(`: ${val}`, 54, y);
+        });
+
+        let totalBelanja = 0;
+        const bodyRows = items.length > 0
+            ? items.map((it, idx) => {
+                const { qtyBeli, hargaDisplay, subtotal, satuan } = calcItemValues(it);
+                totalBelanja += subtotal;
+                return [
+                    idx + 1,
+                    it.nama || it.nama_bahan || '-',
+                    qtyBeli.toLocaleString('id-ID'),
+                    satuan,
+                    `Rp ${hargaDisplay.toLocaleString('id-ID')}`,
+                    `Rp ${subtotal.toLocaleString('id-ID')}`,
+                    it.keterangan || '-',
+                ];
+            })
+            : [['-', 'Tidak ada data transaksi', '0', '-', 'Rp 0', 'Rp 0', '-']];
+
+        autoTable(doc, {
+            startY: 92,
+            head: [
+                [
+                    { content: 'No', rowSpan: 2 },
+                    { content: 'Uraian Pesanan', rowSpan: 2 },
+                    { content: 'Kuantitas', colSpan: 2 },
+                    { content: 'Harga', rowSpan: 2 },
+                    { content: 'Jumlah', rowSpan: 2 },
+                    { content: 'Keterangan', rowSpan: 2 },
+                ],
+                ['Jml', 'Satuan'],
+            ],
+            body: bodyRows,
+            foot: [[{ content: 'Subtotal Belanja', colSpan: 4, styles: { halign: 'right' } }, 'Rp', `Rp ${totalBelanja.toLocaleString('id-ID')}`, '']],
+            styles: { font: 'times', fontSize: 8.5, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
+            headStyles: { fillColor: [217, 217, 217], textColor: 0, fontStyle: 'bold', halign: 'center', valign: 'middle' },
+            footStyles: { fillColor: [255, 255, 255], textColor: 0, fontStyle: 'bold' },
+            columnStyles: {
+                0: { halign: 'center', cellWidth: 10 },
+                2: { halign: 'right', cellWidth: 16 },
+                3: { halign: 'center', cellWidth: 16 },
+                4: { halign: 'right', cellWidth: 26 },
+                5: { halign: 'right', cellWidth: 28 },
+            },
+            margin: { left: 16, right: 16 },
+            theme: 'grid',
+        });
+
+        let sigY = (doc.lastAutoTable?.finalY || 120) + 12;
+        if (sigY > 200) {
+            doc.addPage();
+            sigY = 24;
+        }
+        doc.setFont('times', 'normal');
+        doc.setFontSize(9.5);
+        doc.text(`${kota}, ${orderDateFormatted}`, 58, sigY, { align: 'center' });
+        sigY += 6;
+        doc.text(`Supplier ${supplier.namaUsaha || '-'}`, 58, sigY, { align: 'center' });
+        doc.text('Pengawas Keuangan', 152, sigY, { align: 'center' });
+        doc.text(unitNama, 152, sigY + 4.5, { align: 'center' });
+
+        doc.setFont('times', 'bold');
+        doc.text(supplier.namaPemilik || '-', 58, sigY + 28, { align: 'center' });
+        doc.text(keuNama, 152, sigY + 28, { align: 'center' });
+
+        doc.setFont('times', 'normal');
+        doc.text(`Kepala ${unitNama}`, 58, sigY + 42, { align: 'center' });
+        doc.text(yayasanNama !== '-' ? `PIC ${yayasanNama}` : 'PIC Yayasan', 152, sigY + 42, { align: 'center' });
+
+        doc.setFont('times', 'bold');
+        doc.text(kepalaNama, 58, sigY + 68, { align: 'center' });
+        doc.text(picMitra, 152, sigY + 68, { align: 'center' });
+    }
+
+    function renderRekapAkhirPage() {
+        startPageWithKop();
+        doc.setFont('times', 'bold');
+        doc.setFontSize(11);
+        doc.text('REKAPITULASI AKHIR NOTA PESANAN (BB & OPERASIONAL)', 105, 42, { align: 'center' });
+
+        let totalBB = 0;
+        const bbRows = bbItems.length > 0
+            ? bbItems.map((it, idx) => {
+                const { qtyBeli, hargaDisplay, subtotal, satuan } = calcItemValues(it);
+                totalBB += subtotal;
+                return [idx + 1, it.nama || '-', it.supplier?.nama_usaha || it.vendor || '-', qtyBeli.toLocaleString('id-ID'), satuan, `Rp ${hargaDisplay.toLocaleString('id-ID')}`, `Rp ${subtotal.toLocaleString('id-ID')}`, it.keterangan || '-'];
+            })
+            : [['-', 'Tidak ada data Bahan Baku', '-', '0', '-', 'Rp 0', 'Rp 0', '-']];
+
+        autoTable(doc, {
+            startY: 48,
+            head: [[{ content: '1. RINCIAN BELANJA BAHAN BAKU (BB)', colSpan: 8, styles: { halign: 'left' } }], ['No', 'Uraian Pesanan', 'Nama Supplier', 'Jml', 'Satuan', 'Harga', 'Jumlah', 'Keterangan']],
+            body: bbRows,
+            foot: [[{ content: 'Subtotal Bahan Baku (BB)', colSpan: 5, styles: { halign: 'right' } }, 'Rp', `Rp ${totalBB.toLocaleString('id-ID')}`, '']],
+            styles: { font: 'times', fontSize: 7.5, cellPadding: 1.5, lineColor: [0, 0, 0], lineWidth: 0.2 },
+            headStyles: { fillColor: [217, 217, 217], textColor: 0, fontStyle: 'bold' },
+            footStyles: { fillColor: [255, 255, 255], textColor: 0, fontStyle: 'bold' },
+            margin: { left: 16, right: 16 },
+            theme: 'grid',
+        });
+
+        let totalOPS = 0;
+        const opsRows = opsItems.length > 0
+            ? opsItems.map((it, idx) => {
+                const { qtyBeli, hargaDisplay, subtotal, satuan } = calcItemValues(it);
+                totalOPS += subtotal;
+                return [idx + 1, it.nama || '-', it.supplier?.nama_usaha || it.vendor || '-', qtyBeli.toLocaleString('id-ID'), satuan, `Rp ${hargaDisplay.toLocaleString('id-ID')}`, `Rp ${subtotal.toLocaleString('id-ID')}`, it.keterangan || '-'];
+            })
+            : [['-', 'Tidak ada data Operasional', '-', '0', '-', 'Rp 0', 'Rp 0', '-']];
+
+        autoTable(doc, {
+            startY: (doc.lastAutoTable?.finalY || 90) + 6,
+            head: [[{ content: '2. RINCIAN BELANJA BARANG OPERASIONAL (OPS)', colSpan: 8, styles: { halign: 'left' } }], ['No', 'Uraian Pesanan', 'Nama Supplier', 'Jml', 'Satuan', 'Harga', 'Jumlah', 'Keterangan']],
+            body: opsRows,
+            foot: [[{ content: 'Subtotal Operasional (OPS)', colSpan: 5, styles: { halign: 'right' } }, 'Rp', `Rp ${totalOPS.toLocaleString('id-ID')}`, '']],
+            styles: { font: 'times', fontSize: 7.5, cellPadding: 1.5, lineColor: [0, 0, 0], lineWidth: 0.2 },
+            headStyles: { fillColor: [217, 217, 217], textColor: 0, fontStyle: 'bold' },
+            footStyles: { fillColor: [255, 255, 255], textColor: 0, fontStyle: 'bold' },
+            margin: { left: 16, right: 16 },
+            theme: 'grid',
+        });
+
+        const totalAll = totalBB + totalOPS;
+        const pagu = Math.round(Number(po.total_nominal || totalAll));
+        const sisa = pagu - totalAll;
+        autoTable(doc, {
+            startY: (doc.lastAutoTable?.finalY || 130) + 4,
+            body: [
+                ['Total Pengeluaran (BB + OPS)', `Rp ${totalAll.toLocaleString('id-ID')}`],
+                ['Pagu Anggaran', `Rp ${pagu.toLocaleString('id-ID')}`],
+                ['Sisa Anggaran', `Rp ${sisa.toLocaleString('id-ID')}`],
+            ],
+            styles: { font: 'times', fontSize: 8.5, fontStyle: 'bold', cellPadding: 1.8, lineColor: [0, 0, 0], lineWidth: 0.2 },
+            columnStyles: { 0: { halign: 'right', cellWidth: 130 }, 1: { halign: 'right', cellWidth: 48 } },
+            margin: { left: 16, right: 16 },
+            theme: 'grid',
+        });
+
+        drawStandard3Sig(doc.lastAutoTable?.finalY || 160);
+    }
+
+    const bbGroups = groupItemsBySupplier(bbItems);
+    const opsGroups = groupItemsBySupplier(opsItems);
+
+    if (options.singleOnly) {
+        const isOps = po.kategori && String(po.kategori).toLowerCase().includes('operasional');
+        const classification = isOps ? 'OPS' : 'BB';
+        const grpList = isOps ? (opsGroups.length > 0 ? opsGroups : bbGroups) : (bbGroups.length > 0 ? bbGroups : opsGroups);
+        const targetGrp = grpList[0] || { supplier: po.supplier || { namaUsaha: po.vendor || 'Supplier', namaPemilik: '-', alamat: '-' }, items: rawItems };
+        const poNumber = options.poNumber || po.nomor_transaksi || po.nomor_po || `001/PO-${classification}/${poRoman}/${poYear}`;
+        renderSupplierPage({ classification, poNumber, supplier: targetGrp.supplier, items: targetGrp.items });
+    } else {
+        renderRekapPage('BB');
+        renderRekapPage('OPS');
+        renderRekapAkhirPage();
+        bbGroups.forEach((grp, idx) => {
+            renderSupplierPage({
+                classification: 'BB',
+                poNumber: `${String(idx + 1).padStart(3, '0')}/PO-BB/${poRoman}/${poYear}`,
+                supplier: grp.supplier,
+                items: grp.items,
+            });
+        });
+        opsGroups.forEach((grp, idx) => {
+            renderSupplierPage({
+                classification: 'OPS',
+                poNumber: `${String(idx + 1).padStart(3, '0')}/PO-OPS/${poRoman}/${poYear}`,
+                supplier: grp.supplier,
+                items: grp.items,
+            });
+        });
+    }
+
+    const filename = options.filename || `Nota PO ${unitNama}.pdf`;
+    doc.save(filename);
+    return true;
 }
 
 export async function exportPoWord(po) {

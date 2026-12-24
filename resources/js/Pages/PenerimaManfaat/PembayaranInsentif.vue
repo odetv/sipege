@@ -699,6 +699,57 @@ function handleAjukanPembayaranInsentif() {
 async function confirmAjukanPembayaranInsentif() {
     const tgl = tanggalSelesai.value || tanggalMulai.value || new Date().toISOString().slice(0, 10);
 
+    const penerimaDetails = [];
+    selectedRows.value.forEach((it) => {
+        if (it.rincian_posyandu && it.rincian_posyandu.length > 0) {
+            it.rincian_posyandu.forEach((sub) => {
+                const subHari = parseInt(sub.hari_distribusi, 10) || 0;
+                const subNom = Number(sub.amount) || 0;
+                if (subHari > 0 && subNom > 0) {
+                    const subPm = Number(sub.total_penerima) || 0;
+                    penerimaDetails.push({
+                        kpm_id: sub.id || it.id || null,
+                        nama: sub.nama_pic || it.nama_pic || "-",
+                        jabatan: `PIC ${sub.nama_kelompok || sub.nama_posyandu || it.nama_kelompok || it.kategori || "Posyandu"}`,
+                        satuan_pm: "PM",
+                        jumlah_pm: subPm,
+                        total_pm_akumulasi: Number(sub.total_pm_akumulasi) || (subPm * subHari),
+                        rincian_harian: Array.isArray(sub.rincian_harian) ? sub.rincian_harian : [],
+                        tarif_harian: Math.round(subNom / subHari),
+                        hari_kerja: subHari,
+                        nominal: subNom,
+                    });
+                }
+            });
+        } else {
+            const itHari = parseInt(it.hari_distribusi, 10) || 0;
+            const itNom = Number(it.amount) || 0;
+            if (itHari > 0 && itNom > 0) {
+                const itPm = Number(it.total_penerima) || 0;
+                const isPos = String(it.kategori || "").toLowerCase() === "posyandu";
+                penerimaDetails.push({
+                    kpm_id: it.id || null,
+                    nama: it.nama_pic || "-",
+                    jabatan: `PIC ${it.nama_kelompok || it.nama_sekolah || it.nama || it.kategori || "KPM"}`,
+                    satuan_pm: isPos ? "PM" : (it.satuan_pm_label || "Siswa"),
+                    jumlah_pm: itPm,
+                    total_pm_akumulasi: Number(it.total_pm_akumulasi) || (itPm * itHari),
+                    rincian_harian: Array.isArray(it.rincian_harian) ? it.rincian_harian : [],
+                    tarif_harian: Math.round(itNom / itHari),
+                    hari_kerja: itHari,
+                    nominal: itNom,
+                });
+            }
+        }
+    });
+    const firstPic = penerimaDetails[0]?.nama && penerimaDetails[0].nama !== "-" ? penerimaDetails[0].nama : "";
+    const penerimaNama =
+        penerimaDetails.length === 1 && firstPic
+            ? firstPic
+            : firstPic
+              ? `${firstPic} dkk. (${penerimaDetails.length} Titik KPM)`
+              : `${selectedTitikCount.value} PIC Penerima Manfaat`;
+
     isSubmittingTrx.value = true;
     try {
         const response = await axios.post(route("penerima-manfaat.pembayaran-insentif.ajukan-pembayaran"), {
@@ -711,10 +762,15 @@ async function confirmAjukanPembayaranInsentif() {
             total_titik: selectedTitikCount.value,
             total_pm: totalPenerimaJiwa.value,
             metode_bayar: "Tunai",
+            penerima_nama: penerimaNama,
+            penerima_details: penerimaDetails,
         });
 
         showAjukanModal.value = false;
-        currentStatusPengajuan.value = response.data.status === 'already_approved' ? 'Disetujui' : 'Ditunda';
+        router.reload({
+            preserveScroll: true,
+            only: ["transaksiPengajuan", "statusPengajuan", "submittedRecipientKeys"],
+        });
         resultModalData.value = {
             title: response.data.status === 'already_approved' ? 'Pengajuan Sudah Disetujui' : 'Pengajuan Berhasil Dicatat!',
             message: response.data.message || 'Pengajuan pembayaran insentif berhasil diajukan ke Menu Transaksi.',

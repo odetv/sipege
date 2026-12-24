@@ -1732,6 +1732,28 @@ async function confirmAjukanPembayaranGaji() {
     const tgl = tanggalSelesai.value || tanggalMulai.value || new Date().toISOString().slice(0, 10);
     const label = labelSiklus.value || `${formatTanggalIndo(tanggalMulai.value)} s/d ${formatTanggalIndo(tanggalSelesai.value)}`;
 
+    const penerimaDetails = selectedRows.value.map((r) => {
+        const hari = Number(r.mandaysInfo?.mandays) || 0;
+        const nom = Number(r.amount) || 0;
+        const harian = Number(r.rateHarianBgn) || (hari > 0 ? Math.round(nom / hari) : 0);
+        return {
+            petugas_id: r.petugas?.id || null,
+            nama: r.petugas?.nama || "-",
+            jabatan: r.petugas?.jabatan || "-",
+            tarif_harian: harian,
+            hari_kerja: hari,
+            nominal: nom,
+            rekening: r.petugas?.nomor_rekening || "",
+        };
+    });
+    const firstNama = penerimaDetails[0]?.nama && penerimaDetails[0].nama !== "-" ? penerimaDetails[0].nama : "";
+    const penerimaNama =
+        penerimaDetails.length === 1 && firstNama
+            ? firstNama
+            : firstNama
+              ? `${firstNama} dkk. (${penerimaDetails.length} Personil)`
+              : `${totalSelectedCount.value} Personil Relawan SPPG`;
+
     isSubmittingTrx.value = true;
     try {
         const response = await axios.post(route("petugas.pembayaran-gaji.ajukan-pembayaran"), {
@@ -1744,10 +1766,15 @@ async function confirmAjukanPembayaranGaji() {
             total_personil: totalSelectedCount.value,
             total_mandays: totalSelectedMandays.value,
             metode_bayar: "Transfer",
+            penerima_nama: penerimaNama,
+            penerima_details: penerimaDetails,
         });
 
         showAjukanModal.value = false;
-        currentStatusPengajuan.value = response.data.status === 'already_approved' ? 'Disetujui' : 'Ditunda';
+        router.reload({
+            preserveScroll: true,
+            only: ["transaksiPengajuan", "statusPengajuan", "submittedRecipientKeys"],
+        });
         resultModalData.value = {
             title: response.data.status === 'already_approved' ? 'Pengajuan Sudah Disetujui' : 'Pengajuan Berhasil Dicatat!',
             message: response.data.message || 'Pengajuan pembayaran gaji berhasil diajukan ke Menu Transaksi.',

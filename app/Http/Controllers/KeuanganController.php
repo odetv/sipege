@@ -36,9 +36,8 @@ class KeuanganController extends Controller
     {
         $user = $request->user();
         $tabOrder = [
-            'menu_persetujuan' => 'verifikasi-po',
-            'menu_penyesuaian' => 'penyesuaian',
             'menu_rab' => 'rab',
+            'menu_penyesuaian' => 'penyesuaian',
             'menu_transaksi' => 'transaksi',
         ];
 
@@ -48,7 +47,7 @@ class KeuanganController extends Controller
             }
         }
 
-        return $this->renderKeuanganView($request, 'verifikasi-po');
+        return $this->renderKeuanganView($request, 'rab');
     }
 
     /**
@@ -60,11 +59,11 @@ class KeuanganController extends Controller
     }
 
     /**
-     * Sub-menu: Persetujuan (yang awalnya bernama Verifikasi).
+     * Sub-menu Persetujuan dihapus; arahkan ke Pencatatan Transaksi.
      */
-    public function persetujuan(Request $request): Response
+    public function persetujuan(Request $request): RedirectResponse
     {
-        return $this->renderKeuanganView($request, 'verifikasi-po');
+        return redirect()->route('keuangan.pencatatan-transaksi');
     }
 
     /**
@@ -336,7 +335,7 @@ class KeuanganController extends Controller
             'volume' => ['nullable', 'numeric', 'min:0'],
             'satuan' => ['nullable', 'string', 'max:50'],
             'nominal' => ['required', 'numeric', 'min:0'],
-            'status' => ['required', 'string', 'in:Disetujui,Ditunda,Ditolak,Dibatalkan'],
+            'status' => ['nullable', 'string', 'in:Tertunda,Berhasil,Dibatalkan,Disetujui,Ditunda,Ditolak'],
             'perlu_npo' => ['nullable', 'boolean'],
             'supplier_id' => ['nullable'],
             'work_order_id' => ['nullable'],
@@ -415,7 +414,7 @@ class KeuanganController extends Controller
             'volume' => $volume,
             'satuan' => $satuan,
             'nominal' => $validated['nominal'],
-            'status' => $validated['status'],
+            'status' => 'Tertunda',
             'perlu_npo' => $perluNpo,
             'supplier_id' => $supplierId,
             'work_order_id' => $workOrderId,
@@ -454,7 +453,7 @@ class KeuanganController extends Controller
             'items.*.volume' => ['nullable', 'numeric', 'min:0'],
             'items.*.satuan' => ['nullable', 'string', 'max:50'],
             'items.*.nominal' => ['required', 'numeric', 'min:0'],
-            'items.*.status' => ['required', 'string', 'in:Disetujui,Ditunda,Ditolak,Dibatalkan'],
+            'items.*.status' => ['nullable', 'string', 'in:Tertunda,Berhasil,Dibatalkan,Disetujui,Ditunda,Ditolak'],
             'items.*.perlu_npo' => ['nullable', 'boolean'],
             'items.*.supplier_id' => ['nullable'],
             'items.*.work_order_id' => ['nullable'],
@@ -529,7 +528,7 @@ class KeuanganController extends Controller
                     'volume' => $volume,
                     'satuan' => $satuan,
                     'nominal' => $item['nominal'],
-                    'status' => $item['status'],
+                    'status' => 'Tertunda',
                     'perlu_npo' => $perluNpo,
                     'supplier_id' => $supplierId,
                     'work_order_id' => $workOrderId,
@@ -599,7 +598,7 @@ class KeuanganController extends Controller
             'volume' => ['nullable', 'numeric', 'min:0'],
             'satuan' => ['nullable', 'string', 'max:50'],
             'nominal' => ['required', 'numeric', 'min:0'],
-            'status' => ['required', 'string', 'in:Disetujui,Ditunda,Ditolak,Dibatalkan'],
+            'status' => ['nullable', 'string', 'in:Tertunda,Berhasil,Dibatalkan,Disetujui,Ditunda,Ditolak'],
             'perlu_npo' => ['nullable', 'boolean'],
             'supplier_id' => ['nullable'],
             'work_order_id' => ['nullable'],
@@ -680,7 +679,7 @@ class KeuanganController extends Controller
             'volume' => $volume,
             'satuan' => $satuan,
             'nominal' => $validated['nominal'],
-            'status' => $validated['status'],
+            'status' => $this->normalizeTransaksiStatus($validated['status'] ?? $trx->status),
             'perlu_npo' => $perluNpo,
             'supplier_id' => $supplierId,
             'work_order_id' => $workOrderId,
@@ -742,31 +741,79 @@ class KeuanganController extends Controller
     }
 
     /**
-     * Perbarui status transaksi langsung (Setujui / Tunda / Tolak / Batalkan).
+     * Unggah bukti transaksi (PDF maks. 100 KB) untuk transaksi Tertunda, otomatis mengubah status menjadi Berhasil.
+     */
+    public function uploadBuktiTransaksi(Request $request, $id): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user->getCachedUnitSppg();
+        $trx = TransaksiKeuangan::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
+            ->findOrFail($id);
+
+        $request->validate([
+            'bukti_files' => ['nullable', 'array'],
+            'bukti_files.*' => ['nullable', 'file', 'mimes:pdf', 'max:100'],
+            'bukti_remove' => ['nullable', 'array'],
+            'bukti_remove.*' => ['nullable', 'string'],
+        ], [
+            'bukti_files.*.mimes' => 'Setiap berkas bukti transaksi harus berformat PDF.',
+            'bukti_files.*.max' => 'Ukuran setiap berkas bukti transaksi maksimal 100 KB.',
+        ]);
+
+        $buktiDokumen = $this->syncBuktiDokumen(
+            $request,
+            $unitSppg ?: $trx->unitSppg,
+            $user,
+            $trx,
+            'keuangan_transaksi_bukti',
+            is_array($trx->bukti_dokumen) ? $trx->bukti_dokumen : []
+        );
+
+        $trx->update([
+            'bukti_dokumen' => $buktiDokumen ?: null,
+            'status' => 'Berhasil',
+        ]);
+
+        return back()->with('success', "Bukti transaksi {$trx->nomor_transaksi} berhasil disimpan. Status transaksi kini Berhasil.");
+    }
+
+    /**
+     * Perbarui status transaksi langsung (Tertunda / Berhasil / Dibatalkan).
      */
     public function updateStatusTransaksi(Request $request, $id): RedirectResponse
     {
         $validated = $request->validate([
-            'status' => ['required', 'string', 'in:Disetujui,Ditunda,Ditolak,Dibatalkan'],
+            'status' => ['required', 'string', 'in:Tertunda,Berhasil,Dibatalkan,Disetujui,Ditunda,Ditolak'],
         ]);
 
         $user = $request->user();
         $unitSppg = $user->getCachedUnitSppg();
         $trx = TransaksiKeuangan::when(!$user->isSuperAdmin(), fn($q) => $q->where('unit_sppg_id', $unitSppg?->id ?: -1))
             ->findOrFail($id);
+
+        $newStatus = $this->normalizeTransaksiStatus($validated['status']);
         $trx->update([
-            'status' => $validated['status'],
+            'status' => $newStatus,
         ]);
 
-        $statusMsg = match ($validated['status']) {
-            'Disetujui' => "Transaksi {$trx->nomor_transaksi} berhasil disetujui dan kini sah terhitung dalam realisasi keuangan.",
-            'Ditunda' => "Status transaksi {$trx->nomor_transaksi} berhasil diubah menjadi Ditunda.",
-            'Ditolak' => "Status transaksi {$trx->nomor_transaksi} berhasil diubah menjadi Ditolak.",
+        $statusMsg = match ($newStatus) {
+            'Berhasil' => "Transaksi {$trx->nomor_transaksi} berstatus Berhasil dan kini sah terhitung dalam realisasi keuangan.",
+            'Tertunda' => "Status transaksi {$trx->nomor_transaksi} berhasil diubah menjadi Tertunda.",
             'Dibatalkan' => "Status transaksi {$trx->nomor_transaksi} berhasil diubah menjadi Dibatalkan.",
             default => 'Status transaksi berhasil diperbarui.',
         };
 
         return back()->with('success', $statusMsg);
+    }
+
+    private function normalizeTransaksiStatus(?string $status): string
+    {
+        return match ($status) {
+            'Berhasil', 'Disetujui' => 'Berhasil',
+            'Dibatalkan', 'Ditolak' => 'Dibatalkan',
+            'Tertunda', 'Ditunda' => 'Tertunda',
+            default => 'Tertunda',
+        };
     }
 
     /**
@@ -1082,6 +1129,49 @@ class KeuanganController extends Controller
     public function transaksi(Request $request): Response
     {
         return $this->renderKeuanganView($request, 'transaksi');
+    }
+
+    /**
+     * Sub-menu Buku Bantu Transaksi (8 jenis buku pembantu transaksi berhasil).
+     */
+    public function bukuBantuBahanBaku(Request $request): Response
+    {
+        return $this->renderKeuanganView($request, 'buku-bantu-bahan-baku');
+    }
+
+    public function bukuBantuOperasional(Request $request): Response
+    {
+        return $this->renderKeuanganView($request, 'buku-bantu-operasional');
+    }
+
+    public function bukuBantuGajiPengawasGizi(Request $request): Response
+    {
+        return $this->renderKeuanganView($request, 'buku-bantu-gaji-pengawas-gizi');
+    }
+
+    public function bukuBantuGajiPengawasKeuangan(Request $request): Response
+    {
+        return $this->renderKeuanganView($request, 'buku-bantu-gaji-pengawas-keuangan');
+    }
+
+    public function bukuBantuInsentifFasilitas(Request $request): Response
+    {
+        return $this->renderKeuanganView($request, 'buku-bantu-insentif-fasilitas');
+    }
+
+    public function bukuBantuDanaBantuanPemerintah(Request $request): Response
+    {
+        return $this->renderKeuanganView($request, 'buku-bantu-dana-bantuan-pemerintah');
+    }
+
+    public function bukuBantuPettyCash(Request $request): Response
+    {
+        return $this->renderKeuanganView($request, 'buku-bantu-petty-cash');
+    }
+
+    public function bukuBantuNeracaBesar(Request $request): Response
+    {
+        return $this->renderKeuanganView($request, 'buku-bantu-neraca-besar');
     }
 
     /**
@@ -2194,13 +2284,11 @@ class KeuanganController extends Controller
             });
 
             foreach ($poForTransaksi as $po) {
-                $statusTrx = 'Disetujui';
-                if ($po->status_po === 'Ditolak') {
-                    $statusTrx = 'Ditolak';
-                } elseif ($po->status_po === 'Ditunda') {
-                    $statusTrx = 'Ditunda';
-                } elseif ($po->status_po === 'Dibatalkan') {
+                $statusTrx = 'Berhasil';
+                if ($po->status_po === 'Ditolak' || $po->status_po === 'Dibatalkan') {
                     $statusTrx = 'Dibatalkan';
+                } elseif ($po->status_po === 'Ditunda') {
+                    $statusTrx = 'Tertunda';
                 }
                 $tglStr = $po->tanggal ? $po->tanggal->format('Y-m-d') : ($po->created_at ? $po->created_at->format('Y-m-d') : now()->toDateString());
                 $menuName = $po->workOrder ? $po->workOrder->nama_menu : ($po->nama_menu ?: 'PO Rancang Menu');
@@ -2270,7 +2358,7 @@ class KeuanganController extends Controller
                 'volume' => $mt->volume !== null ? (float)$mt->volume : null,
                 'satuan' => $mt->satuan ?: 'Kg',
                 'nominal' => (float)$mt->nominal,
-                'status' => in_array($mt->status, ['Disetujui', 'Ditunda', 'Ditolak', 'Dibatalkan'], true) ? $mt->status : 'Disetujui',
+                'status' => $this->normalizeTransaksiStatus($mt->status ?: 'Tertunda'),
                 'perlu_npo' => (bool)$mt->perlu_npo,
                 'supplier_id' => $mt->supplier_id,
                 'vendor' => (is_array($mt->snapshot_supplier) ? ($mt->snapshot_supplier['nama_usaha'] ?? null) : null)
