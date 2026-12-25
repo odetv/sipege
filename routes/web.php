@@ -228,6 +228,8 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
             Route::post('/import-excel', [KelompokPenerimaManfaatController::class, 'importExcel'])->middleware('module:data_master,menu_daftar_kpm+import')->name('import-excel');
             Route::get('/daftar-pm', fn() => redirect()->route('penerima-manfaat.daftar-kpm'))->middleware('module:data_master,menu_daftar_kpm')->name('daftar-pm');
             Route::patch('/{penerima_manfaat}/toggle-status', [KelompokPenerimaManfaatController::class, 'toggleStatus'])->middleware('module:data_master,menu_daftar_kpm+update')->name('toggle-status');
+            Route::post('/{penerima_manfaat}/upload-pks', [KelompokPenerimaManfaatController::class, 'uploadPks'])->middleware('module:data_master,menu_daftar_kpm+update')->name('upload-pks');
+            Route::delete('/{penerima_manfaat}/pks', [KelompokPenerimaManfaatController::class, 'deletePks'])->middleware('module:data_master,menu_daftar_kpm+update')->name('delete-pks');
         });
         Route::get('/penerima-manfaat', [KelompokPenerimaManfaatController::class, 'index'])->middleware('module:data_master,menu_daftar_kpm')->name('penerima-manfaat.index');
         Route::get('/penerima-manfaat/create', [KelompokPenerimaManfaatController::class, 'create'])->middleware('module:data_master,menu_daftar_kpm+create')->name('penerima-manfaat.create');
@@ -591,6 +593,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->group(function (
         Route::get('/sop', [PetunjukController::class, 'sop'])->middleware('module:petunjuk,menu_sop')->name('sop');
         Route::get('/juknis', [PetunjukController::class, 'juknis'])->middleware('module:petunjuk,menu_juknis')->name('juknis');
         Route::get('/pedoman', [PetunjukController::class, 'pedoman'])->middleware('module:petunjuk,menu_pedoman')->name('pedoman');
+        Route::get('/buku-saku', [PetunjukController::class, 'bukuSaku'])->middleware('module:petunjuk,menu_buku_saku')->name('buku-saku');
         Route::get('/sistem', [PetunjukController::class, 'sistem'])->middleware('module:petunjuk,menu_sistem')->name('sistem');
         Route::get('/stream/{type}/{filename}', [PetunjukController::class, 'stream'])->middleware('module:petunjuk,export')->name('stream');
         Route::get('/download/{type}/{filename}', [PetunjukController::class, 'download'])->middleware('module:petunjuk,export')->name('download');

@@ -355,6 +355,7 @@ class HakAksesService
                         'menu_sop' => ['label' => 'Tab / Halaman: SOP', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'menu_juknis' => ['label' => 'Tab / Halaman: Juknis', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'menu_pedoman' => ['label' => 'Tab / Halaman: Pedoman BGN', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
+                        'menu_buku_saku' => ['label' => 'Tab / Halaman: Buku Saku', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'menu_sistem' => ['label' => 'Tab / Halaman: Panduan Sistem', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                         'export' => ['label' => 'Pratinjau & Unduh Dokumen Petunjuk', 'roles' => [User::ROLE_ADMINISTRATOR, User::ROLE_MEMBER], 'pakets' => $allPakets, 'all_jabatan' => true, 'jabatans' => $allJabatans],
                     ]

@@ -14,7 +14,7 @@ class HandleInertiaRequests extends Middleware
         if (!$unitId) {
             return;
         }
-        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'periode_alert_v2', 'lh_warn', 'supplier_warn', 'persuratan_warn'];
+        $all = ['logos', 'kas_bank', 'periodes', 'periode_alert', 'periode_alert_v2', 'lh_warn', 'supplier_warn', 'kpm_spk_warn', 'persuratan_warn'];
         $targets = $bucket ? [$bucket] : $all;
         foreach ($targets as $b) {
             Cache::forget("inertia_v1_{$b}_{$unitId}");
@@ -270,6 +270,9 @@ class HandleInertiaRequests extends Middleware
             'supplierWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_supplier_warn_{$unitId}", 300, fn () => $this->getSupplierWarning($unitId))
                 : null,
+            'kpmSpkWarning' => fn () => (!$skipUnitContext && $user && $unitId)
+                ? Cache::remember("inertia_v1_kpm_spk_warn_{$unitId}", 300, fn () => $this->getKpmSpkWarning($unitId))
+                : null,
             'yayasanMitraWarning' => fn () => (!$skipUnitContext && $user && $unitSppg)
                 ? [
                     'missing_yayasan' => $unitSppg->missingYayasanFields(),
@@ -405,6 +408,43 @@ class HandleInertiaRequests extends Middleware
                 'incomplete_names' => array_slice($incompleteNames, 0, 5),
                 'missing_pks_count' => $missingPksCount,
                 'missing_pks_names' => array_slice($missingPksNames, 0, 5),
+            ];
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Hitung KPM aktif yang belum mengunggah berkas PDF SPK tertandatangan.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function getKpmSpkWarning(?int $unitId = null): ?array
+    {
+        if (!$unitId) {
+            return null;
+        }
+
+        try {
+            if (!SchemaCache::hasTable('kelompok_penerima_manfaat')) {
+                return null;
+            }
+
+            $missingQuery = \App\Models\KelompokPenerimaManfaat::where('unit_sppg_id', $unitId)
+                ->where('is_aktif', true)
+                ->where(function ($q) {
+                    $q->whereNull('pks_file_uuid')->orWhere('pks_file_uuid', '');
+                });
+
+            $missingCount = (clone $missingQuery)->count();
+            $missingNames = $missingCount > 0
+                ? (clone $missingQuery)->orderBy('id')->limit(5)->pluck('nama_kelompok')->filter()->values()->all()
+                : [];
+
+            return [
+                'has_warning' => $missingCount > 0,
+                'missing_spk_count' => $missingCount,
+                'missing_spk_names' => $missingNames,
             ];
         } catch (\Throwable) {
             return null;

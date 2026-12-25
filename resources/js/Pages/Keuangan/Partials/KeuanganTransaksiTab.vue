@@ -217,6 +217,7 @@ const isFilterAllTime = ref(initialFilters.isAllTime);
 const searchQuery = ref(initialFilters.search);
 const statusFilter = ref(initialFilters.status);
 const kategoriFilter = ref(initialFilters.kategori);
+const metodeFilter = ref("semua");
 
 // Flag untuk mencegah overwrite URL pada inisialisasi awal jika URL tidak memiliki query string
 let isInitialMount = true;
@@ -337,7 +338,7 @@ const manualForm = ref({
     supplier_id: "",
     vendor: "",
     keterangan: "",
-    metode_bayar: "Tunai",
+    metode_bayar: "Kas Bank",
 });
 
 
@@ -354,12 +355,36 @@ const SIMPLIFIED_CATEGORIES = [
     "Gaji Relawan",
     "Insentif PIC PM",
     "Dana Bantuan Pemerintah",
+    "Petty Cash",
 ];
 
 // Kategori yang disederhanakan (tanpa supplier/volume/satuan/WO/NPO wajib)
 const isSimplifiedCategory = computed(() => {
-    return SIMPLIFIED_CATEGORIES.includes(manualForm.value.kategori);
+    return (
+        SIMPLIFIED_CATEGORIES.includes(manualForm.value.kategori) ||
+        (manualForm.value.kategori === "Operasional" && manualForm.value.jenis_transaksi === "Petty Cash")
+    );
 });
+
+watch(
+    () => manualForm.value.jenis_transaksi,
+    (newJenis) => {
+        if (manualForm.value.kategori !== "Operasional") return;
+        if (newJenis === "Petty Cash") {
+            manualForm.value.perlu_npo = false;
+            manualForm.value.tanggal_pesanan = manualForm.value.tanggal;
+            manualForm.value.work_order_id = "manual";
+            manualForm.value.volume = 1;
+            manualForm.value.satuan = "-";
+            manualForm.value.supplier_id = "";
+            manualForm.value.vendor = "-";
+        } else {
+            if (manualForm.value.satuan === "-") manualForm.value.satuan = "";
+            if (manualForm.value.vendor === "-") manualForm.value.vendor = "";
+            if (manualForm.value.volume === 1 && !isEditing.value) manualForm.value.volume = "";
+        }
+    }
+);
 
 // Penyesuaian otomatis ketika kategori berubah
 watch(
@@ -965,7 +990,7 @@ function submitMultiTransactions() {
             vendor: isSimp ? "-" : (supName || "-"),
             nominal: Number(r.nominal),
             keterangan: r.keterangan || null,
-            metode_bayar: "Tunai",
+            metode_bayar: r.metode_bayar || multiBatchDefaults.value.metode_bayar || "Kas Bank",
         };
     });
 
@@ -1736,12 +1761,13 @@ const dateFilteredList = computed(() => {
     });
 });
 
-const OPERASIONAL_GROUP_KEYS = ["Operasional", "Gaji Relawan", "Insentif PIC PM"];
+const OPERASIONAL_GROUP_KEYS = ["Operasional", "Gaji Relawan", "Insentif PIC PM", "Petty Cash"];
 const OPERASIONAL_SUB_FILTER_KEYS = [
     "Operasional",
     "Gaji Relawan",
     "Insentif Satuan Pendidikan",
     "Insentif Satuan Posyandu",
+    "Petty Cash",
 ];
 
 function isPosyanduRecipient(p) {
@@ -1798,11 +1824,16 @@ function calculateCategoryStats(meta) {
         let satdikCnt = 0;
         let posyanduNom = 0;
         let posyanduCnt = 0;
+        let pettyCashNom = 0;
+        let pettyCashCnt = 0;
 
         items.forEach((it) => {
             const kat = String(it.kategori || "");
             const nom = Number(it.nominal) || 0;
-            if (kat === "Gaji Relawan") {
+            if (kat === "Petty Cash" || it.jenis_transaksi === "Petty Cash") {
+                pettyCashNom += nom;
+                pettyCashCnt++;
+            } else if (kat === "Gaji Relawan") {
                 gajiRelawanNom += nom;
                 gajiRelawanCnt++;
             } else if (kat === "Insentif PIC PM") {
@@ -1832,6 +1863,7 @@ function calculateCategoryStats(meta) {
             { key: "Gaji Relawan", label: "Gaji Relawan", nominal: gajiRelawanNom, count: gajiRelawanCnt },
             { key: "Insentif Satuan Pendidikan", label: "Insentif Satuan Pendidikan", nominal: satdikNom, count: satdikCnt },
             { key: "Insentif Satuan Posyandu", label: "Insentif Satuan Posyandu", nominal: posyanduNom, count: posyanduCnt },
+            { key: "Petty Cash", label: "Petty Cash", nominal: pettyCashNom, count: pettyCashCnt },
         ];
     }
 
@@ -1862,11 +1894,12 @@ const CATEGORY_CARD_META = [
     {
         key: "Operasional",
         filterKey: "__OPERASIONAL_ALL__",
-        subCategories: ["Operasional", "Gaji Relawan", "Insentif PIC PM"],
+        subCategories: ["Operasional", "Gaji Relawan", "Insentif PIC PM", "Petty Cash"],
         subLabels: {
             Operasional: "Operasional Umum",
             "Gaji Relawan": "Gaji Relawan",
             "Insentif PIC PM": "Insentif PIC PM",
+            "Petty Cash": "Petty Cash",
         },
         desc: "Gas LPG, utilitas, gaji relawan & insentif PIC PM",
         icon: Sliders,
@@ -1931,6 +1964,7 @@ const CATEGORY_CARD_META = [
 const EXTRA_CATEGORY_BADGES = {
     "Gaji Relawan": "bg-cyan-50 text-cyan-800 border-cyan-200",
     "Insentif PIC PM": "bg-rose-50 text-rose-800 border-rose-200",
+    "Petty Cash": "bg-teal-50 text-teal-800 border-teal-200",
 };
 
 const categoryCards = computed(() =>
@@ -1978,6 +2012,13 @@ function getCategoryBadgesForTrx(trx) {
             badges.push({ label: "Insentif Satuan Posyandu", cls: "bg-purple-50 text-purple-800" });
         }
         return badges;
+    }
+
+    if (kat === "Petty Cash") {
+        return [
+            { label: "Operasional", cls: "bg-indigo-50 text-indigo-800" },
+            { label: "Petty Cash", cls: "bg-teal-50 text-teal-800" },
+        ];
     }
 
     if (kat === "Operasional") {
@@ -2045,6 +2086,11 @@ const filteredTransactions = computed(() => {
             }
         }
 
+        // Metode Pembayaran Filter
+        if (metodeFilter.value !== "semua" && formatMetodeBayar(trx) !== metodeFilter.value) {
+            return false;
+        }
+
         // Search Query
         if (searchQuery.value && searchQuery.value.trim() !== "") {
             const q = searchQuery.value.toLowerCase().trim();
@@ -2087,7 +2133,7 @@ const successTransactions = computed(() =>
 
 const visibleTableSections = computed(() => {
     const sections = [];
-    if (statusFilter.value !== "Berhasil") {
+    if (statusFilter.value !== "Berhasil" && pendingTransactions.value.length > 0) {
         const onlyTertunda = pendingTransactions.value.filter((it) => it.status === "Tertunda");
         sections.push({
             key: "pending",
@@ -2254,7 +2300,7 @@ function openAddManualModal() {
         supplier_id: "",
         vendor: "",
         keterangan: "",
-        metode_bayar: "Tunai",
+        metode_bayar: "Kas Bank",
     };
     selectedWoPeriodeId.value = findPeriodeIdForDate(getTodayStr());
     hargaInputMode.value = "detail";
@@ -2286,7 +2332,9 @@ function openEditManualModal(trx) {
     }
 
     let jenisOperasional = "";
-    if (trx.kategori === "Operasional") {
+    if (trx.kategori === "Petty Cash") {
+        jenisOperasional = "Petty Cash";
+    } else if (trx.kategori === "Operasional") {
         if (trx.nama_transaksi && JENIS_TRANSAKSI_OPERASIONAL.includes(trx.nama_transaksi)) {
             jenisOperasional = trx.nama_transaksi;
         } else if (trx.nama_transaksi) {
@@ -2299,7 +2347,7 @@ function openEditManualModal(trx) {
         tanggal_pesanan: trx.tanggal_pesanan || trx.tanggal || getTodayStr(),
         tanggal: trx.tanggal || getTodayStr(),
         work_order_id: trx.work_order_id || (trx.work_order?.id || "manual"),
-        kategori: trx.kategori || "Bahan Baku",
+        kategori: trx.kategori === "Petty Cash" ? "Operasional" : (trx.kategori || "Bahan Baku"),
         jenis_transaksi: jenisOperasional,
         arus: trx.arus || (trx.kategori === "Dana Bantuan Pemerintah" ? "Masuk" : "Keluar"),
         nama_transaksi: trx.nama_transaksi || "",
@@ -2310,7 +2358,11 @@ function openEditManualModal(trx) {
         supplier_id: supId,
         vendor: vendorVal,
         keterangan: trx.keterangan !== "-" ? trx.keterangan : "",
-        metode_bayar: trx.metode_bayar || "Tunai",
+        metode_bayar: (() => {
+            const m = String(trx.metode_bayar || "").toLowerCase();
+            if (m.includes("kecil") || m.includes("petty")) return "Petty Cash";
+            return "Kas Bank";
+        })(),
     };
 
     const existingWo = (props.workOrdersList || []).find((w) => String(w.id) === String(manualForm.value.work_order_id));
@@ -2759,6 +2811,18 @@ function executeQuickApproveTrx() {
 }
 
 // Buka Modal Detail Transaksi
+function formatMetodeBayar(trx) {
+    if (!trx) return "Kas Bank";
+    const raw = String(trx.metode_bayar || "").trim();
+    if (raw) {
+        const m = raw.toLowerCase();
+        if (m.includes("petty") || m.includes("kecil")) return "Petty Cash";
+        return "Kas Bank";
+    }
+    if (trx.kategori === "Petty Cash") return "Petty Cash";
+    return "Kas Bank";
+}
+
 function openDetail(trx) {
     selectedTrx.value = trx;
     showDetailModal.value = true;
@@ -2770,6 +2834,7 @@ function resetFilters() {
     searchQuery.value = "";
     statusFilter.value = "semua";
     kategoriFilter.value = "semua";
+    metodeFilter.value = "semua";
     filterStartDate.value = getTodayStr();
     filterEndDate.value = getTodayStr();
     filterDateMode.value = "hari_ini";
@@ -3028,9 +3093,9 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <!-- Rincian 4 Sub-Bagian Sejajar (Operasional Umum, Gaji Relawan, Insentif Satdik, Insentif Posyandu) -->
+                <!-- Rincian 5 Sub-Bagian Sejajar (Operasional Umum, Gaji Relawan, Insentif Satdik, Insentif Posyandu, Petty Cash) -->
                 <div
-                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mt-3 pt-2.5 border-t"
+                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2 mt-3 pt-2.5 border-t"
                     :class="isCardFilterActive(card) ? 'border-white/15' : 'border-slate-100'"
                 >
                     <div
@@ -3103,8 +3168,21 @@ onUnmounted(() => {
                     <ChevronDown class="h-3.5 w-3.5 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
 
+                <!-- Dropdown Filter Metode Pembayaran -->
+                <div class="relative inline-block">
+                    <select
+                        v-model="metodeFilter"
+                        class="h-10 pl-3.5 pr-9 text-xs font-bold rounded-xl border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer shadow-2xs appearance-none min-w-[155px]"
+                    >
+                        <option value="semua">Semua Metode</option>
+                        <option value="Kas Bank">Kas Bank</option>
+                        <option value="Petty Cash">Petty Cash</option>
+                    </select>
+                    <ChevronDown class="h-3.5 w-3.5 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+
                 <button
-                    v-if="statusFilter !== 'semua' || kategoriFilter !== 'semua' || searchQuery"
+                    v-if="statusFilter !== 'semua' || kategoriFilter !== 'semua' || metodeFilter !== 'semua' || searchQuery"
                     type="button"
                     @click="resetFilters"
                     class="h-10 px-3 text-xs font-bold text-slate-500 hover:text-slate-800 rounded-xl hover:bg-slate-100 transition-colors flex items-center gap-1 cursor-pointer"
@@ -3337,6 +3415,7 @@ onUnmounted(() => {
                             <th class="p-3.5 text-center">Kategori</th>
                             <th class="p-3.5 text-center">Arus</th>
                             <th class="p-3.5 text-center">PO</th>
+                            <th class="p-3.5 text-center whitespace-nowrap">Metode</th>
                             <th class="p-3.5 text-right whitespace-nowrap">Nominal (Rp)</th>
                             <th class="p-3.5">Supplier</th>
                             <th class="p-3.5 text-center">Sumber</th>
@@ -3476,6 +3555,20 @@ onUnmounted(() => {
                                     ]"
                                 >
                                     {{ trx.perlu_npo ? 'Ya' : 'Tidak' }}
+                                </span>
+                            </td>
+
+                            <!-- 6b. Metode Pembayaran -->
+                            <td class="p-3.5 text-center whitespace-nowrap">
+                                <span
+                                    :class="[
+                                        'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
+                                        formatMetodeBayar(trx) === 'Petty Cash'
+                                            ? 'bg-emerald-50 text-emerald-700'
+                                            : 'bg-blue-50 text-blue-700'
+                                    ]"
+                                >
+                                    {{ formatMetodeBayar(trx) }}
                                 </span>
                             </td>
 
@@ -3620,7 +3713,7 @@ onUnmounted(() => {
 
                         <!-- Empty State -->
                         <tr v-if="section.rows.length === 0">
-                            <td colspan="15" class="py-10 text-center text-slate-400">
+                            <td colspan="16" class="py-10 text-center text-slate-400">
                                 <Receipt class="h-9 w-9 mx-auto text-slate-300 mb-2" />
                                 <p class="text-sm font-bold text-slate-600">{{ section.emptyTitle }}</p>
                                 <p class="text-xs text-slate-400 mt-0.5">
@@ -3741,6 +3834,18 @@ onUnmounted(() => {
                                 >
                                     <option value="Keluar">Keluar</option>
                                     <option value="Masuk">Masuk</option>
+                                </select>
+                            </div>
+
+                            <!-- Default Metode Pembayaran -->
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-slate-600 font-bold">Metode:</span>
+                                <select
+                                    v-model="multiBatchDefaults.metode_bayar"
+                                    class="h-8 px-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"
+                                >
+                                    <option value="Kas Bank">Kas Bank</option>
+                                    <option value="Petty Cash">Petty Cash</option>
                                 </select>
                             </div>
 
@@ -4252,6 +4357,40 @@ onUnmounted(() => {
                                 </button>
                             </div>
                         </div>
+                    </div>
+
+                    <!-- Metode Pembayaran: Kas Bank vs Kas Kecil -->
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">
+                            Metode Pembayaran <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-300">
+                            <button
+                                type="button"
+                                @click="manualForm.metode_bayar = 'Kas Bank'"
+                                class="h-8 flex items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                                :class="manualForm.metode_bayar !== 'Petty Cash'
+                                    ? 'bg-blue-600 text-white shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'"
+                            >
+                                <Landmark class="h-3.5 w-3.5" />
+                                <span>Kas Bank</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="manualForm.metode_bayar = 'Petty Cash'"
+                                class="h-8 flex items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                                :class="manualForm.metode_bayar === 'Petty Cash'
+                                    ? 'bg-emerald-600 text-white shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'"
+                            >
+                                <Wallet class="h-3.5 w-3.5" />
+                                <span>Petty Cash</span>
+                            </button>
+                        </div>
+                        <p v-if="manualForm.kategori === 'Petty Cash' || (manualForm.kategori === 'Operasional' && manualForm.jenis_transaksi === 'Petty Cash')" class="mt-1.5 text-[11px] text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1.5">
+                            <strong>Info Petty Cash:</strong> Untuk mengisi saldo Petty Cash dari Kas Bank, pilih <strong>Arus Keluar</strong> &amp; Metode <strong>Kas Bank</strong>. Transaksi akan masuk ke Buku Bantu Petty Cash &amp; menambah saldo setelah bukti diunggah (status <strong>Berhasil</strong>).
+                        </p>
                     </div>
 
                     <!-- 1b. Jenis Transaksi Khusus Operasional -->
@@ -4866,6 +5005,19 @@ onUnmounted(() => {
                         <span class="text-slate-500 font-semibold">Perlu NPO (Nota PO):</span>
                         <span class="font-bold" :class="selectedTrx.perlu_npo ? 'text-emerald-700' : 'text-slate-500'">
                             {{ selectedTrx.perlu_npo ? 'Ya' : 'Tidak' }}
+                        </span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Metode Pembayaran:</span>
+                        <span
+                            :class="[
+                                'px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border',
+                                formatMetodeBayar(selectedTrx) === 'Petty Cash'
+                                    ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                    : 'bg-blue-50 text-blue-800 border-blue-200'
+                            ]"
+                        >
+                            {{ formatMetodeBayar(selectedTrx) }}
                         </span>
                     </div>
                     <div class="flex items-center justify-between">

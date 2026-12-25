@@ -174,7 +174,20 @@ const isFilterAllTime = ref(initialFilters.isAllTime);
 // State Filter Lainnya
 const arahFilter = ref(initialFilters.arah); // 'semua', 'masuk', 'keluar'
 const jenisFilter = ref(initialFilters.jenis); // 'semua' | DAFTAR_JENIS_PENYESUAIAN
+const metodeFilter = ref("semua"); // 'semua', 'Kas Bank', 'Petty Cash'
 const searchQuery = ref(initialFilters.search);
+
+function formatMetodeBayarPenyesuaian(item) {
+    if (!item) return "Kas Bank";
+    const raw = String(item.metode_bayar || "").trim();
+    if (raw) {
+        const m = raw.toLowerCase();
+        if (m.includes("petty") || m.includes("kecil")) return "Petty Cash";
+        return "Kas Bank";
+    }
+    if (item.jenis === "Petty Cash") return "Petty Cash";
+    return "Kas Bank";
+}
 
 let isInitialMount = true;
 
@@ -259,6 +272,7 @@ function resetFilters() {
     searchQuery.value = "";
     arahFilter.value = "semua";
     jenisFilter.value = "semua";
+    metodeFilter.value = "semua";
     filterStartDate.value = getTodayStr();
     filterEndDate.value = getTodayStr();
     filterDateMode.value = "hari_ini";
@@ -507,6 +521,7 @@ function openTambahPenyesuaian() {
         arah: "",
         jenis: "",
         sub_jenis: "",
+        metode_bayar: "Kas Bank",
         jumlah: "",
         jumlahDisplay: "",
         alasan: "",
@@ -521,7 +536,11 @@ function openEditPenyesuaian(item) {
     const num = Number(item.jumlah) || 0;
     let parsedSubJenis = "";
     let cleanAlasan = item.alasan || "";
-    if (item.jenis === "Operasional") {
+    let mappedJenis = item.jenis || "Bahan Baku";
+    if (mappedJenis === "Petty Cash") {
+        mappedJenis = "Operasional";
+        parsedSubJenis = "Petty Cash";
+    } else if (mappedJenis === "Operasional") {
         const m = cleanAlasan.match(/^\[([^\]]+)\]\s*(.*)$/s);
         if (m && KEUANGAN_OPERASIONAL_SUB_LIST.includes(m[1])) {
             parsedSubJenis = m[1];
@@ -531,8 +550,13 @@ function openEditPenyesuaian(item) {
     formPenyesuaian.value = {
         tanggal: item.tanggal || getTodayStr(),
         arah: item.arah || "keluar",
-        jenis: item.jenis || "Bahan Baku",
+        jenis: mappedJenis,
         sub_jenis: parsedSubJenis,
+        metode_bayar: (() => {
+            const m = String(item.metode_bayar || "").toLowerCase();
+            if (m.includes("kecil") || m.includes("petty")) return "Petty Cash";
+            return "Kas Bank";
+        })(),
         jumlah: num,
         jumlahDisplay: num ? "Rp " + num.toLocaleString("id-ID") : "",
         alasan: cleanAlasan,
@@ -583,6 +607,7 @@ function submitPenyesuaian() {
     formData.append("tanggal", formPenyesuaian.value.tanggal);
     formData.append("arah", formPenyesuaian.value.arah);
     formData.append("jenis", formPenyesuaian.value.jenis);
+    formData.append("metode_bayar", formPenyesuaian.value.metode_bayar || "Kas Bank");
     formData.append("jumlah", String(formPenyesuaian.value.jumlah));
     const finalAlasan =
         formPenyesuaian.value.jenis === "Operasional" && formPenyesuaian.value.sub_jenis
@@ -675,6 +700,10 @@ const finalFilteredList = computed(() => {
         }
 
         if (jenisFilter.value !== "semua" && item.jenis !== jenisFilter.value) {
+            return false;
+        }
+
+        if (metodeFilter.value !== "semua" && formatMetodeBayarPenyesuaian(item) !== metodeFilter.value) {
             return false;
         }
 
@@ -839,14 +868,14 @@ const totalSaldoBerjalan = computed(() => {
             <!-- Filter Arah & Jenis -->
             <div class="flex flex-wrap items-center gap-2">
                 <!-- Filter Arah (Semua, Masuk, Keluar) -->
-                <div class="grid grid-cols-3 sm:inline-flex items-center min-h-[40px] rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs w-full sm:w-auto">
+                <div class="grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80 shadow-2xs w-full sm:w-auto">
                     <button
                         type="button"
                         @click="arahFilter = 'semua'"
-                        class="h-full px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer flex items-center justify-center whitespace-nowrap"
+                        class="h-8 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer flex items-center justify-center whitespace-nowrap"
                         :class="[
                             arahFilter === 'semua'
-                                ? 'bg-white text-slate-900 shadow-2xs'
+                                ? 'bg-white text-slate-900 shadow-xs'
                                 : 'text-slate-600 hover:text-slate-900'
                         ]"
                     >
@@ -855,10 +884,10 @@ const totalSaldoBerjalan = computed(() => {
                     <button
                         type="button"
                         @click="arahFilter = 'masuk'"
-                        class="h-full px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 justify-center whitespace-nowrap"
+                        class="h-8 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 justify-center whitespace-nowrap"
                         :class="[
                             arahFilter === 'masuk'
-                                ? 'bg-emerald-700 text-white shadow-2xs'
+                                ? 'bg-emerald-700 text-white shadow-xs'
                                 : 'text-slate-600 hover:text-emerald-800'
                         ]"
                     >
@@ -868,10 +897,10 @@ const totalSaldoBerjalan = computed(() => {
                     <button
                         type="button"
                         @click="arahFilter = 'keluar'"
-                        class="h-full px-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 justify-center whitespace-nowrap"
+                        class="h-8 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 justify-center whitespace-nowrap"
                         :class="[
                             arahFilter === 'keluar'
-                                ? 'bg-rose-700 text-white shadow-2xs'
+                                ? 'bg-rose-700 text-white shadow-xs'
                                 : 'text-slate-600 hover:text-rose-800'
                         ]"
                     >
@@ -895,8 +924,22 @@ const totalSaldoBerjalan = computed(() => {
                     <ChevronDown class="h-3.5 w-3.5 text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                 </div>
 
+                <div class="relative">
+                    <label class="sr-only" for="filter-metode-penyesuaian">Filter metode pembayaran</label>
+                    <select
+                        id="filter-metode-penyesuaian"
+                        v-model="metodeFilter"
+                        class="h-10 pl-3 pr-8 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer appearance-none shadow-2xs"
+                    >
+                        <option value="semua">Semua Metode</option>
+                        <option value="Kas Bank">Kas Bank</option>
+                        <option value="Petty Cash">Petty Cash</option>
+                    </select>
+                    <ChevronDown class="h-3.5 w-3.5 text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                </div>
+
                 <button
-                    v-if="arahFilter !== 'semua' || jenisFilter !== 'semua' || searchQuery"
+                    v-if="arahFilter !== 'semua' || jenisFilter !== 'semua' || metodeFilter !== 'semua' || searchQuery"
                     type="button"
                     @click="resetFilters"
                     class="h-10 px-3 text-xs font-bold text-slate-600 hover:text-slate-900 rounded-xl hover:bg-slate-100 transition-colors flex items-center gap-1 cursor-pointer"
@@ -956,6 +999,7 @@ const totalSaldoBerjalan = computed(() => {
                             <th class="py-3 px-3.5 whitespace-nowrap">No. Bukti / Penyesuaian</th>
                             <th class="py-3 px-3.5 text-center whitespace-nowrap">Arah</th>
                             <th class="py-3 px-3.5 whitespace-nowrap">Jenis Penyesuaian</th>
+                            <th class="py-3 px-3.5 text-center whitespace-nowrap">Metode</th>
                             <th class="py-3 px-3.5 text-right whitespace-nowrap">Jumlah (Rp)</th>
                             <th class="py-3 px-3.5 min-w-[200px]">Alasan Penyesuaian</th>
                             <th class="py-3 px-3.5 whitespace-nowrap">Petugas</th>
@@ -996,6 +1040,18 @@ const totalSaldoBerjalan = computed(() => {
                             <td class="py-3 px-3.5 whitespace-nowrap font-bold text-slate-800">
                                 {{ item.jenis }}
                             </td>
+                            <td class="py-3 px-3.5 text-center whitespace-nowrap">
+                                <span
+                                    :class="[
+                                        'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
+                                        formatMetodeBayarPenyesuaian(item) === 'Petty Cash'
+                                            ? 'bg-emerald-50 text-emerald-700'
+                                            : 'bg-blue-50 text-blue-700'
+                                    ]"
+                                >
+                                    {{ formatMetodeBayarPenyesuaian(item) }}
+                                </span>
+                            </td>
                             <td
                                 class="py-3 px-3.5 text-right whitespace-nowrap font-bold text-sm tracking-tight font-mono tabular-nums"
                                 :class="item.arah === 'masuk' ? 'text-emerald-700' : 'text-rose-700'"
@@ -1033,7 +1089,7 @@ const totalSaldoBerjalan = computed(() => {
                         </tr>
 
                         <tr v-if="finalFilteredList.length === 0">
-                            <td colspan="9" class="py-12 text-center text-slate-600">
+                            <td colspan="10" class="py-12 text-center text-slate-600">
                                 <div class="h-12 w-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-3">
                                     <SlidersHorizontal class="h-6 w-6" aria-hidden="true" />
                                 </div>
@@ -1111,6 +1167,38 @@ const totalSaldoBerjalan = computed(() => {
                             >
                                 <ArrowUpRight class="h-4 w-4" aria-hidden="true" />
                                 <span>Uang Keluar (-)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+                            Metode Pembayaran <span class="text-rose-600">*</span>
+                        </label>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button
+                                type="button"
+                                @click="formPenyesuaian.metode_bayar = 'Kas Bank'"
+                                class="h-10 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                :class="
+                                    formPenyesuaian.metode_bayar !== 'Petty Cash'
+                                        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                                "
+                            >
+                                <span>Kas Bank</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="formPenyesuaian.metode_bayar = 'Petty Cash'"
+                                class="h-10 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                :class="
+                                    formPenyesuaian.metode_bayar === 'Petty Cash'
+                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300'
+                                "
+                            >
+                                <span>Petty Cash</span>
                             </button>
                         </div>
                     </div>

@@ -70,6 +70,7 @@ const allowedGuideTypes = computed(() => {
     if (can("petunjuk", "menu_sop")) out.push("sop");
     if (can("petunjuk", "menu_juknis")) out.push("juknis");
     if (can("petunjuk", "menu_pedoman")) out.push("pedoman");
+    if (can("petunjuk", "menu_buku_saku")) out.push("buku-saku");
     if (can("petunjuk", "menu_sistem")) out.push("sistem");
     return out;
 });
@@ -77,7 +78,7 @@ const allowedGuideTypes = computed(() => {
 const selectedType = ref(
     props.activeType && props.activeType !== "all"
         ? props.activeType
-        : allowedGuideTypes.value.length === 4
+        : allowedGuideTypes.value.length === 5
           ? "all"
           : (allowedGuideTypes.value[0] || "all"),
 );
@@ -129,6 +130,14 @@ const typeTabs = computed(() => {
             icon: BookMarked,
         });
     }
+    if (can("petunjuk", "menu_buku_saku")) {
+        list.push({
+            id: "buku-saku",
+            label: "Buku Saku",
+            count: props.summary.total_buku_saku ?? props.documents.filter((d) => d.type === "buku-saku").length,
+            icon: BookOpen,
+        });
+    }
     if (can("petunjuk", "menu_sistem")) {
         list.push({
             id: "sistem",
@@ -151,9 +160,11 @@ function setTypeTab(typeId) {
                   ? route("petunjuk.juknis")
                   : typeId === "pedoman"
                     ? route("petunjuk.pedoman")
-                    : typeId === "sistem"
-                      ? route("petunjuk.sistem")
-                      : route("petunjuk.index");
+                    : typeId === "buku-saku"
+                      ? route("petunjuk.buku-saku")
+                      : typeId === "sistem"
+                        ? route("petunjuk.sistem")
+                        : route("petunjuk.index");
         window.history.replaceState({}, "", targetRoute);
     } catch {
         // Fallback aman bila route helper tidak tersedia
@@ -207,6 +218,10 @@ const categoryColors = {
         bg: "bg-teal-50 text-teal-700 border-teal-200",
         dot: "bg-teal-500",
     },
+    "Buku Saku": {
+        bg: "bg-orange-50 text-orange-700 border-orange-200",
+        dot: "bg-orange-500",
+    },
     "Panduan Awal & Dashboard": {
         bg: "bg-violet-50 text-violet-700 border-violet-200",
         dot: "bg-violet-500",
@@ -246,6 +261,7 @@ function getTypeBadgeStyle(type) {
     if (type === "sop") return "bg-indigo-600 text-white";
     if (type === "juknis") return "bg-cyan-600 text-white";
     if (type === "pedoman") return "bg-teal-600 text-white";
+    if (type === "buku-saku") return "bg-orange-600 text-white";
     if (type === "sistem") return "bg-violet-600 text-white";
     return "bg-slate-700 text-white";
 }
@@ -254,6 +270,7 @@ function getTypeIconBoxStyle(type) {
     if (type === "sop") return "bg-indigo-50 text-indigo-600 border-indigo-100";
     if (type === "juknis") return "bg-cyan-50 text-cyan-600 border-cyan-100";
     if (type === "pedoman") return "bg-teal-50 text-teal-600 border-teal-100";
+    if (type === "buku-saku") return "bg-orange-50 text-orange-600 border-orange-100";
     if (type === "sistem") return "bg-violet-50 text-violet-600 border-violet-100";
     return "bg-rose-50 text-rose-600 border-rose-100";
 }
@@ -261,6 +278,7 @@ function getTypeIconBoxStyle(type) {
 function getTypeIconComponent(type) {
     if (type === "sop") return FileCheck2;
     if (type === "pedoman") return BookMarked;
+    if (type === "buku-saku") return BookOpen;
     if (type === "sistem") return Laptop;
     return FileText;
 }
@@ -380,6 +398,8 @@ const pageTitle = computed(() => {
             return "Juknis - Petunjuk & Pedoman SPPG";
         case "pedoman":
             return "Pedoman - Petunjuk & Pedoman SPPG";
+        case "buku-saku":
+            return "Buku Saku - Petunjuk & Pedoman SPPG";
         case "sistem":
             return "Sistem - Panduan Penggunaan SIPEGE";
         default:
@@ -636,7 +656,7 @@ async function downloadSystemGuidePdf(doc) {
             </div>
 
             <!-- ─── 3. METRIC CARDS (KLIK UNTUK FILTER CEPAT) ───────────────────── -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
                 <button
                     type="button"
                     @click="setTypeTab('all')"
@@ -727,9 +747,31 @@ async function downloadSystemGuidePdf(doc) {
 
                 <button
                     type="button"
+                    @click="setTypeTab('buku-saku')"
+                    :class="[
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
+                        selectedType === 'buku-saku'
+                            ? 'bg-orange-50/70 border-orange-200 shadow-xs'
+                            : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',
+                    ]"
+                >
+                    <div class="flex items-center justify-between w-full">
+                        <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Buku Saku</span>
+                        <div class="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center border border-orange-100">
+                            <BookOpen class="w-4 h-4" />
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div class="text-2xl font-black text-orange-700">{{ summary.total_buku_saku || 0 }}</div>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Panduan ringkas lapangan</p>
+                    </div>
+                </button>
+
+                <button
+                    type="button"
                     @click="setTypeTab('sistem')"
                     :class="[
-                        'col-span-2 sm:col-span-1 p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
+                        'p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between text-left w-full',
                         selectedType === 'sistem'
                             ? 'bg-violet-50/70 border-violet-200 shadow-xs'
                             : 'bg-white border-slate-200/70 hover:border-slate-300 shadow-2xs',

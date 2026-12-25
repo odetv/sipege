@@ -36,6 +36,7 @@ import PenerimaManfaatFilterBar from "@/Pages/PenerimaManfaat/Partials/PenerimaM
 import PenerimaManfaatTable from "@/Pages/PenerimaManfaat/Partials/PenerimaManfaatTable.vue";
 import PenerimaManfaatDetailModal from "@/Pages/PenerimaManfaat/Partials/PenerimaManfaatDetailModal.vue";
 import PenerimaManfaatDeleteModal from "@/Pages/PenerimaManfaat/Partials/PenerimaManfaatDeleteModal.vue";
+import KpmPksModal from "@/Pages/PenerimaManfaat/Partials/KpmPksModal.vue";
 import MasterHistoryTimelineModal from "@/Components/MasterHistoryTimelineModal.vue";
 import MasterAsOfDateBar from "@/Components/MasterAsOfDateBar.vue";
 
@@ -47,6 +48,10 @@ const props = defineProps({
     unitSppg: {
         type: Object,
         default: null,
+    },
+    kepalaSppg: {
+        type: String,
+        default: "",
     },
     kelompokList: {
         type: Array,
@@ -78,6 +83,14 @@ const searchQuery = ref("");
 const selectedKategori = ref("");
 const selectedKepemilikan = ref("");
 const selectedStatus = ref("");
+const pksModalKpmId = ref(null);
+const pksModalTarget = computed(
+    () => (props.kelompokList || []).find((k) => k.id === pksModalKpmId.value) || null
+);
+const pksModalKpmIndex = computed(() => {
+    const idx = (props.kelompokList || []).findIndex((k) => k.id === pksModalKpmId.value);
+    return idx >= 0 ? idx + 1 : 1;
+});
 
 // Perhitungan Total Sekolah & Posyandu (Aktif Dilayani & Nonaktif)
 const totalSekolahAktifCount = computed(() => {
@@ -686,6 +699,7 @@ async function handleExportDaftarKpmPdf() {
                         :as-of-date="asOfDate"
                         @open-detail="openDetail"
                         @open-history="openHistory"
+                        @open-pks="(item) => (pksModalKpmId = item?.id || null)"
                         @confirm-delete="confirmDelete"
                         @toggle-status="handleToggleStatus"
                         @reset-filters="resetFilters"
@@ -709,6 +723,15 @@ async function handleExportDaftarKpmPdf() {
             :is-deleting="isDeleting"
             @close="closeDeleteModal"
             @confirm="executeDelete"
+        />
+
+        <KpmPksModal
+            :show="Boolean(pksModalTarget)"
+            :kpm="pksModalTarget"
+            :kpm-index="pksModalKpmIndex"
+            :unit-sppg="unitSppg"
+            :kepala-sppg="kepalaSppg"
+            @close="pksModalKpmId = null"
         />
 
         <MasterHistoryTimelineModal

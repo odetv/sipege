@@ -49,13 +49,6 @@ defineProps({
                 <!-- Auth Navigation -->
                 <nav aria-label="Navigasi utama" class="flex items-center gap-2 sm:gap-3 shrink-0">
                     <template v-if="$page.props.auth?.user">
-                        <Link
-                            :href="route('dashboard', undefined, false)"
-                            class="inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 text-xs sm:text-sm h-10 sm:h-11 px-3.5 sm:px-6 rounded-xl font-bold transition-colors select-none cursor-pointer"
-                        >
-                            <span>Buka Dashboard</span>
-                        </Link>
-
                         <AccountMenuDropdown :show-home-link="false" />
                     </template>
                     <template v-else>
@@ -64,7 +57,7 @@ defineProps({
                             class="inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 text-xs sm:text-sm h-10 sm:h-11 px-3.5 sm:px-6 rounded-xl font-bold transition-colors select-none cursor-pointer"
                         >
                             <LogIn class="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>Masuk ke Akun</span>
+                            <span>Masuk</span>
                         </Link>
                     </template>
                 </nav>

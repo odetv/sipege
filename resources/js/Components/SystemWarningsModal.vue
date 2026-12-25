@@ -202,6 +202,30 @@ const warningItems = computed(() => {
         }
     }
 
+    const kpmSpkWarn = page.props?.kpmSpkWarning;
+    if (kpmSpkWarn && Number(kpmSpkWarn.missing_spk_count || 0) > 0) {
+        const spkNames = Array.isArray(kpmSpkWarn.missing_spk_names)
+            ? kpmSpkWarn.missing_spk_names.filter(Boolean)
+            : [];
+        const extraSpk = Number(kpmSpkWarn.missing_spk_count) - spkNames.length;
+        const previewSpk =
+            spkNames.length > 0
+                ? `: ${spkNames.join(", ")}${extraSpk > 0 ? ` (+${extraSpk} lainnya)` : ""}`
+                : "";
+        items.push({
+            id: "kpm_spk",
+            priorityRank: 1,
+            title: `${kpmSpkWarn.missing_spk_count} KPM Belum Upload SPK`,
+            statusLabel: "SPK Wajib",
+            tone: "rose",
+            description: `File PDF SPK (Surat Pernyataan Kesediaan) yang sudah ditandatangani belum diupload untuk${previewSpk || " KPM terdaftar"}.`,
+            actionLabel: "Upload SPK KPM",
+            href: can("data_master", "menu_daftar_kpm")
+                ? resolveRouteHref("penerima-manfaat.daftar-kpm")
+                : null,
+        });
+    }
+
     const lapWarn = page.props?.laporanHarianWarning;
     if (lapWarn && Number(lapWarn.incomplete_count || 0) > 0) {
         const periodeLabel = lapWarn.periode_nomor

@@ -2102,7 +2102,7 @@ class PetugasController extends Controller
             'nominal' => $finalNominal,
             'status' => 'Tertunda',
             'perlu_npo' => false,
-            'metode_bayar' => $validated['metode_bayar'] ?: 'Transfer',
+            'metode_bayar' => 'Kas Bank',
             'vendor' => $penerimaNama,
             'snapshot_supplier' => $snapshotData,
             'keterangan' => $keteranganDetail,

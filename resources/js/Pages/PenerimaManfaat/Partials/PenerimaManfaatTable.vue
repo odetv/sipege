@@ -17,6 +17,8 @@ import {
     HeartPulse,
     Power,
     History,
+    FileSignature,
+    FileCheck2,
 } from "lucide-vue-next";
 import { getRincianBatasMakanList } from "@/Services/penerimaManfaatConfig";
 
@@ -39,7 +41,7 @@ defineProps({
     },
 });
 
-const emit = defineEmits(["openDetail", "openHistory", "confirmDelete", "resetFilters", "toggleStatus"]);
+const emit = defineEmits(["openDetail", "openHistory", "openPks", "confirmDelete", "resetFilters", "toggleStatus"]);
 
 function getKategoriBadgeColor(kategori) {
     switch (kategori) {
@@ -576,6 +578,27 @@ function formatDateTimeWita(dateString) {
                             <div
                                 class="flex items-center justify-center gap-1.5"
                             >
+                                <button
+                                    v-if="!asOfDate"
+                                    type="button"
+                                    @click="emit('openPks', item)"
+                                    aria-label="Kelola SPK KPM"
+                                    class="h-8 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs transition-colors cursor-pointer border"
+                                    :class="
+                                        item.pks_file
+                                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200/80'
+                                            : 'bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border-slate-200'
+                                    "
+                                    :title="
+                                        item.pks_file
+                                            ? 'Lihat / Ganti SPK Tertandatangan (PDF)'
+                                            : 'Unduh Draft & Unggah SPK (PDF)'
+                                    "
+                                >
+                                    <FileCheck2 v-if="item.pks_file" class="h-3.5 w-3.5 shrink-0" />
+                                    <FileSignature v-else class="h-3.5 w-3.5 shrink-0" />
+                                    <span>SPK</span>
+                                </button>
                                 <button
                                     v-if="!asOfDate"
                                     type="button"

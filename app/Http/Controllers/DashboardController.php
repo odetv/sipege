@@ -277,10 +277,18 @@ class DashboardController extends Controller
                 // 1. Agregasi Penyesuaian Keuangan dalam 1 query tunggal
                 $penyesuaianAgg = \App\Models\KeuanganPenyesuaian::where('unit_sppg_id', $unitSppg->id)
                     ->selectRaw("
-                        COALESCE(SUM(CASE WHEN arah = 'masuk' THEN jumlah ELSE 0 END), 0) as total_masuk,
-                        COALESCE(SUM(CASE WHEN arah = 'keluar' THEN jumlah ELSE 0 END), 0) as total_keluar,
-                        COALESCE(SUM(CASE WHEN arah = 'masuk' AND tanggal::date = ? THEN jumlah ELSE 0 END), 0) as masuk_hari_ini,
-                        COALESCE(SUM(CASE WHEN arah = 'keluar' AND tanggal::date = ? THEN jumlah ELSE 0 END), 0) as keluar_hari_ini
+                        COALESCE(SUM(CASE WHEN arah = 'masuk' AND NOT (jenis = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') THEN jumlah ELSE 0 END), 0) as total_masuk,
+                        COALESCE(SUM(CASE WHEN arah = 'keluar' AND NOT (jenis = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') THEN jumlah ELSE 0 END), 0) as total_keluar,
+                        COALESCE(SUM(CASE
+                            WHEN (jenis = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%' AND arah = 'keluar') THEN jumlah
+                            WHEN NOT (jenis = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') AND arah = 'masuk' AND (jenis = 'Petty Cash' OR LOWER(COALESCE(metode_bayar, '')) LIKE '%kecil%' OR LOWER(COALESCE(metode_bayar, '')) LIKE '%petty%') THEN jumlah
+                            ELSE 0 END), 0) as petty_cash_masuk,
+                        COALESCE(SUM(CASE
+                            WHEN (jenis = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%' AND arah = 'masuk') THEN jumlah
+                            WHEN NOT (jenis = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') AND arah = 'keluar' AND (jenis = 'Petty Cash' OR LOWER(COALESCE(metode_bayar, '')) LIKE '%kecil%' OR LOWER(COALESCE(metode_bayar, '')) LIKE '%petty%') THEN jumlah
+                            ELSE 0 END), 0) as petty_cash_keluar,
+                        COALESCE(SUM(CASE WHEN arah = 'masuk' AND tanggal::date = ? AND NOT (jenis = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') THEN jumlah ELSE 0 END), 0) as masuk_hari_ini,
+                        COALESCE(SUM(CASE WHEN arah = 'keluar' AND tanggal::date = ? AND NOT (jenis = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') THEN jumlah ELSE 0 END), 0) as keluar_hari_ini
                     ", [$todayStr, $todayStr])
                     ->first();
 
@@ -288,10 +296,18 @@ class DashboardController extends Controller
                 $trxAgg = \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
                     ->whereIn('status', ['Disetujui', 'Berhasil', 'Ditunda', 'Tertunda'])
                     ->selectRaw("
-                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_masuk,
-                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as total_keluar,
-                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND tanggal::date = ? AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as masuk_hari_ini,
-                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND tanggal::date = ? AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) THEN nominal ELSE 0 END), 0) as keluar_hari_ini,
+                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) AND NOT (kategori = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') THEN nominal ELSE 0 END), 0) as total_masuk,
+                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) AND NOT (kategori = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') THEN nominal ELSE 0 END), 0) as total_keluar,
+                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND (
+                            (kategori = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%' AND (arus = 'Keluar' OR arus IS NULL))
+                            OR (NOT (kategori = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') AND (kategori = 'Petty Cash' OR LOWER(COALESCE(metode_bayar, '')) LIKE '%kecil%' OR LOWER(COALESCE(metode_bayar, '')) LIKE '%petty%') AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')))
+                        ) THEN nominal ELSE 0 END), 0) as petty_cash_masuk,
+                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND (
+                            (kategori = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%' AND arus = 'Masuk')
+                            OR (NOT (kategori = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') AND (kategori = 'Petty Cash' OR LOWER(COALESCE(metode_bayar, '')) LIKE '%kecil%' OR LOWER(COALESCE(metode_bayar, '')) LIKE '%petty%') AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')))
+                        ) THEN nominal ELSE 0 END), 0) as petty_cash_keluar,
+                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND tanggal::date = ? AND (arus = 'Masuk' OR (arus IS NULL AND kategori = 'Dana Bantuan Pemerintah')) AND NOT (kategori = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') THEN nominal ELSE 0 END), 0) as masuk_hari_ini,
+                        COALESCE(SUM(CASE WHEN status IN ('Disetujui', 'Berhasil') AND tanggal::date = ? AND (arus = 'Keluar' OR (arus IS NULL AND kategori != 'Dana Bantuan Pemerintah')) AND NOT (kategori = 'Petty Cash' AND COALESCE(metode_bayar, '') != '' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%kecil%' AND LOWER(COALESCE(metode_bayar, '')) NOT LIKE '%petty%') THEN nominal ELSE 0 END), 0) as keluar_hari_ini,
                         COALESCE(SUM(CASE WHEN status IN ('Ditunda', 'Tertunda') THEN 1 ELSE 0 END), 0) as jumlah_tertunda,
                         COALESCE(SUM(CASE WHEN status IN ('Ditunda', 'Tertunda') THEN nominal ELSE 0 END), 0) as nominal_tertunda
                     ", [$todayStr, $todayStr])
@@ -314,12 +330,17 @@ class DashboardController extends Controller
                 $totalKeluar = (float) ($penyesuaianAgg->total_keluar ?? 0) + (float) ($trxAgg->total_keluar ?? 0) + (float) ($poAgg->total_po ?? 0);
 
                 $saldoAkhir = $saldoAwalNominal + $totalMasuk - $totalKeluar;
+                $pettyCashSaldo = ((float) ($penyesuaianAgg->petty_cash_masuk ?? 0) - (float) ($penyesuaianAgg->petty_cash_keluar ?? 0))
+                    + ((float) ($trxAgg->petty_cash_masuk ?? 0) - (float) ($trxAgg->petty_cash_keluar ?? 0));
+                $kasBankSaldo = $saldoAkhir - $pettyCashSaldo;
                 $jumlahTertunda = (int) ($trxAgg->jumlah_tertunda ?? 0);
                 $nominalTertunda = (float) ($trxAgg->nominal_tertunda ?? 0);
 
                 $keuanganSummary = [
                     'saldo_akhir' => (float)$saldoAkhir,
                     'saldo_awal' => (float)$saldoAwalNominal,
+                    'kas_bank_saldo' => (float)$kasBankSaldo,
+                    'petty_cash_saldo' => (float)$pettyCashSaldo,
                     'has_saldo_awal' => (bool)$saldoAwalRow,
                     'uang_masuk_hari_ini' => (float)$masukHariIni,
                     'uang_keluar_hari_ini' => (float)$keluarHariIni,

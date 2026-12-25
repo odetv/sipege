@@ -145,6 +145,8 @@ class KelompokPenerimaManfaat extends Model
      */
     public static function clearUnitCache(?int $unitId): void
     {
-        // Reserved for future caching
+        if ($unitId) {
+            \App\Http\Middleware\HandleInertiaRequests::forgetUnitCache($unitId, 'kpm_spk_warn');
+        }
     }
 }

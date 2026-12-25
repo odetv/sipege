@@ -18,6 +18,8 @@ const props = defineProps({
         default: () => ({
             saldo_akhir: 0,
             saldo_awal: 0,
+            kas_bank_saldo: 0,
+            petty_cash_saldo: 0,
             has_saldo_awal: false,
             uang_masuk_hari_ini: 0,
             uang_keluar_hari_ini: 0,
@@ -125,6 +127,17 @@ const netToday = computed(() => {
                         :title="formatRupiah(summary.saldo_akhir)"
                     >
                         {{ formatRupiah(summary.saldo_akhir) }}
+                    </div>
+
+                    <div class="mt-2.5 grid grid-cols-2 gap-1.5 text-[11px]">
+                        <div class="px-2 py-1 rounded-lg bg-blue-50/90 border border-blue-100 min-w-0">
+                            <span class="text-[10px] font-semibold text-blue-800 block leading-tight">Kas Bank</span>
+                            <span class="font-bold text-slate-900 font-mono tabular-nums truncate block">{{ formatRupiah(summary.kas_bank_saldo ?? summary.saldo_akhir) }}</span>
+                        </div>
+                        <div class="px-2 py-1 rounded-lg bg-emerald-50/90 border border-emerald-100 min-w-0">
+                            <span class="text-[10px] font-semibold text-emerald-800 block leading-tight">Petty Cash</span>
+                            <span class="font-bold text-slate-900 font-mono tabular-nums truncate block">{{ formatRupiah(summary.petty_cash_saldo ?? summary.kas_kecil_saldo ?? 0) }}</span>
+                        </div>
                     </div>
                 </div>
 

@@ -329,7 +329,8 @@ class KeuanganController extends Controller
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
             'tanggal_pesanan' => ['nullable', 'date'],
-            'kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah'],
+            'kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah,Petty Cash'],
+            'jenis_transaksi' => ['nullable', 'string', 'max:100'],
             'arus' => ['required', 'string', 'in:Masuk,Keluar'],
             'nama_transaksi' => ['required', 'string', 'max:255'],
             'volume' => ['nullable', 'numeric', 'min:0'],
@@ -351,7 +352,11 @@ class KeuanganController extends Controller
             'bukti_files.*.max' => 'Ukuran setiap berkas bukti transaksi maksimal 100 KB.',
         ]);
 
-        $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah']);
+        if ($validated['kategori'] === 'Operasional' && ($validated['jenis_transaksi'] ?? '') === 'Petty Cash') {
+            $validated['kategori'] = 'Petty Cash';
+        }
+
+        $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah', 'Petty Cash']);
 
         if (!$isSimplified) {
             if (empty($validated['supplier_id'])) {
@@ -447,7 +452,8 @@ class KeuanganController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.tanggal' => ['required', 'date'],
             'items.*.tanggal_pesanan' => ['nullable', 'date'],
-            'items.*.kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah'],
+            'items.*.kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah,Petty Cash'],
+            'items.*.jenis_transaksi' => ['nullable', 'string', 'max:100'],
             'items.*.arus' => ['required', 'string', 'in:Masuk,Keluar'],
             'items.*.nama_transaksi' => ['required', 'string', 'max:255'],
             'items.*.volume' => ['nullable', 'numeric', 'min:0'],
@@ -479,7 +485,10 @@ class KeuanganController extends Controller
         \Illuminate\Support\Facades\DB::transaction(function () use ($request, $validated, $user, $unitSppg, $suppliersModels, $validWoIds, &$countToday) {
             $fileService = app(TenantFileService::class);
             foreach ($validated['items'] as $idx => $item) {
-                $isSimplified = in_array($item['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah']);
+                if (($item['kategori'] ?? '') === 'Operasional' && ($item['jenis_transaksi'] ?? '') === 'Petty Cash') {
+                    $item['kategori'] = 'Petty Cash';
+                }
+                $isSimplified = in_array($item['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah', 'Petty Cash']);
                 $supplierSnapshot = null;
 
                 if ($isSimplified) {
@@ -535,7 +544,7 @@ class KeuanganController extends Controller
                     'vendor' => $vendorName,
                     'snapshot_supplier' => $supplierSnapshot,
                     'keterangan' => $item['keterangan'] ?? null,
-                    'metode_bayar' => $item['metode_bayar'] ?? 'Tunai',
+                    'metode_bayar' => $item['metode_bayar'] ?? 'Kas Bank',
                 ]);
 
                 $rowFiles = $request->file("bukti_files.{$idx}", []);
@@ -592,7 +601,8 @@ class KeuanganController extends Controller
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
             'tanggal_pesanan' => ['nullable', 'date'],
-            'kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah'],
+            'kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah,Petty Cash'],
+            'jenis_transaksi' => ['nullable', 'string', 'max:100'],
             'arus' => ['required', 'string', 'in:Masuk,Keluar'],
             'nama_transaksi' => ['required', 'string', 'max:255'],
             'volume' => ['nullable', 'numeric', 'min:0'],
@@ -614,7 +624,11 @@ class KeuanganController extends Controller
             'bukti_files.*.max' => 'Ukuran setiap berkas bukti transaksi maksimal 100 KB.',
         ]);
 
-        $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah']);
+        if ($validated['kategori'] === 'Operasional' && ($validated['jenis_transaksi'] ?? '') === 'Petty Cash') {
+            $validated['kategori'] = 'Petty Cash';
+        }
+
+        $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah', 'Petty Cash']);
 
         if (!$isSimplified) {
             if (empty($validated['supplier_id'])) {
@@ -931,6 +945,7 @@ class KeuanganController extends Controller
             'tanggal' => ['required', 'date'],
             'arah' => ['required', 'in:masuk,keluar'],
             'jenis' => ['required', 'string', 'max:100'],
+            'metode_bayar' => ['nullable', 'string', 'max:50'],
             'jumlah' => ['required', 'numeric', 'min:0.01'],
             'alasan' => ['required', 'string', 'max:1000'],
             'bukti_files' => ['nullable', 'array'],
@@ -953,6 +968,7 @@ class KeuanganController extends Controller
             'tanggal' => $validated['tanggal'],
             'arah' => $validated['arah'],
             'jenis' => $validated['jenis'],
+            'metode_bayar' => $validated['metode_bayar'] ?? 'Kas Bank',
             'jumlah' => $validated['jumlah'],
             'alasan' => $validated['alasan'],
         ]);
@@ -984,6 +1000,7 @@ class KeuanganController extends Controller
             'tanggal' => ['required', 'date'],
             'arah' => ['required', 'in:masuk,keluar'],
             'jenis' => ['required', 'string', 'max:100'],
+            'metode_bayar' => ['nullable', 'string', 'max:50'],
             'jumlah' => ['required', 'numeric', 'min:0.01'],
             'alasan' => ['required', 'string', 'max:1000'],
             'bukti_files' => ['nullable', 'array'],
@@ -1008,6 +1025,7 @@ class KeuanganController extends Controller
             'tanggal' => $validated['tanggal'],
             'arah' => $validated['arah'],
             'jenis' => $validated['jenis'],
+            'metode_bayar' => $validated['metode_bayar'] ?? 'Kas Bank',
             'jumlah' => $validated['jumlah'],
             'alasan' => $validated['alasan'],
             'bukti_dokumen' => $buktiDokumen ?: null,
@@ -2360,6 +2378,7 @@ class KeuanganController extends Controller
                         'perlu_npo' => $it->perlu_npo !== null ? (bool)$it->perlu_npo : true,
                         'vendor' => $itemVendor,
                         'keterangan' => $it->keterangan ?: ($po->catatan ?: '-'),
+                        'metode_bayar' => 'Kas Bank',
                         'satuan' => $it->satuan ?: 'Kg',
                         'qty' => (float)($it->qty_beli_po_kg !== null ? $it->qty_beli_po_kg : $it->gross_kg),
                         'harga_satuan' => (float)($it->harga_aktual ?: $it->harga_master),
@@ -2400,6 +2419,7 @@ class KeuanganController extends Controller
                 'snapshot_supplier' => $mt->snapshot_supplier,
                 'bukti_dokumen' => $this->normalizeBuktiDokumenUrls($mt->bukti_dokumen),
                 'keterangan' => $mt->keterangan ?: '-',
+                'metode_bayar' => $mt->metode_bayar ?: 'Kas Bank',
                 'qty' => $mt->volume !== null ? (float)$mt->volume : 1,
                 'harga_satuan' => (float)$mt->nominal,
                 'created_at' => $mt->created_at ? $mt->created_at->format('Y-m-d H:i:s') : null,
@@ -2437,6 +2457,7 @@ class KeuanganController extends Controller
                         'tanggal' => $item->tanggal ? $item->tanggal->format('Y-m-d') : null,
                         'arah' => $item->arah,
                         'jenis' => $item->jenis,
+                        'metode_bayar' => $item->metode_bayar ?: 'Kas Bank',
                         'jumlah' => (float)$item->jumlah,
                         'alasan' => $item->alasan,
                         'bukti_dokumen' => $this->normalizeBuktiDokumenUrls($item->bukti_dokumen),

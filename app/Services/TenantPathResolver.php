@@ -32,6 +32,7 @@ class TenantPathResolver
         'petunjuk_sop' => 'petunjuk/sop',
         'petunjuk_juknis' => 'petunjuk/juknis',
         'petunjuk_pedoman' => 'petunjuk/pedoman',
+        'petunjuk_buku_saku' => 'petunjuk/buku-saku',
         'wo_dokumentasi' => 'operasional/work-order/dokumentasi',
         'laporan_harian' => 'operasional/laporan/harian',
         'laporan_mingguan' => 'operasional/laporan/mingguan',

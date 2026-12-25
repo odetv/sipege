@@ -43,6 +43,7 @@ const EXACT_ROUTE_META = [
     { match: ["petunjuk.sop", "sop.*"], trail: ["Petunjuk", "SOP"], title: "SOP", description: "Standar Operasional Prosedur (SOP) resmi penyelenggaraan SPPG." },
     { match: "petunjuk.juknis", trail: ["Petunjuk", "Juknis"], title: "Juknis", description: "Petunjuk teknis pelaksanaan Program Makan Bergizi Gratis." },
     { match: "petunjuk.pedoman", trail: ["Petunjuk", "Pedoman"], title: "Pedoman", description: "Pedoman operasional dan tata kelola unit SPPG." },
+    { match: "petunjuk.buku-saku", trail: ["Petunjuk", "Buku Saku"], title: "Buku Saku", description: "Buku saku ringkas panduan praktis dan manajemen krisis SPPG." },
     { match: "petunjuk.sistem", trail: ["Petunjuk", "Panduan Sistem"], title: "Panduan Sistem", description: "Panduan penggunaan sistem aplikasi SIPEGE." },
     { match: "petunjuk.index", trail: ["Petunjuk"], title: "Petunjuk", description: "Kumpulan SOP, juknis, dan pedoman operasional SPPG." },
 
@@ -134,6 +135,7 @@ const PETUNJUK_TAB_META = {
     sop: { trail: ["Petunjuk", "SOP"], title: "SOP", description: "Standar Operasional Prosedur (SOP) resmi penyelenggaraan SPPG." },
     juknis: { trail: ["Petunjuk", "Juknis"], title: "Juknis", description: "Petunjuk teknis pelaksanaan Program Makan Bergizi Gratis." },
     pedoman: { trail: ["Petunjuk", "Pedoman"], title: "Pedoman", description: "Pedoman operasional dan tata kelola unit SPPG." },
+    "buku-saku": { trail: ["Petunjuk", "Buku Saku"], title: "Buku Saku", description: "Buku saku ringkas panduan praktis dan manajemen krisis SPPG." },
     sistem: { trail: ["Petunjuk", "Panduan Sistem"], title: "Panduan Sistem", description: "Panduan penggunaan sistem aplikasi SIPEGE." },
 };
 

@@ -30,6 +30,26 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('dashboard', absolute: false));
     }
 
+    public function test_users_can_authenticate_with_remember_me(): void
+    {
+        $user = $this->userFactory()->create([
+            'remember_token' => null,
+        ]);
+
+        $response = $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+            'remember' => true,
+        ]);
+
+        $this->assertAuthenticated();
+        $response->assertRedirect(route('dashboard', absolute: false));
+
+        $user->refresh();
+        $this->assertNotNull($user->remember_token);
+        $response->assertCookie(\Illuminate\Support\Facades\Auth::guard('web')->getRecallerName());
+    }
+
     public function test_users_can_not_authenticate_with_invalid_password(): void
     {
         $user = $this->userFactory()->create();

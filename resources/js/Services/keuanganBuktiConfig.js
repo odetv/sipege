@@ -11,6 +11,7 @@ export const KEUANGAN_OPERASIONAL_SUB_LIST = [
     "Gaji Relawan",
     "Insentif Satuan Pendidikan",
     "Insentif Satuan Posyandu",
+    "Petty Cash",
     "Iuran Sampah",
     "Iuran BPJS Ketenagakerjaan",
     "Bensin",
@@ -52,6 +53,7 @@ export const KEUANGAN_SIMPLIFIED_KATEGORI = [
     "Gaji Relawan",
     "Insentif PIC PM",
     "Dana Bantuan Pemerintah",
+    "Petty Cash",
 ];
 
 const BUKTI_SLOTS_BY_KATEGORI = {
@@ -94,6 +96,10 @@ const BUKTI_SLOTS_BY_KATEGORI = {
         { key: "bukti_pembayaran", label: "Bukti Pembayaran", optional: false },
         { key: "bukti_tanda_terima", label: "Bukti Tanda Terima", optional: false },
     ],
+    "Petty Cash": [
+        { key: "kuitansi_pembayaran", label: "Kuitansi Pembayaran", optional: false },
+        { key: "bukti_pembayaran", label: "Bukti Pembayaran", optional: false },
+    ],
 };
 
 export function getBuktiSlotsForKategori(kategori, options = {}) {
@@ -134,6 +140,7 @@ const KATEGORI_SINGKATAN_MAP = {
     "Gaji Relawan": "GR",
     "Insentif PIC PM": "IPM",
     "Dana Bantuan Pemerintah": "DBP",
+    "Petty Cash": "PC",
 };
 
 const ROMAN_MONTHS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];

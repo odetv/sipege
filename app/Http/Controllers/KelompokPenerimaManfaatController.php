@@ -7,6 +7,7 @@ use App\Models\KelompokPenerimaManfaat;
 use App\Models\Periode;
 use App\Models\Petugas;
 use App\Models\RincianPenerimaManfaat;
+use App\Models\TenantFile;
 use App\Models\TransaksiKeuangan;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderKelompok;
@@ -118,6 +119,28 @@ class KelompokPenerimaManfaatController extends Controller
                 $kelompokList = $hasFilter ? $filterCollection($allKelompok) : $allKelompok;
             }
 
+            $pksUuids = $allKelompok->pluck('pks_file_uuid')->filter()->unique()->values();
+            $pksFileMap = [];
+            if ($pksUuids->isNotEmpty()) {
+                $pksFiles = TenantFile::whereIn('uuid', $pksUuids)
+                    ->where('unit_sppg_id', $unitSppg->id)
+                    ->get(['uuid', 'original_name', 'size_bytes', 'mime_type', 'created_at']);
+                foreach ($pksFiles as $tf) {
+                    $pksFileMap[$tf->uuid] = [
+                        'uuid' => $tf->uuid,
+                        'original_name' => $tf->original_name,
+                        'size_bytes' => (int) $tf->size_bytes,
+                        'size_kb' => round(((int) $tf->size_bytes) / 1024, 1),
+                        'stream_url' => route('files.stream', ['uuid' => $tf->uuid], false),
+                        'download_url' => route('files.download', ['uuid' => $tf->uuid], false),
+                    ];
+                }
+            }
+            $kelompokList = $kelompokList->map(function ($k) use ($pksFileMap) {
+                $k->setAttribute('pks_file', $k->pks_file_uuid ? ($pksFileMap[$k->pks_file_uuid] ?? null) : null);
+                return $k;
+            });
+
             $allKelompokAktif = $allKelompok->where('is_aktif', true);
             $allKelompokNonaktif = $allKelompok->where('is_aktif', false);
 
@@ -165,9 +188,19 @@ class KelompokPenerimaManfaatController extends Controller
             ];
         };
 
+        $kepalaPetugas = Petugas::where('unit_sppg_id', $unitSppg->id)
+            ->where('status', 'Aktif')
+            ->where(function ($q) {
+                $q->whereRaw('LOWER(jabatan) LIKE ?', ['%kepala sppg%'])
+                  ->orWhereRaw('LOWER(jabatan) LIKE ?', ['%kepala unit%']);
+            })
+            ->first();
+        $kepalaSppg = (string) ($kepalaPetugas?->nama ?: ($unitSppg->user?->nama ?? ''));
+
         return Inertia::render('PenerimaManfaat/Index', [
             'user' => $user,
             'unitSppg' => $unitSppg,
+            'kepalaSppg' => $kepalaSppg,
             'kelompokList' => Inertia::defer(fn () => $resolvePayload()['kelompokList']),
             'stats' => Inertia::defer(fn () => $resolvePayload()['summary']),
             'summary' => Inertia::defer(fn () => $resolvePayload()['summary']),
@@ -2674,7 +2707,7 @@ class KelompokPenerimaManfaatController extends Controller
             'nominal' => $finalNominal,
             'status' => 'Tertunda',
             'perlu_npo' => false,
-            'metode_bayar' => $validated['metode_bayar'] ?: 'Tunai',
+            'metode_bayar' => 'Kas Bank',
             'vendor' => $penerimaNama,
             'snapshot_supplier' => $snapshotData,
             'keterangan' => $keteranganDetail,
@@ -2747,5 +2780,91 @@ class KelompokPenerimaManfaatController extends Controller
             ),
             fn (array $res) => "Import Data KPM selesai: {$res['created']} ditambahkan, {$res['updated']} diperbarui" . ($res['skipped'] > 0 ? ", {$res['skipped']} dilewati" : '') . '.'
         );
+    }
+
+    /**
+     * Unggah berkas PDF PKS (Surat Pernyataan Kesediaan) yang sudah ditandatangani untuk KPM tertentu.
+     */
+    public function uploadPks(Request $request, KelompokPenerimaManfaat $penerima_manfaat, TenantFileService $fileService): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg || (int) $penerima_manfaat->unit_sppg_id !== (int) $unitSppg->id) {
+            abort(403, 'Anda tidak memiliki akses untuk mengunggah PKS KPM ini.');
+        }
+
+        $request->validate([
+            'pks_file' => ['required', 'file', 'mimes:pdf', 'max:500'],
+        ], [
+            'pks_file.required' => 'Berkas PDF PKS wajib dipilih.',
+            'pks_file.mimes' => 'Berkas PKS harus berformat PDF.',
+            'pks_file.max' => 'Ukuran berkas PDF PKS maksimal 500 KB.',
+        ]);
+
+        if (!empty($penerima_manfaat->pks_file_uuid)) {
+            $oldFile = TenantFile::where('uuid', $penerima_manfaat->pks_file_uuid)
+                ->where('unit_sppg_id', $unitSppg->id)
+                ->first();
+            if ($oldFile) {
+                $fileService->deleteFile($oldFile);
+            }
+        }
+
+        $uploaded = $request->file('pks_file');
+        $slugKpm = Str::slug((string) ($penerima_manfaat->nama_kelompok ?: 'kpm'), '_');
+        $customFilename = "pks_kpm_{$slugKpm}_{$penerima_manfaat->id}_" . time() . '.pdf';
+
+        $record = $fileService->storeUploadedFile(
+            $uploaded,
+            'kpm_pks',
+            [
+                'unit_sppg_id' => $unitSppg->id,
+                'uploaded_by' => $user->id,
+                'visibility' => 'private',
+                'fileable' => $penerima_manfaat,
+                'optimize_image' => false,
+                'date_partition' => true,
+                'custom_filename' => $customFilename,
+            ]
+        );
+
+        $penerima_manfaat->pks_file_uuid = $record->uuid;
+        $penerima_manfaat->pks_uploaded_at = now();
+        $penerima_manfaat->save();
+
+        KelompokPenerimaManfaat::clearUnitCache((int) $unitSppg->id);
+
+        return back()->with('success', "File PDF PKS untuk {$penerima_manfaat->nama_kelompok} berhasil diunggah.");
+    }
+
+    /**
+     * Hapus berkas PDF PKS yang sudah diunggah untuk KPM tertentu.
+     */
+    public function deletePks(Request $request, KelompokPenerimaManfaat $penerima_manfaat, TenantFileService $fileService): RedirectResponse
+    {
+        $user = $request->user();
+        $unitSppg = $user?->getCachedUnitSppg();
+
+        if (!$unitSppg || (int) $penerima_manfaat->unit_sppg_id !== (int) $unitSppg->id) {
+            abort(403, 'Anda tidak memiliki akses untuk menghapus PKS KPM ini.');
+        }
+
+        if (!empty($penerima_manfaat->pks_file_uuid)) {
+            $oldFile = TenantFile::where('uuid', $penerima_manfaat->pks_file_uuid)
+                ->where('unit_sppg_id', $unitSppg->id)
+                ->first();
+            if ($oldFile) {
+                $fileService->deleteFile($oldFile);
+            }
+        }
+
+        $penerima_manfaat->pks_file_uuid = null;
+        $penerima_manfaat->pks_uploaded_at = null;
+        $penerima_manfaat->save();
+
+        KelompokPenerimaManfaat::clearUnitCache((int) $unitSppg->id);
+
+        return back()->with('success', "Berkas PDF PKS untuk {$penerima_manfaat->nama_kelompok} berhasil dihapus.");
     }
 }

@@ -48,6 +48,14 @@ class PetunjukController extends Controller
     }
 
     /**
+     * Sub-menu Buku Saku.
+     */
+    public function bukuSaku(Request $request): Response
+    {
+        return $this->renderPetunjukView('buku-saku', $request);
+    }
+
+    /**
      * Sub-menu Sistem (Panduan Tata Cara Penggunaan Fitur SIPEGE).
      */
     public function sistem(Request $request): Response
@@ -77,11 +85,12 @@ class PetunjukController extends Controller
             return response()->view('petunjuk.sistem-guide', ['guide' => $guide]);
         }
 
-        if (!in_array($cleanType, ['sop', 'juknis', 'pedoman'])) {
+        if (!in_array($cleanType, ['sop', 'juknis', 'pedoman', 'buku-saku'])) {
             abort(404, 'Kategori petunjuk tidak valid.');
         }
 
-        if (!HakAksesService::can($user, 'petunjuk', 'menu_' . $cleanType)) {
+        $permKey = $cleanType === 'buku-saku' ? 'menu_buku_saku' : 'menu_' . $cleanType;
+        if (!HakAksesService::can($user, 'petunjuk', $permKey)) {
             abort(403, 'Anda tidak memiliki akses ke kategori petunjuk ini.');
         }
 
@@ -127,11 +136,12 @@ class PetunjukController extends Controller
             ]);
         }
 
-        if (!in_array($cleanType, ['sop', 'juknis', 'pedoman'])) {
+        if (!in_array($cleanType, ['sop', 'juknis', 'pedoman', 'buku-saku'])) {
             abort(404, 'Kategori petunjuk tidak valid.');
         }
 
-        if (!HakAksesService::can($user, 'petunjuk', 'menu_' . $cleanType)) {
+        $permKey = $cleanType === 'buku-saku' ? 'menu_buku_saku' : 'menu_' . $cleanType;
+        if (!HakAksesService::can($user, 'petunjuk', $permKey)) {
             abort(403, 'Anda tidak memiliki akses ke kategori petunjuk ini.');
         }
 
@@ -194,6 +204,20 @@ class PetunjukController extends Controller
             }
         }
 
+        // 3b. Scan Buku Saku Documents (jika diizinkan)
+        if (HakAksesService::can($user, 'petunjuk', 'menu_buku_saku')) {
+            $bukuSakuDir = TenantPathResolver::systemDocDir('buku-saku');
+            if ($bukuSakuDir && File::exists($bukuSakuDir)) {
+                $files = File::files($bukuSakuDir);
+                $bukuSakuCounter = 1;
+                foreach ($files as $file) {
+                    if (strtolower($file->getExtension()) !== 'pdf') continue;
+                    $filename = $file->getFilename();
+                    $allDocuments[] = $this->parseBukuSakuMetadata($filename, $file->getSize(), $bukuSakuCounter++);
+                }
+            }
+        }
+
         // 4. Panduan Sistem SIPEGE (difilter per Role, Paket Langganan, Jabatan & Aksi)
         if (HakAksesService::can($user, 'petunjuk', 'menu_sistem')) {
             foreach (SystemGuideCatalog::forUser($user) as $guide) {
@@ -201,9 +225,9 @@ class PetunjukController extends Controller
             }
         }
 
-        // Urutkan dokumen: SOP urut nomor, Juknis, Pedoman, dan Sistem sesuai urutan
+        // Urutkan dokumen: SOP urut nomor, Juknis, Pedoman, Buku Saku, dan Sistem sesuai urutan
         usort($allDocuments, function ($a, $b) {
-            $typePriority = ['sop' => 1, 'juknis' => 2, 'pedoman' => 3, 'sistem' => 4];
+            $typePriority = ['sop' => 1, 'juknis' => 2, 'pedoman' => 3, 'buku-saku' => 4, 'sistem' => 5];
             $pA = $typePriority[$a['type']] ?? 99;
             $pB = $typePriority[$b['type']] ?? 99;
             if ($pA !== $pB) {
@@ -222,6 +246,7 @@ class PetunjukController extends Controller
             $sopCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'sop'));
             $juknisCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'juknis'));
             $pedomanCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'pedoman'));
+            $bukuSakuCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'buku-saku'));
             $sistemCount = count(array_filter($allDocuments, fn($d) => $d['type'] === 'sistem'));
 
             // Hitung kategori untuk filter
@@ -243,6 +268,7 @@ class PetunjukController extends Controller
                 'total_sop' => $sopCount,
                 'total_juknis' => $juknisCount,
                 'total_pedoman' => $pedomanCount,
+                'total_buku_saku' => $bukuSakuCount,
                 'total_sistem' => $sistemCount,
                 'standar' => 'BGN & Kemenkes RI',
                 'status' => 'Terverifikasi & Berlaku',
@@ -310,7 +336,7 @@ class PetunjukController extends Controller
             'title' => 'SOP ' . $cleanTitle,
             'short_title' => $cleanTitle,
             'category' => $category,
-            'description' => $desc,
+            'description' => '',
             'size_bytes' => $sizeBytes,
             'size_formatted' => $this->formatFileSize($sizeBytes),
             'file_url' => asset('files/sop/' . $filename),
@@ -340,7 +366,7 @@ class PetunjukController extends Controller
             'title' => $cleanName,
             'short_title' => $cleanName,
             'category' => 'Petunjuk Teknis (Juknis)',
-            'description' => 'Petunjuk teknis resmi tata kelola, mekanisme pembiayaan, dan akuntabilitas penyelenggaraan program Makan Bergizi Gratis (MBG).',
+            'description' => '',
             'size_bytes' => $sizeBytes,
             'size_formatted' => $this->formatFileSize($sizeBytes),
             'file_url' => asset('files/juknis/' . $filename),
@@ -369,12 +395,43 @@ class PetunjukController extends Controller
             'title' => $cleanName,
             'short_title' => $cleanName,
             'category' => 'Pedoman Operasional',
-            'description' => 'Buku pedoman acuan penyelenggaraan operasional, alur kerja, standar fasilitas, dan manajemen SPPG.',
+            'description' => '',
             'size_bytes' => $sizeBytes,
             'size_formatted' => $this->formatFileSize($sizeBytes),
             'file_url' => asset('files/pedoman/' . $filename),
             'stream_url' => route('petunjuk.stream', ['type' => 'pedoman', 'filename' => $filename]),
             'download_url' => route('petunjuk.download', ['type' => 'pedoman', 'filename' => $filename]),
+            'visibility' => 'public',
+            'is_public' => true,
+            'is_readonly' => true,
+        ];
+    }
+
+    /**
+     * Parse Buku Saku Metadata
+     */
+    private function parseBukuSakuMetadata(string $filename, int $sizeBytes, int $counter): array
+    {
+        $cleanName = preg_replace('/\.pdf$/i', '', $filename);
+        $cleanName = preg_replace('/^FIX_/', '', $cleanName);
+        $cleanName = trim(str_replace('_', ' ', $cleanName));
+
+        return [
+            'id' => 'buku-saku-' . $counter,
+            'type' => 'buku-saku',
+            'type_label' => 'Buku Saku',
+            'number' => $counter,
+            'code' => sprintf('BUKU-SAKU-%02d', $counter),
+            'filename' => $filename,
+            'title' => $cleanName,
+            'short_title' => $cleanName,
+            'category' => 'Buku Saku',
+            'description' => '',
+            'size_bytes' => $sizeBytes,
+            'size_formatted' => $this->formatFileSize($sizeBytes),
+            'file_url' => asset('files/buku-saku/' . $filename),
+            'stream_url' => route('petunjuk.stream', ['type' => 'buku-saku', 'filename' => $filename]),
+            'download_url' => route('petunjuk.download', ['type' => 'buku-saku', 'filename' => $filename]),
             'visibility' => 'public',
             'is_public' => true,
             'is_readonly' => true,

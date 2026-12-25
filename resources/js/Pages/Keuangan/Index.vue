@@ -491,6 +491,8 @@ const pageTitle = computed(() => {
                 v-if="activeTab && activeTab.startsWith('buku-bantu-')"
                 :book-key="activeTab.replace('buku-bantu-', '')"
                 :transaksi-list="props.transaksiList || []"
+                :saldo-awal="props.saldoAwal"
+                :penyesuaian-list="props.penyesuaianList || []"
                 :periodes="props.periodes || []"
                 :unit-sppg="props.unitSppg"
                 :pejabat-sppg="props.pejabatSppg"

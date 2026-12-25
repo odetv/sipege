@@ -44,6 +44,14 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    saldoAwal: {
+        type: Object,
+        default: null,
+    },
+    penyesuaianList: {
+        type: Array,
+        default: () => [],
+    },
     periodes: {
         type: Array,
         default: () => [],
@@ -153,6 +161,7 @@ const SIMPLIFIED_CATEGORIES = [
     "Gaji Relawan",
     "Insentif PIC PM",
     "Dana Bantuan Pemerintah",
+    "Petty Cash",
 ];
 
 function getTodayDateString() {
@@ -235,6 +244,7 @@ function handleDateFilterChange(payload) {
 }
 
 const searchQuery = ref("");
+const metodeFilter = ref("semua");
 const showExportDropdown = ref(false);
 const isExporting = ref(false);
 const showDetailModal = ref(false);
@@ -277,6 +287,7 @@ watch(
     () => props.bookKey,
     () => {
         searchQuery.value = "";
+        metodeFilter.value = "semua";
         showExportDropdown.value = false;
         showDetailModal.value = false;
         selectedTrx.value = null;
@@ -304,6 +315,11 @@ function isOperasionalTrx(trx) {
     );
 }
 
+function isPettyCashMethod(metode) {
+    const m = String(metode || "").toLowerCase();
+    return m.includes("kecil") || m.includes("petty");
+}
+
 function matchesBookFilter(trx) {
     if (!trx || trx.status !== "Berhasil") return false;
     const kat = String(trx.kategori || "");
@@ -320,21 +336,123 @@ function matchesBookFilter(trx) {
             return ["Insentif Fasilitas", "Fasilitas", "Fasilitas & Sarpras"].includes(kat);
         case "dana-bantuan-pemerintah":
             return kat === "Dana Bantuan Pemerintah";
-        case "petty-cash": {
-            const m = String(trx.metode_bayar || "").toLowerCase();
-            return m.includes("tunai") || m.includes("petty") || m.includes("kas kecil");
-        }
+        case "petty-cash":
+            return kat === "Petty Cash" || isPettyCashMethod(trx.metode_bayar);
         case "neraca-besar":
         default:
             return true;
     }
 }
 
+const isLedgerBook = computed(
+    () => props.bookKey === "neraca-besar" || props.bookKey === "petty-cash"
+);
+
+// Mutasi internal antar Kas Bank & Petty Cash (Kategori/Jenis Petty Cash dengan Metode Kas Bank):
+// Arus Keluar dari Kas Bank = Masuk ke Petty Cash; Arus Masuk ke Kas Bank = Keluar dari Petty Cash; net Total Saldo = 0
+function isInternalPettyTransfer(item, isPenyesuaian = false) {
+    if (!item) return false;
+    const cat = isPenyesuaian ? item.jenis : item.kategori;
+    if (cat !== "Petty Cash") return false;
+    const rawMethod = String(item.metode_bayar || "").trim();
+    if (!rawMethod) return false;
+    return !isPettyCashMethod(rawMethod);
+}
+
+function getPettyCashSignedDelta(item, isPenyesuaian = false) {
+    const val = Number(isPenyesuaian ? item?.jumlah : item?.nominal) || 0;
+    if (isInternalPettyTransfer(item, isPenyesuaian)) {
+        const isOutFromBank = isPenyesuaian ? item?.arah === "keluar" : item?.arus !== "Masuk";
+        return isOutFromBank ? val : -val;
+    }
+    const isMasuk = isPenyesuaian ? item?.arah === "masuk" : item?.arus === "Masuk";
+    return isMasuk ? val : -val;
+}
+
+const openingBalance = computed(() => {
+    if (!isLedgerBook.value) return 0;
+
+    let bal = props.bookKey === "neraca-besar" ? Number(props.saldoAwal?.nominal || 0) : 0;
+
+    for (const p of props.penyesuaianList || []) {
+        if (props.bookKey === "petty-cash") {
+            if (p?.jenis !== "Petty Cash" && !isPettyCashMethod(p?.metode_bayar)) continue;
+            bal += getPettyCashSignedDelta(p, true);
+        } else {
+            if (isInternalPettyTransfer(p, true)) continue;
+            const jml = Number(p?.jumlah || 0);
+            bal += p?.arah === "masuk" ? jml : -jml;
+        }
+    }
+
+    if (!isFilterAllTime.value && filterStartDate.value) {
+        for (const trx of props.transaksiList || []) {
+            if (!matchesBookFilter(trx)) continue;
+            const tglBayar = String(trx.tanggal || "").substring(0, 10);
+            if (tglBayar && tglBayar < filterStartDate.value) {
+                if (props.bookKey === "petty-cash") {
+                    bal += getPettyCashSignedDelta(trx, false);
+                } else {
+                    if (isInternalPettyTransfer(trx, false)) continue;
+                    const nom = Number(trx.nominal || 0);
+                    bal += trx.arus === "Masuk" ? nom : -nom;
+                }
+            }
+        }
+    }
+
+    return bal;
+});
+
+const openingPettyCashBalance = computed(() => {
+    if (props.bookKey !== "neraca-besar") return 0;
+    let bal = 0;
+    for (const p of props.penyesuaianList || []) {
+        if (p?.jenis !== "Petty Cash" && !isPettyCashMethod(p?.metode_bayar)) continue;
+        bal += getPettyCashSignedDelta(p, true);
+    }
+    if (!isFilterAllTime.value && filterStartDate.value) {
+        for (const trx of props.transaksiList || []) {
+            if (trx?.status !== "Berhasil") continue;
+            if (trx?.kategori !== "Petty Cash" && !isPettyCashMethod(trx.metode_bayar)) continue;
+            const tglBayar = String(trx.tanggal || "").substring(0, 10);
+            if (tglBayar && tglBayar < filterStartDate.value) {
+                bal += getPettyCashSignedDelta(trx, false);
+            }
+        }
+    }
+    return bal;
+});
+
+const neracaPettyCashSaldo = computed(() => {
+    if (props.bookKey !== "neraca-besar") return 0;
+    let bal = 0;
+    for (const p of props.penyesuaianList || []) {
+        if (p?.jenis !== "Petty Cash" && !isPettyCashMethod(p?.metode_bayar)) continue;
+        bal += getPettyCashSignedDelta(p, true);
+    }
+    for (const trx of props.transaksiList || []) {
+        if (trx?.status !== "Berhasil") continue;
+        if (trx?.kategori !== "Petty Cash" && !isPettyCashMethod(trx.metode_bayar)) continue;
+        bal += getPettyCashSignedDelta(trx, false);
+    }
+    return bal;
+});
+
+const neracaKasBankSaldo = computed(() => {
+    if (props.bookKey !== "neraca-besar") return 0;
+    return saldoAkhir.value - neracaPettyCashSaldo.value;
+});
+
 const filteredTransactions = computed(() => {
     const q = searchQuery.value.trim().toLowerCase();
-    return (props.transaksiList || [])
+    const list = (props.transaksiList || [])
         .filter((trx) => {
             if (!matchesBookFilter(trx)) return false;
+
+            if (props.bookKey !== "petty-cash" && metodeFilter.value !== "semua" && formatMetodeBayar(trx) !== metodeFilter.value) {
+                return false;
+            }
 
             if (!isFilterAllTime.value) {
                 const tglBayar = String(trx.tanggal || "").substring(0, 10);
@@ -377,21 +495,82 @@ const filteredTransactions = computed(() => {
         .sort((a, b) => {
             const ta = String(a.tanggal || "");
             const tb = String(b.tanggal || "");
+            if (isLedgerBook.value) {
+                if (ta !== tb) return ta.localeCompare(tb);
+                return Number(a.id || 0) - Number(b.id || 0);
+            }
             if (ta !== tb) return tb.localeCompare(ta);
             return Number(b.id || 0) - Number(a.id || 0);
         });
+
+    if (!isLedgerBook.value) return list;
+
+    let runningSaldo = openingBalance.value;
+    let runningPettyCash = openingPettyCashBalance.value;
+    let runningKasBank = runningSaldo - runningPettyCash;
+    return list.map((trx) => {
+        const nominal = Number(trx.nominal) || 0;
+        const internalTransfer = isInternalPettyTransfer(trx, false);
+        let masuk = 0;
+        let keluar = 0;
+        if (internalTransfer) {
+            if (props.bookKey === "petty-cash") {
+                masuk = trx.arus !== "Masuk" ? nominal : 0;
+                keluar = trx.arus === "Masuk" ? nominal : 0;
+            } else if (props.bookKey === "neraca-besar") {
+                const isOutFromBank = trx.arus !== "Masuk";
+                runningKasBank += isOutFromBank ? -nominal : nominal;
+                runningPettyCash += isOutFromBank ? nominal : -nominal;
+            }
+        } else {
+            masuk = trx.arus === "Masuk" ? nominal : 0;
+            keluar = trx.arus !== "Masuk" ? nominal : 0;
+            if (props.bookKey === "neraca-besar") {
+                const delta = masuk - keluar;
+                if (isPettyCashMethod(trx.metode_bayar) || trx.kategori === "Petty Cash") {
+                    runningPettyCash += delta;
+                } else {
+                    runningKasBank += delta;
+                }
+            }
+        }
+        runningSaldo += masuk - keluar;
+        const displayMasuk = internalTransfer && props.bookKey === "neraca-besar"
+            ? (trx.arus === "Masuk" ? nominal : 0)
+            : masuk;
+        const displayKeluar = internalTransfer && props.bookKey === "neraca-besar"
+            ? (trx.arus !== "Masuk" ? nominal : 0)
+            : keluar;
+        return {
+            ...trx,
+            _masuk: masuk,
+            _keluar: keluar,
+            _displayMasuk: displayMasuk,
+            _displayKeluar: displayKeluar,
+            _isInternalTransfer: internalTransfer && props.bookKey === "neraca-besar",
+            _saldo: runningSaldo,
+            _saldoKasBank: runningKasBank,
+            _saldoPettyCash: runningPettyCash,
+        };
+    });
 });
 
+const saldoAkhir = computed(() => openingBalance.value + totalMasuk.value - totalKeluar.value);
+
 const totalMasuk = computed(() =>
-    filteredTransactions.value
-        .filter((t) => t.arus === "Masuk")
-        .reduce((sum, t) => sum + (Number(t.nominal) || 0), 0)
+    isLedgerBook.value
+        ? filteredTransactions.value.reduce((sum, t) => sum + (Number(t._masuk) || 0), 0)
+        : filteredTransactions.value
+              .filter((t) => t.arus === "Masuk")
+              .reduce((sum, t) => sum + (Number(t.nominal) || 0), 0)
 );
 
 const totalKeluar = computed(() =>
-    filteredTransactions.value
-        .filter((t) => t.arus !== "Masuk")
-        .reduce((sum, t) => sum + (Number(t.nominal) || 0), 0)
+    isLedgerBook.value
+        ? filteredTransactions.value.reduce((sum, t) => sum + (Number(t._keluar) || 0), 0)
+        : filteredTransactions.value
+              .filter((t) => t.arus !== "Masuk")
+              .reduce((sum, t) => sum + (Number(t.nominal) || 0), 0)
 );
 
 const totalNominal = computed(() =>
@@ -416,6 +595,13 @@ function getCategoryBadgesForTrx(trx) {
     const ket = String(trx.keterangan || "");
     const tipe = String(trx.snapshot_supplier?.tipe || "");
     const pList = Array.isArray(trx.snapshot_supplier?.penerima_list) ? trx.snapshot_supplier.penerima_list : [];
+
+    if (kat === "Petty Cash") {
+        return [
+            { label: "Operasional", cls: "bg-indigo-50 text-indigo-800" },
+            { label: "Petty Cash", cls: "bg-teal-50 text-teal-800" },
+        ];
+    }
 
     const isGajiRelawan = kat === "Gaji Relawan" || ket.includes("[REF:GAJI-PETUGAS:") || tipe === "gaji_petugas";
     const isInsentifPic = kat === "Insentif PIC PM" || ket.includes("[REF:INSENTIF-KPM:") || tipe === "insentif_kpm";
@@ -461,6 +647,18 @@ function getCategoryTextForExport(trx) {
     return getCategoryBadgesForTrx(trx)
         .map((b) => b.label)
         .join(" / ");
+}
+
+function formatMetodeBayar(trx) {
+    if (!trx) return "Kas Bank";
+    const raw = String(trx.metode_bayar || "").trim();
+    if (raw) {
+        const m = raw.toLowerCase();
+        if (m.includes("petty") || m.includes("kecil")) return "Petty Cash";
+        return "Kas Bank";
+    }
+    if (trx.kategori === "Petty Cash") return "Petty Cash";
+    return "Kas Bank";
 }
 
 function openDetail(trx) {
@@ -512,19 +710,49 @@ async function handleExportExcel() {
         const workbook = new ExcelJS.Workbook();
         const sheet = workbook.addWorksheet(activeBook.value.title.substring(0, 31));
 
-        sheet.columns = [
-            { width: 6 },
-            { width: 16 },
-            { width: 16 },
-            { width: 22 },
-            { width: 38 },
-            { width: 14 },
-            { width: 24 },
-            { width: 11 },
-            { width: 22 },
-            { width: 12 },
-            { width: 18 },
-        ];
+        const ledger = isLedgerBook.value;
+        const isNeraca = props.bookKey === "neraca-besar";
+        const showMetode = props.bookKey !== "petty-cash";
+
+        const colWidths = [];
+        colWidths.push(
+            { width: 6 },   // No
+            { width: 15 },  // Tgl Pesanan
+            { width: 15 },  // Tgl Pembayaran
+            { width: 22 },  // No. Transaksi
+            { width: 38 },  // Nama Barang/Bahan & Keterangan
+            { width: 12 },  // Volume
+            { width: 24 },  // Kategori
+            { width: 10 },  // Arus
+        );
+        if (showMetode) colWidths.push({ width: 13 }); // Metode
+        colWidths.push(
+            { width: 20 },  // Supplier / Penerima
+            { width: 11 },  // Sumber
+        );
+        if (ledger) {
+            colWidths.push({ width: 16 }, { width: 16 }, { width: 18 }); // Masuk, Keluar, Saldo
+            if (isNeraca) {
+                colWidths.push({ width: 18 }, { width: 18 }); // Saldo Kas Bank, Saldo Petty Cash
+            }
+        } else {
+            colWidths.push({ width: 18 }); // Nominal
+        }
+
+        const totalCols = colWidths.length;
+        const colLetter = (n) => {
+            let s = "";
+            while (n > 0) {
+                const m = (n - 1) % 26;
+                s = String.fromCharCode(65 + m) + s;
+                n = Math.floor((n - 1) / 26);
+            }
+            return s;
+        };
+        const kopEndCol = colLetter(totalCols - 1);
+        const sheetEndCol = colLetter(totalCols);
+
+        sheet.columns = colWidths;
 
         // Kop Surat Resmi
         if (kopLogos.kiri?.rawBase64 && !kopLogos.kiri?.isBlank) {
@@ -539,7 +767,7 @@ async function handleExportExcel() {
                 base64: kopLogos.kanan.rawBase64,
                 extension: kopLogos.kanan.extension || "png",
             });
-            sheet.addImage(rightId, { tl: { col: 9.75, row: 0.25 }, ext: { width: 58, height: 58 } });
+            sheet.addImage(rightId, { tl: { col: totalCols - 1.25, row: 0.25 }, ext: { width: 58, height: 58 } });
         }
 
         const sppgTitle = formatSppgTitleCase(
@@ -560,45 +788,59 @@ async function handleExportExcel() {
         ].filter(Boolean);
         const contactLine = contactParts.join(" | ");
 
-        sheet.mergeCells("B1:J1");
+        sheet.mergeCells(`B1:${kopEndCol}1`);
         sheet.getCell("B1").value = instansi1;
         sheet.getCell("B1").font = { name: "Arial", size: 12, bold: true };
         sheet.getCell("B1").alignment = { horizontal: "center", vertical: "middle" };
 
         if (instansi2) {
-            sheet.mergeCells("B2:J2");
+            sheet.mergeCells(`B2:${kopEndCol}2`);
             sheet.getCell("B2").value = instansi2;
             sheet.getCell("B2").font = { name: "Arial", size: 11, bold: true };
             sheet.getCell("B2").alignment = { horizontal: "center", vertical: "middle" };
         }
 
         if (alamatLine) {
-            sheet.mergeCells("B3:J3");
+            sheet.mergeCells(`B3:${kopEndCol}3`);
             sheet.getCell("B3").value = alamatLine;
             sheet.getCell("B3").font = { name: "Arial", size: 9 };
             sheet.getCell("B3").alignment = { horizontal: "center", vertical: "middle" };
         }
 
         if (contactLine) {
-            sheet.mergeCells("B4:J4");
+            sheet.mergeCells(`B4:${kopEndCol}4`);
             sheet.getCell("B4").value = contactLine;
             sheet.getCell("B4").font = { name: "Arial", size: 8.5, italic: true };
             sheet.getCell("B4").alignment = { horizontal: "center", vertical: "middle" };
         }
 
-        for (let c = 1; c <= 11; c++) {
+        for (let c = 1; c <= totalCols; c++) {
             sheet.getCell(5, c).border = { bottom: { style: "double", color: { argb: "FF1E293B" } } };
         }
 
-        sheet.mergeCells("A6:K6");
+        sheet.mergeCells(`A6:${sheetEndCol}6`);
         sheet.getCell("A6").value = activeBook.value.fullTitle.toUpperCase();
         sheet.getCell("A6").font = { name: "Arial", size: 12, bold: true };
         sheet.getCell("A6").alignment = { horizontal: "center", vertical: "middle" };
 
-        sheet.mergeCells("A7:K7");
+        sheet.mergeCells(`A7:${sheetEndCol}7`);
         sheet.getCell("A7").value = getPeriodSubtitle();
         sheet.getCell("A7").font = { name: "Arial", size: 10, italic: true };
         sheet.getCell("A7").alignment = { horizontal: "center", vertical: "middle" };
+
+        let headerRowIdx = 9;
+        if (ledger) {
+            sheet.mergeCells(`A8:${sheetEndCol}8`);
+            const summaryText = isNeraca
+                ? `Saldo Awal: ${props.formatRupiah(openingBalance.value)}   |   Kas Bank: ${props.formatRupiah(neracaKasBankSaldo.value)}   |   Petty Cash: ${props.formatRupiah(neracaPettyCashSaldo.value)}   |   Masuk: ${props.formatRupiah(totalMasuk.value)}   |   Keluar: ${props.formatRupiah(totalKeluar.value)}   |   Saldo Akhir: ${props.formatRupiah(saldoAkhir.value)}`
+                : `Saldo Awal Petty Cash: ${props.formatRupiah(openingBalance.value)}   |   Total Masuk: ${props.formatRupiah(totalMasuk.value)}   |   Total Keluar: ${props.formatRupiah(totalKeluar.value)}   |   Saldo Akhir: ${props.formatRupiah(saldoAkhir.value)}`;
+            sheet.getCell("A8").value = summaryText;
+            sheet.getCell("A8").font = { name: "Arial", size: 9, bold: true, color: { argb: "FF0F172A" } };
+            sheet.getCell("A8").alignment = { horizontal: "center", vertical: "middle" };
+            sheet.getCell("A8").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+            sheet.getRow(8).height = 22;
+            headerRowIdx = 10;
+        }
 
         const headers = [
             "No",
@@ -609,19 +851,25 @@ async function handleExportExcel() {
             "Volume",
             "Kategori",
             "Arus",
-            "Supplier / Penerima",
-            "Sumber",
-            "Nominal (Rp)",
         ];
+        if (showMetode) headers.push("Metode");
+        headers.push("Supplier / Penerima", "Sumber");
+        if (ledger) {
+            headers.push("Masuk (Rp)", "Keluar (Rp)", "Saldo (Rp)");
+            if (isNeraca) headers.push("Saldo Kas Bank (Rp)", "Saldo Petty Cash (Rp)");
+        } else {
+            headers.push("Nominal (Rp)");
+        }
 
-        const headerRowIdx = 9;
+        const numericStartIdx = showMetode ? 11 : 10;
         const headerRow = sheet.getRow(headerRowIdx);
         headers.forEach((h, i) => {
             const cell = headerRow.getCell(i + 1);
             cell.value = h;
             cell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
             cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } };
-            cell.alignment = { horizontal: i === 10 ? "right" : (i === 0 || i === 5 || i === 7 || i === 9 ? "center" : "left"), vertical: "middle", wrapText: true };
+            const isCenter = i === 0 || i === 5 || i === 7 || (showMetode && i === 8) || i === numericStartIdx - 1;
+            cell.alignment = { horizontal: i >= numericStartIdx ? "right" : (isCenter ? "center" : "left"), vertical: "middle", wrapText: true };
             cell.border = {
                 top: { style: "thin" },
                 left: { style: "thin" },
@@ -637,13 +885,16 @@ async function handleExportExcel() {
             const ketClean = trx.keterangan && trx.keterangan !== "-"
                 ? String(trx.keterangan).replace(/\s*\[REF:[^\]]+\]/g, "").trim()
                 : "";
-            const namaFull = ketClean ? `${trx.nama_transaksi}\n${ketClean}` : (trx.nama_transaksi || "-");
-            const volText = !isSimp && (trx.volume || trx.qty)
-                ? `${trx.volume || trx.qty} ${trx.satuan && trx.satuan !== "-" ? trx.satuan : "Kg"}`
+            const woLine = trx.work_order?.nomor_wo ? `[${trx.work_order.nomor_wo}]` : "";
+            const mutasiLine = trx._isInternalTransfer ? "[Mutasi Kas Antar Rekening]" : "";
+            const extraLines = [woLine, mutasiLine, ketClean].filter(Boolean).join(" ");
+            const namaFull = extraLines ? `${trx.nama_transaksi}\n${extraLines}` : (trx.nama_transaksi || "-");
+            const volText = !isSimp && trx.satuan && trx.satuan !== "-" && (trx.volume || trx.qty)
+                ? `${trx.volume || trx.qty} ${trx.satuan}`
                 : "-";
             const vendorText = !isSimp ? (trx.vendor || "-") : (trx.vendor && trx.vendor !== "-" ? trx.vendor : "-");
 
-            const vals = [
+            const baseVals = [
                 idx + 1,
                 trx.tanggal_pesanan ? formatTanggalIndo(trx.tanggal_pesanan) : (trx.tanggal ? formatTanggalIndo(trx.tanggal) : "-"),
                 trx.tanggal ? formatTanggalIndo(trx.tanggal) : "-",
@@ -652,21 +903,31 @@ async function handleExportExcel() {
                 volText,
                 getCategoryTextForExport(trx),
                 trx.arus === "Masuk" ? "Masuk" : "Keluar",
-                vendorText,
-                trx.source_type === "manual" ? "Manual" : "PO Menu",
-                Number(trx.nominal || 0),
             ];
+            if (showMetode) baseVals.push(formatMetodeBayar(trx));
+            baseVals.push(vendorText, trx.source_type === "manual" ? "Manual" : "PO Menu");
+
+            const vals = ledger
+                ? [
+                      ...baseVals,
+                      Number(trx._displayMasuk ?? trx._masuk ?? 0),
+                      Number(trx._displayKeluar ?? trx._keluar ?? 0),
+                      Number(trx._saldo || 0),
+                      ...(isNeraca ? [Number(trx._saldoKasBank || 0), Number(trx._saldoPettyCash || 0)] : []),
+                  ]
+                : [...baseVals, Number(trx.nominal || 0)];
 
             vals.forEach((v, colIdx) => {
                 const c = r.getCell(colIdx + 1);
                 c.value = v;
                 c.font = { name: "Arial", size: 9 };
+                const isCenter = colIdx === 0 || colIdx === 5 || colIdx === 7 || (showMetode && colIdx === 8) || colIdx === numericStartIdx - 1;
                 c.alignment = {
-                    horizontal: colIdx === 10 ? "right" : (colIdx === 0 || colIdx === 5 || colIdx === 7 || colIdx === 9 ? "center" : "left"),
+                    horizontal: colIdx >= numericStartIdx ? "right" : (isCenter ? "center" : "left"),
                     vertical: "top",
                     wrapText: true,
                 };
-                if (colIdx === 10) {
+                if (colIdx >= numericStartIdx) {
                     c.numFmt = "#,##0";
                     c.font = { name: "Arial", size: 9, bold: true };
                 }
@@ -681,15 +942,32 @@ async function handleExportExcel() {
 
         const summaryStart = headerRowIdx + 1 + filteredTransactions.value.length;
         const totalRow = sheet.getRow(summaryStart);
-        sheet.mergeCells(`A${summaryStart}:J${summaryStart}`);
-        totalRow.getCell(1).value = `TOTAL (${filteredTransactions.value.length} Transaksi Berhasil)  |  Masuk: ${props.formatRupiah(totalMasuk.value)}  |  Keluar: ${props.formatRupiah(totalKeluar.value)}`;
-        totalRow.getCell(1).font = { name: "Arial", size: 9.5, bold: true };
-        totalRow.getCell(1).alignment = { horizontal: "right", vertical: "middle" };
-        totalRow.getCell(11).value = totalNominal.value;
-        totalRow.getCell(11).numFmt = "#,##0";
-        totalRow.getCell(11).font = { name: "Arial", size: 10, bold: true };
-        totalRow.getCell(11).alignment = { horizontal: "right", vertical: "middle" };
-        for (let c = 1; c <= 11; c++) {
+        const mergeEndCol = colLetter(numericStartIdx);
+        sheet.mergeCells(`A${summaryStart}:${mergeEndCol}${summaryStart}`);
+        if (ledger) {
+            totalRow.getCell(1).value = `TOTAL (${filteredTransactions.value.length} Transaksi Berhasil)`;
+            totalRow.getCell(1).font = { name: "Arial", size: 9.5, bold: true };
+            totalRow.getCell(1).alignment = { horizontal: "right", vertical: "middle" };
+            const summaryNums = isNeraca
+                ? [totalMasuk.value, totalKeluar.value, saldoAkhir.value, neracaKasBankSaldo.value, neracaPettyCashSaldo.value]
+                : [totalMasuk.value, totalKeluar.value, saldoAkhir.value];
+            summaryNums.forEach((val, offset) => {
+                const cell = totalRow.getCell(numericStartIdx + 1 + offset);
+                cell.value = val;
+                cell.numFmt = "#,##0";
+                cell.font = { name: "Arial", size: 10, bold: true };
+                cell.alignment = { horizontal: "right", vertical: "middle" };
+            });
+        } else {
+            totalRow.getCell(1).value = `TOTAL (${filteredTransactions.value.length} Transaksi Berhasil)  |  Masuk: ${props.formatRupiah(totalMasuk.value)}  |  Keluar: ${props.formatRupiah(totalKeluar.value)}`;
+            totalRow.getCell(1).font = { name: "Arial", size: 9.5, bold: true };
+            totalRow.getCell(1).alignment = { horizontal: "right", vertical: "middle" };
+            totalRow.getCell(numericStartIdx + 1).value = totalNominal.value;
+            totalRow.getCell(numericStartIdx + 1).numFmt = "#,##0";
+            totalRow.getCell(numericStartIdx + 1).font = { name: "Arial", size: 10, bold: true };
+            totalRow.getCell(numericStartIdx + 1).alignment = { horizontal: "right", vertical: "middle" };
+        }
+        for (let c = 1; c <= totalCols; c++) {
             totalRow.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
             totalRow.getCell(c).border = {
                 top: { style: "medium" },
@@ -867,18 +1145,39 @@ async function handleExportPdf(includeBukti = false) {
         doc.setFontSize(9);
         doc.text(getPeriodSubtitle(), pageWidth / 2, kopBottomY + 12.5, { align: "center" });
 
+        const ledger = isLedgerBook.value;
+        const isNeraca = props.bookKey === "neraca-besar";
+        const showMetode = props.bookKey !== "petty-cash";
+
+        let tableStartY = kopBottomY + 16;
+        if (ledger) {
+            const summaryLine = isNeraca
+                ? `Saldo Awal: ${props.formatRupiah(openingBalance.value)}  |  Kas Bank: ${props.formatRupiah(neracaKasBankSaldo.value)}  |  Petty Cash: ${props.formatRupiah(neracaPettyCashSaldo.value)}  |  Masuk: ${props.formatRupiah(totalMasuk.value)}  |  Keluar: ${props.formatRupiah(totalKeluar.value)}  |  Saldo Akhir: ${props.formatRupiah(saldoAkhir.value)}`
+                : `Saldo Awal Petty Cash: ${props.formatRupiah(openingBalance.value)}  |  Masuk: ${props.formatRupiah(totalMasuk.value)}  |  Keluar: ${props.formatRupiah(totalKeluar.value)}  |  Saldo Akhir: ${props.formatRupiah(saldoAkhir.value)}`;
+            doc.setFillColor(248, 250, 252);
+            doc.setDrawColor(226, 232, 240);
+            doc.roundedRect(marginX, kopBottomY + 15, pageWidth - marginX * 2, 7.5, 1.5, 1.5, "FD");
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(7.8);
+            doc.setTextColor(15, 23, 42);
+            doc.text(summaryLine, pageWidth / 2, kopBottomY + 19.8, { align: "center" });
+            tableStartY = kopBottomY + 25;
+        }
+
         const rows = filteredTransactions.value.map((trx, idx) => {
             const isSimp = KEUANGAN_SIMPLIFIED_KATEGORI.includes(trx.kategori) || SIMPLIFIED_CATEGORIES.includes(trx.kategori);
             const ketClean = trx.keterangan && trx.keterangan !== "-"
                 ? String(trx.keterangan).replace(/\s*\[REF:[^\]]+\]/g, "").trim()
                 : "";
-            const namaFull = ketClean ? `${trx.nama_transaksi}\n${ketClean}` : (trx.nama_transaksi || "-");
-            const volText = !isSimp && (trx.volume || trx.qty)
-                ? `${trx.volume || trx.qty} ${trx.satuan && trx.satuan !== "-" ? trx.satuan : "Kg"}`
+            const woLine = trx.work_order?.nomor_wo ? `[${trx.work_order.nomor_wo}]` : "";
+            const extraLines = [woLine, ketClean].filter(Boolean).join(" ");
+            const namaFull = extraLines ? `${trx.nama_transaksi}\n${extraLines}` : (trx.nama_transaksi || "-");
+            const volText = !isSimp && trx.satuan && trx.satuan !== "-" && (trx.volume || trx.qty)
+                ? `${trx.volume || trx.qty} ${trx.satuan}`
                 : "-";
             const vendorText = trx.vendor && trx.vendor !== "-" ? trx.vendor : "-";
 
-            return [
+            const baseRow = [
                 idx + 1,
                 trx.tanggal_pesanan ? formatTanggalIndo(trx.tanggal_pesanan) : (trx.tanggal ? formatTanggalIndo(trx.tanggal) : "-"),
                 trx.tanggal ? formatTanggalIndo(trx.tanggal) : "-",
@@ -887,42 +1186,122 @@ async function handleExportPdf(includeBukti = false) {
                 volText,
                 getCategoryTextForExport(trx),
                 trx.arus === "Masuk" ? "Masuk" : "Keluar",
-                vendorText,
-                props.formatRupiah(trx.nominal),
             ];
+            if (showMetode) baseRow.push(formatMetodeBayar(trx));
+            baseRow.push(vendorText);
+
+            if (ledger) {
+                const dm = trx._displayMasuk ?? trx._masuk ?? 0;
+                const dk = trx._displayKeluar ?? trx._keluar ?? 0;
+                const saldoCell = isNeraca
+                    ? `${props.formatRupiah(trx._saldo || 0)}\nBank: ${props.formatRupiah(trx._saldoKasBank || 0)}\nPetty: ${props.formatRupiah(trx._saldoPettyCash || 0)}`
+                    : props.formatRupiah(trx._saldo || 0);
+                return [
+                    ...baseRow,
+                    dm > 0 ? props.formatRupiah(dm) + (trx._isInternalTransfer ? "\n(Mutasi Kas)" : "") : "-",
+                    dk > 0 ? props.formatRupiah(dk) + (trx._isInternalTransfer ? "\n(Mutasi Kas)" : "") : "-",
+                    saldoCell,
+                ];
+            }
+            return [...baseRow, props.formatRupiah(trx.nominal)];
         });
 
+        const pdfHead = [
+            "No",
+            "Tgl Pesanan",
+            "Tgl Bayar",
+            "No. Transaksi",
+            "Nama Barang/Bahan & Keterangan",
+            "Volume",
+            "Kategori",
+            "Arus",
+        ];
+        if (showMetode) pdfHead.push("Metode");
+        pdfHead.push("Supplier / Penerima");
+        if (ledger) {
+            pdfHead.push("Masuk (Rp)", "Keluar (Rp)", "Saldo (Rp)");
+        } else {
+            pdfHead.push("Nominal (Rp)");
+        }
+
+        const pdfFootSpan = showMetode ? 10 : 9;
+        const pdfColStyles = {
+            0: { halign: "center", cellWidth: 7 },
+            1: { cellWidth: 18 },
+            2: { cellWidth: 18 },
+            3: { cellWidth: 23 },
+            4: { cellWidth: "auto" },
+            5: { halign: "center", cellWidth: 12 },
+            6: { cellWidth: 24 },
+            7: { halign: "center", cellWidth: 11 },
+        };
+        if (showMetode) {
+            pdfColStyles[8] = { halign: "center", cellWidth: 15 };
+            pdfColStyles[9] = { cellWidth: 22 };
+            if (ledger) {
+                pdfColStyles[10] = { halign: "right", cellWidth: 21 };
+                pdfColStyles[11] = { halign: "right", cellWidth: 21 };
+                pdfColStyles[12] = { halign: "right", cellWidth: isNeraca ? 28 : 22 };
+            } else {
+                pdfColStyles[10] = { halign: "right", cellWidth: 24 };
+            }
+        } else {
+            pdfColStyles[8] = { cellWidth: 24 };
+            if (ledger) {
+                pdfColStyles[9] = { halign: "right", cellWidth: 23 };
+                pdfColStyles[10] = { halign: "right", cellWidth: 23 };
+                pdfColStyles[11] = { halign: "right", cellWidth: 24 };
+            } else {
+                pdfColStyles[9] = { halign: "right", cellWidth: 26 };
+            }
+        }
+
+        const saldoFootText = isNeraca
+            ? `${props.formatRupiah(saldoAkhir.value)}\nBank: ${props.formatRupiah(neracaKasBankSaldo.value)}\nPetty: ${props.formatRupiah(neracaPettyCashSaldo.value)}`
+            : props.formatRupiah(saldoAkhir.value);
+
         autoTable(doc, {
-            startY: kopBottomY + 16,
+            startY: tableStartY,
             margin: { left: marginX, right: marginX, bottom: 18 },
-            head: [[
-                "No",
-                "Tgl Pesanan",
-                "Tgl Bayar",
-                "No. Transaksi",
-                "Nama Barang/Bahan & Keterangan",
-                "Volume",
-                "Kategori",
-                "Arus",
-                "Supplier / Penerima",
-                "Nominal (Rp)",
-            ]],
+            head: [pdfHead],
             body: rows,
-            foot: [[
-                {
-                    content: `TOTAL (${filteredTransactions.value.length} Transaksi)  |  Masuk: ${props.formatRupiah(totalMasuk.value)}  |  Keluar: ${props.formatRupiah(totalKeluar.value)}`,
-                    colSpan: 9,
-                    styles: { halign: "right", fontStyle: "bold" },
-                },
-                {
-                    content: props.formatRupiah(totalNominal.value),
-                    styles: { halign: "right", fontStyle: "bold" },
-                },
-            ]],
+            foot: [
+                ledger
+                    ? [
+                          {
+                              content: `TOTAL (${filteredTransactions.value.length} Transaksi)`,
+                              colSpan: pdfFootSpan,
+                              styles: { halign: "right", fontStyle: "bold" },
+                          },
+                          {
+                              content: props.formatRupiah(totalMasuk.value),
+                              styles: { halign: "right", fontStyle: "bold" },
+                          },
+                          {
+                              content: props.formatRupiah(totalKeluar.value),
+                              styles: { halign: "right", fontStyle: "bold" },
+                          },
+                          {
+                              content: saldoFootText,
+                              styles: { halign: "right", fontStyle: "bold" },
+                          },
+                      ]
+                    : [
+                          {
+                              content: `TOTAL (${filteredTransactions.value.length} Transaksi)  |  Masuk: ${props.formatRupiah(totalMasuk.value)}  |  Keluar: ${props.formatRupiah(totalKeluar.value)}`,
+                              colSpan: pdfFootSpan,
+                              styles: { halign: "right", fontStyle: "bold" },
+                          },
+                          {
+                              content: props.formatRupiah(totalNominal.value),
+                              styles: { halign: "right", fontStyle: "bold" },
+                          },
+                      ],
+            ],
             styles: {
                 font: "helvetica",
-                fontSize: 7.5,
-                cellPadding: 2,
+                fontSize: ledger ? 6.8 : 7.3,
+                cellPadding: ledger ? 1.7 : 2,
                 lineColor: [226, 232, 240],
                 lineWidth: 0.2,
                 textColor: [30, 41, 59],
@@ -937,18 +1316,7 @@ async function handleExportPdf(includeBukti = false) {
                 fillColor: [241, 245, 249],
                 textColor: [15, 23, 42],
             },
-            columnStyles: {
-                0: { halign: "center", cellWidth: 9 },
-                1: { cellWidth: 22 },
-                2: { cellWidth: 22 },
-                3: { cellWidth: 29 },
-                4: { cellWidth: "auto" },
-                5: { halign: "center", cellWidth: 16 },
-                6: { cellWidth: 32 },
-                7: { halign: "center", cellWidth: 14 },
-                8: { cellWidth: 32 },
-                9: { halign: "right", cellWidth: 26 },
-            },
+            columnStyles: pdfColStyles,
         });
 
         let finalY = (doc.lastAutoTable?.finalY || 120) + 10;
@@ -1034,7 +1402,7 @@ async function handleExportPdf(includeBukti = false) {
             @change="handleDateFilterChange"
         />
 
-        <!-- TOOLBAR: PENCARIAN + EXPORT EXCEL & PDF -->
+        <!-- TOOLBAR: PENCARIAN + FILTER METODE + EXPORT EXCEL & PDF -->
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
                 <div class="relative w-full sm:w-72">
@@ -1047,12 +1415,24 @@ async function handleExportPdf(includeBukti = false) {
                     />
                 </div>
 
+                <div v-if="props.bookKey !== 'petty-cash'" class="relative inline-block">
+                    <select
+                        v-model="metodeFilter"
+                        class="h-10 pl-3.5 pr-9 text-xs font-bold rounded-xl border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer shadow-2xs appearance-none min-w-[155px]"
+                    >
+                        <option value="semua">Semua Metode</option>
+                        <option value="Kas Bank">Kas Bank</option>
+                        <option value="Petty Cash">Petty Cash</option>
+                    </select>
+                    <ChevronDown class="h-3.5 w-3.5 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+
                 <button
-                    v-if="searchQuery"
+                    v-if="searchQuery || (props.bookKey !== 'petty-cash' && metodeFilter !== 'semua')"
                     type="button"
-                    @click="searchQuery = ''"
+                    @click="searchQuery = ''; metodeFilter = 'semua'"
                     class="h-10 px-3 text-xs font-bold text-slate-500 hover:text-slate-800 rounded-xl hover:bg-slate-100 transition-colors flex items-center gap-1 cursor-pointer"
-                    title="Reset Pencarian"
+                    title="Reset Filter"
                 >
                     <RotateCcw class="h-3.5 w-3.5" />
                     <span>Reset</span>
@@ -1133,6 +1513,15 @@ async function handleExportPdf(includeBukti = false) {
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span v-if="isLedgerBook" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-bold border border-slate-200">
+                        Saldo Awal: {{ formatRupiah(openingBalance) }}
+                    </span>
+                    <span v-if="props.bookKey === 'neraca-besar'" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 font-bold border border-blue-200/80">
+                        Kas Bank: {{ formatRupiah(neracaKasBankSaldo) }}
+                    </span>
+                    <span v-if="props.bookKey === 'neraca-besar'" class="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 font-bold border border-teal-200/80">
+                        Petty Cash: {{ formatRupiah(neracaPettyCashSaldo) }}
+                    </span>
                     <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-bold">
                         Masuk: {{ formatRupiah(totalMasuk) }}
                     </span>
@@ -1140,7 +1529,7 @@ async function handleExportPdf(includeBukti = false) {
                         Keluar: {{ formatRupiah(totalKeluar) }}
                     </span>
                     <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-extrabold">
-                        Total: {{ formatRupiah(totalNominal) }}
+                        {{ isLedgerBook ? `Saldo: ${formatRupiah(saldoAkhir)}` : `Total: ${formatRupiah(totalNominal)}` }}
                     </span>
                 </div>
             </div>
@@ -1157,7 +1546,11 @@ async function handleExportPdf(includeBukti = false) {
                             <th class="p-3.5 text-center">Kategori</th>
                             <th class="p-3.5 text-center">Arus</th>
                             <th class="p-3.5 text-center">PO</th>
-                            <th class="p-3.5 text-right whitespace-nowrap">Nominal (Rp)</th>
+                            <th v-if="props.bookKey !== 'petty-cash'" class="p-3.5 text-center whitespace-nowrap">Metode</th>
+                            <th v-if="isLedgerBook" class="p-3.5 text-right whitespace-nowrap text-emerald-700">Masuk (Rp)</th>
+                            <th v-if="isLedgerBook" class="p-3.5 text-right whitespace-nowrap text-rose-700">Keluar (Rp)</th>
+                            <th v-if="isLedgerBook" class="p-3.5 text-right whitespace-nowrap">Saldo (Rp)</th>
+                            <th v-else class="p-3.5 text-right whitespace-nowrap">Nominal (Rp)</th>
                             <th class="p-3.5">Supplier</th>
                             <th class="p-3.5 text-center">Sumber</th>
                             <th class="p-3.5 text-center">Status</th>
@@ -1222,8 +1615,8 @@ async function handleExportPdf(includeBukti = false) {
 
                             <!-- 5. Volume -->
                             <td class="p-3.5 text-center whitespace-nowrap font-bold text-slate-700">
-                                <span v-if="!SIMPLIFIED_CATEGORIES.includes(trx.kategori) && (trx.volume || trx.qty)">
-                                    {{ trx.volume || trx.qty }} {{ trx.satuan && trx.satuan !== '-' ? trx.satuan : 'Kg' }}
+                                <span v-if="!SIMPLIFIED_CATEGORIES.includes(trx.kategori) && trx.satuan && trx.satuan !== '-' && (trx.volume || trx.qty)">
+                                    {{ trx.volume || trx.qty }} {{ trx.satuan }}
                                 </span>
                                 <span v-else class="text-slate-300">-</span>
                             </td>
@@ -1271,8 +1664,45 @@ async function handleExportPdf(includeBukti = false) {
                                 </span>
                             </td>
 
-                            <!-- 9. Nominal -->
-                            <td class="p-3.5 text-right font-black text-slate-900 whitespace-nowrap">
+                            <!-- 8b. Metode Pembayaran (kecuali Buku Bantu Petty Cash) -->
+                            <td v-if="props.bookKey !== 'petty-cash'" class="p-3.5 text-center whitespace-nowrap">
+                                <span
+                                    :class="[
+                                        'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
+                                        formatMetodeBayar(trx) === 'Petty Cash'
+                                            ? 'bg-emerald-50 text-emerald-700'
+                                            : 'bg-blue-50 text-blue-700'
+                                    ]"
+                                >
+                                    {{ formatMetodeBayar(trx) }}
+                                </span>
+                            </td>
+
+                            <!-- 9. Masuk / Keluar / Saldo (Khusus Neraca Besar & Petty Cash) atau Nominal -->
+                            <template v-if="isLedgerBook">
+                                <td class="p-3.5 text-right font-bold whitespace-nowrap" :class="trx._displayMasuk > 0 ? (trx._isInternalTransfer ? 'text-teal-700' : 'text-emerald-700') : 'text-slate-300'">
+                                    <template v-if="trx._displayMasuk > 0">
+                                        <div>{{ formatRupiah(trx._displayMasuk) }}</div>
+                                        <div v-if="trx._isInternalTransfer" class="text-[9.5px] font-semibold text-teal-600">Mutasi Kas</div>
+                                    </template>
+                                    <template v-else>-</template>
+                                </td>
+                                <td class="p-3.5 text-right font-bold whitespace-nowrap" :class="trx._displayKeluar > 0 ? (trx._isInternalTransfer ? 'text-teal-700' : 'text-rose-700') : 'text-slate-300'">
+                                    <template v-if="trx._displayKeluar > 0">
+                                        <div>{{ formatRupiah(trx._displayKeluar) }}</div>
+                                        <div v-if="trx._isInternalTransfer" class="text-[9.5px] font-semibold text-teal-600">Mutasi Kas</div>
+                                    </template>
+                                    <template v-else>-</template>
+                                </td>
+                                <td class="p-3.5 text-right font-black whitespace-nowrap" :class="trx._saldo < 0 ? 'text-rose-700' : 'text-slate-900'">
+                                    <div>{{ formatRupiah(trx._saldo) }}</div>
+                                    <div v-if="props.bookKey === 'neraca-besar'" class="mt-0.5 space-y-0.5 text-[10px] font-semibold leading-tight">
+                                        <div class="text-blue-700">Kas Bank: {{ formatRupiah(trx._saldoKasBank) }}</div>
+                                        <div class="text-teal-700">Petty Cash: {{ formatRupiah(trx._saldoPettyCash) }}</div>
+                                    </div>
+                                </td>
+                            </template>
+                            <td v-else class="p-3.5 text-right font-black text-slate-900 whitespace-nowrap">
                                 {{ formatRupiah(trx.nominal) }}
                             </td>
 
@@ -1346,7 +1776,7 @@ async function handleExportPdf(includeBukti = false) {
                         </tr>
 
                         <tr v-if="filteredTransactions.length === 0">
-                            <td colspan="14" class="py-12 text-center text-slate-400">
+                            <td :colspan="isLedgerBook ? (props.bookKey !== 'petty-cash' ? 17 : 16) : 15" class="py-12 text-center text-slate-400">
                                 <Receipt class="h-9 w-9 mx-auto text-slate-300 mb-2" />
                                 <p class="text-sm font-bold text-slate-600">Belum ada transaksi berhasil pada {{ activeBook.title }}</p>
                                 <p class="text-xs text-slate-400 mt-0.5">
@@ -1355,6 +1785,27 @@ async function handleExportPdf(includeBukti = false) {
                             </td>
                         </tr>
                     </tbody>
+                    <tfoot v-if="isLedgerBook && filteredTransactions.length > 0" class="bg-slate-100/90 border-t-2 border-slate-200 font-extrabold text-xs">
+                        <tr>
+                            <td :colspan="props.bookKey !== 'petty-cash' ? 9 : 8" class="p-3.5 text-right text-slate-700 uppercase">
+                                Total ({{ filteredTransactions.length }} Transaksi)
+                            </td>
+                            <td class="p-3.5 text-right text-emerald-700 whitespace-nowrap">
+                                {{ formatRupiah(totalMasuk) }}
+                            </td>
+                            <td class="p-3.5 text-right text-rose-700 whitespace-nowrap">
+                                {{ formatRupiah(totalKeluar) }}
+                            </td>
+                            <td class="p-3.5 text-right font-black whitespace-nowrap" :class="saldoAkhir < 0 ? 'text-rose-700' : 'text-slate-900'">
+                                <div>{{ formatRupiah(saldoAkhir) }}</div>
+                                <div v-if="props.bookKey === 'neraca-besar'" class="mt-0.5 space-y-0.5 text-[10px] font-bold leading-tight">
+                                    <div class="text-blue-700">Kas Bank: {{ formatRupiah(neracaKasBankSaldo) }}</div>
+                                    <div class="text-teal-700">Petty Cash: {{ formatRupiah(neracaPettyCashSaldo) }}</div>
+                                </div>
+                            </td>
+                            <td colspan="5" class="p-3.5"></td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </Card>
@@ -1539,6 +1990,19 @@ async function handleExportPdf(includeBukti = false) {
                         <span class="text-slate-500 font-semibold">Perlu NPO (Nota PO):</span>
                         <span class="font-bold" :class="selectedTrx.perlu_npo ? 'text-emerald-700' : 'text-slate-500'">
                             {{ selectedTrx.perlu_npo ? 'Ya' : 'Tidak' }}
+                        </span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Metode Pembayaran:</span>
+                        <span
+                            :class="[
+                                'px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border',
+                                formatMetodeBayar(selectedTrx) === 'Petty Cash'
+                                    ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                    : 'bg-blue-50 text-blue-800 border-blue-200'
+                            ]"
+                        >
+                            {{ formatMetodeBayar(selectedTrx) }}
                         </span>
                     </div>
                     <div class="flex items-center justify-between">
