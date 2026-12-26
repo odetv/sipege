@@ -197,6 +197,10 @@ class User extends Authenticatable implements MustVerifyEmail
         'jabatan',
         'unit_sppg_id',
         'status_onboarding',
+        'onboarding_draft',
+        'onboarding_step',
+        'onboarding_progress',
+        'onboarding_draft_saved_at',
         'tgl_pembayaran',
         'tgl_berakhir_langganan',
         'tgl_diperpanjang_at',
@@ -243,6 +247,8 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
+            'onboarding_draft' => 'array',
+            'onboarding_draft_saved_at' => 'datetime',
             'tgl_pembayaran' => 'datetime',
             'tgl_berakhir_langganan' => 'datetime',
             'tgl_diperpanjang_at' => 'datetime',

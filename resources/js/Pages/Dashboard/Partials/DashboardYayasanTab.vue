@@ -43,6 +43,10 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    submitUrl: {
+        type: String,
+        default: "",
+    },
 });
 
 const isEditing = ref(false);
@@ -312,7 +316,8 @@ function submitYayasan() {
         return;
     }
 
-    form.put(route("dashboard.yayasan.update"), {
+    const targetUrl = props.submitUrl || route("dashboard.yayasan.update");
+    form.put(targetUrl, {
         preserveScroll: true,
         onSuccess: () => {
             isEditing.value = false;

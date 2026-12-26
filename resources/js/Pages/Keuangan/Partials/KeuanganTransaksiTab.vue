@@ -12,7 +12,7 @@ import PeriodDateFilterBar from "@/Components/PeriodDateFilterBar.vue";
 import BuktiTransaksiUploader from "@/Components/Keuangan/BuktiTransaksiUploader.vue";
 import { useModalFormGuard } from "@/Composables/useModalFormGuard";
 import { getBuktiSlotsForKategori, formatNomorDokumenKeuangan, formatSppgTitleCase, downscaleLogoForPdf, formatKeuanganExportFilename, expandKuitansiRows, KEUANGAN_KATEGORI_LIST, KEUANGAN_OPERASIONAL_SUB_LIST } from "@/Services/keuanganBuktiConfig";
-import { SATUAN_LIST } from "@/Services/satuanConfig";
+import { SATUAN_LIST, SATUAN_VALUES } from "@/Services/satuanConfig";
 import {
     ArrowDownLeft,
     ArrowUpRight,
@@ -56,6 +56,14 @@ import TransaksiReceiptModal from "./TransaksiReceiptModal.vue";
 
 const props = defineProps({
     transaksiList: {
+        type: Array,
+        default: () => [],
+    },
+    saldoAwal: {
+        type: Object,
+        default: null,
+    },
+    penyesuaianList: {
         type: Array,
         default: () => [],
     },
@@ -322,23 +330,38 @@ const isEditing = ref(false);
 const editingId = ref(null);
 const isSubmitting = ref(false);
 
+const CUSTOM_SATUAN_VALUE = "__lainnya__";
+function isManualSatuan(sat) {
+    if (!sat || sat === "-" || sat === CUSTOM_SATUAN_VALUE) return false;
+    return !SATUAN_VALUES.includes(sat);
+}
+
 const manualForm = ref({
-    perlu_npo: true,
+    perlu_npo: "",
     tanggal_pesanan: "",
-    tanggal: "", // Tanggal Pembayaran
+    tanggal_kedatangan: "",
+    tanggal: "", // Tanggal Bayar
     work_order_id: "", // Sandingkan Work Order (awalnya kosong)
     kategori: "",
     jenis_transaksi: "", // Khusus Operasional
-    arus: "Keluar", // 'Masuk' atau 'Keluar' (wajib diisi disemua kategori)
+    arus: "", // 'Masuk' atau 'Keluar' (wajib diisi disemua kategori)
     nama_transaksi: "", // Nama Barang/Bahan / Uraian Transaksi
     volume: "",
     satuan: "",
+    satuan_manual: "",
     nominal: "",
     status: "",
     supplier_id: "",
     vendor: "",
     keterangan: "",
-    metode_bayar: "Kas Bank",
+    metode_bayar: "",
+});
+
+const effectiveManualSatuan = computed(() => {
+    if (manualForm.value.satuan === CUSTOM_SATUAN_VALUE) {
+        return String(manualForm.value.satuan_manual || "").trim();
+    }
+    return manualForm.value.satuan;
 });
 
 
@@ -399,6 +422,7 @@ watch(
         if (SIMPLIFIED_CATEGORIES.includes(newKat)) {
             manualForm.value.perlu_npo = false;
             manualForm.value.tanggal_pesanan = manualForm.value.tanggal;
+            manualForm.value.tanggal_kedatangan = manualForm.value.tanggal;
             manualForm.value.work_order_id = "manual";
             manualForm.value.volume = 1;
             manualForm.value.satuan = "-";
@@ -418,21 +442,12 @@ watch(
     }
 );
 
-// Watch perlu_npo: jika Tidak, tanggal_pesanan otomatis disamakan dengan tanggal pembayaran
-watch(
-    () => manualForm.value.perlu_npo,
-    (val) => {
-        if (!val) {
-            manualForm.value.tanggal_pesanan = manualForm.value.tanggal;
-        }
-    }
-);
-
 watch(
     () => manualForm.value.tanggal,
     (val) => {
-        if (!manualForm.value.perlu_npo || isSimplifiedCategory.value) {
+        if (isSimplifiedCategory.value) {
             manualForm.value.tanggal_pesanan = val;
+            manualForm.value.tanggal_kedatangan = val;
         }
     }
 );
@@ -441,53 +456,90 @@ const selectedWoPeriodeId = ref("");
 const buktiTransaksi = ref({});
 
 function findPeriodeIdForDate(dateStr) {
-    if (!dateStr || !Array.isArray(props.periodes) || props.periodes.length === 0) {
-        return props.periodes?.[0]?.id ? String(props.periodes[0].id) : "";
+    if (!dateStr) {
+        return "";
+    }
+    if (!Array.isArray(props.periodes) || props.periodes.length === 0) {
+        return "luar_periode";
     }
     const found = props.periodes.find(
         (p) => p.tanggal_mulai && p.tanggal_selesai && dateStr >= p.tanggal_mulai && dateStr <= p.tanggal_selesai,
     );
     if (found) return String(found.id);
-    return props.periodes[0]?.id ? String(props.periodes[0].id) : "";
+    return "luar_periode";
 }
 
-const filteredWorkOrdersByPeriode = computed(() => {
+function filterWorkOrdersByPeriode(periodeId) {
     const allWos = props.workOrdersList || [];
-    if (!selectedWoPeriodeId.value) {
+    if (!periodeId) {
         return allWos.slice(0, 30);
     }
-    if (selectedWoPeriodeId.value === "luar_periode") {
+    if (periodeId === "luar_periode") {
         return allWos.filter((wo) => !wo.periode_id);
     }
-    return allWos.filter((wo) => String(wo.periode_id || "") === String(selectedWoPeriodeId.value));
-});
+    return allWos.filter((wo) => String(wo.periode_id || "") === String(periodeId));
+}
 
-// Work Orders yang bertepatan dengan tanggal pesanan atau tanggal pembayaran (dibatasi pada periode terpilih)
-const matchingWorkOrders = computed(() => {
-    const tglPesanan = manualForm.value.tanggal_pesanan;
-    const tglBayar = manualForm.value.tanggal;
-    if (!tglPesanan && !tglBayar) return [];
-
-    return filteredWorkOrdersByPeriode.value.filter((wo) => {
+function splitWorkOrdersByDate(wos, tglPesanan, tglBayar) {
+    if (!tglPesanan && !tglBayar) {
+        return { matching: [], other: wos };
+    }
+    const matching = wos.filter((wo) => {
         const woDate = String(wo.tanggal_distribusi || "").substring(0, 10);
         return woDate && (woDate === tglPesanan || woDate === tglBayar);
     });
+    const matchIds = new Set(matching.map((w) => w.id));
+    const other = wos.filter((wo) => !matchIds.has(wo.id));
+    return { matching, other };
+}
+
+const filteredWorkOrdersByPeriode = computed(() => filterWorkOrdersByPeriode(selectedWoPeriodeId.value));
+
+const splitTunggalWorkOrders = computed(() =>
+    splitWorkOrdersByDate(filteredWorkOrdersByPeriode.value, manualForm.value.tanggal_pesanan, manualForm.value.tanggal)
+);
+const matchingWorkOrders = computed(() => splitTunggalWorkOrders.value.matching);
+const otherWorkOrders = computed(() => splitTunggalWorkOrders.value.other);
+
+// ─── STATE & METHOD TRANSAKSI MULTI (BATCH / TABEL / EXCEL PASTE) ─────────────
+const showAddDropdown = ref(false);
+const showMultiModal = ref(false);
+const isSubmittingMulti = ref(false);
+const showPasteBox = ref(false);
+const pasteTextRaw = ref("");
+const multiHargaMode = ref("detail"); // 'detail' (Harga Satuan -> Total) | 'ringkas' (Total -> Perkiraan Satuan)
+
+// Nilai bawaan sesi untuk transaksi multi (1 nota / 1 sesi pembelian)
+const multiBatchDefaults = ref({
+    tanggal: "",
+    tanggal_pesanan: "",
+    tanggal_kedatangan: "",
+    kategori: "",
+    arus: "",
+    metode_bayar: "",
+    supplier_id: "",
+    perlu_npo: "",
+    work_order_id: "",
 });
 
-const otherWorkOrders = computed(() => {
-    const matchIds = new Set(matchingWorkOrders.value.map((w) => w.id));
-    return filteredWorkOrdersByPeriode.value.filter((wo) => !matchIds.has(wo.id));
-});
+const selectedMultiWoPeriodeId = ref("");
+const filteredMultiWorkOrdersByPeriode = computed(() => filterWorkOrdersByPeriode(selectedMultiWoPeriodeId.value));
+const splitMultiWorkOrders = computed(() =>
+    splitWorkOrdersByDate(filteredMultiWorkOrdersByPeriode.value, multiBatchDefaults.value.tanggal_pesanan, multiBatchDefaults.value.tanggal)
+);
+const matchingMultiWorkOrders = computed(() => splitMultiWorkOrders.value.matching);
+const otherMultiWorkOrders = computed(() => splitMultiWorkOrders.value.other);
 
-// Watcher untuk mengarahkan pilihan dropdown ke WO bila bertepatan dengan tanggal
+// Watcher untuk mengarahkan pilihan dropdown Periode & WO saat tanggal pesan ditentukan (Tunggal)
 watch(
     [() => manualForm.value.tanggal_pesanan, () => manualForm.value.tanggal],
     ([newPesanan, newBayar]) => {
         if (!showManualModal.value) return;
 
-        const targetDate = newPesanan || newBayar;
-        if (targetDate) {
-            selectedWoPeriodeId.value = findPeriodeIdForDate(targetDate);
+        if (newPesanan) {
+            selectedWoPeriodeId.value = findPeriodeIdForDate(newPesanan);
+        } else if (!isEditing.value) {
+            selectedWoPeriodeId.value = "";
         }
 
         const matched = filteredWorkOrdersByPeriode.value.find((wo) => {
@@ -497,134 +549,165 @@ watch(
 
         if (matched) {
             manualForm.value.work_order_id = matched.id;
-        } else {
-            if (manualForm.value.work_order_id && manualForm.value.work_order_id !== "manual") {
-                const currentStillMatches = filteredWorkOrdersByPeriode.value.some(
+        } else if (newPesanan) {
+            const currentStillMatches = manualForm.value.work_order_id && manualForm.value.work_order_id !== "manual" &&
+                filteredWorkOrdersByPeriode.value.some(
                     (wo) => wo.id === manualForm.value.work_order_id &&
                     String(wo.tanggal_distribusi || "").substring(0, 10) === (newPesanan || newBayar)
                 );
-                if (!currentStillMatches) {
-                    manualForm.value.work_order_id = "manual";
-                }
+            if (!currentStillMatches) {
+                manualForm.value.work_order_id = "manual";
             }
+        } else if (!isEditing.value) {
+            manualForm.value.work_order_id = "";
         }
     }
 );
 
-// ─── STATE & METHOD TRANSAKSI MULTI (BATCH / TABEL / EXCEL PASTE) ─────────────
-const showAddDropdown = ref(false);
-const showMultiModal = ref(false);
-const isSubmittingMulti = ref(false);
-const showPasteBox = ref(false);
-const pasteTextRaw = ref("");
+// Watcher untuk mengarahkan pilihan dropdown Periode & WO saat tanggal pesan ditentukan (Multi)
+watch(
+    [() => multiBatchDefaults.value.tanggal_pesanan, () => multiBatchDefaults.value.tanggal],
+    ([newPesanan, newBayar]) => {
+        if (!showMultiModal.value) return;
 
-// Nilai default cepat untuk transaksi multi
-const multiBatchDefaults = ref({
-    tanggal: getTodayStr(),
-    tanggal_pesanan: getTodayStr(),
-    kategori: "Bahan Baku",
-    jenis_transaksi: "",
-    arus: "Keluar",
-    status: "Tertunda",
-    perlu_npo: true,
-    work_order_id: "manual",
-    supplier_id: "",
-    satuan: "Kg",
+        if (newPesanan) {
+            selectedMultiWoPeriodeId.value = findPeriodeIdForDate(newPesanan);
+        } else {
+            selectedMultiWoPeriodeId.value = "";
+        }
+
+        const matched = filteredMultiWorkOrdersByPeriode.value.find((wo) => {
+            const woDate = String(wo.tanggal_distribusi || "").substring(0, 10);
+            return woDate && (woDate === newPesanan || woDate === newBayar);
+        });
+
+        if (matched) {
+            multiBatchDefaults.value.work_order_id = matched.id;
+        } else if (newPesanan) {
+            const currentStillMatches = multiBatchDefaults.value.work_order_id && multiBatchDefaults.value.work_order_id !== "manual" &&
+                filteredMultiWorkOrdersByPeriode.value.some(
+                    (wo) => wo.id === multiBatchDefaults.value.work_order_id &&
+                    String(wo.tanggal_distribusi || "").substring(0, 10) === (newPesanan || newBayar)
+                );
+            if (!currentStillMatches) {
+                multiBatchDefaults.value.work_order_id = "manual";
+            }
+        } else {
+            multiBatchDefaults.value.work_order_id = "";
+        }
+    }
+);
+
+// ─── COMPUTED VALIDASI TANGGAL & NILAI BAWAAN MULTI ──────────────────────────
+
+const isTunggalDateOrderInvalid = computed(() => {
+    if (isSimplifiedCategory.value || !manualForm.value.tanggal_pesanan) return false;
+    if (manualForm.value.tanggal_kedatangan && manualForm.value.tanggal_kedatangan < manualForm.value.tanggal_pesanan) return true;
+    if (manualForm.value.tanggal && manualForm.value.tanggal < manualForm.value.tanggal_pesanan) return true;
+    return false;
+});
+
+const isMultiDateOrderInvalid = computed(() => {
+    const def = multiBatchDefaults.value;
+    if (!def.kategori || SIMPLIFIED_CATEGORIES.includes(def.kategori)) return false;
+    if (!def.tanggal_pesanan) return false;
+    if (def.tanggal_kedatangan && def.tanggal_kedatangan < def.tanggal_pesanan) return true;
+    if (def.tanggal && def.tanggal < def.tanggal_pesanan) return true;
+    return false;
+});
+
+const isMultiDefaultsComplete = computed(() => {
+    const def = multiBatchDefaults.value;
+    if (!def.tanggal || !def.kategori || !def.arus || !def.metode_bayar) return false;
+    if (SIMPLIFIED_CATEGORIES.includes(def.kategori)) return true;
+    if (!def.tanggal_pesanan || !def.tanggal_kedatangan || !def.supplier_id || !["ya", "tidak"].includes(def.perlu_npo) || !def.work_order_id) return false;
+    if (isMultiDateOrderInvalid.value) return false;
+    return true;
 });
 
 // Daftar baris input multi
 const multiRows = ref([]);
 
-function createNewMultiRow(overrides = {}) {
-    const tgl = overrides.tanggal || multiBatchDefaults.value.tanggal || getTodayStr();
-    const kat = overrides.kategori || multiBatchDefaults.value.kategori || "Bahan Baku";
-    const isSimp = SIMPLIFIED_CATEGORIES.includes(kat);
-
-    const rowArus = overrides.arus || (kat === "Dana Bantuan Pemerintah" ? "Masuk" : (multiBatchDefaults.value.arus || "Keluar"));
-
-    let jenisOp = overrides.jenis_transaksi || "";
-    if (kat === "Operasional" && !jenisOp && overrides.nama_transaksi) {
-        if (JENIS_TRANSAKSI_OPERASIONAL.includes(overrides.nama_transaksi)) {
-            jenisOp = overrides.nama_transaksi;
-        } else {
-            jenisOp = "Lainnya";
-        }
+function onMultiDefaultCategoryChange() {
+    const kat = multiBatchDefaults.value.kategori;
+    if (kat === "Dana Bantuan Pemerintah") {
+        multiBatchDefaults.value.arus = "Masuk";
     }
+    if (kat !== "Operasional") {
+        multiRows.value.forEach((row) => {
+            row.jenis_transaksi = "";
+        });
+    }
+    if (SIMPLIFIED_CATEGORIES.includes(kat)) {
+        multiBatchDefaults.value.supplier_id = "";
+        multiBatchDefaults.value.perlu_npo = "tidak";
+        multiBatchDefaults.value.work_order_id = "manual";
+        multiRows.value.forEach((row) => {
+            row.volume = 1;
+            row.satuan = "-";
+        });
+    } else {
+        if (multiBatchDefaults.value.work_order_id === "manual" && !kat) {
+            multiBatchDefaults.value.work_order_id = "";
+        }
+        multiRows.value.forEach((row) => {
+            if (row.satuan === "-") row.satuan = "";
+            if (row.volume === 1) row.volume = "";
+        });
+    }
+}
+
+function createNewMultiRow(overrides = {}) {
+    const kat = multiBatchDefaults.value.kategori || "";
+    const isSimp = SIMPLIFIED_CATEGORIES.includes(kat);
+    const rawOverrideSat = overrides.satuan || "";
+    const isCustSat = !isSimp && isManualSatuan(rawOverrideSat);
 
     return {
         id: "mrow_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7),
-        tanggal: tgl,
-        tanggal_pesanan: isSimp ? tgl : (overrides.tanggal_pesanan || multiBatchDefaults.value.tanggal_pesanan || tgl),
-        kategori: kat,
-        jenis_transaksi: jenisOp,
-        arus: rowArus,
-        status: "Tertunda",
-        perlu_npo: isSimp ? false : (overrides.perlu_npo !== undefined ? overrides.perlu_npo : multiBatchDefaults.value.perlu_npo),
-        work_order_id: isSimp ? "manual" : (overrides.work_order_id || multiBatchDefaults.value.work_order_id || "manual"),
+        jenis_transaksi: overrides.jenis_transaksi || "",
         nama_transaksi: overrides.nama_transaksi || "",
         volume: isSimp ? 1 : (overrides.volume !== undefined ? overrides.volume : ""),
-        satuan: isSimp ? "-" : (overrides.satuan || multiBatchDefaults.value.satuan || "Kg"),
-        supplier_id: isSimp ? "" : (overrides.supplier_id || multiBatchDefaults.value.supplier_id || ""),
-        vendor: overrides.vendor || "",
+        satuan: isSimp ? "-" : (isCustSat ? CUSTOM_SATUAN_VALUE : rawOverrideSat),
+        satuan_manual: isCustSat ? rawOverrideSat : "",
+        harga_satuan: overrides.harga_satuan !== undefined && overrides.harga_satuan !== null
+            ? overrides.harga_satuan
+            : (multiHargaMode.value === "detail" && !isSimp && overrides.nominal ? overrides.nominal : ""),
         nominal: overrides.nominal !== undefined && overrides.nominal !== null ? overrides.nominal : "",
         keterangan: overrides.keterangan || "",
     };
 }
 
-function onMultiRowCategoryChange(row) {
-    if (row.kategori === "Dana Bantuan Pemerintah") {
-        row.arus = "Masuk";
-    }
-    if (row.kategori !== "Operasional") {
-        row.jenis_transaksi = "";
-    }
-    if (SIMPLIFIED_CATEGORIES.includes(row.kategori)) {
-        row.perlu_npo = false;
-        row.tanggal_pesanan = row.tanggal;
-        row.work_order_id = "manual";
-        row.volume = 1;
-        row.satuan = "-";
-        row.supplier_id = "";
-        row.vendor = "-";
-    } else {
-        if (row.satuan === "-") row.satuan = "Kg";
-        if (row.vendor === "-") row.vendor = "";
-        if (row.volume === 1) row.volume = "";
-    }
-}
-
-
-function onMultiRowJenisOperasionalChange(row) {
-    // Tetap kosongkan / jangan otomatis isi row.nama_transaksi agar diisi secara manual oleh pengguna
-}
-
-function onMultiRowDateChange(row) {
-    if (!row.perlu_npo || SIMPLIFIED_CATEGORIES.includes(row.kategori)) {
-        row.tanggal_pesanan = row.tanggal;
-    }
-}
 
 function openAddMultiModal() {
-    multiBatchDefaults.value.tanggal = getTodayStr();
-    multiBatchDefaults.value.tanggal_pesanan = getTodayStr();
-
-    if (multiRows.value.length === 0) {
-        multiRows.value = [createNewMultiRow()];
-    }
+    multiBatchDefaults.value = {
+        tanggal: "",
+        tanggal_pesanan: "",
+        tanggal_kedatangan: "",
+        kategori: "",
+        arus: "",
+        metode_bayar: "",
+        supplier_id: "",
+        perlu_npo: "",
+        work_order_id: "",
+    };
+    selectedMultiWoPeriodeId.value = "";
+    multiHargaMode.value = "detail";
+    multiRows.value = [];
     showPasteBox.value = false;
     pasteTextRaw.value = "";
     showMultiModal.value = true;
 }
 
 function addMultiRow() {
+    if (!isMultiDefaultsComplete.value) {
+        toast.warning("Lengkapi semua Nilai Bawaan terlebih dahulu sebelum menambah baris.");
+        return;
+    }
     multiRows.value.push(createNewMultiRow());
 }
 
 function removeMultiRow(idx) {
-    if (multiRows.value.length <= 1) {
-        multiRows.value = [createNewMultiRow()];
-        return;
-    }
     multiRows.value.splice(idx, 1);
 }
 
@@ -633,47 +716,188 @@ const showConfirmApproveModal = ref(false);
 const trxToApprove = ref(null);
 
 function resetMultiRows() {
-    multiRows.value = [createNewMultiRow()];
+    multiRows.value = [];
 }
 
-function applyDefaultsToAllRows() {
-    if (multiRows.value.length === 0) return;
-    const def = multiBatchDefaults.value;
-    const isSimp = SIMPLIFIED_CATEGORIES.includes(def.kategori);
+function getMultiRowTotal(row) {
+    const isSimp = SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.value.kategori);
+    if (isSimp || multiHargaMode.value === "ringkas") {
+        return Number(row?.nominal) || 0;
+    }
+    const vol = parseFloat(String(row?.volume || "").replace(",", ".")) || 0;
+    const hSat = Number(row?.harga_satuan) || 0;
+    return Math.round(vol * hSat);
+}
 
+function getMultiRowUnitPrice(row) {
+    const vol = parseFloat(String(row?.volume || "").replace(",", ".")) || 0;
+    const tot = Number(row?.nominal) || 0;
+    if (vol <= 0 || tot <= 0) return 0;
+    return Math.round(tot / vol);
+}
+
+function switchMultiHargaMode(nextMode) {
+    if (multiHargaMode.value === nextMode) return;
     multiRows.value.forEach((row) => {
-        row.tanggal = def.tanggal;
-        row.kategori = def.kategori;
-        row.arus = def.arus || "Keluar";
-        row.status = def.status;
-        if (def.kategori === "Operasional") {
-            if (def.jenis_transaksi) {
-                row.jenis_transaksi = def.jenis_transaksi;
+        const vol = parseFloat(String(row.volume || "").replace(",", ".")) || 0;
+        if (nextMode === "detail") {
+            const tot = Number(row.nominal) || 0;
+            row.harga_satuan = vol > 0 && tot > 0 ? Math.round(tot / vol) : "";
+        } else {
+            if (row.harga_satuan !== "" && vol > 0) {
+                row.nominal = Math.round(vol * Number(row.harga_satuan));
             }
-        } else {
-            row.jenis_transaksi = "";
-        }
-        if (isSimp) {
-            row.perlu_npo = false;
-            row.tanggal_pesanan = def.tanggal;
-            row.work_order_id = "manual";
-            row.volume = 1;
-            row.satuan = "-";
-            row.supplier_id = "";
-            row.vendor = "-";
-        } else {
-            row.perlu_npo = def.perlu_npo;
-            row.tanggal_pesanan = def.perlu_npo ? def.tanggal_pesanan : def.tanggal;
-            row.work_order_id = def.work_order_id;
-            if (def.supplier_id) row.supplier_id = def.supplier_id;
-            if (def.satuan) row.satuan = def.satuan;
         }
     });
+    multiHargaMode.value = nextMode;
+}
+
+function onMultiRowHargaSatuanInput(row, event) {
+    const raw = event.target.value;
+    const digitsOnly = raw.replace(/\D/g, "");
+    if (!digitsOnly) {
+        row.harga_satuan = "";
+        event.target.value = "";
+        return;
+    }
+    const num = parseInt(digitsOnly, 10);
+    row.harga_satuan = num;
+    event.target.value = "Rp " + num.toLocaleString("id-ID");
 }
 
 const totalNominalMulti = computed(() => {
-    return multiRows.value.reduce((sum, r) => sum + (Number(r.nominal) || 0), 0);
+    return multiRows.value.reduce((sum, r) => sum + getMultiRowTotal(r), 0);
 });
+
+function isPettyCashMethodVal(metode) {
+    const m = String(metode || "").toLowerCase();
+    return m.includes("kecil") || m.includes("petty");
+}
+
+function isInternalPettyTransferItem(item, isAdjustment = false) {
+    if (isAdjustment) {
+        return item?.jenis === "Petty Cash" && !isPettyCashMethodVal(item?.metode_bayar);
+    }
+    const isPettyKat = item?.kategori === "Petty Cash" || (item?.kategori === "Operasional" && item?.jenis_transaksi === "Petty Cash");
+    return isPettyKat && !isPettyCashMethodVal(item?.metode_bayar);
+}
+
+const currentSaldos = computed(() => {
+    let kasBank = Number(props.saldoAwal?.nominal || 0);
+    let pettyCash = 0;
+
+    for (const p of props.penyesuaianList || []) {
+        const jml = Number(p?.jumlah || 0);
+        if (isInternalPettyTransferItem(p, true)) {
+            const isOutFromBank = p?.arah !== "masuk";
+            kasBank += isOutFromBank ? -jml : jml;
+            pettyCash += isOutFromBank ? jml : -jml;
+        } else if (p?.jenis === "Petty Cash" || isPettyCashMethodVal(p?.metode_bayar)) {
+            pettyCash += p?.arah === "masuk" ? jml : -jml;
+        } else {
+            kasBank += p?.arah === "masuk" ? jml : -jml;
+        }
+    }
+
+    for (const trx of props.transaksiList || []) {
+        if (trx?.status !== "Berhasil") continue;
+        const nom = Number(trx?.nominal || 0);
+        if (isInternalPettyTransferItem(trx, false)) {
+            const isOutFromBank = trx?.arus !== "Masuk";
+            kasBank += isOutFromBank ? -nom : nom;
+            pettyCash += isOutFromBank ? nom : -nom;
+        } else if (trx?.kategori === "Petty Cash" || isPettyCashMethodVal(trx?.metode_bayar)) {
+            pettyCash += trx?.arus === "Masuk" ? nom : -nom;
+        } else {
+            kasBank += trx?.arus === "Masuk" ? nom : -nom;
+        }
+    }
+
+    return { kasBank, pettyCash };
+});
+
+function computeBalancePreview(kategori, jenisTransaksi, arus, metodeBayar, nominal) {
+    const nom = Math.max(0, Number(nominal) || 0);
+    const kasBankAwal = currentSaldos.value.kasBank;
+    const pettyCashAwal = currentSaldos.value.pettyCash;
+    const totalPemasukan = arus === "Masuk" ? nom : 0;
+    const totalPengeluaran = arus === "Keluar" ? nom : 0;
+
+    let kasBankEstimasi = kasBankAwal;
+    let pettyCashEstimasi = pettyCashAwal;
+
+    if (nom > 0 && arus && metodeBayar) {
+        const isPettyKat = kategori === "Petty Cash" || (kategori === "Operasional" && jenisTransaksi === "Petty Cash");
+        if (isPettyKat && !isPettyCashMethodVal(metodeBayar)) {
+            const isOutFromBank = arus !== "Masuk";
+            kasBankEstimasi += isOutFromBank ? -nom : nom;
+            pettyCashEstimasi += isOutFromBank ? nom : -nom;
+        } else if (isPettyCashMethodVal(metodeBayar)) {
+            const delta = arus === "Masuk" ? nom : -nom;
+            pettyCashEstimasi += delta;
+        } else {
+            const delta = arus === "Masuk" ? nom : -nom;
+            kasBankEstimasi += delta;
+        }
+    }
+
+    return {
+        totalPemasukan,
+        totalPengeluaran,
+        kasBankAwal,
+        kasBankEstimasi,
+        pettyCashAwal,
+        pettyCashEstimasi,
+    };
+}
+
+const tunggalBalancePreview = computed(() => {
+    const nom = !isSimplifiedCategory.value && hargaInputMode.value === "detail"
+        ? computedTotalFromDetail.value
+        : (Number(manualForm.value.nominal) || 0);
+    return computeBalancePreview(
+        manualForm.value.kategori,
+        manualForm.value.jenis_transaksi,
+        manualForm.value.arus,
+        manualForm.value.metode_bayar,
+        nom
+    );
+});
+
+const multiBalancePreview = computed(() => {
+    const def = multiBatchDefaults.value;
+    const hasPettyJenis = def.kategori === "Operasional" && multiRows.value.some((r) => r.jenis_transaksi === "Petty Cash");
+    if (hasPettyJenis && !isPettyCashMethodVal(def.metode_bayar)) {
+        const pettySum = multiRows.value
+            .filter((r) => r.jenis_transaksi === "Petty Cash")
+            .reduce((s, r) => s + getMultiRowTotal(r), 0);
+        const nonPettySum = Math.max(0, totalNominalMulti.value - pettySum);
+        const base = computeBalancePreview(def.kategori, "", def.arus, def.metode_bayar, nonPettySum);
+        const isOutFromBank = def.arus !== "Masuk";
+        return {
+            totalPemasukan: def.arus === "Masuk" ? totalNominalMulti.value : 0,
+            totalPengeluaran: def.arus === "Keluar" ? totalNominalMulti.value : 0,
+            kasBankAwal: base.kasBankAwal,
+            kasBankEstimasi: base.kasBankEstimasi + (def.arus && def.metode_bayar ? (isOutFromBank ? -pettySum : pettySum) : 0),
+            pettyCashAwal: base.pettyCashAwal,
+            pettyCashEstimasi: base.pettyCashEstimasi + (def.arus && def.metode_bayar ? (isOutFromBank ? pettySum : -pettySum) : 0),
+        };
+    }
+    return computeBalancePreview(
+        def.kategori,
+        "",
+        def.arus,
+        def.metode_bayar,
+        totalNominalMulti.value
+    );
+});
+
+const isTunggalSaldoMinus = computed(
+    () => tunggalBalancePreview.value.kasBankEstimasi < 0 || tunggalBalancePreview.value.pettyCashEstimasi < 0
+);
+const isMultiSaldoMinus = computed(
+    () => multiBalancePreview.value.kasBankEstimasi < 0 || multiBalancePreview.value.pettyCashEstimasi < 0
+);
 
 const filledMultiRowsCount = computed(() => {
     return multiRows.value.filter((r) => r.nama_transaksi && r.nama_transaksi.trim()).length;
@@ -903,50 +1127,76 @@ function handleTablePasteEvent(event, targetRowIdx = null) {
 }
 
 function submitMultiTransactions() {
-    const filledRows = multiRows.value.filter((r) => (r.nama_transaksi && r.nama_transaksi.trim()) || (r.kategori === 'Operasional' && r.jenis_transaksi));
-    for (let i = 0; i < filledRows.length; i++) {
-        const r = filledRows[i];
-        if (r.kategori === 'Operasional' && !r.jenis_transaksi) {
-            toast.error("Baris ke-" + (i + 1) + ": Jenis transaksi operasional wajib dipilih.");
-            return;
-        }
-        if (r.kategori === 'Operasional' && r.jenis_transaksi === 'Lainnya' && (!r.nama_transaksi || !r.nama_transaksi.trim())) {
-            toast.error("Baris ke-" + (i + 1) + ": Rincian transaksi operasional wajib diisi untuk pilihan 'Lainnya'.");
-            return;
-        }
-    }
+    const def = multiBatchDefaults.value;
+    const isSimp = SIMPLIFIED_CATEGORIES.includes(def.kategori);
 
-    if (filledRows.length === 0) {
-        toast.error("Harap isi setidaknya satu baris transaksi pada kolom Nama Barang / Uraian.");
+    if (!def.tanggal) {
+        toast.error("Nilai Bawaan: Tanggal bayar wajib diisi.");
+        return;
+    }
+    if (!isSimp && !def.tanggal_pesanan) {
+        toast.error("Nilai Bawaan: Tanggal pesan wajib diisi.");
+        return;
+    }
+    if (!isSimp && !def.tanggal_kedatangan) {
+        toast.error("Nilai Bawaan: Tanggal kedatangan wajib diisi.");
+        return;
+    }
+    if (!isSimp && def.tanggal_kedatangan < def.tanggal_pesanan) {
+        toast.error("Nilai Bawaan: Tanggal kedatangan tidak boleh sebelum tanggal pesan.");
+        return;
+    }
+    if (!isSimp && def.tanggal < def.tanggal_pesanan) {
+        toast.error("Nilai Bawaan: Tanggal bayar tidak boleh sebelum tanggal pesan.");
+        return;
+    }
+    if (!def.kategori) {
+        toast.error("Nilai Bawaan: Kategori transaksi wajib dipilih.");
+        return;
+    }
+    if (!def.arus || !["Masuk", "Keluar"].includes(def.arus)) {
+        toast.error("Nilai Bawaan: Arus kas wajib dipilih (Masuk atau Keluar).");
+        return;
+    }
+    if (!def.metode_bayar) {
+        toast.error("Nilai Bawaan: Metode pembayaran wajib dipilih.");
+        return;
+    }
+    if (!isSimp && !def.supplier_id) {
+        toast.error("Nilai Bawaan: Supplier / Penerima wajib dipilih.");
+        return;
+    }
+    if (!isSimp && !["ya", "tidak"].includes(def.perlu_npo)) {
+        toast.error("Nilai Bawaan: Status PO wajib dipilih (Ya atau Tidak).");
+        return;
+    }
+    if (!isSimp && !def.work_order_id) {
+        toast.error("Nilai Bawaan: Sandingkan Work Order wajib dipilih.");
         return;
     }
 
-    for (let i = 0; i < filledRows.length; i++) {
-        const row = filledRows[i];
-        const rowNum = i + 1;
-        const isSimp = SIMPLIFIED_CATEGORIES.includes(row.kategori);
+    if (isMultiSaldoMinus.value) {
+        toast.error("Estimasi sisa saldo Kas Bank atau Petty Cash tidak boleh minus.");
+        return;
+    }
 
-        if (!row.tanggal) {
-            toast.error(`Baris #${rowNum}: Tanggal pembayaran wajib diisi.`);
-            return;
-        }
-        if (!row.kategori) {
-            toast.error(`Baris #${rowNum}: Kategori transaksi wajib dipilih.`);
-            return;
-        }
-        if (!row.arus || !["Masuk", "Keluar"].includes(row.arus)) {
-            toast.error(`Baris #${rowNum}: Arus transaksi wajib dipilih (Masuk atau Keluar).`);
+    if (multiRows.value.length === 0) {
+        toast.error("Harap tambahkan dan isi setidaknya satu baris transaksi.");
+        return;
+    }
+
+    for (let i = 0; i < multiRows.value.length; i++) {
+        const row = multiRows.value[i];
+        const rowNum = i + 1;
+
+        if (def.kategori === "Operasional" && !row.jenis_transaksi) {
+            toast.error(`Baris #${rowNum}: Jenis operasional wajib dipilih.`);
             return;
         }
         if (!row.nama_transaksi || !row.nama_transaksi.trim()) {
-            toast.error(`Baris #${rowNum}: ${isSimp ? 'Uraian transaksi' : 'Nama barang/bahan'} wajib diisi.`);
+            toast.error(`Baris #${rowNum}: ${isSimp ? "Uraian transaksi" : "Nama barang/bahan"} wajib diisi.`);
             return;
         }
-        if (row.nominal === "" || row.nominal === null || row.nominal === undefined || Number(row.nominal) < 0) {
-            toast.error(`Baris #${rowNum}: Nominal transaksi wajib diisi.`);
-            return;
-        }
-
         if (!isSimp) {
             const cleanVol = String(row.volume || "").replace(",", ".");
             const volNum = parseFloat(cleanVol);
@@ -958,39 +1208,56 @@ function submitMultiTransactions() {
                 toast.error(`Baris #${rowNum}: Satuan wajib dipilih.`);
                 return;
             }
-            if (!row.supplier_id) {
-                toast.error(`Baris #${rowNum}: Supplier wajib dipilih.`);
+            if (row.satuan === CUSTOM_SATUAN_VALUE && (!row.satuan_manual || !row.satuan_manual.trim())) {
+                toast.error(`Baris #${rowNum}: Nama satuan manual wajib diisi.`);
                 return;
             }
         }
-    }
-
-    const payloadItems = filledRows.map((r) => {
-        const isSimp = SIMPLIFIED_CATEGORIES.includes(r.kategori);
-        let supName = r.vendor;
-        if (!isSimp && r.supplier_id) {
-            const foundSup = (props.suppliers || []).find((s) => String(s.id) === String(r.supplier_id));
-            if (foundSup) {
-                supName = foundSup.nama_usaha;
+        if (!isSimp && multiHargaMode.value === "detail") {
+            if (row.harga_satuan === "" || row.harga_satuan === null || row.harga_satuan === undefined || Number(row.harga_satuan) < 0) {
+                toast.error(`Baris #${rowNum}: Harga satuan wajib diisi.`);
+                return;
+            }
+        } else {
+            if (row.nominal === "" || row.nominal === null || row.nominal === undefined || Number(row.nominal) < 0) {
+                toast.error(`Baris #${rowNum}: Nominal transaksi wajib diisi.`);
+                return;
             }
         }
+        if (!row.keterangan || !row.keterangan.trim()) {
+            toast.error(`Baris #${rowNum}: Keterangan wajib diisi.`);
+            return;
+        }
+    }
 
+    let supName = "-";
+    if (!isSimp && def.supplier_id) {
+        const foundSup = (props.suppliers || []).find((s) => String(s.id) === String(def.supplier_id));
+        if (foundSup) {
+            supName = foundSup.nama_usaha;
+        }
+    }
+
+    const payloadItems = multiRows.value.map((r) => {
+        const usePo = !isSimp && def.perlu_npo === "ya";
         return {
-            tanggal: r.tanggal,
-            tanggal_pesanan: isSimp ? r.tanggal : (r.perlu_npo ? (r.tanggal_pesanan || r.tanggal) : r.tanggal),
-            kategori: r.kategori,
-            arus: r.arus || "Keluar",
+            tanggal: def.tanggal,
+            tanggal_pesanan: isSimp ? def.tanggal : def.tanggal_pesanan,
+            tanggal_kedatangan: isSimp ? def.tanggal : def.tanggal_kedatangan,
+            kategori: def.kategori,
+            jenis_transaksi: def.kategori === "Operasional" ? r.jenis_transaksi : null,
+            arus: def.arus,
             status: "Tertunda",
-            perlu_npo: isSimp ? false : Boolean(r.perlu_npo),
-            work_order_id: isSimp ? null : (r.work_order_id === "manual" ? null : (r.work_order_id || null)),
+            perlu_npo: usePo,
+            work_order_id: isSimp ? null : (def.work_order_id === "manual" ? null : (def.work_order_id || null)),
             nama_transaksi: r.nama_transaksi.trim(),
             volume: isSimp ? 1 : parseFloat(String(r.volume || "").replace(",", ".")),
-            satuan: isSimp ? "-" : r.satuan,
-            supplier_id: isSimp ? null : (r.supplier_id || null),
+            satuan: isSimp ? "-" : (r.satuan === CUSTOM_SATUAN_VALUE ? r.satuan_manual.trim() : r.satuan),
+            supplier_id: isSimp ? null : (def.supplier_id || null),
             vendor: isSimp ? "-" : (supName || "-"),
-            nominal: Number(r.nominal),
-            keterangan: r.keterangan || null,
-            metode_bayar: r.metode_bayar || multiBatchDefaults.value.metode_bayar || "Kas Bank",
+            nominal: getMultiRowTotal(r),
+            keterangan: r.keterangan.trim(),
+            metode_bayar: def.metode_bayar,
         };
     });
 
@@ -1121,6 +1388,18 @@ function closeRowActionModal() {
 // State Modal Detail
 const showDetailModal = ref(false);
 const selectedTrx = ref(null);
+const selectedTrxBatchItems = computed(() => {
+    const trx = selectedTrx.value;
+    if (!trx) return [];
+    const bId = trx.batch_uuid ? String(trx.batch_uuid) : "";
+    if (!bId) return [trx];
+    const items = (filteredTransactions.value || []).filter((r) => String(r.batch_uuid || "") === bId);
+    return items.length > 0 ? items : [trx];
+});
+const selectedTrxTotalNominal = computed(() => {
+    if (selectedTrxBatchItems.value.length <= 1) return Number(selectedTrx.value?.nominal || 0);
+    return selectedTrxBatchItems.value.reduce((sum, it) => sum + (Number(it.nominal) || 0), 0);
+});
 
 // State Modal Konfirmasi Hapus (Tunggal & Massal)
 const showDeleteModal = ref(false);
@@ -1238,7 +1517,18 @@ async function handleDownloadKuitansiSingleDirect(trx) {
             compress: true,
         });
 
-        const kuitansiRows = expandKuitansiRows([trx]);
+        const batchId = trx?.batch_uuid ? String(trx.batch_uuid) : "";
+        const batchRows = batchId
+            ? (filteredTransactions.value || []).filter((r) => String(r.batch_uuid || "") === batchId)
+            : [];
+        const baseKuitansiInput = batchRows.length > 1
+            ? [{
+                  ...batchRows[0],
+                  _multiItems: batchRows,
+                  nominal: batchRows.reduce((s, r) => s + (Number(r.nominal) || 0), 0),
+              }]
+            : [trx];
+        const kuitansiRows = expandKuitansiRows(baseKuitansiInput);
         const kopConfig = getActiveKopConfig(props.unitSppg);
         const kopLogos = await resolveKopLogosForExport(kopConfig);
         const logoKiriSmall = kopLogos.kiri?.dataUrl ? await downscaleLogoForPdf(kopLogos.kiri.dataUrl, 120) : null;
@@ -1379,13 +1669,25 @@ async function handleDownloadKuitansiSingleDirect(trx) {
             doc.text(":", 58, curY);
 
             const uraianParts = [];
-            if (row.nama_transaksi) {
-                const nm = String(row.nama_transaksi).trim();
-                const isAlreadyPaymentTitle = /^(pembayaran|gaji|insentif|dana|honor)/i.test(nm);
-                uraianParts.push(isAlreadyPaymentTitle ? nm : `Pembelian ${nm}`);
-            }
-            if (!row._recipient_item && (row.volume || row.qty)) {
-                uraianParts.push(`(${row.volume || row.qty} ${row.satuan && row.satuan !== '-' ? row.satuan : 'Kg'})`);
+            if (Array.isArray(row._multiItems) && row._multiItems.length > 1) {
+                const itemDescriptions = row._multiItems.map((it) => {
+                    const nm = String(it.nama_transaksi || "-").trim();
+                    const volText = (it.volume || it.qty) ? `${it.volume || it.qty} ${it.satuan && it.satuan !== "-" ? it.satuan : "Kg"}` : "";
+                    const nomText = props.formatRupiah(Number(it.nominal) || 0);
+                    const ketClean = it.keterangan && it.keterangan !== "-" ? String(it.keterangan).replace(/\s*\[REF:[^\]]+\]/g, "").trim() : "";
+                    const detail = [volText, nomText, ketClean].filter(Boolean).join(" - ");
+                    return detail ? `${nm} (${detail})` : nm;
+                });
+                uraianParts.push(`Pembelian ${itemDescriptions.join(", ")}`);
+            } else {
+                if (row.nama_transaksi) {
+                    const nm = String(row.nama_transaksi).trim();
+                    const isAlreadyPaymentTitle = /^(pembayaran|gaji|insentif|dana|honor)/i.test(nm);
+                    uraianParts.push(isAlreadyPaymentTitle ? nm : `Pembelian ${nm}`);
+                }
+                if (!row._recipient_item && (row.volume || row.qty)) {
+                    uraianParts.push(`(${row.volume || row.qty} ${row.satuan && row.satuan !== '-' ? row.satuan : 'Kg'})`);
+                }
             }
             if (row.kategori) uraianParts.push(`- Kategori ${row.kategori}`);
             const rec = row._recipient_item || (Array.isArray(row.snapshot_supplier?.penerima_list) && row.snapshot_supplier.penerima_list.length === 1 ? row.snapshot_supplier.penerima_list[0] : null);
@@ -1419,7 +1721,7 @@ async function handleDownloadKuitansiSingleDirect(trx) {
                 const label = row.supplier_id ? "Supplier" : "Penerima";
                 uraianParts.push(`${label}: ${row.vendor}`);
             }
-            if (!row._recipient_item && row.keterangan && row.keterangan !== "-") {
+            if (!row._recipient_item && !(Array.isArray(row._multiItems) && row._multiItems.length > 1) && row.keterangan && row.keterangan !== "-") {
                 const cleanKet = String(row.keterangan).replace(/\s*\[REF:[^\]]+\]/g, "").trim();
                 if (cleanKet) uraianParts.push(`- ${cleanKet}`);
             }
@@ -1520,47 +1822,61 @@ function resolveSupplierForTrx(trx) {
 }
 
 function buildSingleNotaPoPayload(trx) {
-    const supObj = resolveSupplierForTrx(trx);
-    const vol = Number(trx.volume) || Number(trx.qty) || 1;
-    const nom = Number(trx.nominal) || 0;
-    const basePesananDate = trx.tanggal_pesanan || trx.tanggal || getTodayStr();
-    const poNumberFormatted = formatNomorDokumenKeuangan(trx, "PO", 0);
+    const batchId = trx?.batch_uuid ? String(trx.batch_uuid) : "";
+    const batchRows = batchId
+        ? (filteredTransactions.value || []).filter((r) => String(r.batch_uuid || "") === batchId)
+        : [];
+    const targetRows = batchRows.length > 0 ? batchRows : [trx];
+    const headTrx = targetRows[0] || trx;
 
-    const item = {
-        nama: trx.nama_transaksi,
-        nama_bahan: trx.nama_transaksi,
-        qty_beli_po_kg: vol,
-        gross_kg: vol,
-        stok_digunakan_kg: 0,
-        satuan: trx.satuan && trx.satuan !== '-' ? trx.satuan : 'Kg',
-        harga_aktual: vol > 0 ? nom / vol : nom,
-        harga_master: vol > 0 ? nom / vol : nom,
-        total_harga: nom,
-        jenis_transaksi: (trx.kategori || '').toLowerCase().includes('operasional') ? 'Operasional' : 'Bahan Baku',
-        kategori: trx.kategori || 'Bahan Baku',
-        supplier: {
-            id: trx.supplier_id || supObj.id || null,
-            nama_usaha: supObj.nama_usaha || trx.vendor || 'Supplier',
-            namaPemilik: supObj.nama_sesuai_nib || supObj.nama_pemilik_rekening || supObj.nama_pemilik || '-',
-            alamat: supObj.alamat_lengkap || supObj.alamat || '-'
-        },
-        vendor: supObj.nama_usaha || trx.vendor || 'Supplier',
-        keterangan: trx.keterangan && trx.keterangan !== '-' ? trx.keterangan : '-'
+    const supObj = resolveSupplierForTrx(headTrx);
+    const basePesananDate = headTrx.tanggal_pesanan || headTrx.tanggal || getTodayStr();
+    const poNumberFormatted = formatNomorDokumenKeuangan(headTrx, "PO", 0);
+
+    const supplierInfo = {
+        id: headTrx.supplier_id || supObj.id || null,
+        nama_usaha: supObj.nama_usaha || headTrx.vendor || "Supplier",
+        namaPemilik: supObj.nama_sesuai_nib || supObj.nama_pemilik_rekening || supObj.nama_pemilik || "-",
+        alamat: supObj.alamat_lengkap || supObj.alamat || "-",
     };
+    const vendorName = supObj.nama_usaha || headTrx.vendor || "Supplier";
+
+    const items = targetRows.map((row) => {
+        const vol = Number(row.volume) || Number(row.qty) || 1;
+        const nom = Number(row.nominal) || 0;
+        return {
+            nama: row.nama_transaksi,
+            nama_bahan: row.nama_transaksi,
+            qty_beli_po_kg: vol,
+            gross_kg: vol,
+            stok_digunakan_kg: 0,
+            satuan: row.satuan && row.satuan !== "-" ? row.satuan : "Kg",
+            harga_aktual: vol > 0 ? nom / vol : nom,
+            harga_master: vol > 0 ? nom / vol : nom,
+            total_harga: nom,
+            jenis_transaksi: (row.kategori || "").toLowerCase().includes("operasional") ? "Operasional" : "Bahan Baku",
+            kategori: row.kategori || "Bahan Baku",
+            supplier: supplierInfo,
+            vendor: vendorName,
+            keterangan: row.keterangan && row.keterangan !== "-" ? row.keterangan : "-",
+        };
+    });
+
+    const totalNominal = items.reduce((sum, it) => sum + (Number(it.total_harga) || 0), 0);
 
     const poData = {
         nomor_transaksi: poNumberFormatted,
-        tanggal: trx.tanggal || getTodayStr(),
+        tanggal: headTrx.tanggal || getTodayStr(),
         tanggal_pesanan: basePesananDate,
         created_at: basePesananDate,
-        kategori: trx.kategori || 'Bahan Baku',
-        total_nominal: nom,
+        kategori: headTrx.kategori || "Bahan Baku",
+        total_nominal: totalNominal,
         porsi_pk: 0,
         porsi_pb: 0,
         total_porsi: 0,
-        items: [item],
-        supplier: item.supplier,
-        vendor: item.vendor
+        items,
+        supplier: supplierInfo,
+        vendor: vendorName,
     };
 
     return { poData, basePesananDate, poNumberFormatted };
@@ -2123,12 +2439,66 @@ const totalNominalTabel = computed(() => {
     );
 });
 
+function annotateBatchRows(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    const grouped = [];
+    const batchBuckets = new Map();
+
+    list.forEach((trx) => {
+        const bId = trx.batch_uuid ? String(trx.batch_uuid) : "";
+        if (!bId) {
+            grouped.push({ ...trx, _batchKey: "" });
+            return;
+        }
+        if (!batchBuckets.has(bId)) {
+            const bucket = [];
+            batchBuckets.set(bId, bucket);
+            grouped.push({ _isPlaceholder: true, bucket });
+        }
+        batchBuckets.get(bId).push({ ...trx, _batchKey: bId });
+    });
+
+    const ordered = [];
+    grouped.forEach((entry) => {
+        if (entry._isPlaceholder) {
+            entry.bucket.forEach((item) => ordered.push(item));
+        } else {
+            ordered.push(entry);
+        }
+    });
+
+    const batchCounts = new Map();
+    ordered.forEach((item) => {
+        if (item._batchKey) {
+            batchCounts.set(item._batchKey, (batchCounts.get(item._batchKey) || 0) + 1);
+        }
+    });
+
+    let displayNo = 0;
+    const seenBatches = new Set();
+    return ordered.map((item) => {
+        const bKey = item._batchKey;
+        const count = bKey ? (batchCounts.get(bKey) || 1) : 1;
+        const isMulti = item.jenis_input === "multi" || (Boolean(bKey) && count > 1);
+        const isFirst = !bKey || !seenBatches.has(bKey);
+        if (bKey) seenBatches.add(bKey);
+        if (isFirst) displayNo += 1;
+        return {
+            ...item,
+            _jenisLabel: isMulti ? "Multi" : "Tunggal",
+            _batchSpan: bKey ? count : 1,
+            _isBatchFirst: isFirst,
+            _displayNo: displayNo,
+        };
+    });
+}
+
 const pendingTransactions = computed(() =>
-    filteredTransactions.value.filter((t) => t.status === "Tertunda" || t.status === "Dibatalkan"),
+    annotateBatchRows(filteredTransactions.value.filter((t) => t.status === "Tertunda" || t.status === "Dibatalkan")),
 );
 
 const successTransactions = computed(() =>
-    filteredTransactions.value.filter((t) => t.status === "Berhasil"),
+    annotateBatchRows(filteredTransactions.value.filter((t) => t.status === "Berhasil")),
 );
 
 const visibleTableSections = computed(() => {
@@ -2140,6 +2510,7 @@ const visibleTableSections = computed(() => {
             title: statusFilter.value === "Dibatalkan" ? "Transaksi Dibatalkan" : "Transaksi Tertunda",
             description: "Transaksi yang baru dicatat berstatus Tertunda hingga bukti transaksi diunggah melalui kolom Aksi.",
             rows: pendingTransactions.value,
+            transactionCount: pendingTransactions.value.filter((r) => r._isBatchFirst).length,
             totalLabel: statusFilter.value === "Dibatalkan" ? "Total Dibatalkan" : "Total Tertunda",
             totalNominal: (statusFilter.value === "Dibatalkan" ? pendingTransactions.value : onlyTertunda)
                 .reduce((s, it) => s + (Number(it.nominal) || 0), 0),
@@ -2156,6 +2527,7 @@ const visibleTableSections = computed(() => {
             title: "Riwayat Transaksi Berhasil",
             description: "Transaksi dari Rancang Menu Otomatis dan pencatatan yang bukti transaksinya telah dilengkapi.",
             rows: successTransactions.value,
+            transactionCount: successTransactions.value.filter((r) => r._isBatchFirst).length,
             totalLabel: "Total Berhasil",
             totalNominal: successTransactions.value.reduce((s, it) => s + (Number(it.nominal) || 0), 0),
             badgeClass: "bg-emerald-100 text-emerald-800",
@@ -2266,13 +2638,31 @@ function toggleSelectAll() {
     }
 }
 
-function toggleSelectRow(trx) {
+function getBatchDeletableIds(trx) {
+    if (trx?._batchSpan > 1 && trx?._batchKey) {
+        return filteredTransactions.value
+            .filter((r) => String(r.batch_uuid || "") === trx._batchKey)
+            .map((r) => getDeletableManualId(r))
+            .filter(Boolean);
+    }
     const id = getDeletableManualId(trx);
-    if (!id) return;
-    if (selectedManualIds.value.includes(id)) {
-        selectedManualIds.value = selectedManualIds.value.filter((x) => x !== id);
+    return id ? [id] : [];
+}
+
+function isRowOrBatchSelected(trx) {
+    const ids = getBatchDeletableIds(trx);
+    if (ids.length === 0) return false;
+    return ids.every((id) => selectedManualIds.value.includes(id));
+}
+
+function toggleSelectRow(trx) {
+    const ids = getBatchDeletableIds(trx);
+    if (ids.length === 0) return;
+    const allSelected = ids.every((id) => selectedManualIds.value.includes(id));
+    if (allSelected) {
+        selectedManualIds.value = selectedManualIds.value.filter((x) => !ids.includes(x));
     } else {
-        selectedManualIds.value = [...selectedManualIds.value, id];
+        selectedManualIds.value = Array.from(new Set([...selectedManualIds.value, ...ids]));
     }
 }
 
@@ -2285,24 +2675,26 @@ function openAddManualModal() {
     isEditing.value = false;
     editingId.value = null;
     manualForm.value = {
-        perlu_npo: true,
+        perlu_npo: "",
         tanggal_pesanan: "",
+        tanggal_kedatangan: "",
         tanggal: "",
         work_order_id: "",
         kategori: "",
         jenis_transaksi: "",
-        arus: "Keluar",
+        arus: "",
         nama_transaksi: "",
         volume: "",
         satuan: "",
+        satuan_manual: "",
         nominal: "",
         status: "Tertunda",
         supplier_id: "",
         vendor: "",
         keterangan: "",
-        metode_bayar: "Kas Bank",
+        metode_bayar: "",
     };
-    selectedWoPeriodeId.value = findPeriodeIdForDate(getTodayStr());
+    selectedWoPeriodeId.value = "";
     hargaInputMode.value = "detail";
     hargaSatuanInput.value = "";
     buktiTransaksi.value = {};
@@ -2342,9 +2734,13 @@ function openEditManualModal(trx) {
         }
     }
 
+    const rawEditSat = trx.satuan && trx.satuan !== "-" ? trx.satuan : "Kg";
+    const isEditCustSat = isManualSatuan(rawEditSat);
+
     manualForm.value = {
         perlu_npo: trx.perlu_npo !== undefined ? Boolean(trx.perlu_npo) : true,
         tanggal_pesanan: trx.tanggal_pesanan || trx.tanggal || getTodayStr(),
+        tanggal_kedatangan: trx.tanggal_kedatangan || trx.tanggal || getTodayStr(),
         tanggal: trx.tanggal || getTodayStr(),
         work_order_id: trx.work_order_id || (trx.work_order?.id || "manual"),
         kategori: trx.kategori === "Petty Cash" ? "Operasional" : (trx.kategori || "Bahan Baku"),
@@ -2352,7 +2748,8 @@ function openEditManualModal(trx) {
         arus: trx.arus || (trx.kategori === "Dana Bantuan Pemerintah" ? "Masuk" : "Keluar"),
         nama_transaksi: trx.nama_transaksi || "",
         volume: trx.volume !== undefined && trx.volume !== null ? trx.volume : (trx.qty || ""),
-        satuan: trx.satuan && trx.satuan !== "-" ? trx.satuan : "Kg",
+        satuan: isEditCustSat ? CUSTOM_SATUAN_VALUE : rawEditSat,
+        satuan_manual: isEditCustSat ? rawEditSat : "",
         nominal: trx.nominal || "",
         status: trx.status || "Tertunda",
         supplier_id: supId,
@@ -2401,18 +2798,38 @@ function submitManualTransaction() {
         toast.error("Arus transaksi (Masuk / Keluar) wajib dipilih.");
         return;
     }
+    if (!manualForm.value.metode_bayar) {
+        toast.error("Metode pembayaran wajib dipilih.");
+        return;
+    }
+    if (!isSimplifiedCategory.value && manualForm.value.perlu_npo !== true && manualForm.value.perlu_npo !== false) {
+        toast.error("Pilihan Perlu NPO (Ya / Tidak) wajib dipilih.");
+        return;
+    }
     if (!manualForm.value.status) {
         toast.error("Status transaksi wajib dipilih.");
         return;
     }
     if (!manualForm.value.tanggal) {
-        toast.error("Tanggal pembayaran wajib diisi.");
+        toast.error("Tanggal bayar wajib diisi.");
         return;
     }
 
     if (!isSimplifiedCategory.value) {
-        if (manualForm.value.perlu_npo && !manualForm.value.tanggal_pesanan) {
-            toast.error("Tanggal pesanan wajib diisi.");
+        if (!manualForm.value.tanggal_pesanan) {
+            toast.error("Tanggal pesan wajib diisi.");
+            return;
+        }
+        if (!manualForm.value.tanggal_kedatangan) {
+            toast.error("Tanggal kedatangan wajib diisi.");
+            return;
+        }
+        if (manualForm.value.tanggal_kedatangan < manualForm.value.tanggal_pesanan) {
+            toast.error("Tanggal kedatangan tidak boleh sebelum tanggal pesan.");
+            return;
+        }
+        if (manualForm.value.tanggal < manualForm.value.tanggal_pesanan) {
+            toast.error("Tanggal bayar tidak boleh sebelum tanggal pesan.");
             return;
         }
         if (!manualForm.value.work_order_id) {
@@ -2429,6 +2846,10 @@ function submitManualTransaction() {
         }
         if (!manualForm.value.satuan) {
             toast.error("Satuan wajib dipilih.");
+            return;
+        }
+        if (manualForm.value.satuan === CUSTOM_SATUAN_VALUE && (!manualForm.value.satuan_manual || !manualForm.value.satuan_manual.trim())) {
+            toast.error("Nama satuan manual wajib diisi.");
             return;
         }
         if (!manualForm.value.supplier_id) {
@@ -2459,6 +2880,7 @@ function submitManualTransaction() {
         // Kunci nilai khusus Insentif Fasilitas & Dana Bantuan Pemerintah
         manualForm.value.perlu_npo = false;
         manualForm.value.tanggal_pesanan = manualForm.value.tanggal;
+        manualForm.value.tanggal_kedatangan = manualForm.value.tanggal;
         manualForm.value.work_order_id = "manual";
         manualForm.value.volume = 1;
         manualForm.value.satuan = "-";
@@ -2466,9 +2888,9 @@ function submitManualTransaction() {
         manualForm.value.vendor = "-";
     }
 
-    // Pastikan jika perlu_npo = false, tanggal_pesanan diisi tanggal pembayaran
-    if (!manualForm.value.perlu_npo) {
-        manualForm.value.tanggal_pesanan = manualForm.value.tanggal;
+    if (!manualForm.value.keterangan || !manualForm.value.keterangan.trim()) {
+        toast.error("Keterangan wajib diisi.");
+        return;
     }
 
     // Sinkronkan nama vendor dari supplier yang dipilih jika ada
@@ -2477,6 +2899,11 @@ function submitManualTransaction() {
         if (found) {
             manualForm.value.vendor = found.nama_usaha;
         }
+    }
+
+    if (isTunggalSaldoMinus.value) {
+        toast.error("Estimasi sisa saldo Kas Bank atau Petty Cash tidak boleh minus.");
+        return;
     }
 
     if (!isEditing.value) {
@@ -2489,7 +2916,7 @@ function submitManualTransaction() {
         ...manualForm.value,
         supplier_id: manualForm.value.supplier_id || null,
         volume: manualForm.value.volume,
-        satuan: manualForm.value.satuan,
+        satuan: isSimplifiedCategory.value ? "-" : effectiveManualSatuan.value,
     };
 
     if (isEditing.value && editingId.value) {
@@ -3293,7 +3720,7 @@ onUnmounted(() => {
 
                     <div
                         v-if="showAddDropdown"
-                        class="absolute right-0 mt-1.5 w-64 rounded-2xl bg-white shadow-lg border border-slate-200 py-1.5 z-50"
+                        class="absolute right-0 mt-1.5 w-72 rounded-2xl bg-white shadow-lg border border-slate-200 py-1.5 z-50"
                     >
                         <div class="px-3.5 py-1.5 border-b border-slate-100 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
                             Pilihan Metode Input
@@ -3310,7 +3737,7 @@ onUnmounted(() => {
                             </div>
                             <div>
                                 <span class="block text-slate-900 font-extrabold">Transaksi Tunggal</span>
-                                <span class="block text-[10.5px] text-slate-500 font-normal">Input 1 transaksi lewat form rincian</span>
+                                <span class="block text-[10.5px] text-slate-500 font-normal leading-snug">1 sesi pembelian / 1 nota dengan 1 barang</span>
                             </div>
                         </button>
 
@@ -3325,7 +3752,7 @@ onUnmounted(() => {
                             </div>
                             <div>
                                 <span class="block text-slate-900 font-extrabold">Transaksi Multi</span>
-                                <span class="block text-[10.5px] text-slate-500 font-normal">Input banyak data via tabel / paste Excel</span>
+                                <span class="block text-[10.5px] text-slate-500 font-normal leading-snug">1 sesi pembelian / 1 nota lebih dari 1 barang (1x upload bukti)</span>
                             </div>
                         </button>
                     </div>
@@ -3345,7 +3772,7 @@ onUnmounted(() => {
                         <CreditCard class="h-5 w-5 text-primary shrink-0" />
                         <span>{{ section.title }}</span>
                         <span :class="`text-xs px-2 py-0.5 rounded-md font-bold whitespace-nowrap shrink-0 ${section.badgeClass}`">
-                            {{ section.rows.length }} Data
+                            {{ section.transactionCount }} Data
                         </span>
                     </CardTitle>
                     <CardDescription className="text-xs text-slate-600">
@@ -3416,6 +3843,7 @@ onUnmounted(() => {
                             <th class="p-3.5 text-center">Arus</th>
                             <th class="p-3.5 text-center">PO</th>
                             <th class="p-3.5 text-center whitespace-nowrap">Metode</th>
+                            <th class="p-3.5 text-center whitespace-nowrap">Jenis</th>
                             <th class="p-3.5 text-right whitespace-nowrap">Nominal (Rp)</th>
                             <th class="p-3.5">Supplier</th>
                             <th class="p-3.5 text-center">Sumber</th>
@@ -3435,12 +3863,12 @@ onUnmounted(() => {
                                     : 'hover:bg-slate-50/70',
                             ]"
                         >
-                            <!-- 0. Checkbox Seleksi -->
-                            <td class="p-3.5 text-center">
+                            <!-- 0. Checkbox Seleksi (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center align-middle">
                                 <input
-                                    v-if="getDeletableManualId(trx)"
+                                    v-if="getBatchDeletableIds(trx).length > 0"
                                     type="checkbox"
-                                    :checked="selectedManualIds.includes(getDeletableManualId(trx))"
+                                    :checked="isRowOrBatchSelected(trx)"
                                     @change="toggleSelectRow(trx)"
                                     class="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
                                     :aria-label="`Pilih transaksi ${trx.nama_transaksi || trx.nomor_transaksi}`"
@@ -3454,16 +3882,16 @@ onUnmounted(() => {
                                 />
                             </td>
 
-                            <!-- 1. No -->
-                            <td class="p-3.5 text-center font-bold text-slate-400">
-                                {{ idx + 1 }}
+                            <!-- 1. No (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center font-bold text-slate-400 align-middle">
+                                {{ trx._displayNo || (idx + 1) }}
                             </td>
 
-                            <!-- 2. Tanggal (Isinya Dibagi 2: Tanggal Pesanan & Tanggal Pembayaran) -->
-                            <td class="p-3.5 whitespace-nowrap text-xs">
+                            <!-- 2. Tanggal (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 whitespace-nowrap text-xs align-middle">
                                 <div class="space-y-1">
                                     <div>
-                                        <span class="text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider block leading-tight">Tanggal Pesanan</span>
+                                        <span class="text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider block leading-tight">Tanggal Pesan</span>
                                         <span class="font-semibold text-slate-700 text-xs block">
                                             {{ trx.tanggal_pesanan ? formatTanggalIndo(trx.tanggal_pesanan) : (trx.tanggal ? formatTanggalIndo(trx.tanggal) : '-') }}
                                         </span>
@@ -3471,8 +3899,14 @@ onUnmounted(() => {
                                             {{ formatJamWita(trx.created_at) }}
                                         </span>
                                     </div>
+                                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(trx.kategori) && trx.tanggal_kedatangan" class="pt-0.5 border-t border-slate-100">
+                                        <span class="text-[9.5px] font-extrabold text-blue-600 uppercase tracking-wider block leading-tight">Tanggal Kedatangan</span>
+                                        <span class="font-semibold text-slate-800 text-xs">
+                                            {{ formatTanggalIndo(trx.tanggal_kedatangan) }}
+                                        </span>
+                                    </div>
                                     <div class="pt-0.5 border-t border-slate-100">
-                                        <span class="text-[9.5px] font-extrabold text-emerald-600 uppercase tracking-wider block leading-tight">Tanggal Pembayaran</span>
+                                        <span class="text-[9.5px] font-extrabold text-emerald-600 uppercase tracking-wider block leading-tight">Tanggal Bayar</span>
                                         <span class="font-bold text-slate-900 text-xs">
                                             {{ trx.tanggal ? formatTanggalIndo(trx.tanggal) : '-' }}
                                         </span>
@@ -3480,7 +3914,8 @@ onUnmounted(() => {
                                 </div>
                             </td>
 
-                            <td class="p-3.5 font-mono font-bold whitespace-nowrap">
+                            <!-- 3. No. Transaksi (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 font-mono font-bold whitespace-nowrap align-middle">
                                 <button
                                     type="button"
                                     @click="openDetail(trx)"
@@ -3504,14 +3939,20 @@ onUnmounted(() => {
 
                             <!-- 4b. Volume & Satuan -->
                             <td class="p-3.5 text-center whitespace-nowrap font-bold text-slate-700">
-                                <span v-if="!SIMPLIFIED_CATEGORIES.includes(trx.kategori) && (trx.volume || trx.qty)">
-                                    {{ trx.volume || trx.qty }} {{ trx.satuan && trx.satuan !== '-' ? trx.satuan : 'Kg' }}
+                                <span v-if="!SIMPLIFIED_CATEGORIES.includes(trx.kategori) && (trx.volume || trx.qty)" class="inline-flex items-center justify-center gap-1 flex-wrap">
+                                    <span>{{ trx.volume || trx.qty }} {{ trx.satuan && trx.satuan !== '-' ? trx.satuan : 'Kg' }}</span>
+                                    <span
+                                        v-if="isManualSatuan(trx.satuan)"
+                                        class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-100 text-amber-800 border border-amber-200"
+                                    >
+                                        Manual
+                                    </span>
                                 </span>
                                 <span v-else class="text-slate-300">-</span>
                             </td>
 
-                            <!-- 5. Kategori -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 5. Kategori (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <div class="flex flex-col items-center gap-1">
                                     <span
                                         v-for="(b, bIdx) in getCategoryBadgesForTrx(trx)"
@@ -3526,8 +3967,8 @@ onUnmounted(() => {
                                 </div>
                             </td>
 
-                            <!-- 5b. Arus Transaksi (Masuk / Keluar) -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 5b. Arus Transaksi (Masuk / Keluar, merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span
                                     v-if="trx.arus === 'Masuk'"
                                     class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800"
@@ -3544,8 +3985,8 @@ onUnmounted(() => {
                                 </span>
                             </td>
 
-                            <!-- 6. PO (Nota PO) -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 6. PO (Nota PO, merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span
                                     :class="[
                                         'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
@@ -3558,8 +3999,8 @@ onUnmounted(() => {
                                 </span>
                             </td>
 
-                            <!-- 6b. Metode Pembayaran -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 6b. Metode Pembayaran (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span
                                     :class="[
                                         'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
@@ -3572,21 +4013,39 @@ onUnmounted(() => {
                                 </span>
                             </td>
 
+                            <!-- 6c. Jenis Input (Tunggal / Multi, merge per sesi batch_uuid) -->
+                            <td
+                                v-if="trx._isBatchFirst"
+                                :rowspan="trx._batchSpan"
+                                class="p-3.5 text-center whitespace-nowrap align-middle border-x border-slate-100/80"
+                            >
+                                <span
+                                    :class="[
+                                        'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
+                                        trx._jenisLabel === 'Multi'
+                                            ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/80'
+                                            : 'bg-slate-100 text-slate-700'
+                                    ]"
+                                >
+                                    {{ trx._jenisLabel }}
+                                </span>
+                            </td>
+
                             <!-- 7. Nominal -->
                             <td class="p-3.5 text-right font-black text-slate-900 whitespace-nowrap">
                                 {{ formatRupiah(trx.nominal) }}
                             </td>
 
-                            <!-- 8. Supplier -->
-                            <td class="p-3.5 text-slate-600 max-w-[140px] truncate" :title="trx.vendor">
+                            <!-- 8. Supplier (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-slate-600 max-w-[140px] truncate align-middle" :title="trx.vendor">
                                 <span v-if="!SIMPLIFIED_CATEGORIES.includes(trx.kategori)">
                                     {{ trx.vendor || '-' }}
                                 </span>
                                 <span v-else class="text-slate-300">-</span>
                             </td>
 
-                            <!-- 9. Sumber (PO Otomatis vs Manual) -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 9. Sumber (PO Otomatis vs Manual, merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span
                                     :class="[
                                         'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
@@ -3599,8 +4058,8 @@ onUnmounted(() => {
                                 </span>
                             </td>
 
-                            <!-- 10. Status: Tertunda, Berhasil, Dibatalkan -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 10. Status: Tertunda, Berhasil, Dibatalkan (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span
                                     :class="[
                                         'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
@@ -3615,8 +4074,12 @@ onUnmounted(() => {
                                 </span>
                             </td>
 
-                            <!-- 10b. Kolom Bukti Terpisah -->
-                            <td class="p-3.5 text-left whitespace-nowrap">
+                            <!-- 10b. Kolom Bukti Terpisah (merge per sesi batch_uuid untuk Multi) -->
+                            <td
+                                v-if="trx._isBatchFirst"
+                                :rowspan="trx._batchSpan"
+                                class="p-3.5 text-left whitespace-nowrap align-middle border-l border-slate-100/80"
+                            >
                                 <button
                                     v-if="trx.source_type === 'manual' && trx.status === 'Tertunda'"
                                     type="button"
@@ -3640,8 +4103,8 @@ onUnmounted(() => {
                                 <span v-else class="text-slate-300 text-xs">-</span>
                             </td>
 
-                            <!-- 11. Aksi Rapi: Vertikal per baris agar hemat lebar tabel -->
-                            <td class="p-3.5 text-left whitespace-nowrap">
+                            <!-- 11. Aksi Rapi (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-left whitespace-nowrap align-middle">
                                 <div v-if="trx.status === 'Berhasil'" class="flex flex-col items-stretch gap-1.5 w-[104px]">
                                     <button
                                         v-if="trx.bukti_dokumen && Object.keys(trx.bukti_dokumen).length > 0"
@@ -3713,7 +4176,7 @@ onUnmounted(() => {
 
                         <!-- Empty State -->
                         <tr v-if="section.rows.length === 0">
-                            <td colspan="16" class="py-10 text-center text-slate-400">
+                            <td colspan="17" class="py-10 text-center text-slate-400">
                                 <Receipt class="h-9 w-9 mx-auto text-slate-300 mb-2" />
                                 <p class="text-sm font-bold text-slate-600">{{ section.emptyTitle }}</p>
                                 <p class="text-xs text-slate-400 mt-0.5">
@@ -3763,11 +4226,11 @@ onUnmounted(() => {
                         <div>
                             <div class="flex items-center gap-2">
                                 <h3 class="text-base font-extrabold text-slate-900">
-                                    Tambah Transaksi Multi (Banyak Data)
+                                    Tambah Transaksi Multi (1 Nota &gt; 1 Barang)
                                 </h3>
                             </div>
                             <p class="text-xs text-slate-500 mt-0.5">
-                                Masukkan beberapa transaksi sekaligus secara langsung pada baris tabel atau tempel (copy-paste) dari spreadsheet.
+                                Input lebih dari 1 barang dalam 1 sesi pembelian/nota sekaligus (via tabel atau copy-paste Excel). Cukup 1 kali upload bukti transaksi untuk seluruh barang dalam sesi ini.
                             </p>
                         </div>
                     </div>
@@ -3781,125 +4244,212 @@ onUnmounted(() => {
                     </button>
                 </div>
 
-                <!-- Bar Pengaturan Cepat / Batch Defaults -->
-                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/90 text-xs shrink-0">
-                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                        <div class="flex flex-wrap items-center gap-2.5">
-                            <span class="text-[11px] font-black uppercase text-slate-500 tracking-wider">
-                                Nilai Bawaan:
-                            </span>
-
-                            <!-- Default Tanggal Pembayaran -->
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-slate-600 font-bold">Tgl:</span>
-                                <input
-                                    v-model="multiBatchDefaults.tanggal"
-                                    type="date"
-                                    class="h-8 px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white"
-                                />
-                            </div>
-
-                            <!-- Default Kategori -->
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-slate-600 font-bold">Kategori:</span>
-                                <select
-                                    v-model="multiBatchDefaults.kategori"
-                                    class="h-8 px-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"
-                                >
-                                    <option v-for="cat in TRANSAKSI_CATEGORIES" :key="'def-' + cat" :value="cat">{{ cat }}</option>
-                                </select>
-                            </div>
-
-                            <!-- Default Jenis Transaksi (Khusus Operasional) -->
-                            <div v-if="multiBatchDefaults.kategori === 'Operasional'" class="flex items-center gap-1.5">
-                                <span class="text-amber-800 font-bold">Jenis:</span>
-                                <select
-                                    v-model="multiBatchDefaults.jenis_transaksi"
-                                    class="h-8 px-2 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50/50 max-w-[150px] truncate"
-                                >
-                                    <option value="">-- Tanpa Default --</option>
-                                    <option v-for="item in JENIS_TRANSAKSI_OPERASIONAL" :key="item" :value="item">
-                                        {{ item }}
-                                    </option>
-                                </select>
-                            </div>
-
-                            <!-- Default Arus Transaksi -->
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-slate-600 font-bold">Arus:</span>
-                                <select
-                                    v-model="multiBatchDefaults.arus"
-                                    class="h-8 px-2 text-xs font-extrabold rounded-lg border border-slate-300 bg-white"
-                                    :class="multiBatchDefaults.arus === 'Masuk' ? 'text-emerald-700' : 'text-rose-700'"
-                                >
-                                    <option value="Keluar">Keluar</option>
-                                    <option value="Masuk">Masuk</option>
-                                </select>
-                            </div>
-
-                            <!-- Default Metode Pembayaran -->
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-slate-600 font-bold">Metode:</span>
-                                <select
-                                    v-model="multiBatchDefaults.metode_bayar"
-                                    class="h-8 px-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"
-                                >
-                                    <option value="Kas Bank">Kas Bank</option>
-                                    <option value="Petty Cash">Petty Cash</option>
-                                </select>
-                            </div>
-
-                            <!-- Default Satuan -->
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-slate-600 font-bold">Satuan:</span>
-                                <select
-                                    v-model="multiBatchDefaults.satuan"
-                                    class="h-8 px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white"
-                                >
-                                    <option v-for="s in SATUAN_LIST" :key="s.value" :value="s.value">
-                                        {{ s.short || s.value }}
-                                    </option>
-                                </select>
-                            </div>
-
-                            <!-- Default Supplier -->
-                            <div class="flex items-center gap-1.5">
-                                <span class="text-slate-600 font-bold">Supplier:</span>
-                                <select
-                                    v-model="multiBatchDefaults.supplier_id"
-                                    class="h-8 px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white max-w-[140px] truncate"
-                                >
-                                    <option value="">-- Tanpa Default --</option>
-                                    <option v-for="sup in suppliers" :key="sup.id" :value="sup.id">
-                                        {{ sup.nama_usaha }}
-                                    </option>
-                                </select>
-                            </div>
+                <!-- Bar Nilai Bawaan Sesi (Berlaku untuk Semua Baris dalam 1 Nota/Sesi) -->
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 text-xs shrink-0 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-black uppercase text-slate-500 tracking-wider">
+                            Nilai Bawaan (Berlaku untuk Semua Baris dalam 1 Nota / Sesi)
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+                        <!-- Tanggal Pesan -->
+                        <div class="space-y-1">
+                            <label class="block text-[11px] font-bold text-slate-600">
+                                Tanggal Pesan {{ SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? '(Opsional)' : '*' }}
+                            </label>
+                            <input
+                                v-model="multiBatchDefaults.tanggal_pesanan"
+                                type="date"
+                                :disabled="SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori)"
+                                class="h-9 w-full px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
+                            />
                         </div>
 
-                        <button
-                            type="button"
-                            @click="applyDefaultsToAllRows"
-                            class="h-8 px-3 text-xs font-bold rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition-colors flex items-center justify-center gap-1.5 shrink-0 shadow-2xs cursor-pointer"
-                            title="Terapkan tanggal, kategori, dan status default ke semua baris di bawah"
-                        >
-                            <Layers class="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
-                            <span>Terapkan ke Semua Baris</span>
-                        </button>
+                        <!-- Tanggal Kedatangan -->
+                        <div class="space-y-1">
+                            <label class="block text-[11px] font-bold text-slate-600">
+                                Tanggal Kedatangan {{ SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? '(Opsional)' : '*' }}
+                            </label>
+                            <input
+                                v-model="multiBatchDefaults.tanggal_kedatangan"
+                                type="date"
+                                :min="!SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? (multiBatchDefaults.tanggal_pesanan || undefined) : undefined"
+                                :disabled="SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) || !multiBatchDefaults.tanggal_pesanan"
+                                class="h-9 w-full px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                            />
+                        </div>
+
+                        <!-- Tanggal Bayar -->
+                        <div class="space-y-1">
+                            <label class="block text-[11px] font-bold text-slate-600">Tanggal Bayar *</label>
+                            <input
+                                v-model="multiBatchDefaults.tanggal"
+                                type="date"
+                                :min="!SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? (multiBatchDefaults.tanggal_pesanan || undefined) : undefined"
+                                :disabled="!SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) && !multiBatchDefaults.tanggal_pesanan"
+                                class="h-9 w-full px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                            />
+                        </div>
+
+                        <!-- Kategori -->
+                        <div class="space-y-1">
+                            <label class="block text-[11px] font-bold text-slate-600">Kategori *</label>
+                            <select
+                                v-model="multiBatchDefaults.kategori"
+                                @change="onMultiDefaultCategoryChange"
+                                class="h-9 w-full px-3 text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                :class="!multiBatchDefaults.kategori ? 'text-slate-400 font-semibold' : 'text-slate-900'"
+                            >
+                                <option value="">Pilih Kategori</option>
+                                <option v-for="cat in TRANSAKSI_CATEGORIES" :key="'def-' + cat" :value="cat" class="text-slate-900">{{ cat }}</option>
+                            </select>
+                        </div>
+
+                        <!-- Arus Kas -->
+                        <div class="space-y-1">
+                            <label class="block text-[11px] font-bold text-slate-600">Arus Kas *</label>
+                            <select
+                                v-model="multiBatchDefaults.arus"
+                                class="h-9 w-full px-3 text-xs font-extrabold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                :class="!multiBatchDefaults.arus ? 'text-slate-400 font-semibold' : (multiBatchDefaults.arus === 'Masuk' ? 'text-emerald-700' : 'text-rose-700')"
+                            >
+                                <option value="">Pilih Arus</option>
+                                <option value="Keluar" class="text-rose-700 font-bold">Keluar</option>
+                                <option value="Masuk" class="text-emerald-700 font-bold">Masuk</option>
+                            </select>
+                        </div>
+
+                        <!-- Metode Pembayaran -->
+                        <div class="space-y-1">
+                            <label class="block text-[11px] font-bold text-slate-600">Metode Pembayaran *</label>
+                            <select
+                                v-model="multiBatchDefaults.metode_bayar"
+                                class="h-9 w-full px-3 text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                :class="!multiBatchDefaults.metode_bayar ? 'text-slate-400 font-semibold' : 'text-slate-900'"
+                            >
+                                <option value="">Pilih Metode</option>
+                                <option value="Kas Bank" class="text-slate-900">Kas Bank</option>
+                                <option value="Petty Cash" class="text-slate-900">Petty Cash</option>
+                            </select>
+                        </div>
+
+                        <!-- Supplier -->
+                        <div class="space-y-1">
+                            <label class="block text-[11px] font-bold text-slate-600">
+                                Supplier {{ SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? '(Opsional)' : '*' }}
+                            </label>
+                            <select
+                                v-model="multiBatchDefaults.supplier_id"
+                                :disabled="SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori)"
+                                class="h-9 w-full px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                :class="!multiBatchDefaults.supplier_id ? 'text-slate-400' : 'text-slate-900'"
+                            >
+                                <option value="">{{ SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? '-' : 'Pilih Supplier' }}</option>
+                                <option v-for="sup in suppliers" :key="sup.id" :value="sup.id" class="text-slate-900">
+                                    {{ sup.nama_usaha }}
+                                </option>
+                            </select>
+                        </div>
+
+                        <!-- PO (Perlu Nota PO) -->
+                        <div class="space-y-1">
+                            <label class="block text-[11px] font-bold text-slate-600">
+                                PO {{ SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? '(Opsional)' : '*' }}
+                            </label>
+                            <select
+                                v-model="multiBatchDefaults.perlu_npo"
+                                :disabled="SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori)"
+                                class="h-9 w-full px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                :class="!multiBatchDefaults.perlu_npo ? 'text-slate-400' : 'text-slate-900'"
+                            >
+                                <option value="">{{ SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? '-' : 'Pilih PO' }}</option>
+                                <option value="ya" class="text-slate-900">Ya</option>
+                                <option value="tidak" class="text-slate-900">Tidak</option>
+                            </select>
+                        </div>
+
+                        <!-- Periode Work Order -->
+                        <div class="space-y-1">
+                            <label class="block text-[11px] font-bold text-slate-600">
+                                Periode Work Order {{ SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? '(Opsional)' : '*' }}
+                            </label>
+                            <select
+                                v-model="selectedMultiWoPeriodeId"
+                                :disabled="SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori)"
+                                class="h-9 w-full px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                :class="!selectedMultiWoPeriodeId ? 'text-slate-400' : 'text-slate-900'"
+                            >
+                                <option value="">{{ SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? '-' : 'Pilih Periode Work Order' }}</option>
+                                <option
+                                    v-for="p in props.periodes || []"
+                                    :key="'multi-wo-per-' + p.id"
+                                    :value="String(p.id)"
+                                    class="text-slate-900"
+                                >
+                                    {{ p.label }}
+                                </option>
+                                <option value="luar_periode" class="text-slate-900">Di Luar Periode</option>
+                            </select>
+                        </div>
+
+                        <!-- Sandingkan Work Order -->
+                        <div class="space-y-1">
+                            <label class="block text-[11px] font-bold text-slate-600">
+                                Sandingkan Work Order {{ SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? '(Opsional)' : '*' }}
+                            </label>
+                            <select
+                                v-model="multiBatchDefaults.work_order_id"
+                                :disabled="SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori)"
+                                class="h-9 w-full px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
+                                :class="!multiBatchDefaults.work_order_id ? 'text-slate-400' : 'text-slate-900'"
+                            >
+                                <option value="">{{ SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? '-' : 'Pilih Work Order' }}</option>
+
+                                <optgroup v-if="matchingMultiWorkOrders.length > 0" label="Sesuai Tanggal Pesanan / Pembayaran">
+                                    <option
+                                        v-for="wo in matchingMultiWorkOrders"
+                                        :key="'m-match-' + wo.id"
+                                        :value="wo.id"
+                                        class="text-slate-900"
+                                    >
+                                        {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }} ({{ formatTanggalIndo(wo.tanggal_distribusi) }})
+                                    </option>
+                                </optgroup>
+
+                                <optgroup label="Tanpa Kaitan Work Order">
+                                    <option value="manual" class="text-slate-900">Manual</option>
+                                </optgroup>
+
+                                <optgroup v-if="otherMultiWorkOrders.length > 0" label="Work Order Periode Terpilih">
+                                    <option
+                                        v-for="wo in otherMultiWorkOrders"
+                                        :key="'m-other-' + wo.id"
+                                        :value="wo.id"
+                                        class="text-slate-900"
+                                    >
+                                        {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }} ({{ formatTanggalIndo(wo.tanggal_distribusi) }})
+                                    </option>
+                                </optgroup>
+                            </select>
+                        </div>
                     </div>
+                    <p v-if="isMultiDateOrderInvalid" class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                        Tanggal Kedatangan dan Tanggal Bayar tidak boleh sebelum Tanggal Pesan.
+                    </p>
                 </div>
 
                 <!-- Toolbar Tabel & Kotak Paste Box -->
                 <div class="space-y-3 shrink-0">
-                    <div class="flex flex-wrap items-center justify-between gap-2.5">
-                        <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2.5">
                             <!-- Tombol Tambah Baris -->
                             <button
                                 type="button"
                                 @click="addMultiRow"
-                                class="h-8 px-3 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                                :disabled="!isMultiDefaultsComplete"
+                                class="h-9 px-3.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                <Plus class="h-3.5 w-3.5" />
+                                <Plus class="h-4 w-4 shrink-0" />
                                 <span>Tambah Baris</span>
                             </button>
 
@@ -3907,25 +4457,51 @@ onUnmounted(() => {
                             <button
                                 type="button"
                                 @click="showPasteBox = !showPasteBox"
-                                class="h-8 px-3 text-xs font-bold rounded-lg border border-emerald-300 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                                :disabled="!isMultiDefaultsComplete"
+                                class="h-9 px-3.5 text-xs font-bold rounded-xl border border-emerald-300 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                <ClipboardPaste class="h-3.5 w-3.5" />
-                                <span>{{ showPasteBox ? 'Tutup Kotak Paste' : 'Tempel/Paste' }}</span>
+                                <ClipboardPaste class="h-4 w-4 shrink-0" />
+                                <span>{{ showPasteBox ? 'Tutup Kotak Paste' : 'Tempel / Paste' }}</span>
                             </button>
 
                             <button
+                                v-if="multiRows.length > 0"
                                 type="button"
                                 aria-label="Kosongkan semua baris"
                                 @click="resetMultiRows"
-                                class="h-9 px-2.5 text-xs font-bold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
+                                class="h-9 px-3.5 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                                 title="Kosongkan Semua Baris"
                             >
-                                <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
+                                <RotateCcw class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>Kosongkan Baris</span>
                             </button>
                         </div>
 
-                        <!-- Ringkasan Baris & Total Nominal -->
-                        <div class="flex items-center gap-3 bg-white px-3 py-1.5 rounded-xl border border-slate-200 text-xs shadow-2xs">
+                        <!-- Mode Harga & Ringkasan Baris + Total Nominal -->
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <div
+                                v-if="!SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori)"
+                                class="inline-flex items-center p-0.5 rounded-xl bg-slate-100 border border-slate-200"
+                            >
+                                <button
+                                    type="button"
+                                    @click="switchMultiHargaMode('ringkas')"
+                                    class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                                    :class="multiHargaMode === 'ringkas' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                                >
+                                    Ringkas (Total)
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="switchMultiHargaMode('detail')"
+                                    class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                                    :class="multiHargaMode === 'detail' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                                >
+                                    Detail (Per Satuan)
+                                </button>
+                            </div>
+
+                            <div class="flex items-center gap-3 bg-white px-3.5 py-2 rounded-xl border border-slate-200 text-xs shadow-2xs whitespace-nowrap">
                             <span class="text-slate-500 font-medium">
                                 Terisi: <strong class="text-slate-900">{{ filledMultiRowsCount }}</strong> dari {{ multiRows.length }} Baris
                             </span>
@@ -3933,6 +4509,7 @@ onUnmounted(() => {
                             <span class="text-slate-500 font-medium">
                                 Total Nominal: <strong class="text-emerald-700 font-black text-sm">{{ formatRupiah(totalNominalMulti) }}</strong>
                             </span>
+                            </div>
                         </div>
                     </div>
 
@@ -3995,28 +4572,37 @@ onUnmounted(() => {
                 </div>
 
                 <!-- TABEL INPUT MULTI TRANSAKSI -->
-                <div class="overflow-x-auto border border-slate-200/90 rounded-2xl bg-white flex-1 min-h-[300px] max-h-[55vh] shadow-inner overflow-y-auto">
-                    <table class="w-full text-left text-xs border-collapse min-w-[1400px]">
+                <div class="overflow-x-auto border border-slate-200/90 rounded-2xl bg-white flex-1 min-h-[260px] max-h-[52vh] shadow-inner overflow-y-auto">
+                    <table class="w-full text-left text-xs border-collapse min-w-[1120px]">
                         <thead class="bg-slate-100 text-slate-700 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200 sticky top-0 z-10 shadow-2xs">
                             <tr>
-                                <th class="p-2.5 text-center w-12 bg-slate-100">#</th>
-                                <th class="p-2.5 w-32 bg-slate-100">Tgl Pembayaran *</th>
-                                <th class="p-2.5 w-40 bg-slate-100">Kategori *</th>
-                                <th class="p-2.5 w-48 bg-slate-100">Jenis Transaksi</th>
-                                <th class="p-2.5 w-28 bg-slate-100">Arus *</th>
-                                <th class="p-2.5 text-center w-24 bg-slate-100">PO</th>
-                                <th class="p-2.5 w-32 bg-slate-100">Tgl Pesanan</th>
-                                <th class="p-2.5 w-44 bg-slate-100">Sandingkan WO</th>
-                                <th class="p-2.5 min-w-[200px] bg-slate-100">Nama Barang / Uraian *</th>
-                                <th class="p-2.5 w-24 bg-slate-100">Volume</th>
-                                <th class="p-2.5 w-24 bg-slate-100">Satuan</th>
-                                <th class="p-2.5 w-44 bg-slate-100">Supplier *</th>
-                                <th class="p-2.5 w-36 bg-slate-100">Nominal (Rp) *</th>
-                                <th class="p-2.5 w-36 bg-slate-100">Keterangan</th>
-                                <th class="p-2.5 text-center w-12 bg-slate-100">Hapus</th>
+                                <th class="p-3 text-center w-12 bg-slate-100">#</th>
+                                <th v-if="multiBatchDefaults.kategori === 'Operasional'" class="p-3 w-48 bg-slate-100">Jenis Operasional *</th>
+                                <th class="p-3 min-w-[230px] bg-slate-100">Nama Barang / Uraian *</th>
+                                <th class="p-3 w-28 bg-slate-100">Volume *</th>
+                                <th class="p-3 w-36 bg-slate-100">Satuan *</th>
+                                <th class="p-3 w-40 bg-slate-100">
+                                    {{ !SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) && multiHargaMode === 'detail' ? 'Harga Satuan (Rp) *' : 'Nominal (Rp) *' }}
+                                </th>
+                                <th v-if="!SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori)" class="p-3 w-36 bg-slate-100 text-right">
+                                    {{ multiHargaMode === 'detail' ? 'Total (Rp)' : 'Harga / Satuan' }}
+                                </th>
+                                <th class="p-3 min-w-[180px] bg-slate-100">Keterangan *</th>
+                                <th class="p-3 text-center w-16 bg-slate-100">Hapus</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-slate-800">
+                            <tr v-if="multiRows.length === 0">
+                                <td :colspan="(multiBatchDefaults.kategori === 'Operasional' ? 8 : 7) + (!SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? 1 : 0)" class="py-12 px-6 text-center text-slate-400">
+                                    <p class="text-sm font-bold text-slate-500">Belum ada baris barang.</p>
+                                    <p v-if="!isMultiDefaultsComplete" class="text-xs text-amber-700 font-semibold mt-1">
+                                        Lengkapi seluruh <strong>Nilai Bawaan</strong> di atas terlebih dahulu agar tombol <strong>+ Tambah Baris</strong> aktif.
+                                    </p>
+                                    <p v-else class="text-xs text-slate-400 mt-1">
+                                        Klik <strong>+ Tambah Baris</strong> atau <strong>Tempel / Paste</strong> untuk menambahkan barang dalam nota ini.
+                                    </p>
+                                </td>
+                            </tr>
                             <tr
                                 v-for="(row, idx) in multiRows"
                                 :key="row.id || idx"
@@ -4024,213 +4610,134 @@ onUnmounted(() => {
                                 @paste="handleTablePasteEvent($event, idx)"
                             >
                                 <!-- 1. Nomor Baris -->
-                                <td class="p-2 text-center font-bold text-slate-400 bg-slate-50/40">
+                                <td class="p-2.5 text-center font-bold text-slate-400 bg-slate-50/40">
                                     {{ idx + 1 }}
                                 </td>
 
-                                <!-- 2. Tanggal Pembayaran -->
-                                <td class="p-2">
-                                    <input
-                                        v-model="row.tanggal"
-                                        type="date"
-                                        required
-                                        @change="onMultiRowDateChange(row)"
-                                        class="h-8 w-full px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                                    />
-                                </td>
-
-                                <!-- 3. Kategori Transaksi -->
-                                <td class="p-2">
+                                <!-- 1a. Jenis Operasional (Khusus Kategori Operasional) -->
+                                <td v-if="multiBatchDefaults.kategori === 'Operasional'" class="p-2.5">
                                     <select
-                                        v-model="row.kategori"
-                                        required
-                                        @change="onMultiRowCategoryChange(row)"
-                                        class="h-8 w-full px-2 text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                                    >
-                                        <option v-for="cat in TRANSAKSI_CATEGORIES" :key="'row-' + cat" :value="cat">{{ cat }}</option>
-                                    </select>
-                                </td>
-
-                                <!-- 3a. Jenis Transaksi (Khusus Operasional) -->
-                                <td class="p-2">
-                                    <select
-                                        v-if="row.kategori === 'Operasional'"
                                         v-model="row.jenis_transaksi"
-                                        @change="onMultiRowJenisOperasionalChange(row)"
                                         required
-                                        class="h-8 w-full px-2 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50/50 focus:outline-none focus:ring-1 focus:ring-amber-500 text-slate-800"
+                                        class="h-9 w-full px-2.5 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50/50 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                        :class="!row.jenis_transaksi ? 'text-slate-400' : 'text-slate-900'"
                                     >
-                                        <option value="" disabled>-- Pilih Jenis --</option>
-                                        <option v-for="item in JENIS_TRANSAKSI_OPERASIONAL" :key="item" :value="item">
+                                        <option value="">Pilih Jenis</option>
+                                        <option v-for="item in JENIS_TRANSAKSI_OPERASIONAL" :key="item" :value="item" class="text-slate-900">
                                             {{ item }}
                                         </option>
                                     </select>
-                                    <span v-else class="text-xs text-slate-400 font-bold block text-center">
-                                        -
-                                    </span>
                                 </td>
 
-                                <!-- 3b. Arus Transaksi (Masuk / Keluar) -->
-                                <td class="p-2">
-                                    <select
-                                        v-model="row.arus"
-                                        required
-                                        class="h-8 w-full px-2 text-xs font-black rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                                        :class="row.arus === 'Masuk' ? 'text-emerald-700 bg-emerald-50/50 border-emerald-300' : 'text-rose-700 bg-rose-50/50 border-rose-300'"
-                                    >
-                                        <option value="Keluar">Keluar</option>
-                                        <option value="Masuk">Masuk</option>
-                                    </select>
-                                </td>
-
-                                <!-- 4. PO (Perlu Nota PO)? -->
-                                <td class="p-2 text-center">
-                                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(row.kategori)" class="inline-flex rounded-lg bg-slate-200/80 p-0.5 border border-slate-300">
-                                        <button
-                                            type="button"
-                                            @click="row.perlu_npo = true"
-                                            class="px-2 py-0.5 text-[10px] font-bold rounded cursor-pointer transition-all"
-                                            :class="row.perlu_npo ? 'bg-white text-emerald-800 shadow-2xs' : 'text-slate-600'"
-                                        >
-                                            Ya
-                                        </button>
-                                        <button
-                                            type="button"
-                                            @click="row.perlu_npo = false; row.tanggal_pesanan = row.tanggal;"
-                                            class="px-2 py-0.5 text-[10px] font-bold rounded cursor-pointer transition-all"
-                                            :class="!row.perlu_npo ? 'bg-white text-slate-800 shadow-2xs' : 'text-slate-600'"
-                                        >
-                                            Tidak
-                                        </button>
-                                    </div>
-                                    <span v-else class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-400 border border-slate-200">
-                                        Tidak
-                                    </span>
-                                </td>
-
-                                <!-- 5. Tanggal Pesanan -->
-                                <td class="p-2">
-                                    <input
-                                        v-if="row.perlu_npo && !SIMPLIFIED_CATEGORIES.includes(row.kategori)"
-                                        v-model="row.tanggal_pesanan"
-                                        type="date"
-                                        class="h-8 w-full px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                                    />
-                                    <span v-else class="text-xs text-slate-400 font-medium px-2 italic">
-                                        (Sesuai tgl bayar)
-                                    </span>
-                                </td>
-
-                                <!-- 6. Sandingkan Work Order -->
-                                <td class="p-2">
-                                    <select
-                                        v-if="!SIMPLIFIED_CATEGORIES.includes(row.kategori)"
-                                        v-model="row.work_order_id"
-                                        class="h-8 w-full px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                                    >
-                                        <option value="manual">Manual</option>
-                                        <option
-                                            v-for="wo in (workOrdersList || [])"
-                                            :key="wo.id"
-                                            :value="wo.id"
-                                        >
-                                            {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }}
-                                        </option>
-                                    </select>
-                                    <span v-else class="text-xs text-slate-400 font-medium px-2 italic">
-                                        Manual
-                                    </span>
-                                </td>
-
-                                <!-- 7. Nama Barang / Uraian Transaksi -->
-                                <td class="p-2">
+                                <!-- 5. Nama Barang / Uraian Transaksi -->
+                                <td class="p-2.5">
                                     <input
                                         v-model="row.nama_transaksi"
                                         type="text"
                                         required
-                                        :placeholder="SIMPLIFIED_CATEGORIES.includes(row.kategori) ? 'Uraian transaksi...' : (row.kategori === 'Operasional' ? 'Nama barang / bahan / uraian...' : 'Nama barang / bahan...')"
-                                        class="h-8 w-full px-2.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder:text-slate-300"
+                                        :placeholder="SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) ? 'Uraian transaksi...' : (multiBatchDefaults.kategori === 'Operasional' ? 'Nama barang / bahan / uraian...' : 'Nama barang / bahan...')"
+                                        class="h-9 w-full px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder:text-slate-300"
                                     />
                                 </td>
 
-                                <!-- 8. Volume (Mendukung Desimal seperti 0,1) -->
-                                <td class="p-2">
+                                <!-- 6. Volume -->
+                                <td class="p-2.5">
                                     <input
-                                        v-if="!SIMPLIFIED_CATEGORIES.includes(row.kategori)"
+                                        v-if="!SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori)"
                                         v-model.number="row.volume"
                                         type="number"
                                         step="0.1"
                                         min="0"
-                                        placeholder="0.1"
-                                        class="h-8 w-full px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 text-center"
+                                        placeholder="0"
+                                        class="h-9 w-full px-2.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 text-center placeholder:text-slate-300"
                                     />
                                     <span v-else class="text-xs text-slate-400 font-bold block text-center">
                                         1
                                     </span>
                                 </td>
 
-                                <!-- 9. Satuan (Hanya Singkatan Saja Tanpa Kurung) -->
-                                <td class="p-2">
-                                    <select
-                                        v-if="!SIMPLIFIED_CATEGORIES.includes(row.kategori)"
-                                        v-model="row.satuan"
-                                        class="h-8 w-full px-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                                    >
-                                        <option v-for="s in SATUAN_LIST" :key="s.value" :value="s.value">
-                                            {{ s.short || s.value }}
-                                        </option>
-                                    </select>
+                                <!-- 7. Satuan -->
+                                <td class="p-2.5">
+                                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori)" class="space-y-1.5">
+                                        <select
+                                            v-model="row.satuan"
+                                            class="h-9 w-full px-2.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                            :class="!row.satuan ? 'text-slate-400' : 'text-slate-900'"
+                                        >
+                                            <option value="">Pilih Satuan</option>
+                                            <option v-for="s in SATUAN_LIST" :key="s.value" :value="s.value" class="text-slate-900">
+                                                {{ s.short || s.value }}
+                                            </option>
+                                            <option :value="CUSTOM_SATUAN_VALUE" class="text-amber-700 font-bold">
+                                                Lainnya (Manual)
+                                            </option>
+                                        </select>
+                                        <div v-if="row.satuan === CUSTOM_SATUAN_VALUE" class="flex items-center gap-1">
+                                            <input
+                                                v-model="row.satuan_manual"
+                                                type="text"
+                                                required
+                                                placeholder="Nama satuan..."
+                                                class="h-8 w-full px-2 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50/50 focus:outline-none focus:ring-1 focus:ring-amber-500 placeholder:text-slate-400"
+                                            />
+                                            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                                                Manual
+                                            </span>
+                                        </div>
+                                    </div>
                                     <span v-else class="text-xs text-slate-400 font-bold block text-center">
                                         -
                                     </span>
                                 </td>
 
-                                <!-- 10. Supplier -->
-                                <td class="p-2">
-                                    <select
-                                        v-if="!SIMPLIFIED_CATEGORIES.includes(row.kategori)"
-                                        v-model="row.supplier_id"
-                                        required
-                                        class="h-8 w-full px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                                    >
-                                        <option value="" disabled>-- Pilih Supplier --</option>
-                                        <option v-for="sup in suppliers" :key="sup.id" :value="sup.id">
-                                            {{ sup.nama_usaha }}
-                                        </option>
-                                    </select>
-                                    <span v-else class="text-xs text-slate-400 font-bold block text-center">
-                                        -
-                                    </span>
-                                </td>
-
-                                <!-- 11. Nominal / Harga Langsung Berisi Rp dan Titik Ribuan -->
-                                <td class="p-2">
+                                <!-- 8. Harga Satuan / Nominal -->
+                                <td class="p-2.5">
                                     <input
+                                        v-if="!SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori) && multiHargaMode === 'detail'"
+                                        :value="formatNominalRupiah(row.harga_satuan)"
+                                        @input="onMultiRowHargaSatuanInput(row, $event)"
+                                        type="text"
+                                        required
+                                        placeholder="Rp 0"
+                                        class="h-9 w-full px-3 text-xs font-bold text-slate-900 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 text-right font-mono placeholder:text-slate-300"
+                                    />
+                                    <input
+                                        v-else
                                         :value="formatNominalRupiah(row.nominal)"
                                         @input="onMultiRowNominalInput(row, $event)"
                                         type="text"
                                         required
                                         placeholder="Rp 0"
-                                        class="h-8 w-full px-2 text-xs font-bold text-slate-900 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 text-right font-mono"
+                                        class="h-9 w-full px-3 text-xs font-bold text-slate-900 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 text-right font-mono placeholder:text-slate-300"
                                     />
                                 </td>
 
-                                <!-- 12. Keterangan Menggunakan Textarea -->
-                                <td class="p-2">
+                                <!-- 8a. Total (Rp) / Perkiraan Harga Satuan -->
+                                <td v-if="!SIMPLIFIED_CATEGORIES.includes(multiBatchDefaults.kategori)" class="p-2.5 text-right whitespace-nowrap">
+                                    <span v-if="multiHargaMode === 'detail'" class="font-extrabold text-emerald-700 text-xs">
+                                        {{ formatRupiah(getMultiRowTotal(row)) }}
+                                    </span>
+                                    <span v-else class="text-[11px] font-semibold text-slate-600">
+                                        {{ formatRupiah(getMultiRowUnitPrice(row)) }} / {{ row.satuan === CUSTOM_SATUAN_VALUE ? (row.satuan_manual || 'Satuan') : (row.satuan || 'Satuan') }}
+                                    </span>
+                                </td>
+
+                                <!-- 9. Keterangan -->
+                                <td class="p-2.5">
                                     <textarea
                                         v-model="row.keterangan"
                                         rows="1"
                                         placeholder="Keterangan..."
-                                        class="h-8 py-1.5 px-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder:text-slate-300 resize-y min-h-[32px] w-full"
+                                        class="h-9 py-2 px-3 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder:text-slate-300 resize-y min-h-[36px] w-full"
                                     ></textarea>
                                 </td>
 
-                                <td class="p-2 text-center">
+                                <td class="p-2.5 text-center">
                                     <button
                                         type="button"
                                         aria-label="Hapus baris transaksi"
                                         @click="removeMultiRow(idx)"
-                                        class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-100 hover:text-rose-800 transition-colors cursor-pointer"
+                                        class="p-2 rounded-lg text-rose-600 hover:bg-rose-100 hover:text-rose-800 transition-colors cursor-pointer"
                                         title="Hapus Baris Ini"
                                     >
                                         <Trash2 class="h-4 w-4" aria-hidden="true" />
@@ -4241,19 +4748,54 @@ onUnmounted(() => {
                     </table>
                 </div>
 
+                <!-- Ringkasan Pemasukan/Pengeluaran & Estimasi Saldo (Multi) -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 shrink-0">
+                    <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block">Total Pemasukan</span>
+                        <span class="text-sm font-black text-emerald-800 block mt-0.5">{{ formatRupiah(multiBalancePreview.totalPemasukan) }}</span>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/80">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-700 block">Total Pengeluaran</span>
+                        <span class="text-sm font-black text-rose-800 block mt-0.5">{{ formatRupiah(multiBalancePreview.totalPengeluaran) }}</span>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200/80">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-700 block">Saldo Kas Bank</span>
+                        <div class="text-[11px] text-slate-500 mt-0.5">Awal: <strong class="text-slate-800">{{ formatRupiah(multiBalancePreview.kasBankAwal) }}</strong></div>
+                        <div class="text-xs font-extrabold mt-0.5" :class="multiBalancePreview.kasBankEstimasi < 0 ? 'text-rose-700' : 'text-blue-900'">
+                            Estimasi Sisa: {{ formatRupiah(multiBalancePreview.kasBankEstimasi) }}
+                        </div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200/80">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-teal-700 block">Saldo Petty Cash</span>
+                        <div class="text-[11px] text-slate-500 mt-0.5">Awal: <strong class="text-slate-800">{{ formatRupiah(multiBalancePreview.pettyCashAwal) }}</strong></div>
+                        <div class="text-xs font-extrabold mt-0.5" :class="multiBalancePreview.pettyCashEstimasi < 0 ? 'text-rose-700' : 'text-teal-900'">
+                            Estimasi Sisa: {{ formatRupiah(multiBalancePreview.pettyCashEstimasi) }}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Peringatan Saldo Minus (Multi) -->
+                <div
+                    v-if="isMultiSaldoMinus"
+                    class="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold shrink-0"
+                >
+                    Estimasi sisa saldo Kas Bank atau Petty Cash minus (kurang dari Rp 0). Transaksi tidak dapat disimpan.
+                </div>
+
                 <!-- Footer Modal Multi -->
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 shrink-0">
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2.5">
                         <button
                             type="button"
                             @click="addMultiRow"
-                            class="h-9 px-3 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                            :disabled="!isMultiDefaultsComplete"
+                            class="h-9 px-3.5 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            <Plus class="h-4 w-4 text-emerald-600" />
+                            <Plus class="h-4 w-4 text-emerald-600 shrink-0" />
                             <span>Tambah 1 Baris Lagi</span>
                         </button>
                         <span class="text-xs text-slate-400">
-                            Baris kosong tanpa Nama Barang/Uraian akan otomatis dilewati saat disimpan.
+                            Semua kolom bertanda * pada Nilai Bawaan dan tiap baris wajib diisi.
                         </span>
                     </div>
 
@@ -4261,7 +4803,7 @@ onUnmounted(() => {
                         <button
                             type="button"
                             @click="attemptCloseFormModal"
-                            class="w-full sm:w-auto h-9 px-4 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
+                            class="w-full sm:w-auto h-9 px-5 text-xs font-bold rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer whitespace-nowrap"
                         >
                             Batal
                         </button>
@@ -4269,11 +4811,11 @@ onUnmounted(() => {
                         <button
                             type="button"
                             @click="submitMultiTransactions"
-                            :disabled="isSubmittingMulti || filledMultiRowsCount === 0"
-                            class="w-full sm:w-auto h-9 px-5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                            :disabled="isSubmittingMulti || multiRows.length === 0 || isMultiSaldoMinus"
+                            class="w-full sm:w-auto h-9 px-5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                         >
                             <span v-if="isSubmittingMulti">Menyimpan...</span>
-                            <span v-else>Simpan {{ filledMultiRowsCount }} Transaksi ({{ formatRupiah(totalNominalMulti) }})</span>
+                            <span v-else>Simpan {{ multiRows.length }} Transaksi ({{ formatRupiah(totalNominalMulti) }})</span>
                         </button>
                     </div>
                 </div>
@@ -4281,8 +4823,8 @@ onUnmounted(() => {
         </Modal>
 
         <!-- MODAL TAMBAH / EDIT TRANSAKSI -->
-        <Modal :show="showManualModal" @close="attemptCloseFormModal" :closeable="false" max-width="2xl">
-            <div class="p-5 sm:p-6 space-y-4">
+        <Modal :show="showManualModal" @close="attemptCloseFormModal" :closeable="false" max-width="5xl">
+            <div class="p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
                 <!-- Header Modal -->
                 <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                     <div class="flex items-center gap-2.5">
@@ -4310,275 +4852,260 @@ onUnmounted(() => {
                 </div>
 
                 <form @submit.prevent="submitManualTransaction" class="space-y-4 text-xs">
-                    <!-- 1. Kategori & Arus Transaksi (Status otomatis Tertunda saat awal dibuat) -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <!-- Kategori Transaksi -->
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1">
-                                Kategori Transaksi <span class="text-rose-500">*</span>
-                            </label>
-                            <select
-                                v-model="manualForm.kategori"
-                                required
-                                class="w-full h-[34px] px-3 py-1.5 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-bold text-slate-800"
-                            >
-                                <option value="" disabled>-- Pilih Kategori --</option>
-                                <option v-for="cat in TRANSAKSI_CATEGORIES" :key="'man-' + cat" :value="cat">{{ cat }}</option>
-                            </select>
-                        </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-6 items-start">
+                        <!-- SISI KIRI: Kategori, Metode, Tanggal & Work Order -->
+                        <div class="space-y-4">
+                            <!-- 1. Kategori & Arus Transaksi -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <!-- Kategori Transaksi -->
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                        Kategori Transaksi *
+                                    </label>
+                                    <select
+                                        v-model="manualForm.kategori"
+                                        required
+                                        class="w-full h-9 px-3 text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                        :class="!manualForm.kategori ? 'text-slate-400 font-semibold' : 'text-slate-900'"
+                                    >
+                                        <option value="">Pilih Kategori</option>
+                                        <option v-for="cat in TRANSAKSI_CATEGORIES" :key="'man-' + cat" :value="cat" class="text-slate-900">{{ cat }}</option>
+                                    </select>
+                                </div>
 
-                        <!-- Arus Transaksi (Wajib di semua kategori) -->
-                        <div>
-                            <label class="block font-bold text-slate-700 mb-1">
-                                Arus Transaksi <span class="text-rose-500">*</span>
-                            </label>
-                            <div class="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 rounded-xl border border-slate-300 h-[34px]">
-                                <button
-                                    type="button"
-                                    @click="manualForm.arus = 'Masuk'"
-                                    class="h-full flex items-center justify-center gap-1 rounded-lg text-xs font-black transition-all cursor-pointer"
-                                    :class="manualForm.arus === 'Masuk'
-                                        ? 'bg-emerald-600 text-white shadow-xs'
-                                        : 'text-slate-600 hover:text-slate-900'"
-                                >
-                                    <ArrowDownLeft class="h-3.5 w-3.5" />
-                                    <span>Masuk</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="manualForm.arus = 'Keluar'"
-                                    class="h-full flex items-center justify-center gap-1 rounded-lg text-xs font-black transition-all cursor-pointer"
-                                    :class="manualForm.arus === 'Keluar'
-                                        ? 'bg-rose-600 text-white shadow-xs'
-                                        : 'text-slate-600 hover:text-slate-900'"
-                                >
-                                    <ArrowUpRight class="h-3.5 w-3.5" />
-                                    <span>Keluar</span>
-                                </button>
+                                <!-- Arus Transaksi -->
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                        Arus Kas *
+                                    </label>
+                                    <select
+                                        v-model="manualForm.arus"
+                                        required
+                                        class="w-full h-9 px-3 text-xs font-extrabold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                        :class="!manualForm.arus ? 'text-slate-400 font-semibold' : (manualForm.arus === 'Masuk' ? 'text-emerald-700' : 'text-rose-700')"
+                                    >
+                                        <option value="">Pilih Arus</option>
+                                        <option value="Keluar" class="text-rose-700 font-bold">Keluar</option>
+                                        <option value="Masuk" class="text-emerald-700 font-bold">Masuk</option>
+                                    </select>
+                                </div>
                             </div>
-                        </div>
-                    </div>
 
-                    <!-- Metode Pembayaran: Kas Bank vs Kas Kecil -->
-                    <div>
-                        <label class="block font-bold text-slate-700 mb-1">
-                            Metode Pembayaran <span class="text-rose-500">*</span>
-                        </label>
-                        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-300">
-                            <button
-                                type="button"
-                                @click="manualForm.metode_bayar = 'Kas Bank'"
-                                class="h-8 flex items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
-                                :class="manualForm.metode_bayar !== 'Petty Cash'
-                                    ? 'bg-blue-600 text-white shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'"
-                            >
-                                <Landmark class="h-3.5 w-3.5" />
-                                <span>Kas Bank</span>
-                            </button>
-                            <button
-                                type="button"
-                                @click="manualForm.metode_bayar = 'Petty Cash'"
-                                class="h-8 flex items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
-                                :class="manualForm.metode_bayar === 'Petty Cash'
-                                    ? 'bg-emerald-600 text-white shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'"
-                            >
-                                <Wallet class="h-3.5 w-3.5" />
-                                <span>Petty Cash</span>
-                            </button>
-                        </div>
-                        <p v-if="manualForm.kategori === 'Petty Cash' || (manualForm.kategori === 'Operasional' && manualForm.jenis_transaksi === 'Petty Cash')" class="mt-1.5 text-[11px] text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1.5">
-                            <strong>Info Petty Cash:</strong> Untuk mengisi saldo Petty Cash dari Kas Bank, pilih <strong>Arus Keluar</strong> &amp; Metode <strong>Kas Bank</strong>. Transaksi akan masuk ke Buku Bantu Petty Cash &amp; menambah saldo setelah bukti diunggah (status <strong>Berhasil</strong>).
-                        </p>
-                    </div>
+                            <!-- 2. Metode Pembayaran & Perlu NPO -->
+                            <div class="grid gap-3" :class="!isSimplifiedCategory ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                        Metode Pembayaran *
+                                    </label>
+                                    <select
+                                        v-model="manualForm.metode_bayar"
+                                        required
+                                        class="w-full h-9 px-3 text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                        :class="!manualForm.metode_bayar ? 'text-slate-400 font-semibold' : 'text-slate-900'"
+                                    >
+                                        <option value="">Pilih Metode</option>
+                                        <option value="Kas Bank" class="text-slate-900">Kas Bank</option>
+                                        <option value="Petty Cash" class="text-slate-900">Petty Cash</option>
+                                    </select>
+                                </div>
 
-                    <!-- 1b. Jenis Transaksi Khusus Operasional -->
-                    <div v-if="manualForm.kategori === 'Operasional'" class="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200">
-                        <label class="block font-bold text-amber-950 mb-1 text-xs">
-                            Jenis Transaksi <span class="text-rose-500">*</span>
-                        </label>
-                        <select
-                            v-model="manualForm.jenis_transaksi"
-                            @change="onJenisOperasionalChange"
-                            required
-                            class="w-full h-[36px] px-3 py-1.5 border border-amber-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 text-xs font-bold text-slate-800"
-                        >
-                            <option value="" disabled>-- Pilih Jenis Transaksi Operasional --</option>
-                            <option v-for="item in JENIS_TRANSAKSI_OPERASIONAL" :key="item" :value="item">
-                                {{ item }}
-                            </option>
-                        </select>
-                        <p class="text-[11px] text-amber-900 mt-1.5 leading-relaxed">
-                            <span class="font-bold">Info:</span> Gaji Relawan, Insentif Satuan Pendidikan, dan Insentif Posyandu diajukan otomatis melalui menu <span class="font-bold">Pembayaran Gaji</span> / <span class="font-bold">Pembayaran Insentif</span> (bukan ditambah manual di sini).
-                        </p>
-                    </div>
-
-                    <!-- 2. Pertanyaan Perlu NPO (Nota PO)? (Hanya Untuk Bahan Baku & Operasional, Dikunci Tidak untuk Insentif & Dana Bantuan) -->
-                    <div v-if="!isSimplifiedCategory" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div>
-                                <span class="font-bold text-slate-800 text-xs block">
-                                    Perlu NPO (Nota PO)? <span class="text-rose-500">*</span>
-                                </span>
-                                <span class="text-[11px] text-slate-500">
-                                    Pilih apakah transaksi ini memerlukan penerbitan Nota Purchase Order.
-                                </span>
+                                <div v-if="!isSimplifiedCategory">
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                        Perlu NPO (Nota PO)? *
+                                    </label>
+                                    <select
+                                        v-model="manualForm.perlu_npo"
+                                        required
+                                        class="w-full h-9 px-3 text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                        :class="manualForm.perlu_npo === '' ? 'text-slate-400 font-semibold' : 'text-slate-900'"
+                                    >
+                                        <option value="">Pilih PO</option>
+                                        <option :value="true" class="text-slate-900">Ya</option>
+                                        <option :value="false" class="text-slate-900">Tidak</option>
+                                    </select>
+                                </div>
                             </div>
-                            <div class="inline-flex rounded-lg bg-slate-200/80 p-0.5 border border-slate-300 shrink-0">
-                                <button
-                                    type="button"
-                                    @click="manualForm.perlu_npo = true"
-                                    class="px-3.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer"
-                                    :class="manualForm.perlu_npo ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+
+                            <p v-if="manualForm.kategori === 'Petty Cash' || (manualForm.kategori === 'Operasional' && manualForm.jenis_transaksi === 'Petty Cash')" class="text-[11px] text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1.5">
+                                <strong>Info Petty Cash:</strong> Untuk mengisi saldo Petty Cash dari Kas Bank, pilih <strong>Arus Keluar</strong> &amp; Metode <strong>Kas Bank</strong>. Transaksi akan masuk ke Buku Bantu Petty Cash &amp; menambah saldo setelah bukti diunggah (status <strong>Berhasil</strong>).
+                            </p>
+
+                            <!-- 1b. Jenis Transaksi Khusus Operasional -->
+                            <div v-if="manualForm.kategori === 'Operasional'" class="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200">
+                                <label class="block text-[11px] font-bold text-amber-950 mb-1">
+                                    Jenis Operasional *
+                                </label>
+                                <select
+                                    v-model="manualForm.jenis_transaksi"
+                                    @change="onJenisOperasionalChange"
+                                    required
+                                    class="w-full h-9 px-3 text-xs font-bold rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                    :class="!manualForm.jenis_transaksi ? 'text-slate-400 font-semibold' : 'text-slate-900'"
                                 >
-                                    Ya
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="manualForm.perlu_npo = false"
-                                    class="px-3.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer"
-                                    :class="!manualForm.perlu_npo ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
-                                >
-                                    Tidak
-                                </button>
+                                    <option value="">Pilih Jenis</option>
+                                    <option v-for="item in JENIS_TRANSAKSI_OPERASIONAL" :key="item" :value="item" class="text-slate-900">
+                                        {{ item }}
+                                    </option>
+                                </select>
+                                <p class="text-[11px] text-amber-900 mt-1.5 leading-relaxed">
+                                    <span class="font-bold">Info:</span> Gaji Relawan, Insentif Satuan Pendidikan, dan Insentif Posyandu diajukan otomatis melalui menu <span class="font-bold">Pembayaran Gaji</span> / <span class="font-bold">Pembayaran Insentif</span> (bukan ditambah manual di sini).
+                                </p>
                             </div>
-                        </div>
-                    </div>
 
-                    <!-- 3. Tanggal: Tanggal Pesanan (jika NPO Ya) & Tanggal Pembayaran -->
-                    <div v-if="!isSimplifiedCategory" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <!-- Tanggal Pesanan: Otomatis tampil bila memilih Ya -->
-                        <div v-if="manualForm.perlu_npo">
-                            <label class="block font-bold text-slate-700 mb-1">
-                                Tanggal Pesanan <span class="text-rose-500">*</span>
-                            </label>
-                            <input
-                                v-model="manualForm.tanggal_pesanan"
-                                type="date"
-                                required
-                                class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-semibold"
-                            />
-                        </div>
+                            <!-- 3. Tanggal: Tanggal Pesan, Tanggal Kedatangan & Tanggal Bayar -->
+                            <div v-if="!isSimplifiedCategory" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                        Tanggal Pesan *
+                                    </label>
+                                    <input
+                                        v-model="manualForm.tanggal_pesanan"
+                                        type="date"
+                                        required
+                                        class="w-full h-9 px-2.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                    />
+                                </div>
 
-                        <!-- Tanggal Pembayaran -->
-                        <div :class="{ 'sm:col-span-2': !manualForm.perlu_npo }">
-                            <label class="block font-bold text-slate-700 mb-1">
-                                Tanggal Pembayaran <span class="text-rose-500">*</span>
-                            </label>
-                            <input
-                                v-model="manualForm.tanggal"
-                                type="date"
-                                required
-                                class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-semibold"
-                            />
-                            <p v-if="!manualForm.perlu_npo" class="text-[10.5px] text-slate-400 mt-1 italic">
-                                * Tanggal pesanan otomatis disamakan dengan tanggal pembayaran karena tanpa NPO.
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                        Tanggal Kedatangan *
+                                    </label>
+                                    <input
+                                        v-model="manualForm.tanggal_kedatangan"
+                                        type="date"
+                                        :min="manualForm.tanggal_pesanan || undefined"
+                                        :disabled="!manualForm.tanggal_pesanan"
+                                        required
+                                        class="w-full h-9 px-2.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                        Tanggal Bayar *
+                                    </label>
+                                    <input
+                                        v-model="manualForm.tanggal"
+                                        type="date"
+                                        :min="manualForm.tanggal_pesanan || undefined"
+                                        :disabled="!manualForm.tanggal_pesanan"
+                                        required
+                                        class="w-full h-9 px-2.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                                    />
+                                </div>
+                            </div>
+
+                            <!-- Tanggal Bayar (Khusus Kategori Sederhana) -->
+                            <div v-else>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                    Tanggal Bayar *
+                                </label>
+                                <input
+                                    v-model="manualForm.tanggal"
+                                    type="date"
+                                    required
+                                    class="w-full h-9 px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                />
+                            </div>
+
+                            <!-- 4. Sandingkan Work Order -->
+                            <div v-if="!isSimplifiedCategory" class="space-y-1.5">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                            Periode Work Order
+                                        </label>
+                                        <select
+                                            v-model="selectedWoPeriodeId"
+                                            class="w-full h-9 px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                            :class="!selectedWoPeriodeId ? 'text-slate-400' : 'text-slate-900'"
+                                        >
+                                            <option value="">Pilih Periode Work Order</option>
+                                            <option
+                                                v-for="p in props.periodes || []"
+                                                :key="'wo-per-' + p.id"
+                                                :value="String(p.id)"
+                                                class="text-slate-900"
+                                            >
+                                                {{ p.label }}
+                                            </option>
+                                            <option value="luar_periode" class="text-slate-900">Di Luar Periode</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                            Sandingkan Work Order *
+                                        </label>
+                                        <select
+                                            v-model="manualForm.work_order_id"
+                                            required
+                                            class="w-full h-9 px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                            :class="!manualForm.work_order_id ? 'text-slate-400' : 'text-slate-900'"
+                                        >
+                                            <option value="">Pilih Work Order</option>
+
+                                            <optgroup v-if="matchingWorkOrders.length > 0" label="Sesuai Tanggal Pesanan / Pembayaran">
+                                                <option
+                                                    v-for="wo in matchingWorkOrders"
+                                                    :key="wo.id"
+                                                    :value="wo.id"
+                                                    class="text-slate-900"
+                                                >
+                                                    {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }} ({{ formatTanggalIndo(wo.tanggal_distribusi) }})
+                                                </option>
+                                            </optgroup>
+
+                                            <optgroup label="Tanpa Kaitan Work Order">
+                                                <option value="manual" class="text-slate-900">Manual</option>
+                                            </optgroup>
+
+                                            <optgroup v-if="otherWorkOrders.length > 0" label="Work Order Periode Terpilih">
+                                                <option
+                                                    v-for="wo in otherWorkOrders"
+                                                    :key="wo.id"
+                                                    :value="wo.id"
+                                                    class="text-slate-900"
+                                                >
+                                                    {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }} ({{ formatTanggalIndo(wo.tanggal_distribusi) }})
+                                                </option>
+                                            </optgroup>
+                                        </select>
+                                    </div>
+                                </div>
+                                <p v-if="matchingWorkOrders.length > 0" class="text-xs text-emerald-700 font-medium">
+                                    Ditemukan {{ matchingWorkOrders.length }} Work Order bertepatan dengan tanggal yang dipilih.
+                                </p>
+                                <p v-else class="text-[11px] text-slate-500">
+                                    Menampilkan {{ filteredWorkOrdersByPeriode.length }} Work Order pada periode terpilih.
+                                </p>
+                            </div>
+                            <p v-if="isTunggalDateOrderInvalid" class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                                Tanggal Kedatangan dan Tanggal Bayar tidak boleh sebelum Tanggal Pesan.
                             </p>
                         </div>
-                    </div>
 
-                    <!-- Tanggal Pembayaran (Khusus Insentif Fasilitas & Dana Bantuan Pemerintah: Tanggal Pesanan Kunci Langsung Sesuai Tanggal Pembayaran) -->
-                    <div v-else>
-                        <label class="block font-bold text-slate-700 mb-1">
-                            Tanggal Pembayaran <span class="text-rose-500">*</span>
-                        </label>
-                        <input
-                            v-model="manualForm.tanggal"
-                            type="date"
-                            required
-                            class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-semibold"
-                        />
-                    </div>
-
-                    <!-- 4. Sandingkan Work Order (Dikelompokkan per Periode agar ringan & tidak memuat semua sekaligus) -->
-                    <div v-if="!isSimplifiedCategory" class="space-y-2">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div>
-                                <label class="block font-bold text-slate-700 mb-1">
-                                    Periode Work Order
-                                </label>
-                                <select
-                                    v-model="selectedWoPeriodeId"
-                                    class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-semibold text-slate-800"
-                                >
-                                    <option
-                                        v-for="p in props.periodes || []"
-                                        :key="'wo-per-' + p.id"
-                                        :value="String(p.id)"
-                                    >
-                                        {{ p.label }}
-                                    </option>
-                                    <option value="luar_periode">Di Luar Periode</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block font-bold text-slate-700 mb-1">
-                                    Sandingkan Work Order <span class="text-rose-500">*</span>
-                                </label>
-                                <select
-                                    v-model="manualForm.work_order_id"
-                                    required
-                                    class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-semibold text-slate-800"
-                                >
-                                    <option value="" disabled>-- Pilih Sandingkan Work Order --</option>
-                                    
-                                    <!-- Pilihan WO yang bertepatan dengan tanggal pesanan/pembayaran -->
-                                    <optgroup v-if="matchingWorkOrders.length > 0" label="Sesuai Tanggal Pesanan / Pembayaran">
-                                        <option
-                                            v-for="wo in matchingWorkOrders"
-                                            :key="wo.id"
-                                            :value="wo.id"
-                                        >
-                                            {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }} ({{ formatTanggalIndo(wo.tanggal_distribusi) }})
-                                        </option>
-                                    </optgroup>
-
-                                    <!-- Opsi Manual bila WO tidak tersedia atau transaksi umum tanpa WO -->
-                                    <optgroup label="Tanpa Kaitan Work Order">
-                                        <option value="manual">Manual</option>
-                                    </optgroup>
-
-                                    <!-- Pilihan Work Order Tanggal Lainnya pada Periode Terpilih -->
-                                    <optgroup v-if="otherWorkOrders.length > 0" label="Work Order Periode Terpilih">
-                                        <option
-                                            v-for="wo in otherWorkOrders"
-                                            :key="wo.id"
-                                            :value="wo.id"
-                                        >
-                                            {{ wo.nomor_wo ? wo.nomor_wo + ' - ' : '' }}{{ wo.nama_menu }} ({{ formatTanggalIndo(wo.tanggal_distribusi) }})
-                                        </option>
-                                    </optgroup>
-                                </select>
-                            </div>
-                        </div>
-                        <p v-if="matchingWorkOrders.length > 0" class="text-xs text-emerald-700 font-medium">
-                            Ditemukan {{ matchingWorkOrders.length }} Work Order bertepatan dengan tanggal yang dipilih.
-                        </p>
-                        <p v-else class="text-[11px] text-slate-500">
-                            Menampilkan {{ filteredWorkOrdersByPeriode.length }} Work Order pada periode terpilih.
-                        </p>
-                    </div>
+                        <!-- SISI KANAN: Rincian Barang, Volume, Supplier, Harga & Keterangan -->
+                        <div class="space-y-4">
 
                     <!-- 5. Nama Barang/Bahan ATAU Uraian Transaksi -->
                     <div>
-                        <label class="block font-bold text-slate-700 mb-1">
-                            {{ manualForm.kategori === 'Operasional' ? 'Nama Barang / Bahan (Operasional)' : (isSimplifiedCategory ? 'Uraian Transaksi' : 'Nama Barang/Bahan') }} <span class="text-rose-500">*</span>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                            {{ manualForm.kategori === 'Operasional' ? 'Nama Barang / Bahan (Operasional)' : (isSimplifiedCategory ? 'Uraian Transaksi' : 'Nama Barang/Bahan') }} *
                         </label>
                         <input
                             v-model="manualForm.nama_transaksi"
                             type="text"
                             required
                             :placeholder="manualForm.kategori === 'Operasional' ? 'Tuliskan nama atau rincian operasional...' : (isSimplifiedCategory ? 'Contoh: Pembayaran insentif sarana prasarana unit SPPG, Penyaluran dana bantuan operasional...' : 'Contoh: Daging Ayam, Beras, Gas LPG 12kg, Sayur Bayam...')"
-                            class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs"
+                            class="w-full h-9 px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder:text-slate-300"
                         />
                     </div>
 
-                    <!-- 6. Volume dan Satuan (Hanya Bahan Baku & Operasional, Dihapus/Kunci 1 untuk Insentif & Dana Bantuan) -->
+                    <!-- 6. Volume dan Satuan -->
                     <div v-if="!isSimplifiedCategory" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">
-                                Volume <span class="text-slate-400 font-normal">(Jumlah)</span> <span class="text-rose-500">*</span>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                Volume <span class="text-slate-400 font-normal">(Jumlah)</span> *
                             </label>
                             <input
                                 v-model.number="manualForm.volume"
@@ -4587,39 +5114,56 @@ onUnmounted(() => {
                                 min="0.1"
                                 required
                                 placeholder="Contoh: 10 atau 2.5"
-                                class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-bold text-slate-800"
+                                class="w-full h-9 px-3 text-xs font-bold text-slate-900 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder:text-slate-300"
                             />
                         </div>
                         <div>
-                            <label class="block font-bold text-slate-700 mb-1">
-                                Satuan <span class="text-rose-500">*</span>
+                            <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                                Satuan *
                             </label>
                             <select
                                 v-model="manualForm.satuan"
                                 required
-                                class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-bold text-slate-800"
+                                class="w-full h-9 px-3 text-xs font-bold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                :class="!manualForm.satuan ? 'text-slate-400 font-semibold' : 'text-slate-900'"
                             >
-                                <option value="" disabled>-- Pilih Satuan --</option>
-                                <option v-for="s in SATUAN_LIST" :key="s.value" :value="s.value">
-                                    {{ s.value }}
+                                <option value="">Pilih Satuan</option>
+                                <option v-for="s in SATUAN_LIST" :key="s.value" :value="s.value" class="text-slate-900">
+                                    {{ s.short || s.value }}
+                                </option>
+                                <option :value="CUSTOM_SATUAN_VALUE" class="text-amber-700 font-bold">
+                                    Lainnya (Manual)
                                 </option>
                             </select>
+                            <div v-if="manualForm.satuan === CUSTOM_SATUAN_VALUE" class="mt-2 flex items-center gap-1.5">
+                                <input
+                                    v-model="manualForm.satuan_manual"
+                                    type="text"
+                                    required
+                                    placeholder="Ketik nama satuan (misal: dus, ikat, sak)..."
+                                    class="w-full h-9 px-3 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50/50 focus:outline-none focus:ring-1 focus:ring-amber-500 placeholder:text-slate-400"
+                                />
+                                <span class="px-2 py-1 text-[10px] font-bold rounded-lg bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                                    Manual
+                                </span>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- 7. Supplier (Hanya Bahan Baku & Operasional, Dihapus untuk Insentif & Dana Bantuan) -->
+                    <!-- 7. Supplier -->
                     <div v-if="!isSimplifiedCategory">
-                        <label class="block font-bold text-slate-700 mb-1">
-                            Supplier <span class="text-rose-500">*</span>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">
+                            Supplier *
                         </label>
                         <select
                             v-model="manualForm.supplier_id"
                             @change="onSupplierSelectChange"
                             required
-                            class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-semibold text-slate-800"
+                            class="w-full h-9 px-3 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                            :class="!manualForm.supplier_id ? 'text-slate-400' : 'text-slate-900'"
                         >
-                            <option value="" disabled>-- Pilih Supplier Terdaftar --</option>
-                            <option v-for="s in (props.suppliers || [])" :key="s.id" :value="s.id">
+                            <option value="">Pilih Supplier</option>
+                            <option v-for="s in (props.suppliers || [])" :key="s.id" :value="s.id" class="text-slate-900">
                                 {{ s.nama_usaha }} {{ s.jenis_supplier ? `(${s.jenis_supplier})` : '' }}
                             </option>
                         </select>
@@ -4668,15 +5212,15 @@ onUnmounted(() => {
                                     required
                                     placeholder="Harga per satuan..."
                                     @keypress="(e) => !/[0-9]/.test(e.key) && e.preventDefault()"
-                                    class="w-full pl-9 pr-24 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-black text-slate-900"
+                                    class="w-full h-9 pl-9 pr-24 text-xs font-bold text-slate-900 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder:text-slate-300"
                                 />
                                 <span class="absolute right-3 text-[11px] font-bold text-slate-500 pointer-events-none">
-                                    / {{ manualForm.satuan || 'Satuan' }}
+                                    / {{ effectiveManualSatuan || 'Satuan' }}
                                 </span>
                             </div>
                             <div class="px-3 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200 flex items-center justify-between text-[11.5px]">
                                 <span class="font-semibold text-emerald-900">
-                                    Total ({{ manualForm.volume || 0 }} {{ manualForm.satuan || 'Satuan' }} &times; {{ formatRupiah(Number(hargaSatuanInput) || 0) }})
+                                    Total ({{ manualForm.volume || 0 }} {{ effectiveManualSatuan || 'Satuan' }} &times; {{ formatRupiah(Number(hargaSatuanInput) || 0) }})
                                 </span>
                                 <span class="font-black text-emerald-700">{{ formatRupiah(computedTotalFromDetail) }}</span>
                             </div>
@@ -4693,30 +5237,67 @@ onUnmounted(() => {
                                     required
                                     placeholder="0"
                                     @keypress="(e) => !/[0-9]/.test(e.key) && e.preventDefault()"
-                                    class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-black text-slate-900"
+                                    class="w-full h-9 pl-9 pr-3 text-xs font-bold text-slate-900 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder:text-slate-300"
                                 />
                             </div>
                             <div
                                 v-if="!isSimplifiedCategory && Number(manualForm.volume) > 0 && Number(manualForm.nominal) > 0"
                                 class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-[11px] text-slate-600"
                             >
-                                <span>Perkiraan harga per {{ manualForm.satuan || 'Satuan' }}:</span>
+                                <span>Perkiraan harga per {{ effectiveManualSatuan || 'Satuan' }}:</span>
                                 <span class="font-extrabold text-slate-900">
-                                    {{ formatRupiah(Math.round(computedHargaSatuanFromTotal)) }} / {{ manualForm.satuan || 'Satuan' }}
+                                    {{ formatRupiah(Math.round(computedHargaSatuanFromTotal)) }} / {{ effectiveManualSatuan || 'Satuan' }}
                                 </span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- 8. Keterangan (Cukup Namanya Keterangan Saja) -->
+                    <!-- 8. Keterangan -->
                     <div>
-                        <label class="block font-bold text-slate-700 mb-1">Keterangan</label>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">Keterangan *</label>
                         <textarea
                             v-model="manualForm.keterangan"
-                            rows="2"
+                            rows="3"
+                            required
                             placeholder="Keterangan transaksi..."
-                            class="w-full p-2.5 border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs"
+                            class="w-full py-2 px-3 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder:text-slate-300"
                         ></textarea>
+                    </div>
+                        </div>
+                    </div>
+
+                    <!-- Ringkasan Pemasukan/Pengeluaran & Estimasi Saldo (Tunggal) -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block">Total Pemasukan</span>
+                            <span class="text-sm font-black text-emerald-800 block mt-0.5">{{ formatRupiah(tunggalBalancePreview.totalPemasukan) }}</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/80">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-700 block">Total Pengeluaran</span>
+                            <span class="text-sm font-black text-rose-800 block mt-0.5">{{ formatRupiah(tunggalBalancePreview.totalPengeluaran) }}</span>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200/80">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-700 block">Saldo Kas Bank</span>
+                            <div class="text-[11px] text-slate-500 mt-0.5">Awal: <strong class="text-slate-800">{{ formatRupiah(tunggalBalancePreview.kasBankAwal) }}</strong></div>
+                            <div class="text-xs font-extrabold mt-0.5" :class="tunggalBalancePreview.kasBankEstimasi < 0 ? 'text-rose-700' : 'text-blue-900'">
+                                Estimasi Sisa: {{ formatRupiah(tunggalBalancePreview.kasBankEstimasi) }}
+                            </div>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200/80">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-teal-700 block">Saldo Petty Cash</span>
+                            <div class="text-[11px] text-slate-500 mt-0.5">Awal: <strong class="text-slate-800">{{ formatRupiah(tunggalBalancePreview.pettyCashAwal) }}</strong></div>
+                            <div class="text-xs font-extrabold mt-0.5" :class="tunggalBalancePreview.pettyCashEstimasi < 0 ? 'text-rose-700' : 'text-teal-900'">
+                                Estimasi Sisa: {{ formatRupiah(tunggalBalancePreview.pettyCashEstimasi) }}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Peringatan Saldo Minus (Tunggal) -->
+                    <div
+                        v-if="isTunggalSaldoMinus"
+                        class="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold"
+                    >
+                        Estimasi sisa saldo Kas Bank atau Petty Cash minus (kurang dari Rp 0). Transaksi tidak dapat disimpan.
                     </div>
 
                     <!-- Footer Modal -->
@@ -4730,8 +5311,8 @@ onUnmounted(() => {
                         </button>
                         <button
                             type="submit"
-                            :disabled="isSubmitting"
-                            class="w-full sm:w-auto px-5 py-2 text-xs font-black rounded-xl bg-primary hover:bg-primary/90 text-white shadow-xs cursor-pointer disabled:opacity-50"
+                            :disabled="isSubmitting || isTunggalSaldoMinus"
+                            class="w-full sm:w-auto px-5 py-2 text-xs font-black rounded-xl bg-primary hover:bg-primary/90 text-white shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {{ isSubmitting ? 'Menyimpan...' : (isEditing ? 'Simpan Perubahan' : 'Tambah Transaksi') }}
                         </button>
@@ -4933,7 +5514,13 @@ onUnmounted(() => {
                 </div>
 
                 <div class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                    <div class="flex items-center justify-between">
+                    <div v-if="selectedTrxBatchItems.length > 1" class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Jenis Transaksi:</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            Multi ({{ selectedTrxBatchItems.length }} Item)
+                        </span>
+                    </div>
+                    <div v-if="selectedTrxBatchItems.length <= 1" class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">
                             {{ SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) ? 'Uraian Transaksi:' : 'Nama Barang/Bahan:' }}
                         </span>
@@ -4948,22 +5535,34 @@ onUnmounted(() => {
                             Manual (Tanpa Work Order)
                         </span>
                     </div>
-                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && (selectedTrx.volume || selectedTrx.qty)" class="flex items-center justify-between">
+                    <div v-if="selectedTrxBatchItems.length <= 1 && !SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && (selectedTrx.volume || selectedTrx.qty)" class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Volume & Satuan:</span>
-                        <span class="font-bold text-slate-800">{{ selectedTrx.volume || selectedTrx.qty }} {{ selectedTrx.satuan && selectedTrx.satuan !== '-' ? selectedTrx.satuan : 'Kg' }}</span>
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Tanggal Pembayaran:</span>
-                        <span class="font-bold text-slate-800">{{ formatTanggalIndo(selectedTrx.tanggal) }}</span>
+                        <span class="font-bold text-slate-800 inline-flex items-center gap-1.5">
+                            <span>{{ selectedTrx.volume || selectedTrx.qty }} {{ selectedTrx.satuan && selectedTrx.satuan !== '-' ? selectedTrx.satuan : 'Kg' }}</span>
+                            <span
+                                v-if="isManualSatuan(selectedTrx.satuan)"
+                                class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-100 text-amber-800 border border-amber-200"
+                            >
+                                Manual
+                            </span>
+                        </span>
                     </div>
                     <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && selectedTrx.tanggal_pesanan" class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Tanggal Pesanan:</span>
+                        <span class="text-slate-500 font-semibold">Tanggal Pesan:</span>
                         <span class="font-bold text-slate-800">
                             {{ formatTanggalIndo(selectedTrx.tanggal_pesanan) }}
                             <span v-if="formatJamWita(selectedTrx.created_at)" class="text-[10.5px] font-semibold text-slate-500 ml-1">
                                 ({{ formatJamWita(selectedTrx.created_at) }})
                             </span>
                         </span>
+                    </div>
+                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && selectedTrx.tanggal_kedatangan" class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Tanggal Kedatangan:</span>
+                        <span class="font-bold text-slate-800">{{ formatTanggalIndo(selectedTrx.tanggal_kedatangan) }}</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Tanggal Bayar:</span>
+                        <span class="font-bold text-slate-800">{{ formatTanggalIndo(selectedTrx.tanggal) }}</span>
                     </div>
                     <div class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Kategori:</span>
@@ -5032,7 +5631,65 @@ onUnmounted(() => {
                     </div>
                     <div class="flex items-baseline justify-between pt-2 border-t border-slate-200">
                         <span class="text-slate-700 font-extrabold uppercase">Total Nominal:</span>
-                        <span class="text-base font-black text-emerald-700">{{ formatRupiah(selectedTrx.nominal) }}</span>
+                        <span class="text-base font-black text-emerald-700">{{ formatRupiah(selectedTrxTotalNominal) }}</span>
+                    </div>
+                </div>
+
+                <!-- Rincian Daftar Barang / Item (Jika Multi > 1 Item) -->
+                <div
+                    v-if="selectedTrxBatchItems.length > 1"
+                    class="rounded-xl border border-slate-200 overflow-hidden bg-white"
+                >
+                    <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <span class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">
+                            Rincian Barang / Item ({{ selectedTrxBatchItems.length }} Baris)
+                        </span>
+                        <span class="text-[11px] font-extrabold text-emerald-700">
+                            Total: {{ formatRupiah(selectedTrxTotalNominal) }}
+                        </span>
+                    </div>
+                    <div class="max-h-64 overflow-y-auto overflow-x-auto">
+                        <table class="w-full text-[11px] text-left border-collapse min-w-[540px]">
+                            <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 sticky top-0 z-10">
+                                <tr>
+                                    <th class="py-2 px-3 w-10 text-center">No</th>
+                                    <th class="py-2 px-3">Nama Barang / Uraian</th>
+                                    <th class="py-2 px-3 text-center">Volume &amp; Satuan</th>
+                                    <th class="py-2 px-3 text-right">Harga Satuan</th>
+                                    <th class="py-2 px-3 text-right">Subtotal (Rp)</th>
+                                    <th class="py-2 px-3">Keterangan</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <tr v-for="(it, itIdx) in selectedTrxBatchItems" :key="it.id || itIdx" class="hover:bg-slate-50/70">
+                                    <td class="py-2 px-3 text-center font-bold text-slate-400">{{ itIdx + 1 }}</td>
+                                    <td class="py-2 px-3 font-bold text-slate-900">{{ it.nama_transaksi || '-' }}</td>
+                                    <td class="py-2 px-3 text-center whitespace-nowrap font-semibold text-slate-700">
+                                        <span v-if="!SIMPLIFIED_CATEGORIES.includes(it.kategori) && (it.volume || it.qty)" class="inline-flex items-center gap-1">
+                                            <span>{{ it.volume || it.qty }} {{ it.satuan && it.satuan !== '-' ? it.satuan : 'Kg' }}</span>
+                                            <span
+                                                v-if="isManualSatuan(it.satuan)"
+                                                class="px-1 py-0.5 text-[9.5px] font-bold rounded bg-amber-100 text-amber-800 border border-amber-200"
+                                            >
+                                                Manual
+                                            </span>
+                                        </span>
+                                        <span v-else class="text-slate-400">-</span>
+                                    </td>
+                                    <td class="py-2 px-3 text-right whitespace-nowrap font-semibold text-slate-600">
+                                        {{ !SIMPLIFIED_CATEGORIES.includes(it.kategori) && Number(it.volume || it.qty) > 0
+                                            ? formatRupiah(Math.round((Number(it.nominal) || 0) / Number(it.volume || it.qty)))
+                                            : '-' }}
+                                    </td>
+                                    <td class="py-2 px-3 text-right whitespace-nowrap font-black text-slate-900">
+                                        {{ formatRupiah(it.nominal) }}
+                                    </td>
+                                    <td class="py-2 px-3 text-slate-500">
+                                        {{ it.keterangan && it.keterangan !== '-' ? String(it.keterangan).replace(/\s*\[REF:[^\]]+\]/g, '').trim() : '-' }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
 

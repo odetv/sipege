@@ -4,6 +4,8 @@ import { Head, Link, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import DashboardNavTabs from "@/Pages/Dashboard/Partials/DashboardNavTabs.vue";
 import DashboardUnitTab from "@/Pages/Dashboard/Partials/DashboardUnitTab.vue";
+import DashboardYayasanTab from "@/Pages/Dashboard/Partials/DashboardYayasanTab.vue";
+import DashboardMitraTab from "@/Pages/Dashboard/Partials/DashboardMitraTab.vue";
 import DashboardProfileTab from "@/Pages/Dashboard/Partials/DashboardProfileTab.vue";
 import DashboardPengawasTab from "@/Pages/Dashboard/Partials/DashboardPengawasTab.vue";
 import DashboardMapTab from "@/Pages/Dashboard/Partials/DashboardMapTab.vue";
@@ -227,7 +229,7 @@ function statusBadgeClass(status) {
                         class="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-semibold cursor-pointer disabled:opacity-50"
                     >
                         <UserCheck class="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Sync KSPPG</span>
+                        <span>Sync Kepala SPPG</span>
                     </button>
                     <button
                         type="button"
@@ -241,9 +243,10 @@ function statusBadgeClass(status) {
                 </div>
             </div>
 
-            <!-- 5 Tab Serupa Dashboard Pengguna -->
+            <!-- Tab Serupa Dashboard Pengguna -->
             <DashboardNavTabs
                 v-model:activeTab="activeTab"
+                :is-perseorangan="unitSppg?.jenis_legalitas === 'Perseorangan'"
                 @tab-change="switchTab"
             />
 
@@ -252,6 +255,18 @@ function statusBadgeClass(status) {
                 :unit-sppg="unitSppg"
                 :submit-url="route('admin.sppg.update', unitSppg.uuid)"
                 :status-options="statusOptions"
+            />
+
+            <DashboardYayasanTab
+                v-show="activeTab === 'yayasan' && unitSppg?.jenis_legalitas !== 'Perseorangan'"
+                :unit-sppg="unitSppg"
+                :submit-url="route('admin.sppg.yayasan.update', unitSppg.uuid)"
+            />
+
+            <DashboardMitraTab
+                v-show="activeTab === 'mitra'"
+                :unit-sppg="unitSppg"
+                :submit-url="route('admin.sppg.mitra.update', unitSppg.uuid)"
             />
 
             <DashboardProfileTab

@@ -32,11 +32,21 @@ import {
     XCircle,
     LogIn,
     CornerDownRight,
+    Send,
+    AlertTriangle,
 } from "lucide-vue-next";
 import { clearTenantClientCaches } from "@/Services/htmlSanitizer";
 
 const props = defineProps({
     pendingUsers: {
+        type: Array,
+        default: () => [],
+    },
+    unpaidUsers: {
+        type: Array,
+        default: () => [],
+    },
+    deactivatedUsers: {
         type: Array,
         default: () => [],
     },
@@ -220,6 +230,35 @@ function resetFilters() {
     router.get(route("admin.pengguna.index"), {}, { preserveState: false });
 }
 
+const proofPreview = ref({ open: false, url: "", title: "" });
+function openProofPreview(url, userObj = null) {
+    if (!url) return;
+    proofPreview.value = {
+        open: true,
+        url,
+        title: userObj ? (userObj.nama_lengkap || userObj.nama || "Pengguna") : "Bukti Transfer",
+    };
+}
+function closeProofPreview() {
+    proofPreview.value = { open: false, url: "", title: "" };
+}
+
+const resendingSetupUserId = ref(null);
+function resendUserAccountSetup(u) {
+    if (!u || resendingSetupUserId.value === u.id) return;
+    resendingSetupUserId.value = u.id;
+    router.post(
+        route("admin.pengguna.resend-setup", u.id),
+        { expiry_hours: 72 },
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                resendingSetupUserId.value = null;
+            },
+        }
+    );
+}
+
 // Role Formatter: Kanonik (guest, member, administrator, superadmin)
 function formatRole(r) {
     if (!r) return "Guest";
@@ -250,8 +289,9 @@ function formatStatusPembayaran(val) {
 function formatStatusOnboarding(val) {
     return formatHumanStatus(val, {
         selesai: "Selesai",
+        sedang_mengisi: "Draft (Sedang Mengisi)",
         menunggu_data: "Menunggu Data",
-        belum_mulai: "Belum Mulai",
+        belum_mulai: "Belum Mengisi",
     });
 }
 
@@ -366,7 +406,8 @@ const editStatusPembayaranOptions = [
 ];
 
 const editStatusOnboardingOptions = [
-    { value: "belum_mulai", label: "Belum Mulai", tone: "slate" },
+    { value: "belum_mulai", label: "Belum Mengisi", tone: "slate" },
+    { value: "sedang_mengisi", label: "Draft (Sedang Mengisi)", tone: "blue" },
     { value: "menunggu_data", label: "Menunggu Data", tone: "amber" },
     { value: "selesai", label: "Selesai", tone: "emerald" },
 ];
@@ -754,7 +795,7 @@ function formatRp(val) {
     <AppLayout title="Kelola Pengguna">
         <Head title="Kelola Pengguna - SIPEGE" />
 
-        <Deferred :data="['pendingUsers', 'users', 'stats']">
+        <Deferred :data="['pendingUsers', 'unpaidUsers', 'deactivatedUsers', 'users', 'stats']">
             <template #fallback>
                 <DataMasterSkeleton variant="admin-pengguna" />
             </template>
@@ -920,6 +961,7 @@ function formatRp(val) {
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-amber-50/50 border-b border-amber-200/80 text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
+                                <th class="py-3 px-4 w-12 text-center">No</th>
                                 <th class="py-3 px-4">Pengguna</th>
                                 <th class="py-3 px-4">Role &amp; Email</th>
                                 <th class="py-3 px-4">Paket &amp; Pengajuan</th>
@@ -930,10 +972,13 @@ function formatRp(val) {
                         </thead>
                         <tbody class="divide-y divide-amber-100/80 text-xs text-slate-700">
                             <tr
-                                v-for="u in pendingUsers"
+                                v-for="(u, idx) in pendingUsers"
                                 :key="`pending-${u.id}`"
                                 class="hover:bg-amber-50/40 transition-colors"
                             >
+                                <td class="py-3 px-4 text-center font-semibold text-slate-500 tabular-nums">
+                                    {{ idx + 1 }}
+                                </td>
                                 <!-- Pengguna -->
                                 <td class="py-3 px-4">
                                     <div class="flex items-center gap-3">
@@ -990,14 +1035,46 @@ function formatRp(val) {
                                                 {{ u.jabatan }}
                                             </span>
                                         </div>
-                                        <div class="text-[10.5px]">
-                                            <span
-                                                v-if="u.pending_password_setup"
-                                                class="text-amber-800 inline-flex items-center gap-1 font-semibold"
-                                                title="Akun dibuat dari Daftar Petugas, menunggu pengguna membuka tautan aktivasi email &amp; membuat kata sandi"
-                                            >
-                                                <Clock class="w-3 h-3" /> Menunggu Buat Sandi
-                                            </span>
+                                        <div class="text-[10.5px] flex flex-wrap items-center gap-1.5">
+                                            <template v-if="u.pending_password_setup">
+                                                <span
+                                                    :class="[
+                                                        'inline-flex items-center gap-1 font-semibold',
+                                                        u.is_setup_expired ? 'text-rose-700' : 'text-amber-800'
+                                                    ]"
+                                                    :title="u.is_setup_expired
+                                                        ? `Tautan aktivasi kedaluwarsa pada ${u.password_setup_expires_at || '-'}. Klik Buat Ulang untuk mengirim tautan baru.`
+                                                        : `Akun dibuat dari Daftar Petugas, menunggu pengguna membuka tautan aktivasi email & membuat kata sandi${u.password_setup_expires_at ? ' (Berlaku s/d: ' + u.password_setup_expires_at + ')' : ''}`"
+                                                >
+                                                    <AlertTriangle v-if="u.is_setup_expired" class="w-3 h-3" />
+                                                    <Clock v-else class="w-3 h-3" />
+                                                    {{ u.is_setup_expired ? 'Verifikasi Kedaluwarsa' : 'Menunggu Buat Sandi' }}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    @click="resendUserAccountSetup(u)"
+                                                    :disabled="resendingSetupUserId === u.id"
+                                                    :class="[
+                                                        'inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition-colors disabled:opacity-60 cursor-pointer',
+                                                        u.is_setup_expired
+                                                            ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                                            : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                                                    ]"
+                                                    :title="u.is_setup_expired ? 'Buat ulang tautan verifikasi' : 'Kirim ulang tautan aktivasi'"
+                                                >
+                                                    <Send class="w-2.5 h-2.5" />
+                                                    {{ resendingSetupUserId === u.id ? 'Mengirim...' : (u.is_setup_expired ? 'Buat Ulang' : 'Kirim Ulang') }}
+                                                </button>
+                                                <span
+                                                    v-if="u.password_setup_expires_at"
+                                                    :class="[
+                                                        'w-full text-[10px] font-medium',
+                                                        u.is_setup_expired ? 'text-rose-600' : 'text-amber-700'
+                                                    ]"
+                                                >
+                                                    {{ u.is_setup_expired ? 'Kedaluwarsa:' : 'Batas:' }} {{ u.password_setup_expires_at }}
+                                                </span>
+                                            </template>
                                             <span
                                                 v-else-if="u.is_email_verified"
                                                 class="text-emerald-700 inline-flex items-center gap-1 font-semibold"
@@ -1033,16 +1110,15 @@ function formatRp(val) {
                                                 <Clock class="w-2.5 h-2.5" />
                                                 {{ u.paket_langganan === 'free' ? 'Pengajuan Trial' : 'Menunggu Verifikasi' }}
                                             </span>
-                                            <a
+                                            <button
                                                 v-if="u.bukti_pembayaran_url"
-                                                :href="u.bukti_pembayaran_url"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                class="text-[10.5px] font-bold text-indigo-700 hover:underline inline-flex items-center gap-1"
+                                                type="button"
+                                                @click="openProofPreview(u.bukti_pembayaran_url, u)"
+                                                class="text-[10.5px] font-bold text-indigo-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
                                             >
-                                                <ExternalLink class="w-3 h-3" />
+                                                <Eye class="w-3 h-3" />
                                                 <span>Lihat Bukti</span>
-                                            </a>
+                                            </button>
                                         </div>
                                     </div>
                                 </td>
@@ -1092,6 +1168,182 @@ function formatRp(val) {
                                             aria-label="Lihat detail profil dan SPPG"
                                             class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-blue-700 hover:bg-blue-50 hover:border-blue-300 transition-colors cursor-pointer"
                                             title="Lihat Detail Profil & SPPG"
+                                        >
+                                            <Eye class="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click.stop="toggleRowActionMenu(u, $event)"
+                                            :aria-expanded="openActionUserId === u.id"
+                                            aria-label="Menu aksi pengguna"
+                                            class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+                                            title="Pilihan Aksi Pengguna"
+                                        >
+                                            <MoreVertical class="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ─── TABEL KHUSUS: PENDAFTAR BELUM BAYAR ───────────────────── -->
+            <div
+                v-if="unpaidUsers && unpaidUsers.length > 0"
+                class="bg-white rounded-xl border border-orange-200 shadow-2xs overflow-hidden"
+            >
+                <div class="px-4 py-3.5 bg-orange-50/80 border-b border-orange-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-start sm:items-center gap-3">
+                        <div class="p-2 rounded-lg bg-orange-100 text-orange-700 border border-orange-200 shrink-0">
+                            <Clock class="w-4 h-4" />
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 class="text-sm font-bold text-orange-950">
+                                    Pendaftar Belum Bayar
+                                </h2>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-600 text-white tabular-nums">
+                                    {{ unpaidUsers.length }}
+                                </span>
+                            </div>
+                            <p class="text-[11px] text-orange-900/90 mt-0.5">
+                                Akun yang sudah mendaftar namun belum menyelesaikan pembayaran atau belum mengajukan aktivasi paket.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-orange-50/40 border-b border-orange-200/70 text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
+                                <th class="py-3 px-4 w-12 text-center">No</th>
+                                <th class="py-3 px-4">Pengguna</th>
+                                <th class="py-3 px-4">Role &amp; Email</th>
+                                <th class="py-3 px-4">Paket Dipilih</th>
+                                <th class="py-3 px-4">Status Onboarding</th>
+                                <th class="py-3 px-4">Terdaftar</th>
+                                <th class="py-3 px-4 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-orange-100/80 text-xs text-slate-700">
+                            <tr
+                                v-for="(u, idx) in unpaidUsers"
+                                :key="`unpaid-${u.id}`"
+                                class="hover:bg-orange-50/30 transition-colors"
+                            >
+                                <td class="py-3 px-4 text-center font-semibold text-slate-500 tabular-nums">
+                                    {{ idx + 1 }}
+                                </td>
+                                <!-- Pengguna -->
+                                <td class="py-3 px-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-9 h-9 rounded-full bg-orange-500 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
+                                            {{ getInitials(u.nama) }}
+                                        </div>
+                                        <div class="min-w-0">
+                                            <button
+                                                v-if="canImpersonateUser(u)"
+                                                type="button"
+                                                @click="impersonateUser(u)"
+                                                :disabled="impersonatingUserId === u.id"
+                                                title="Klik untuk masuk dan melihat tampilan akun ini"
+                                                class="group font-bold text-slate-900 hover:text-blue-700 text-left inline-flex items-center gap-1.5 max-w-full cursor-pointer disabled:opacity-60"
+                                            >
+                                                <span class="truncate group-hover:underline">{{ u.nama_lengkap || u.nama }}</span>
+                                                <LogIn class="w-3.5 h-3.5 text-blue-600 shrink-0 opacity-75 group-hover:opacity-100" aria-hidden="true" />
+                                            </button>
+                                            <p v-else class="font-bold text-slate-900 truncate">
+                                                {{ u.nama_lengkap || u.nama }}
+                                            </p>
+                                            <p class="text-[11px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                                <Mail class="w-3 h-3 text-slate-500 shrink-0" />
+                                                <span>{{ u.email }}</span>
+                                            </p>
+                                            <p v-if="u.telepon" class="text-[10.5px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                                <Phone class="w-3 h-3 text-slate-500 shrink-0" />
+                                                <span>{{ u.telepon }}</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <!-- Role & Email -->
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border bg-amber-50 text-amber-800 border-amber-200">
+                                                {{ formatRole(u.role) }}
+                                            </span>
+                                            <span
+                                                v-if="u.jabatan"
+                                                class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200"
+                                            >
+                                                {{ u.jabatan }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[10.5px] flex flex-wrap items-center gap-1.5">
+                                            <span
+                                                v-if="u.is_email_verified"
+                                                class="text-emerald-700 inline-flex items-center gap-1 font-semibold"
+                                                :title="u.email_verified_at ? `Terverifikasi: ${u.email_verified_at}` : 'Email terverifikasi'"
+                                            >
+                                                <CheckCircle2 class="w-3 h-3" /> Terverifikasi
+                                            </span>
+                                            <span
+                                                v-else
+                                                class="text-rose-600 inline-flex items-center gap-1 font-medium"
+                                                title="Email belum terverifikasi"
+                                            >
+                                                <AlertCircle class="w-3 h-3" /> Belum Verifikasi
+                                            </span>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <!-- Paket Dipilih -->
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <div class="space-y-1">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="font-bold text-slate-900 capitalize">{{ u.paket_langganan || '-' }}</span>
+                                            <span
+                                                v-if="u.siklus_langganan"
+                                                class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase bg-slate-100 text-slate-700 border border-slate-200"
+                                            >
+                                                {{ formatSiklusLangganan(u.siklus_langganan) }}
+                                            </span>
+                                        </div>
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+                                            Belum Bayar
+                                        </span>
+                                    </div>
+                                </td>
+
+                                <!-- Status Onboarding -->
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <div class="space-y-1">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                            {{ u.onboarding_activity_label || formatStatusOnboarding(u.status_onboarding) }}
+                                        </span>
+                                    </div>
+                                </td>
+
+                                <!-- Terdaftar -->
+                                <td class="py-3 px-4 whitespace-nowrap text-[11px] text-slate-600">
+                                    {{ u.created_at || '-' }}
+                                </td>
+
+                                <!-- Aksi -->
+                                <td class="py-3 px-4 whitespace-nowrap text-right">
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        <button
+                                            type="button"
+                                            @click="openDetail(u)"
+                                            aria-label="Lihat detail profil"
+                                            class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-blue-700 hover:bg-blue-50 hover:border-blue-300 transition-colors cursor-pointer"
+                                            title="Lihat Detail Profil"
                                         >
                                             <Eye class="w-4 h-4" />
                                         </button>
@@ -1216,6 +1468,7 @@ function formatRp(val) {
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+                                <th class="py-3 px-4 w-12 text-center">No</th>
                                 <th class="py-3 px-4">Pengguna</th>
                                 <th class="py-3 px-4">Role & Email</th>
                                 <th class="py-3 px-4">Paket Langganan</th>
@@ -1230,7 +1483,7 @@ function formatRp(val) {
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-xs text-slate-700">
                             <tr
-                                v-for="u in users.data"
+                                v-for="(u, idx) in users.data"
                                 :key="u.id"
                                 :class="[
                                     'transition-colors',
@@ -1241,6 +1494,9 @@ function formatRp(val) {
                                         : 'hover:bg-slate-50/80',
                                 ]"
                             >
+                                <td class="py-3 px-4 text-center font-semibold text-slate-500 tabular-nums">
+                                    {{ (users.from || 1) + idx }}
+                                </td>
                                 <!-- Pengguna Info (Nama, Email, NIK, Telepon) -->
                                 <td class="py-3 px-4">
                                     <div
@@ -1346,15 +1602,46 @@ function formatRp(val) {
                                         </div>
 
                                         <!-- Email Verified Badge -->
-                                        <div class="flex items-center gap-1 text-[10.5px]">
-                                            <span
-                                                v-if="u.pending_password_setup"
-                                                class="text-amber-800 flex items-center gap-1 font-semibold"
-                                                title="Akun dibuat dari Daftar Petugas, belum klik tautan aktivasi email &amp; buat kata sandi"
-                                            >
-                                                <Clock class="w-3 h-3" />
-                                                Menunggu Buat Sandi
-                                            </span>
+                                        <div class="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                                            <template v-if="u.pending_password_setup">
+                                                <span
+                                                    :class="[
+                                                        'flex items-center gap-1 font-semibold',
+                                                        u.is_setup_expired ? 'text-rose-700' : 'text-amber-800'
+                                                    ]"
+                                                    :title="u.is_setup_expired
+                                                        ? `Tautan aktivasi kedaluwarsa pada ${u.password_setup_expires_at || '-'}. Klik Buat Ulang untuk mengirim tautan baru.`
+                                                        : `Akun dibuat dari Daftar Petugas, belum klik tautan aktivasi email & buat kata sandi${u.password_setup_expires_at ? ' (Berlaku s/d: ' + u.password_setup_expires_at + ')' : ''}`"
+                                                >
+                                                    <AlertTriangle v-if="u.is_setup_expired" class="w-3 h-3" />
+                                                    <Clock v-else class="w-3 h-3" />
+                                                    {{ u.is_setup_expired ? 'Verifikasi Kedaluwarsa' : 'Menunggu Buat Sandi' }}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    @click="resendUserAccountSetup(u)"
+                                                    :disabled="resendingSetupUserId === u.id"
+                                                    :class="[
+                                                        'inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition-colors disabled:opacity-60 cursor-pointer',
+                                                        u.is_setup_expired
+                                                            ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                                            : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                                                    ]"
+                                                    :title="u.is_setup_expired ? 'Buat ulang tautan verifikasi' : 'Kirim ulang tautan aktivasi'"
+                                                >
+                                                    <Send class="w-2.5 h-2.5" />
+                                                    {{ resendingSetupUserId === u.id ? 'Mengirim...' : (u.is_setup_expired ? 'Buat Ulang' : 'Kirim Ulang') }}
+                                                </button>
+                                                <span
+                                                    v-if="u.password_setup_expires_at"
+                                                    :class="[
+                                                        'w-full text-[10px] font-medium',
+                                                        u.is_setup_expired ? 'text-rose-600' : 'text-amber-700'
+                                                    ]"
+                                                >
+                                                    {{ u.is_setup_expired ? 'Kedaluwarsa:' : 'Batas:' }} {{ u.password_setup_expires_at }}
+                                                </span>
+                                            </template>
                                             <span
                                                 v-else-if="u.is_email_verified"
                                                 class="text-emerald-600 flex items-center gap-1 font-semibold"
@@ -1446,15 +1733,14 @@ function formatRp(val) {
                                             <span v-if="u.pengajuan_langganan_at" class="text-amber-800 font-medium">
                                                 Diajukan: {{ u.pengajuan_langganan_at }}
                                             </span>
-                                            <a
+                                            <button
                                                 v-if="u.bukti_pembayaran_url"
-                                                :href="u.bukti_pembayaran_url"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                class="font-bold text-indigo-700 hover:underline"
+                                                type="button"
+                                                @click="openProofPreview(u.bukti_pembayaran_url, u)"
+                                                class="font-bold text-indigo-700 hover:underline cursor-pointer"
                                             >
                                                 Lihat Bukti
-                                            </a>
+                                            </button>
                                         </div>
                                     </div>
                                 </td>
@@ -1530,26 +1816,38 @@ function formatRp(val) {
 
                                 <!-- Status Onboarding -->
                                 <td class="py-3 px-4 whitespace-nowrap">
-                                    <span
-                                        v-if="u.status_onboarding === 'selesai' || u.is_onboarding_completed"
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                    >
-                                        <CheckCircle2 class="w-3 h-3 text-emerald-600" />
-                                        Selesai
-                                    </span>
-                                    <span
-                                        v-else-if="u.status_onboarding === 'menunggu_data'"
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200"
-                                    >
-                                        <Clock class="w-3 h-3 text-amber-600" />
-                                        Menunggu Data
-                                    </span>
-                                    <span
-                                        v-else
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-medium bg-slate-100 text-slate-600"
-                                    >
-                                        Belum Mulai
-                                    </span>
+                                    <div v-if="u.status_onboarding === 'selesai' || u.is_onboarding_completed">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            <CheckCircle2 class="w-3 h-3 text-emerald-600" />
+                                            Selesai
+                                        </span>
+                                    </div>
+                                    <div v-else-if="u.status_onboarding === 'sedang_mengisi' || u.onboarding_step" class="space-y-1 min-w-[175px]">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                            <Clock class="w-3 h-3 text-amber-600" />
+                                            Draft • Tahap {{ u.onboarding_step || 1 }}/3 ({{ u.onboarding_progress || 0 }}%)
+                                        </span>
+                                        <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                            <div
+                                                class="h-full bg-amber-500 rounded-full transition-all"
+                                                :style="{ width: `${u.onboarding_progress || 0}%` }"
+                                            ></div>
+                                        </div>
+                                        <p v-if="u.onboarding_draft_saved_at" class="text-[10px] text-slate-500">
+                                            Disimpan: {{ u.onboarding_draft_saved_at }}
+                                        </p>
+                                    </div>
+                                    <div v-else-if="u.status_onboarding === 'menunggu_data'">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                            <Clock class="w-3 h-3 text-amber-600" />
+                                            Menunggu Data
+                                        </span>
+                                    </div>
+                                    <div v-else class="space-y-0.5">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                                            {{ u.onboarding_activity_label || 'Belum Mulai' }}
+                                        </span>
+                                    </div>
                                 </td>
 
                                 <!-- Tanggal Terdaftar -->
@@ -1631,7 +1929,7 @@ function formatRp(val) {
                             </tr>
 
                             <tr v-if="!users.data || users.data.length === 0">
-                                <td colspan="10" class="py-12 text-center text-slate-600">
+                                <td colspan="11" class="py-12 text-center text-slate-600">
                                     <div class="flex flex-col items-center justify-center gap-2">
                                         <Users class="w-10 h-10 text-slate-400 stroke-1" />
                                         <p class="font-medium text-sm text-slate-600">Tidak ada data pengguna yang sesuai kriteria pencarian.</p>
@@ -1685,6 +1983,285 @@ function formatRp(val) {
                             />
                         </template>
                     </div>
+                </div>
+            </div>
+
+            <!-- ─── TABEL KHUSUS: PENGGUNA DINONAKTIFKAN ──────────────────── -->
+            <div
+                v-if="deactivatedUsers && deactivatedUsers.length > 0"
+                class="bg-white rounded-xl border border-rose-200 shadow-2xs overflow-hidden"
+            >
+                <div class="px-4 py-3.5 bg-rose-50/80 border-b border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-start sm:items-center gap-3">
+                        <div class="p-2 rounded-lg bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
+                            <UserX class="w-4 h-4" />
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 class="text-sm font-bold text-rose-950">
+                                    Pengguna Dinonaktifkan
+                                </h2>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white tabular-nums">
+                                    {{ deactivatedUsers.length }}
+                                </span>
+                            </div>
+                            <p class="text-[11px] text-rose-900/90 mt-0.5">
+                                Akun yang aksesnya sedang ditangguhkan oleh Administrator. Gunakan menu aksi untuk mengaktifkan kembali jika diperlukan.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-rose-50/40 border-b border-rose-200/70 text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
+                                <th class="py-3 px-4 w-12 text-center">No</th>
+                                <th class="py-3 px-4">Pengguna</th>
+                                <th class="py-3 px-4">Role &amp; Email</th>
+                                <th class="py-3 px-4">Unit SPPG</th>
+                                <th class="py-3 px-4">Keterangan Nonaktif</th>
+                                <th class="py-3 px-4 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-rose-100/80 text-xs text-slate-700">
+                            <tr
+                                v-for="(u, idx) in deactivatedUsers"
+                                :key="`deactivated-${u.id}`"
+                                class="hover:bg-rose-50/30 transition-colors"
+                            >
+                                <td class="py-3 px-4 text-center font-semibold text-slate-500 tabular-nums">
+                                    {{ idx + 1 }}
+                                </td>
+                                <!-- Pengguna -->
+                                <td class="py-3 px-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-9 h-9 rounded-full bg-rose-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
+                                            {{ getInitials(u.nama) }}
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="flex items-center gap-1.5 flex-wrap">
+                                                <p class="font-bold text-slate-900 truncate">
+                                                    {{ u.nama_lengkap || u.nama }}
+                                                </p>
+                                                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200 uppercase">
+                                                    Nonaktif
+                                                </span>
+                                            </div>
+                                            <p class="text-[11px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                                <Mail class="w-3 h-3 text-slate-500 shrink-0" />
+                                                <span>{{ u.email }}</span>
+                                            </p>
+                                            <p v-if="u.telepon" class="text-[10.5px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                                <Phone class="w-3 h-3 text-slate-500 shrink-0" />
+                                                <span>{{ u.telepon }}</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <!-- Role & Email -->
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border bg-slate-100 text-slate-700 border-slate-200">
+                                                {{ formatRole(u.role) }}
+                                            </span>
+                                            <span
+                                                v-if="u.jabatan"
+                                                class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200"
+                                            >
+                                                {{ u.jabatan }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <!-- Unit SPPG -->
+                                <td class="py-3 px-4">
+                                    <div v-if="u.unit_sppg" class="max-w-[220px]">
+                                        <p class="font-bold text-slate-900 truncate">{{ u.unit_sppg.nama }}</p>
+                                        <p class="text-[10.5px] font-mono text-indigo-600 truncate">ID: {{ u.unit_sppg.id_sppg }}</p>
+                                    </div>
+                                    <span v-else class="text-[11px] text-slate-400 italic">Belum didaftarkan</span>
+                                </td>
+
+                                <!-- Keterangan Nonaktif -->
+                                <td class="py-3 px-4 max-w-[260px]">
+                                    <p class="text-[11px] text-rose-800 font-medium break-words">
+                                        {{ u.alasan_nonaktif || "Dinonaktifkan oleh Administrator" }}
+                                    </p>
+                                    <p v-if="u.dinonaktifkan_pada" class="text-[10px] text-slate-500 mt-0.5">
+                                        Sejak: {{ u.dinonaktifkan_pada }}
+                                    </p>
+                                </td>
+
+                                <!-- Aksi -->
+                                <td class="py-3 px-4 whitespace-nowrap text-right">
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        <button
+                                            type="button"
+                                            @click="openDetail(u)"
+                                            aria-label="Lihat detail profil"
+                                            class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-blue-700 hover:bg-blue-50 hover:border-blue-300 transition-colors cursor-pointer"
+                                            title="Lihat Detail Profil"
+                                        >
+                                            <Eye class="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click.stop="toggleRowActionMenu(u, $event)"
+                                            :aria-expanded="openActionUserId === u.id"
+                                            aria-label="Menu aksi pengguna"
+                                            class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+                                            title="Pilihan Aksi Pengguna"
+                                        >
+                                            <MoreVertical class="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ─── TABEL KHUSUS: PENGGUNA DINONAKTIFKAN ──────────────────── -->
+            <div
+                v-if="deactivatedUsers && deactivatedUsers.length > 0"
+                class="bg-white rounded-xl border border-rose-200 shadow-2xs overflow-hidden"
+            >
+                <div class="px-4 py-3.5 bg-rose-50/80 border-b border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-start sm:items-center gap-3">
+                        <div class="p-2 rounded-lg bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
+                            <UserX class="w-4 h-4" />
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 class="text-sm font-bold text-rose-950">
+                                    Pengguna Dinonaktifkan
+                                </h2>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white tabular-nums">
+                                    {{ deactivatedUsers.length }}
+                                </span>
+                            </div>
+                            <p class="text-[11px] text-rose-900/90 mt-0.5">
+                                Akun yang aksesnya sedang ditangguhkan oleh Administrator. Gunakan menu aksi untuk mengaktifkan kembali jika diperlukan.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-rose-50/40 border-b border-rose-200/70 text-[11px] font-semibold text-slate-700 uppercase tracking-wider">
+                                <th class="py-3 px-4">Pengguna</th>
+                                <th class="py-3 px-4">Role &amp; Email</th>
+                                <th class="py-3 px-4">Unit SPPG</th>
+                                <th class="py-3 px-4">Keterangan Nonaktif</th>
+                                <th class="py-3 px-4 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-rose-100/80 text-xs text-slate-700">
+                            <tr
+                                v-for="(u, idx) in deactivatedUsers"
+                                :key="`deactivated-${u.id}`"
+                                class="hover:bg-rose-50/30 transition-colors"
+                            >
+                                <td class="py-3 px-4 text-center font-semibold text-slate-500 tabular-nums">
+                                    {{ idx + 1 }}
+                                </td>
+                                <!-- Pengguna -->
+                                <td class="py-3 px-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-9 h-9 rounded-full bg-rose-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
+                                            {{ getInitials(u.nama) }}
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="flex items-center gap-1.5 flex-wrap">
+                                                <p class="font-bold text-slate-900 truncate">
+                                                    {{ u.nama_lengkap || u.nama }}
+                                                </p>
+                                                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200 uppercase">
+                                                    Nonaktif
+                                                </span>
+                                            </div>
+                                            <p class="text-[11px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                                <Mail class="w-3 h-3 text-slate-500 shrink-0" />
+                                                <span>{{ u.email }}</span>
+                                            </p>
+                                            <p v-if="u.telepon" class="text-[10.5px] text-slate-600 truncate flex items-center gap-1 mt-0.5">
+                                                <Phone class="w-3 h-3 text-slate-500 shrink-0" />
+                                                <span>{{ u.telepon }}</span>
+                                            </p>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <!-- Role & Email -->
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold border bg-slate-100 text-slate-700 border-slate-200">
+                                                {{ formatRole(u.role) }}
+                                            </span>
+                                            <span
+                                                v-if="u.jabatan"
+                                                class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200"
+                                            >
+                                                {{ u.jabatan }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <!-- Unit SPPG -->
+                                <td class="py-3 px-4">
+                                    <div v-if="u.unit_sppg" class="max-w-[220px]">
+                                        <p class="font-bold text-slate-900 truncate">{{ u.unit_sppg.nama }}</p>
+                                        <p class="text-[10.5px] font-mono text-indigo-600 truncate">ID: {{ u.unit_sppg.id_sppg }}</p>
+                                    </div>
+                                    <span v-else class="text-[11px] text-slate-400 italic">Belum didaftarkan</span>
+                                </td>
+
+                                <!-- Keterangan Nonaktif -->
+                                <td class="py-3 px-4 max-w-[260px]">
+                                    <p class="text-[11px] text-rose-800 font-medium break-words">
+                                        {{ u.alasan_nonaktif || "Dinonaktifkan oleh Administrator" }}
+                                    </p>
+                                    <p v-if="u.dinonaktifkan_pada" class="text-[10px] text-slate-500 mt-0.5">
+                                        Sejak: {{ u.dinonaktifkan_pada }}
+                                    </p>
+                                </td>
+
+                                <!-- Aksi -->
+                                <td class="py-3 px-4 whitespace-nowrap text-right">
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        <button
+                                            type="button"
+                                            @click="openDetail(u)"
+                                            aria-label="Lihat detail profil"
+                                            class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-blue-700 hover:bg-blue-50 hover:border-blue-300 transition-colors cursor-pointer"
+                                            title="Lihat Detail Profil"
+                                        >
+                                            <Eye class="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click.stop="toggleRowActionMenu(u, $event)"
+                                            :aria-expanded="openActionUserId === u.id"
+                                            aria-label="Menu aksi pengguna"
+                                            class="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+                                            title="Pilihan Aksi Pengguna"
+                                        >
+                                            <MoreVertical class="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
@@ -1750,45 +2327,45 @@ function formatRp(val) {
                     </div>
 
                     <!-- Tab Nav -->
-                    <div class="flex items-center gap-2 px-5 pt-3 border-b border-slate-100 bg-white overflow-x-auto">
+                    <div class="grid grid-cols-3 sm:flex sm:items-center gap-1.5 px-3.5 sm:px-5 py-2.5 border-b border-slate-100 bg-slate-50/70 shrink-0">
                         <button
                             type="button"
                             @click="activeDetailTab = 'profil'"
                             :class="[
-                                'px-4 py-2 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                                'px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 text-center',
                                 activeDetailTab === 'profil'
-                                    ? 'border-indigo-600 text-indigo-600'
-                                    : 'border-transparent text-slate-500 hover:text-slate-800',
+                                    ? 'bg-white text-indigo-700 border border-indigo-200 shadow-2xs'
+                                    : 'border border-transparent text-slate-600 hover:text-slate-900 hover:bg-white/70',
                             ]"
                         >
-                            <Users class="w-3.5 h-3.5" />
-                            <span>Profil Pengguna</span>
+                            <Users class="w-3.5 h-3.5 shrink-0" />
+                            <span class="truncate">Profil</span>
                         </button>
                         <button
                             type="button"
                             @click="activeDetailTab = 'unit'"
                             :class="[
-                                'px-4 py-2 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                                'px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 text-center',
                                 activeDetailTab === 'unit'
-                                    ? 'border-indigo-600 text-indigo-600'
-                                    : 'border-transparent text-slate-500 hover:text-slate-800',
+                                    ? 'bg-white text-indigo-700 border border-indigo-200 shadow-2xs'
+                                    : 'border border-transparent text-slate-600 hover:text-slate-900 hover:bg-white/70',
                             ]"
                         >
-                            <Building2 class="w-3.5 h-3.5" />
-                            <span>Data Unit SPPG</span>
+                            <Building2 class="w-3.5 h-3.5 shrink-0" />
+                            <span class="truncate">Unit SPPG</span>
                         </button>
                         <button
                             type="button"
                             @click="activeDetailTab = 'langganan'"
                             :class="[
-                                'px-4 py-2 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                                'px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 text-center',
                                 activeDetailTab === 'langganan'
-                                    ? 'border-indigo-600 text-indigo-600'
-                                    : 'border-transparent text-slate-500 hover:text-slate-800',
+                                    ? 'bg-white text-indigo-700 border border-indigo-200 shadow-2xs'
+                                    : 'border border-transparent text-slate-600 hover:text-slate-900 hover:bg-white/70',
                             ]"
                         >
-                            <CreditCard class="w-3.5 h-3.5" />
-                            <span>Status & Langganan</span>
+                            <CreditCard class="w-3.5 h-3.5 shrink-0" />
+                            <span class="truncate">Langganan</span>
                         </button>
                     </div>
 
@@ -1978,12 +2555,40 @@ function formatRp(val) {
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
                                     <span class="text-[10px] font-bold uppercase text-slate-400">Verifikasi Email</span>
-                                    <p class="font-bold text-slate-900 text-sm">
-                                        {{ selectedUser.is_email_verified ? 'Terverifikasi' : 'Belum Terverifikasi' }}
-                                    </p>
-                                    <p class="text-[11px] text-slate-500">
-                                        {{ selectedUser.email_verified_at || 'Pengguna belum mengklik tautan verifikasi' }}
-                                    </p>
+                                    <template v-if="selectedUser.pending_password_setup">
+                                        <p :class="['font-bold text-sm', selectedUser.is_setup_expired ? 'text-rose-700' : 'text-amber-700']">
+                                            {{ selectedUser.is_setup_expired ? 'Verifikasi Kedaluwarsa' : 'Menunggu Buat Sandi' }}
+                                        </p>
+                                        <p class="text-[11px] text-slate-500">
+                                            {{
+                                                selectedUser.is_setup_expired
+                                                    ? `Tautan kedaluwarsa pada: ${selectedUser.password_setup_expires_at || '-'}`
+                                                    : `Batas waktu verifikasi: ${selectedUser.password_setup_expires_at || '-'}`
+                                            }}
+                                        </p>
+                                        <button
+                                            type="button"
+                                            @click="resendUserAccountSetup(selectedUser)"
+                                            :disabled="resendingSetupUserId === selectedUser.id"
+                                            :class="[
+                                                'mt-1 inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-semibold transition-colors disabled:opacity-60 cursor-pointer',
+                                                selectedUser.is_setup_expired
+                                                    ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                                    : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                                            ]"
+                                        >
+                                            <Send class="w-3 h-3" />
+                                            {{ resendingSetupUserId === selectedUser.id ? 'Mengirim...' : (selectedUser.is_setup_expired ? 'Buat Ulang Tautan' : 'Kirim Ulang Tautan') }}
+                                        </button>
+                                    </template>
+                                    <template v-else>
+                                        <p class="font-bold text-slate-900 text-sm">
+                                            {{ selectedUser.is_email_verified ? 'Terverifikasi' : 'Belum Terverifikasi' }}
+                                        </p>
+                                        <p class="text-[11px] text-slate-500">
+                                            {{ selectedUser.email_verified_at || 'Pengguna belum mengklik tautan verifikasi' }}
+                                        </p>
+                                    </template>
                                 </div>
 
                                 <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
@@ -2070,12 +2675,23 @@ function formatRp(val) {
                                     </div>
                                 </div>
 
-                                <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1 md:col-span-2">
-                                    <span class="text-[10px] font-bold uppercase text-slate-600">Status Alur Onboarding</span>
+                                <div class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1.5 md:col-span-2">
+                                    <span class="text-[10px] font-bold uppercase text-slate-600">Status Alur Onboarding &amp; Aktivitas Terkini</span>
                                     <p class="font-bold text-slate-900">
-                                        {{ formatStatusOnboarding(selectedUser.status_onboarding) }}
+                                        {{ selectedUser.onboarding_activity_label || formatStatusOnboarding(selectedUser.status_onboarding) }}
                                     </p>
-                                    <p class="text-[11px] text-slate-600">
+                                    <div v-if="!selectedUser.is_onboarding_completed && (selectedUser.status_onboarding === 'sedang_mengisi' || selectedUser.onboarding_step)" class="space-y-1 pt-0.5">
+                                        <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                            <div
+                                                class="h-full bg-blue-600 rounded-full"
+                                                :style="{ width: `${selectedUser.onboarding_progress || 0}%` }"
+                                            ></div>
+                                        </div>
+                                        <p v-if="selectedUser.onboarding_draft_saved_at" class="text-[11px] text-slate-500">
+                                            Draft terakhir disimpan: {{ selectedUser.onboarding_draft_saved_at }}
+                                        </p>
+                                    </div>
+                                    <p v-else class="text-[11px] text-slate-600">
                                         Kelengkapan Profil &amp; Unit: {{ selectedUser.is_onboarding_completed ? 'Lengkap & Siap Operasional' : 'Masih dalam proses' }}
                                     </p>
                                 </div>
@@ -2089,11 +2705,10 @@ function formatRp(val) {
                                         {{ selectedUser.catatan_pembayaran }}
                                     </p>
                                     <div v-if="selectedUser.bukti_pembayaran_url" class="flex items-center gap-3 pt-1">
-                                        <a
-                                            :href="selectedUser.bukti_pembayaran_url"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            class="inline-flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 transition-colors"
+                                        <button
+                                            type="button"
+                                            @click="openProofPreview(selectedUser.bukti_pembayaran_url, selectedUser)"
+                                            class="inline-flex items-center gap-2 p-1.5 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 transition-colors cursor-pointer"
                                         >
                                             <img
                                                 :src="selectedUser.bukti_pembayaran_url"
@@ -2101,7 +2716,7 @@ function formatRp(val) {
                                                 class="h-14 w-14 object-cover rounded-md"
                                             />
                                             <span class="text-xs font-bold text-indigo-700 pr-2">Lihat Bukti Transfer</span>
-                                        </a>
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -2109,27 +2724,24 @@ function formatRp(val) {
                     </div>
 
                     <!-- Modal Footer -->
-                    <div class="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                        <span class="text-[11px] text-slate-400 font-mono">ID Pengguna: #{{ selectedUser.id }}</span>
-                        <div class="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-                            <button
-                                v-if="canImpersonateUser(selectedUser)"
-                                type="button"
-                                @click="impersonateUser(selectedUser)"
-                                :disabled="impersonatingUserId === selectedUser.id"
-                                class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-60"
-                            >
-                                <LogIn class="w-3.5 h-3.5 shrink-0" />
-                                <span>{{ impersonatingUserId === selectedUser.id ? 'Membuka...' : 'Masuk ke Tampilan Akun' }}</span>
-                            </button>
-                            <button
-                                type="button"
-                                @click="closeDetail"
-                                class="w-full sm:w-auto px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-xs transition-colors cursor-pointer"
-                            >
-                                Tutup
-                            </button>
-                        </div>
+                    <div class="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0">
+                        <button
+                            type="button"
+                            @click="closeDetail"
+                            class="w-full sm:w-auto px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-xs transition-colors cursor-pointer"
+                        >
+                            Tutup
+                        </button>
+                        <button
+                            v-if="canImpersonateUser(selectedUser)"
+                            type="button"
+                            @click="impersonateUser(selectedUser)"
+                            :disabled="impersonatingUserId === selectedUser.id"
+                            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                            <LogIn class="w-3.5 h-3.5 shrink-0" />
+                            <span>{{ impersonatingUserId === selectedUser.id ? 'Membuka...' : 'Masuk ke Tampilan Akun' }}</span>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -2192,16 +2804,15 @@ function formatRp(val) {
                                             <Building2 class="w-3 h-3 text-slate-500 shrink-0" />
                                             <span class="truncate max-w-[200px]">{{ selectedUser.unit_sppg.nama }}</span>
                                         </span>
-                                        <a
+                                        <button
                                             v-if="selectedUser.bukti_pembayaran_url"
-                                            :href="selectedUser.bukti_pembayaran_url"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            class="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline focus-visible:outline-2 focus-visible:outline-blue-600 rounded"
+                                            type="button"
+                                            @click="openProofPreview(selectedUser.bukti_pembayaran_url, selectedUser)"
+                                            class="inline-flex items-center gap-1 font-bold text-blue-600 hover:underline focus-visible:outline-2 focus-visible:outline-blue-600 rounded cursor-pointer"
                                         >
-                                            <ExternalLink class="w-3 h-3 shrink-0" />
+                                            <Eye class="w-3 h-3 shrink-0" />
                                             <span>Lihat Bukti Transfer</span>
-                                        </a>
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -2995,11 +3606,10 @@ function formatRp(val) {
 
                         <div v-if="userToApproveSub.bukti_pembayaran_url" class="space-y-1.5">
                             <span class="block text-xs font-bold text-slate-800">Foto Bukti Transfer:</span>
-                            <a
-                                :href="userToApproveSub.bukti_pembayaran_url"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="block rounded-xl overflow-hidden border border-slate-200 hover:border-blue-400 transition-colors bg-slate-50"
+                            <button
+                                type="button"
+                                @click="openProofPreview(userToApproveSub.bukti_pembayaran_url, userToApproveSub)"
+                                class="block w-full rounded-xl overflow-hidden border border-slate-200 hover:border-blue-400 transition-colors bg-slate-50 cursor-pointer"
                             >
                                 <img
                                     :src="userToApproveSub.bukti_pembayaran_url"
@@ -3008,7 +3618,7 @@ function formatRp(val) {
                                     height="224"
                                     class="w-full max-h-56 object-contain mx-auto"
                                 />
-                            </a>
+                            </button>
                         </div>
 
                         <div
@@ -3160,6 +3770,51 @@ function formatRp(val) {
                                 <span>{{ isApprovingSub ? 'Menyetujui...' : 'Setujui & Aktifkan' }}</span>
                             </button>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+        <!-- ─── MODAL PREVIEW BUKTI TRANSFER ───────────────────────────── -->
+        <Teleport to="body">
+            <div
+                v-if="proofPreview.open"
+                class="fixed inset-0 z-[999999] bg-slate-950/75 flex items-center justify-center p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Preview Bukti Transfer"
+                @click.self="closeProofPreview"
+            >
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+                    <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50 shrink-0">
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-bold text-slate-900 truncate">
+                                Bukti Transfer — {{ proofPreview.title }}
+                            </h3>
+                        </div>
+                        <button
+                            type="button"
+                            @click="closeProofPreview"
+                            aria-label="Tutup preview bukti transfer"
+                            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors cursor-pointer shrink-0"
+                        >
+                            <X class="w-4 h-4" />
+                        </button>
+                    </div>
+                    <div class="p-4 bg-slate-100/70 overflow-auto flex items-center justify-center flex-1 min-h-0">
+                        <img
+                            :src="proofPreview.url"
+                            alt="Bukti Transfer"
+                            class="max-w-full max-h-[70dvh] object-contain rounded-lg shadow-xs bg-white"
+                        />
+                    </div>
+                    <div class="px-4 py-3 border-t border-slate-100 bg-white flex justify-end shrink-0">
+                        <button
+                            type="button"
+                            @click="closeProofPreview"
+                            class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                            Tutup
+                        </button>
                     </div>
                 </div>
             </div>

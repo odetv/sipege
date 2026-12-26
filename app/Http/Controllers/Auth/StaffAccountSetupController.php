@@ -31,7 +31,11 @@ class StaffAccountSetupController extends Controller
 
         $invalidMessage = null;
         if (! $isValid) {
-            $invalidMessage = 'Tautan pembuatan kata sandi tidak valid, sudah kedaluwarsa, atau sudah digunakan.';
+            if ($hasValidSignature && $isValidToken && (bool) $user->pending_password_setup && ! $isNotExpired) {
+                $invalidMessage = 'Tautan pembuatan kata sandi sudah kedaluwarsa. Silakan minta Admin SPPG atau Superadmin untuk membuat ulang tautan verifikasi.';
+            } else {
+                $invalidMessage = 'Tautan pembuatan kata sandi tidak valid, sudah kedaluwarsa, atau sudah digunakan.';
+            }
         }
 
         $unitNama = $isValid ? ($user->unitSppg?->nama ?? 'Unit SPPG') : null;

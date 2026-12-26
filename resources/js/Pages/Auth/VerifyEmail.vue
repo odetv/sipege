@@ -1,7 +1,7 @@
 <script setup>
 import { computed, watch } from "vue";
 import { Head, Link, useForm, usePage } from "@inertiajs/vue3";
-import { MailCheck, Send, LogOut, ShieldCheck } from "lucide-vue-next";
+import { Send, LogOut, ShieldCheck } from "lucide-vue-next";
 import { useToast } from "@/Services/toast";
 
 const props = defineProps({
@@ -45,7 +45,7 @@ watch(
             <div
                 class="relative z-10 w-full bg-white rounded-2xl shadow-xs border border-slate-200 px-7 py-8 sm:px-9 sm:py-9 text-center"
             >
-                <div class="flex justify-center mb-3.5">
+                <div class="flex justify-center mb-4">
                     <img
                         src="/images/logo/BGN_LOGO_MAIN.png"
                         alt="Logo BGN"
@@ -53,10 +53,6 @@ watch(
                         height="64"
                         class="h-16 w-16 object-contain"
                     />
-                </div>
-
-                <div class="mx-auto w-14 h-14 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center mb-4">
-                    <MailCheck class="h-7 w-7" aria-hidden="true" />
                 </div>
 
                 <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">

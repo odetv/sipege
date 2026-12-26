@@ -2168,6 +2168,11 @@ class PetugasController extends Controller
             return back()->with('error', 'Petugas belum memiliki jabatan. Lengkapi data jabatan terlebih dahulu sebelum membuat akun.');
         }
 
+        $validated = $request->validate([
+            'expiry_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
+        ]);
+        $expiryHours = (int) ($validated['expiry_hours'] ?? 72);
+
         $email = strtolower(trim((string) $petuga->email));
         if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return back()->with('error', 'Email petugas belum diisi atau formatnya tidak valid. Perbarui data email petugas terlebih dahulu.');
@@ -2238,7 +2243,7 @@ class PetugasController extends Controller
                     PaketLanggananService::syncChildrenFromParent($billingOwner, $unitSppg);
                 }
 
-                $this->issueAndSendSetupEmail($newUser, $unitSppg, $jabatanLabel);
+                $this->issueAndSendSetupEmail($newUser, $unitSppg, $jabatanLabel, $expiryHours);
 
                 return $newUser;
             });
@@ -2276,6 +2281,11 @@ class PetugasController extends Controller
             return back()->with('error', 'Pengiriman ulang email hanya berlaku untuk petugas berstatus Aktif.');
         }
 
+        $validated = $request->validate([
+            'expiry_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
+        ]);
+        $expiryHours = (int) ($validated['expiry_hours'] ?? 72);
+
         $email = strtolower(trim((string) $petuga->email));
         $linkedUser = $email !== '' ? User::whereRaw('LOWER(email) = ?', [$email])->first() : null;
 
@@ -2287,10 +2297,15 @@ class PetugasController extends Controller
             return back()->with('info', "Petugas {$petuga->nama} sudah membuat kata sandi dan akun siap digunakan untuk masuk.");
         }
 
+        $validated = $request->validate([
+            'expiry_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
+        ]);
+        $expiryHours = (int) ($validated['expiry_hours'] ?? 72);
+
         $jabatanLabel = $linkedUser->jabatan ?: self::resolvePetugasJabatanLabel($petuga);
 
         try {
-            $this->issueAndSendSetupEmail($linkedUser, $unitSppg, $jabatanLabel);
+            $this->issueAndSendSetupEmail($linkedUser, $unitSppg, $jabatanLabel, $expiryHours);
         } catch (\Throwable $e) {
             Log::warning('Gagal mengirim ulang email buat kata sandi petugas', [
                 'petugas_id' => $petuga->id,
@@ -2311,18 +2326,20 @@ class PetugasController extends Controller
     /**
      * Terbitkan token sekali pakai dan kirim email undangan Buat Kata Sandi.
      */
-    private function issueAndSendSetupEmail(User $targetUser, UnitSppg $unitSppg, string $jabatanLabel): void
+    private function issueAndSendSetupEmail(User $targetUser, UnitSppg $unitSppg, string $jabatanLabel, int $expiryHours = 72): void
     {
+        $hours = max(1, min(720, $expiryHours));
+        $expiresAt = now()->addHours($hours);
         $plainToken = Str::random(64);
         $targetUser->forceFill([
             'password_setup_token' => hash('sha256', $plainToken),
             'pending_password_setup' => true,
-            'password_setup_expires_at' => now()->addHours(72),
+            'password_setup_expires_at' => $expiresAt,
         ])->save();
 
         $setupUrl = URL::temporarySignedRoute(
             'staff.password.setup',
-            now()->addHours(72),
+            $expiresAt,
             [
                 'user' => $targetUser->id,
                 'token' => $plainToken,
@@ -2330,7 +2347,7 @@ class PetugasController extends Controller
         );
 
         $unitNama = $unitSppg->nama ?: 'Unit SPPG';
-        $targetUser->notify(new StaffAccountSetupNotification($setupUrl, $unitNama, $jabatanLabel));
+        $targetUser->notify(new StaffAccountSetupNotification($setupUrl, $unitNama, $jabatanLabel, $hours));
     }
 
     /**
@@ -2353,7 +2370,7 @@ class PetugasController extends Controller
         if ($emails->isNotEmpty()) {
             $placeholders = implode(',', array_fill(0, $emails->count(), '?'));
             $matchedUsersByEmail = User::query()
-                ->select(['id', 'nama', 'email', 'email_verified_at', 'role', 'jabatan', 'unit_sppg_id', 'is_active', 'pending_password_setup'])
+                ->select(['id', 'nama', 'email', 'email_verified_at', 'role', 'jabatan', 'unit_sppg_id', 'is_active', 'pending_password_setup', 'password_setup_expires_at'])
                 ->whereRaw("LOWER(email) IN ({$placeholders})", $emails->all())
                 ->get()
                 ->keyBy(fn ($u) => strtolower(trim((string) $u->email)));
@@ -2367,14 +2384,20 @@ class PetugasController extends Controller
             $sameUnitMatch = $matchedUser && (int) $matchedUser->unit_sppg_id === (int) $unitSppg->id;
             $otherUnitConflict = $matchedUser && (int) $matchedUser->unit_sppg_id !== (int) $unitSppg->id;
 
+            $pendingSetup = $sameUnitMatch ? (bool) ($matchedUser->pending_password_setup ?? false) : false;
+            $setupExpiresAt = $sameUnitMatch ? $matchedUser->password_setup_expires_at : null;
+            $isSetupExpired = $pendingSetup && $setupExpiresAt && $setupExpiresAt->isPast();
+
             $linkedAccount = $sameUnitMatch ? [
                 'id' => $matchedUser->id,
                 'email' => $matchedUser->email,
                 'role' => $matchedUser->role,
                 'jabatan' => $matchedUser->jabatan ?: self::resolvePetugasJabatanLabel($p),
                 'is_active' => (bool) ($matchedUser->is_active ?? true),
-                'pending_password_setup' => (bool) ($matchedUser->pending_password_setup ?? false),
-                'is_email_verified' => $matchedUser->hasVerifiedEmail() && ! ((bool) ($matchedUser->pending_password_setup ?? false)),
+                'pending_password_setup' => $pendingSetup,
+                'is_setup_expired' => $isSetupExpired,
+                'password_setup_expires_at' => $setupExpiresAt ? \App\Support\WitaDateFormatter::dateTime($setupExpiresAt) : null,
+                'is_email_verified' => $matchedUser->hasVerifiedEmail() && ! $pendingSetup,
                 'email_verified_at' => \App\Support\WitaDateFormatter::dateTime($matchedUser->email_verified_at),
             ] : null;
 

@@ -4,7 +4,7 @@ import { router } from "@inertiajs/vue3";
 import axios from "axios";
 import Badge from "@/Components/ui/Badge.vue";
 import ImageCropModal4x3 from "@/Components/Common/ImageCropModal4x3.vue";
-import { Building2, Camera, Trash2, Loader2, X, ZoomIn, Download } from "lucide-vue-next";
+import { Building2, Camera, Trash2, Loader2, X, ZoomIn, Download, Utensils } from "lucide-vue-next";
 import { formatTanggalWaktuIndo } from "@/lib/utils";
 import { useMediaSkeletonTracker } from "@/Services/mediaSkeletonState";
 import { exportProfilSppgPdf } from "@/Services/exportDataMasterPdfHelper";
@@ -44,6 +44,10 @@ const props = defineProps({
     kelompokList: {
         type: Array,
         default: () => [],
+    },
+    totalPenyaluranMbg: {
+        type: Number,
+        default: 0,
     },
 });
 
@@ -197,6 +201,22 @@ async function removeUnitPhoto() {
     <div
         class="relative rounded-2xl bg-gradient-to-br from-sky-50/90 via-white to-blue-50/75 border border-sky-200/80 shadow-2xs p-5 sm:p-7 text-slate-900 flex flex-col lg:flex-row-reverse lg:items-center justify-between gap-6 mb-6"
     >
+        <div
+            v-if="unitSppg"
+            class="absolute bottom-3.5 left-3.5 sm:bottom-auto sm:left-auto sm:top-4 sm:right-5 inline-flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/95 backdrop-blur-xs border border-emerald-200/80 shadow-xs z-10"
+            title="Total Penyaluran MBG (Riwayat Sebelumnya + Distribusi Riil)"
+        >
+            <div class="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                <Utensils class="h-3.5 w-3.5" aria-hidden="true" />
+            </div>
+            <div class="flex flex-col leading-none">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Penyaluran MBG</span>
+                <span class="text-sm font-extrabold text-emerald-700 tabular-nums mt-0.5">
+                    {{ Number(totalPenyaluranMbg || 0).toLocaleString('id-ID') }}x
+                </span>
+            </div>
+        </div>
+
         <button
             v-if="unitSppg"
             type="button"

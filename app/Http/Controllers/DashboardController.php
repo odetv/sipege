@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\KelompokPenerimaManfaat;
+use App\Models\Periode;
 use App\Models\Petugas;
 use App\Models\TenantFile;
 use App\Models\UnitSppg;
@@ -149,9 +150,37 @@ class DashboardController extends Controller
             };
         }
 
+        $totalPenyaluranMbg = 0;
+        if (!$user->isSuperAdmin() && $unitSppg) {
+            $todayStr = now()->toDateString();
+            $unitPeriodes = Periode::where('unit_sppg_id', $unitSppg->id)
+                ->orderBy('nomor_periode')
+                ->get(['id', 'nomor_periode', 'is_penyesuaian', 'mulai_hari_ke', 'penyaluran_sebelumnya']);
+            $periodeAwal = $unitPeriodes->first();
+            $penyesuaianAwal = $unitPeriodes->firstWhere('is_penyesuaian', true) ?? $periodeAwal;
+            $penyaluranSebelumnya = $penyesuaianAwal
+                ? ((int) ($penyesuaianAwal->penyaluran_sebelumnya ?? 0) > 0
+                    ? (int) $penyesuaianAwal->penyaluran_sebelumnya
+                    : max(0, ((int) ($penyesuaianAwal->mulai_hari_ke ?? 1)) - 1))
+                : 0;
+            $penyaluranDiAplikasi = (int) WorkOrder::where('unit_sppg_id', $unitSppg->id)
+                ->whereDate('tanggal_distribusi', '<=', $todayStr)
+                ->where(function ($q) {
+                    $q->whereRaw('(COALESCE(total_pm, 0) > 0 OR (COALESCE(total_pk, 0) + COALESCE(total_pb, 0)) > 0)')
+                        ->orWhereHas('kelompoks', fn ($kq) => $kq->where('is_menerima', true));
+                })
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhereNotIn('status', ['Dibatalkan', 'Ditolak']);
+                })
+                ->distinct('tanggal_distribusi')
+                ->count('tanggal_distribusi');
+            $totalPenyaluranMbg = $penyaluranSebelumnya + $penyaluranDiAplikasi;
+        }
+
         return Inertia::render('Dashboard/Index', [
             'user' => $user,
             'unitSppg' => $unitSppg,
+            'totalPenyaluranMbg' => $totalPenyaluranMbg,
             'kelompokList' => Inertia::defer(fn () => $resolveDashboardPayload()['kelompokList']),
             'workOrders' => Inertia::defer(fn () => $resolveDashboardPayload()['workOrders']),
             'pengawasGizi' => Inertia::defer(fn () => $resolveDashboardPayload()['pengawasGizi']),
@@ -333,7 +362,14 @@ class DashboardController extends Controller
                 $pettyCashSaldo = ((float) ($penyesuaianAgg->petty_cash_masuk ?? 0) - (float) ($penyesuaianAgg->petty_cash_keluar ?? 0))
                     + ((float) ($trxAgg->petty_cash_masuk ?? 0) - (float) ($trxAgg->petty_cash_keluar ?? 0));
                 $kasBankSaldo = $saldoAkhir - $pettyCashSaldo;
-                $jumlahTertunda = (int) ($trxAgg->jumlah_tertunda ?? 0);
+                $pendingBase = \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitSppg->id)
+                    ->whereIn('status', ['Ditunda', 'Tertunda']);
+                $jumlahTertunda = \App\Support\SchemaCache::hasColumn('transaksi_keuangans', 'batch_uuid')
+                    ? (int) ((clone $pendingBase)->where(function ($q) {
+                            $q->whereNull('batch_uuid')->orWhere('batch_uuid', '');
+                        })->count()
+                        + (clone $pendingBase)->whereNotNull('batch_uuid')->where('batch_uuid', '!=', '')->distinct()->count('batch_uuid'))
+                    : (int) ($trxAgg->jumlah_tertunda ?? 0);
                 $nominalTertunda = (float) ($trxAgg->nominal_tertunda ?? 0);
 
                 $keuanganSummary = [

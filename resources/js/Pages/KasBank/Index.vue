@@ -336,6 +336,10 @@ function onSaldoAwalNominalInput(e) {
 }
 
 function openSaldoAwalConfirm() {
+    if (isRekeningMissing.value) {
+        saldoAwalError.value = "Rekening Bank (VA) wajib diisi terlebih dahulu sebelum menetapkan Saldo Awal.";
+        return;
+    }
     if (saldoAwalForm.value.nominal === "" || Number(saldoAwalForm.value.nominal) < 0) {
         saldoAwalError.value = "Silakan masukkan nominal saldo awal yang valid.";
         return;
@@ -902,6 +906,29 @@ async function handleExportKasBankPdf() {
                             </div>
                         </div>
 
+                        <!-- Peringatan Rekening Bank Wajib Diisi -->
+                        <div
+                            v-if="isRekeningMissing"
+                            class="mb-5 p-4 rounded-xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                            <div class="flex items-start gap-2.5">
+                                <AlertTriangle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                                <div class="text-xs text-rose-900">
+                                    <p class="font-bold">Rekening Bank (VA) Belum Diisi</p>
+                                    <p class="text-[11px] text-rose-800 mt-0.5">
+                                        Saldo Awal hanya dapat diisi setelah data Rekening Bank (Virtual Account) SPPG dilengkapi.
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="currentTab = 'rekening'; openAddModal();"
+                                class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
+                            >
+                                Isi Rekening Bank
+                            </button>
+                        </div>
+
                         <form @submit.prevent="openSaldoAwalConfirm" class="space-y-4">
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
@@ -912,7 +939,8 @@ async function handleExportKasBankPdf() {
                                         v-model="saldoAwalForm.tanggal"
                                         type="date"
                                         required
-                                        class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                                        :disabled="isRekeningMissing"
+                                        class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                                     />
                                 </div>
 
@@ -926,8 +954,9 @@ async function handleExportKasBankPdf() {
                                         type="text"
                                         inputmode="numeric"
                                         required
+                                        :disabled="isRekeningMissing"
                                         placeholder="Rp 0"
-                                        class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-black text-slate-900 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                                        class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-black text-slate-900 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                                     />
                                     <p v-if="saldoAwalError" class="text-[11px] font-medium text-rose-600 mt-1">
                                         {{ saldoAwalError }}
@@ -942,15 +971,17 @@ async function handleExportKasBankPdf() {
                                 <input
                                     v-model="saldoAwalForm.keterangan"
                                     type="text"
+                                    :disabled="isRekeningMissing"
                                     placeholder="Contoh: Saldo Awal Modal Kas / Bank Operasional SPPG BGN"
-                                    class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                                    class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                                 />
                             </div>
 
                             <div class="flex items-center justify-end pt-2">
                                 <button
                                     type="submit"
-                                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                                    :disabled="isRekeningMissing"
+                                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
                                 >
                                     <Save class="h-4 w-4" />
                                     <span>Tetapkan Saldo Awal</span>

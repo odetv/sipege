@@ -73,10 +73,10 @@ const netToday = computed(() => {
                 </p>
             </div>
 
-            <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <Link
                     :href="route('keuangan.penyesuaian-kas')"
-                    class="min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                    class="min-h-[38px] px-3 sm:px-3.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                     title="Buka menu Penyesuaian Kas & Saldo Awal"
                 >
                     <SlidersHorizontal class="h-3.5 w-3.5 text-slate-600 shrink-0" aria-hidden="true" />
@@ -85,7 +85,7 @@ const netToday = computed(() => {
 
                 <Link
                     :href="route('keuangan.pencatatan-transaksi')"
-                    class="min-h-[38px] px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                    class="min-h-[38px] px-3 sm:px-3.5 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                     title="Buka Pencatatan Transaksi"
                 >
                     <CreditCard class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -317,10 +317,10 @@ const netToday = computed(() => {
             </div>
 
             <Link
-                :href="route('keuangan.transaksi')"
+                :href="route('keuangan.buku-bantu.neraca-besar')"
                 class="text-xs font-semibold text-blue-700 hover:text-blue-800 flex items-center gap-1 transition-colors"
             >
-                <span>Lihat Buku Kas Umum &amp; Transaksi Lengkap</span>
+                <span>Lihat Neraca Besar &amp; Transaksi Lengkap</span>
                 <ChevronRight class="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
         </div>

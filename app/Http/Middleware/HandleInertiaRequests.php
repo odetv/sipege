@@ -273,6 +273,9 @@ class HandleInertiaRequests extends Middleware
             'kpmSpkWarning' => fn () => (!$skipUnitContext && $user && $unitId)
                 ? Cache::remember("inertia_v1_kpm_spk_warn_{$unitId}", 300, fn () => $this->getKpmSpkWarning($unitId))
                 : null,
+            'setupMandatoryWarning' => fn () => (!$skipUnitContext && $user && $unitId)
+                ? $this->getSetupMandatoryWarning($unitId)
+                : null,
             'yayasanMitraWarning' => fn () => (!$skipUnitContext && $user && $unitSppg)
                 ? [
                     'missing_yayasan' => $unitSppg->missingYayasanFields(),
@@ -288,9 +291,26 @@ class HandleInertiaRequests extends Middleware
                     return 0;
                 }
                 try {
-                    return (int) \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitId)
-                        ->whereIn('status', ['Tertunda', 'Ditunda'])
+                    $baseQuery = \App\Models\TransaksiKeuangan::where('unit_sppg_id', $unitId)
+                        ->whereIn('status', ['Tertunda', 'Ditunda']);
+
+                    if (!SchemaCache::hasColumn('transaksi_keuangans', 'batch_uuid')) {
+                        return (int) $baseQuery->count();
+                    }
+
+                    $singleCount = (clone $baseQuery)
+                        ->where(function ($q) {
+                            $q->whereNull('batch_uuid')->orWhere('batch_uuid', '');
+                        })
                         ->count();
+
+                    $batchCount = (clone $baseQuery)
+                        ->whereNotNull('batch_uuid')
+                        ->where('batch_uuid', '!=', '')
+                        ->distinct()
+                        ->count('batch_uuid');
+
+                    return (int) ($singleCount + $batchCount);
                 } catch (\Throwable) {
                     return 0;
                 }
@@ -430,6 +450,8 @@ class HandleInertiaRequests extends Middleware
                 return null;
             }
 
+            $totalCount = \App\Models\KelompokPenerimaManfaat::where('unit_sppg_id', $unitId)->count();
+
             $missingQuery = \App\Models\KelompokPenerimaManfaat::where('unit_sppg_id', $unitId)
                 ->where('is_aktif', true)
                 ->where(function ($q) {
@@ -442,9 +464,68 @@ class HandleInertiaRequests extends Middleware
                 : [];
 
             return [
-                'has_warning' => $missingCount > 0,
+                'is_empty' => $totalCount === 0,
+                'has_warning' => $totalCount === 0 || $missingCount > 0,
                 'missing_spk_count' => $missingCount,
                 'missing_spk_names' => $missingNames,
+            ];
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Periksa kelengkapan data wajib awal unit SPPG: Periode, Petugas (Pengawas Keuangan, Pengawas Gizi, Relawan), dan Saldo Awal.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function getSetupMandatoryWarning(?int $unitId = null): ?array
+    {
+        if (!$unitId) {
+            return null;
+        }
+
+        try {
+            $missingPeriode = SchemaCache::hasTable('periodes')
+                && !\App\Models\Periode::where('unit_sppg_id', $unitId)->exists();
+
+            $missingPetugasRoles = [];
+            if (SchemaCache::hasTable('petugas')) {
+                $jabatans = \App\Models\Petugas::where('unit_sppg_id', $unitId)
+                    ->where('status', 'Aktif')
+                    ->pluck('jabatan')
+                    ->map(fn ($j) => \App\Models\Petugas::normalizeJabatan($j))
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                if (!in_array(\App\Models\Petugas::JABATAN_PENGAWAS_KEUANGAN, $jabatans, true)) {
+                    $missingPetugasRoles[] = 'Pengawas Keuangan';
+                }
+                if (!in_array(\App\Models\Petugas::JABATAN_PENGAWAS_GIZI, $jabatans, true)) {
+                    $missingPetugasRoles[] = 'Pengawas Gizi';
+                }
+                $nonRelawan = [
+                    \App\Models\Petugas::JABATAN_KEPALA_SPPG,
+                    \App\Models\Petugas::JABATAN_PENGAWAS_KEUANGAN,
+                    \App\Models\Petugas::JABATAN_PENGAWAS_GIZI,
+                ];
+                $hasRelawan = collect($jabatans)->contains(fn ($j) => $j !== '' && !in_array($j, $nonRelawan, true));
+                if (!$hasRelawan) {
+                    $missingPetugasRoles[] = 'Relawan';
+                }
+            }
+            $missingPetugas = count($missingPetugasRoles) > 0;
+
+            $missingSaldoAwal = SchemaCache::hasTable('keuangan_saldo_awals')
+                && !\App\Models\KeuanganSaldoAwal::where('unit_sppg_id', $unitId)->exists();
+
+            return [
+                'missing_periode' => $missingPeriode,
+                'missing_petugas' => $missingPetugas,
+                'missing_petugas_roles' => $missingPetugasRoles,
+                'missing_saldo_awal' => $missingSaldoAwal,
+                'has_warning' => $missingPeriode || $missingPetugas || $missingSaldoAwal,
             ];
         } catch (\Throwable) {
             return null;

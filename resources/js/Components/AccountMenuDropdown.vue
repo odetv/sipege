@@ -90,6 +90,12 @@ const userJabatan = computed(() => {
     return currentUser.value?.jabatan || page.props.auth?.jabatan || "";
 });
 
+const showJabatanBadge = computed(() => {
+    const jab = String(userJabatan.value || "").trim().toLowerCase();
+    const roleLabel = String(formatRole(currentUser.value?.role) || "").trim().toLowerCase();
+    return Boolean(jab) && jab !== roleLabel;
+});
+
 const userPaketBadge = computed(() => {
     if (props.hidePackageBadge) return null;
     if (currentUser.value?.role === "superadmin") return null;
@@ -256,49 +262,46 @@ function logout() {
                         <p class="text-[11px] text-slate-600 leading-tight mt-0.5 truncate">
                             {{ currentUser.email }}
                         </p>
-                        <div class="mt-1.5 space-y-1.5">
-                            <div v-if="userJabatan" class="flex flex-wrap items-center gap-1.5">
-                                <span
-                                    title="Jabatan"
-                                    class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-blue-50 text-blue-800 border border-blue-200/80"
-                                >
-                                    <Briefcase class="h-2.5 w-2.5 text-blue-700 shrink-0" aria-hidden="true" />
-                                    {{ userJabatan }}
-                                </span>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span
-                                    v-if="userPaketBadge"
-                                    title="Paket Langganan Aktif"
-                                    :class="[
-                                        'inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-md border',
-                                        userPaketBadge.badgeClass,
-                                    ]"
-                                >
-                                    <component
-                                        :is="userPaketBadge.icon"
-                                        :class="['h-2.5 w-2.5 shrink-0', userPaketBadge.iconClass]"
-                                        aria-hidden="true"
-                                    />
-                                    {{ userPaketBadge.label }}
-                                </span>
-                                <span
-                                    title="Hak Akses"
-                                    class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-white text-slate-700 border border-slate-200/80 uppercase"
-                                >
-                                    <Shield class="h-2.5 w-2.5 text-slate-600 shrink-0" aria-hidden="true" />
-                                    {{ formatRole(currentUser.role) }}
-                                </span>
-                                <span
-                                    v-if="statusBadge?.label"
-                                    :class="[
-                                        'inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded-md border',
-                                        statusBadgeClasses,
-                                    ]"
-                                >
-                                    {{ statusBadge.label }}
-                                </span>
-                            </div>
+                        <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                            <span
+                                v-if="showJabatanBadge"
+                                title="Jabatan"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-blue-50 text-blue-800 border border-blue-200/80"
+                            >
+                                <Briefcase class="h-2.5 w-2.5 text-blue-700 shrink-0" aria-hidden="true" />
+                                {{ userJabatan }}
+                            </span>
+                            <span
+                                v-if="userPaketBadge"
+                                title="Paket Langganan Aktif"
+                                :class="[
+                                    'inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-md border',
+                                    userPaketBadge.badgeClass,
+                                ]"
+                            >
+                                <component
+                                    :is="userPaketBadge.icon"
+                                    :class="['h-2.5 w-2.5 shrink-0', userPaketBadge.iconClass]"
+                                    aria-hidden="true"
+                                />
+                                {{ userPaketBadge.label }}
+                            </span>
+                            <span
+                                title="Hak Akses"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-white text-slate-700 border border-slate-200/80 uppercase"
+                            >
+                                <Shield class="h-2.5 w-2.5 text-slate-600 shrink-0" aria-hidden="true" />
+                                {{ formatRole(currentUser.role) }}
+                            </span>
+                            <span
+                                v-if="statusBadge?.label"
+                                :class="[
+                                    'inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded-md border',
+                                    statusBadgeClasses,
+                                ]"
+                            >
+                                {{ statusBadge.label }}
+                            </span>
                         </div>
                     </div>
                 </div>

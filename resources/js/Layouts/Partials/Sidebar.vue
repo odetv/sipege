@@ -20,12 +20,41 @@ const missingRequiredLogoTooltip = computed(() => {
     const names = missingRequiredLogoSlots.value.map((s) => s.short_label || s.label).join(", ");
     return `${missingRequiredLogoCount.value} logo wajib belum diisi (${names})`;
 });
+const setupMandatoryWarning = computed(() => sidebarPage.props?.setupMandatoryWarning || null);
+const isPetugasIncomplete = computed(() => Boolean(setupMandatoryWarning.value?.missing_petugas));
+const petugasWarningTooltip = computed(() => {
+    if (!isPetugasIncomplete.value) return "";
+    const roles = Array.isArray(setupMandatoryWarning.value?.missing_petugas_roles)
+        ? setupMandatoryWarning.value.missing_petugas_roles.filter(Boolean)
+        : [];
+    return roles.length > 0
+        ? `Petugas wajib belum lengkap: ${roles.join(", ")}`
+        : "Data Petugas wajib diisi";
+});
+const kpmSpkWarning = computed(() => sidebarPage.props?.kpmSpkWarning || null);
+const isKpmEmpty = computed(() => Boolean(kpmSpkWarning.value?.is_empty));
+const kpmMissingSpkCount = computed(() => Number(kpmSpkWarning.value?.missing_spk_count || 0));
+const hasKpmWarning = computed(() => isKpmEmpty.value || kpmMissingSpkCount.value > 0);
+const kpmWarningTooltip = computed(() => {
+    if (!hasKpmWarning.value) return "";
+    if (isKpmEmpty.value) return "Daftar KPM masih kosong, tambahkan minimal 1 KPM";
+    return `${kpmMissingSpkCount.value} KPM belum mengunggah file PDF SPK`;
+});
+const isPeriodeEmpty = computed(() => Boolean(setupMandatoryWarning.value?.missing_periode));
+const periodeWarningTooltip = computed(() =>
+    isPeriodeEmpty.value ? "Data Periode masih kosong, tambahkan minimal 1 periode" : "",
+);
 const isRekeningBankMissing = computed(() =>
     Boolean(sidebarPage.props?.kasBankStatus?.missing_rekening),
 );
-const rekeningBankWarningTooltip = computed(() =>
-    isRekeningBankMissing.value ? "Rekening Bank SPPG wajib diisi" : "",
-);
+const isSaldoAwalMissing = computed(() => Boolean(setupMandatoryWarning.value?.missing_saldo_awal));
+const hasKasBankWarning = computed(() => isRekeningBankMissing.value || isSaldoAwalMissing.value);
+const rekeningBankWarningTooltip = computed(() => {
+    const parts = [];
+    if (isRekeningBankMissing.value) parts.push("Rekening Bank (VA) wajib diisi");
+    if (isSaldoAwalMissing.value) parts.push("Saldo Awal wajib diisi");
+    return parts.join(" • ");
+});
 const supplierWarning = computed(() => sidebarPage.props?.supplierWarning || null);
 const hasSupplierWarning = computed(() => Boolean(supplierWarning.value?.has_warning));
 const isSupplierEmpty = computed(() => Boolean(supplierWarning.value?.is_empty));
@@ -40,10 +69,23 @@ const supplierWarningTooltip = computed(() => {
     return `${supplierIncompleteCount.value} data supplier belum melengkapi kolom wajib (NIB, NPWP, atau rekening)`;
 });
 const dataMasterWarningCount = computed(
-    () => (isRekeningBankMissing.value ? 1 : 0) + (hasSupplierWarning.value ? 1 : 0),
+    () =>
+        (isPetugasIncomplete.value ? 1 : 0) +
+        (hasKpmWarning.value ? 1 : 0) +
+        (hasSupplierWarning.value ? 1 : 0) +
+        (isPeriodeEmpty.value ? 1 : 0) +
+        (hasKasBankWarning.value ? 1 : 0),
 );
 const dataMasterWarningTooltip = computed(() =>
-    [rekeningBankWarningTooltip.value, supplierWarningTooltip.value].filter(Boolean).join(" • "),
+    [
+        petugasWarningTooltip.value,
+        kpmWarningTooltip.value,
+        supplierWarningTooltip.value,
+        periodeWarningTooltip.value,
+        rekeningBankWarningTooltip.value,
+    ]
+        .filter(Boolean)
+        .join(" • "),
 );
 const laporanHarianIncompleteCount = computed(() =>
     Number(sidebarPage.props?.laporanHarianWarning?.incomplete_count || 0),
@@ -914,15 +956,26 @@ function closeMobile() {
                         <Link
                             v-if="canModule('data_master', 'menu_petugas')"
                             :href="route('petugas.index')"
+                            :title="petugasWarningTooltip || 'Petugas'"
                             :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
                                 isPetugasActive
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
-                            <UserCheck class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Petugas</span>
+                            <div class="flex items-center gap-2 min-w-0">
+                                <UserCheck class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">Petugas</span>
+                            </div>
+                            <span
+                                v-if="isPetugasIncomplete"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                :title="petugasWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                <span>Wajib</span>
+                            </span>
                         </Link>
 
                         <!-- 2. Kategori KPM -->
@@ -944,15 +997,34 @@ function closeMobile() {
                         <Link
                             v-if="canModule('data_master', 'menu_daftar_kpm')"
                             :href="route('penerima-manfaat.daftar-kpm')"
+                            :title="kpmWarningTooltip || 'Daftar KPM'"
                             :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
                                 isDaftarKpmActive
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
-                            <Users class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Daftar KPM</span>
+                            <div class="flex items-center gap-2 min-w-0">
+                                <Users class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">Daftar KPM</span>
+                            </div>
+                            <span
+                                v-if="isKpmEmpty"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                :title="kpmWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                <span>Kosong</span>
+                            </span>
+                            <span
+                                v-else-if="kpmMissingSpkCount > 0"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                :title="kpmWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                <span>SPK</span>
+                            </span>
                         </Link>
 
                         <!-- 4. Supplier -->
@@ -993,15 +1065,26 @@ function closeMobile() {
                         <Link
                             v-if="canModule('data_master', 'menu_periode')"
                             :href="route('periode.index')"
+                            :title="periodeWarningTooltip || 'Periode'"
                             :class="[
-                                'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                                'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
                                 isPeriodeActive
                                     ? 'bg-primary/10 text-primary font-bold shadow-2xs'
                                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                             ]"
                         >
-                            <CalendarRange class="h-3.5 w-3.5 shrink-0" />
-                            <span class="truncate">Periode</span>
+                            <div class="flex items-center gap-2 min-w-0">
+                                <CalendarRange class="h-3.5 w-3.5 shrink-0" />
+                                <span class="truncate">Periode</span>
+                            </div>
+                            <span
+                                v-if="isPeriodeEmpty"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
+                                :title="periodeWarningTooltip"
+                            >
+                                <AlertTriangle class="w-2.5 h-2.5 text-rose-600 shrink-0" />
+                                <span>Kosong</span>
+                            </span>
                         </Link>
 
                         <!-- 6. Kas & Bank -->
@@ -1021,7 +1104,7 @@ function closeMobile() {
                                 <span class="truncate">Kas &amp; Bank</span>
                             </div>
                             <span
-                                v-if="isRekeningBankMissing"
+                                v-if="hasKasBankWarning"
                                 class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0"
                                 :title="rekeningBankWarningTooltip"
                             >

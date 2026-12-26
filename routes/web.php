@@ -108,6 +108,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // 2. Onboarding Lengkapi Data Profil Kepala SPPG & Data Unit SPPG (setelah paket langganan aktif)
     Route::get('/onboarding', [OnboardingController::class, 'index'])->name('onboarding.index');
+    Route::post('/onboarding/cek-id-sppg', [OnboardingController::class, 'checkIdSppgAvailability'])
+        ->middleware('throttle:30,1')
+        ->name('onboarding.cek-id-sppg');
+    Route::post('/onboarding/draft', [OnboardingController::class, 'saveDraft'])->name('onboarding.draft');
     Route::post('/onboarding', [OnboardingController::class, 'store'])->name('onboarding.store');
 });
 
@@ -691,6 +695,8 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->prefix('admin')-
         Route::get('/', [\App\Http\Controllers\Admin\SppgController::class, 'index'])->name('index');
         Route::get('/{unitSppg}', [\App\Http\Controllers\Admin\SppgController::class, 'show'])->name('show');
         Route::put('/{unitSppg}', [\App\Http\Controllers\Admin\SppgController::class, 'update'])->name('update');
+        Route::put('/{unitSppg}/yayasan', [\App\Http\Controllers\Admin\SppgController::class, 'updateYayasan'])->name('yayasan.update');
+        Route::put('/{unitSppg}/mitra', [\App\Http\Controllers\Admin\SppgController::class, 'updateMitra'])->name('mitra.update');
         Route::put('/{unitSppg}/kepala-sppg', [\App\Http\Controllers\Admin\SppgController::class, 'updateKepalaSppg'])->name('kepala.update');
         Route::put('/{unitSppg}/pengawas/{type}', [\App\Http\Controllers\Admin\SppgController::class, 'updatePengawas'])
             ->whereIn('type', ['gizi', 'keuangan'])
@@ -710,6 +716,7 @@ Route::middleware(['auth', 'verified', 'subscription.active'])->prefix('admin')-
         Route::post('/pengguna/{user}/reject-subscription', [PenggunaController::class, 'rejectSubscription'])->name('pengguna.reject-subscription');
         Route::patch('/pengguna/{user}/toggle-status', [PenggunaController::class, 'toggleStatus'])->name('pengguna.toggle-status');
         Route::post('/pengguna/{user}/verify-email', [PenggunaController::class, 'verifyEmailManual'])->name('pengguna.verify-email');
+        Route::post('/pengguna/{user}/resend-setup', [PenggunaController::class, 'resendAccountSetup'])->name('pengguna.resend-setup');
         Route::delete('/pengguna/{user}', [PenggunaController::class, 'destroy'])->name('pengguna.destroy');
     });
 

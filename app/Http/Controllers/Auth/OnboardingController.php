@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureModuleAccess;
 use App\Models\User;
 use App\Models\UnitSppg;
+use App\Support\WitaDateFormatter;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +51,172 @@ class OnboardingController extends Controller
                 'role' => $user->role,
                 'status_pembayaran' => $user->status_pembayaran,
                 'status_onboarding' => $user->status_onboarding,
+                'onboarding_draft' => $user->onboarding_draft,
+                'onboarding_step' => $user->onboarding_step,
+                'onboarding_progress' => (int) ($user->onboarding_progress ?? 0),
+                'onboarding_draft_saved_at' => $user->onboarding_draft_saved_at
+                    ? WitaDateFormatter::dateTime($user->onboarding_draft_saved_at)
+                    : null,
             ],
+        ]);
+    }
+
+    /**
+     * Simpan sementara (draft) isian onboarding pengguna sebelum dikirim permanen.
+     */
+    public function saveDraft(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        if ($user->isSuperAdmin()) {
+            return redirect()->route('dashboard')
+                ->with('error', 'Akun Superadmin Platform tidak dapat memiliki Unit SPPG.');
+        }
+
+        if (!$user->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice')
+                ->with('warning', 'Silakan verifikasi alamat email Anda terlebih dahulu.');
+        }
+
+        if ($user->isGuest() || !$user->isPaymentVerified()) {
+            return redirect()->route('paket-langganan.index')
+                ->with('warning', 'Silakan selesaikan pemilihan paket langganan terlebih dahulu.');
+        }
+
+        if (!$user->isSubscriptionActive()) {
+            return redirect()->route('subscription.expired')
+                ->with('warning', 'Masa aktif langganan Anda telah berakhir.');
+        }
+
+        if ($user->isProfileCompleted() || !empty($user->unit_sppg_id) || $user->ownedUnitSppg()->exists()) {
+            return redirect()->route('dashboard')
+                ->with('info', 'Onboarding unit SPPG sudah diselesaikan sebelumnya.');
+        }
+
+        if ($request->filled('id_sppg')) {
+            $request->merge([
+                'id_sppg' => strtoupper(trim((string) $request->input('id_sppg'))),
+            ]);
+        }
+
+        $validated = $request->validate([
+            'current_step' => ['nullable', 'integer', 'min:1', 'max:3'],
+            'nik' => ['nullable', 'numeric', 'digits:16', 'unique:users,nik,' . $user->id],
+            'nip' => ['nullable', 'regex:/^[0-9]+$/', 'max:30'],
+            'nama' => ['nullable', 'string', 'max:255'],
+            'gelar_depan' => ['nullable', 'string', 'max:50'],
+            'gelar_belakang' => ['nullable', 'string', 'max:50'],
+            'agama' => ['nullable', 'string', 'max:50'],
+            'jenis_kelamin' => ['nullable', 'in:L,P'],
+            'tempat_lahir' => ['nullable', 'regex:/^[a-zA-Z\s\.\,\-]+$/u', 'max:100'],
+            'tanggal_lahir' => ['nullable', 'date'],
+            'jenjang_pendidikan' => ['nullable', 'string', 'max:50'],
+            'bidang_pendidikan' => ['nullable', 'string', 'max:100'],
+            'status_kawin' => ['nullable', 'in:Belum Menikah,Menikah,Janda,Duda'],
+            'provinsi_ktp' => ['nullable', 'string', 'max:100'],
+            'kabupaten_ktp' => ['nullable', 'string', 'max:100'],
+            'kecamatan_ktp' => ['nullable', 'string', 'max:100'],
+            'desa_kelurahan_ktp' => ['nullable', 'string', 'max:100'],
+            'kode_pos_ktp' => ['nullable', 'numeric', 'digits:5'],
+            'alamat_lengkap_ktp' => ['nullable', 'string'],
+            'provinsi_domisili' => ['nullable', 'string', 'max:100'],
+            'kabupaten_domisili' => ['nullable', 'string', 'max:100'],
+            'kecamatan_domisili' => ['nullable', 'string', 'max:100'],
+            'desa_kelurahan_domisili' => ['nullable', 'string', 'max:100'],
+            'kode_pos_domisili' => ['nullable', 'numeric', 'digits:5'],
+            'alamat_lengkap_domisili' => ['nullable', 'string'],
+            'latitude_domisili' => ['nullable', 'numeric'],
+            'longitude_domisili' => ['nullable', 'numeric'],
+            'telepon' => ['nullable', 'string', 'regex:/^62[0-9]{8,15}$/'],
+            'id_sppg' => ['nullable', 'string', 'size:8', 'alpha_num', 'unique:unit_sppg,id_sppg'],
+            'kode_sppg' => ['nullable', 'string', 'max:100'],
+            'unit_nama' => ['nullable', 'string', 'max:255'],
+            'unit_email' => ['nullable', 'email', 'max:255'],
+            'jenis_legalitas' => ['nullable', 'in:Yayasan,Perseorangan'],
+            'status' => ['nullable', 'in:Belum Operasional,Operasional,Suspend Ringan,Suspend Sedang,Suspend Berat,Suspend Permanen'],
+            'tanggal_operasional' => ['nullable', 'date'],
+            'unit_provinsi' => ['nullable', 'string', 'max:100'],
+            'unit_kabupaten' => ['nullable', 'string', 'max:100'],
+            'unit_kecamatan' => ['nullable', 'string', 'max:100'],
+            'unit_desa_kelurahan' => ['nullable', 'string', 'max:100'],
+            'unit_latitude' => ['nullable', 'numeric'],
+            'unit_longitude' => ['nullable', 'numeric'],
+            'kode_pos' => ['nullable', 'numeric'],
+            'alamat_lengkap' => ['nullable', 'string'],
+        ], [
+            'nik.digits' => 'NIK harus berjumlah tepat 16 digit angka.',
+            'nik.unique' => 'NIK ini sudah terdaftar di sistem.',
+            'telepon.regex' => 'Format nomor telepon tidak valid. Pastikan diawali dengan format Indonesia (62...).',
+            'id_sppg.size' => 'ID SPPG harus tepat 8 digit karakter alfanumerik.',
+            'id_sppg.unique' => 'ID SPPG ini sudah digunakan.',
+            'unit_email.email' => 'Format email resmi unit SPPG tidak valid.',
+            'tempat_lahir.regex' => 'Tempat lahir hanya boleh berupa huruf.',
+        ]);
+
+        $step = (int) ($validated['current_step'] ?? 1);
+        unset($validated['current_step']);
+
+        $requiredKeys = [
+            'nik', 'nama', 'agama', 'jenis_kelamin', 'tempat_lahir', 'tanggal_lahir',
+            'jenjang_pendidikan', 'bidang_pendidikan', 'status_kawin',
+            'provinsi_ktp', 'kabupaten_ktp', 'kecamatan_ktp', 'desa_kelurahan_ktp', 'kode_pos_ktp', 'alamat_lengkap_ktp',
+            'provinsi_domisili', 'kabupaten_domisili', 'kecamatan_domisili', 'desa_kelurahan_domisili', 'kode_pos_domisili', 'alamat_lengkap_domisili',
+            'latitude_domisili', 'longitude_domisili', 'telepon',
+            'id_sppg', 'kode_sppg', 'unit_nama', 'unit_email', 'jenis_legalitas', 'status',
+            'unit_provinsi', 'unit_kabupaten', 'unit_kecamatan', 'unit_desa_kelurahan',
+            'unit_latitude', 'unit_longitude', 'kode_pos', 'alamat_lengkap',
+        ];
+
+        $filledCount = 0;
+        foreach ($requiredKeys as $key) {
+            $val = $validated[$key] ?? null;
+            if ($val !== null && trim((string) $val) !== '') {
+                $filledCount++;
+            }
+        }
+        $progress = (int) min(99, max(0, round(($filledCount / count($requiredKeys)) * 100)));
+
+        $user->forceFill([
+            'onboarding_draft' => $validated,
+            'onboarding_step' => $step,
+            'onboarding_progress' => $progress,
+            'onboarding_draft_saved_at' => now(),
+            'status_onboarding' => 'sedang_mengisi',
+        ])->save();
+
+        return back()->with('success', 'Draft data onboarding berhasil disimpan sementara.');
+    }
+
+    /**
+     * Periksa ketersediaan ID SPPG (8 karakter alfanumerik) secara realtime.
+     */
+    public function checkIdSppgAvailability(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $idSppg = strtoupper(trim((string) $request->input('id_sppg', '')));
+
+        if (!preg_match('/^[A-Z0-9]{8}$/', $idSppg)) {
+            return response()->json([
+                'available' => false,
+                'message' => 'ID SPPG harus tepat 8 karakter huruf dan angka.',
+            ], 422);
+        }
+
+        $exists = UnitSppg::query()
+            ->whereRaw('UPPER(id_sppg) = ?', [$idSppg])
+            ->when($user?->unit_sppg_id, fn ($q) => $q->where('id', '!=', $user->unit_sppg_id))
+            ->exists();
+
+        if ($exists) {
+            return response()->json([
+                'available' => false,
+                'message' => 'ID SPPG ini sudah terdaftar pada unit lain. Gunakan ID SPPG yang berbeda.',
+            ]);
+        }
+
+        return response()->json([
+            'available' => true,
+            'message' => 'ID SPPG tersedia dan dapat digunakan.',
         ]);
     }
 
@@ -89,10 +256,16 @@ class OnboardingController extends Controller
                 ->with('info', 'Onboarding unit SPPG sudah diselesaikan sebelumnya.');
         }
 
+        if ($request->filled('id_sppg')) {
+            $request->merge([
+                'id_sppg' => strtoupper(trim((string) $request->input('id_sppg'))),
+            ]);
+        }
+
         $request->validate([
             // Data Profil Pengguna (Kepala SPPG)
             'nik' => ['required', 'numeric', 'digits:16', 'unique:users,nik,' . $user->id],
-            'nip' => ['nullable', 'numeric'],
+            'nip' => ['nullable', 'regex:/^[0-9]+$/', 'max:30'],
             'nama' => ['required', 'string', 'max:255'],
             'gelar_depan' => ['nullable', 'string', 'max:50'],
             'gelar_belakang' => ['nullable', 'string', 'max:50'],
@@ -124,7 +297,7 @@ class OnboardingController extends Controller
             'kode_sppg' => ['required', 'string', 'max:100'],
             'unit_nama' => ['required', 'string', 'max:255'],
             'unit_email' => ['required', 'email', 'max:255'],
-            'nama_yayasan' => ['required', 'string', 'max:255'],
+            'jenis_legalitas' => ['required', 'in:Yayasan,Perseorangan'],
             'status' => ['required', 'in:Belum Operasional,Operasional,Suspend Ringan,Suspend Sedang,Suspend Berat,Suspend Permanen'],
             'tanggal_operasional' => ['nullable', 'date'],
             'unit_provinsi' => ['required', 'string', 'max:100'],
@@ -143,7 +316,8 @@ class OnboardingController extends Controller
             'id_sppg.unique' => 'ID SPPG ini sudah digunakan.',
             'unit_email.required' => 'Email resmi unit SPPG wajib diisi.',
             'unit_email.email' => 'Format email resmi unit SPPG tidak valid.',
-            'nama_yayasan.required' => 'Nama yayasan / mitra pengelola wajib diisi.',
+            'jenis_legalitas.required' => 'Kerjasama legalitas wajib dipilih.',
+            'jenis_legalitas.in' => 'Kerjasama legalitas harus Yayasan atau Perseorangan.',
             'tempat_lahir.regex' => 'Tempat lahir hanya boleh berupa huruf.',
         ]);
 
@@ -177,6 +351,10 @@ class OnboardingController extends Controller
                 'longitude_domisili' => $request->longitude_domisili,
                 'telepon' => $request->telepon,
                 'status_onboarding' => 'selesai',
+                'onboarding_draft' => null,
+                'onboarding_step' => 3,
+                'onboarding_progress' => 100,
+                'onboarding_draft_saved_at' => null,
             ]);
 
             $unit = UnitSppg::updateOrCreate(
@@ -186,7 +364,8 @@ class OnboardingController extends Controller
                     'kode_sppg' => $request->kode_sppg,
                     'nama' => $request->unit_nama,
                     'email' => trim((string) $request->unit_email),
-                    'nama_yayasan' => trim((string) $request->nama_yayasan),
+                    'jenis_legalitas' => $request->jenis_legalitas,
+                    'mitra_jenis_instansi' => $request->jenis_legalitas,
                     'status' => $request->status,
                     'tanggal_operasional' => $request->tanggal_operasional,
                     'provinsi' => $request->unit_provinsi,

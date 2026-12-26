@@ -136,7 +136,7 @@ const warningItems = computed(() => {
                 title: "Data Mitra SPPG Belum Lengkap",
                 statusLabel: `${missMitra.length} Kolom Wajib`,
                 tone: "rose",
-                description: `Kolom Data Mitra belum diisi: ${missMitra.join(", ")}. Data ini wajib untuk Pihak Kesatu PKS Supplier.`,
+                description: `Kolom Data Mitra belum diisi: ${missMitra.join(", ")}.`,
                 actionLabel: "Isi Data Mitra",
                 href: can("dashboard", "tab_mitra")
                     ? resolveRouteHref("dashboard", { tab: "mitra" })
@@ -202,8 +202,76 @@ const warningItems = computed(() => {
         }
     }
 
+    const setupWarn = page.props?.setupMandatoryWarning;
+    if (setupWarn?.missing_periode) {
+        items.push({
+            id: "periode_empty",
+            priorityRank: 0,
+            title: "Data Periode Masih Kosong",
+            statusLabel: "Wajib",
+            tone: "rose",
+            description:
+                "Belum ada periode operasional pada unit SPPG ini. Tambahkan minimal satu periode terlebih dahulu.",
+            actionLabel: "Tambah Periode",
+            href: can("data_master", "menu_periode")
+                ? resolveRouteHref("periode.index", { action: "tambah" })
+                : null,
+        });
+    }
+
+    if (setupWarn?.missing_petugas) {
+        const missingRoles = Array.isArray(setupWarn.missing_petugas_roles)
+            ? setupWarn.missing_petugas_roles.filter(Boolean)
+            : [];
+        items.push({
+            id: "petugas_empty",
+            priorityRank: 0,
+            title: "Data Petugas Wajib Belum Lengkap",
+            statusLabel: "Wajib",
+            tone: "rose",
+            description:
+                missingRoles.length > 0
+                    ? `Petugas aktif untuk jabatan wajib berikut belum diisi: ${missingRoles.join(", ")}. Tambahkan pada menu Data Petugas terlebih dahulu.`
+                    : "Belum ada petugas aktif yang terdaftar pada unit SPPG ini. Tambahkan data petugas terlebih dahulu.",
+            actionLabel: "Tambah Petugas",
+            href: can("data_master", "menu_petugas")
+                ? resolveRouteHref("petugas.index")
+                : null,
+        });
+    }
+
+    if (setupWarn?.missing_saldo_awal) {
+        items.push({
+            id: "saldo_awal_empty",
+            priorityRank: 0,
+            title: "Saldo Awal Keuangan Belum Diisi",
+            statusLabel: "Wajib",
+            tone: "rose",
+            description:
+                "Saldo awal kas unit SPPG belum diatur. Isi saldo awal pada menu Data Master > Kas & Bank terlebih dahulu.",
+            actionLabel: "Isi Saldo Awal",
+            href: can("data_master", "menu_kas_bank")
+                ? resolveRouteHref("kas-bank.index")
+                : null,
+        });
+    }
+
     const kpmSpkWarn = page.props?.kpmSpkWarning;
-    if (kpmSpkWarn && Number(kpmSpkWarn.missing_spk_count || 0) > 0) {
+    if (kpmSpkWarn?.is_empty) {
+        items.push({
+            id: "kpm_empty",
+            priorityRank: 0,
+            title: "Daftar KPM Masih Kosong",
+            statusLabel: "Wajib",
+            tone: "rose",
+            description:
+                "Belum ada Kelompok Penerima Manfaat (KPM) yang terdaftar pada unit SPPG ini. Tambahkan data KPM terlebih dahulu.",
+            actionLabel: "Tambah Daftar KPM",
+            href: can("data_master", "menu_daftar_kpm")
+                ? resolveRouteHref("penerima-manfaat.daftar-kpm")
+                : null,
+        });
+    } else if (kpmSpkWarn && Number(kpmSpkWarn.missing_spk_count || 0) > 0) {
         const spkNames = Array.isArray(kpmSpkWarn.missing_spk_names)
             ? kpmSpkWarn.missing_spk_names.filter(Boolean)
             : [];

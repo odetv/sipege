@@ -488,26 +488,6 @@ function pembayaranBadgeClass(status) {
                                         </Link>
                                         <button
                                             type="button"
-                                            @click="syncKepalaSppg(u)"
-                                            :disabled="actionLoadingId === `sync-${u.id}`"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                                            title="Sinkronkan baris Petugas Kepala SPPG dari pemilik"
-                                        >
-                                            <UserCheck class="w-3.5 h-3.5" />
-                                            <span>Sync KSPPG</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            @click="regenerateTokens(u)"
-                                            :disabled="actionLoadingId === `token-${u.id}`"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                                            title="Rotasi token link publik unit"
-                                        >
-                                            <KeyRound class="w-3.5 h-3.5" />
-                                            <span>Token</span>
-                                        </button>
-                                        <button
-                                            type="button"
                                             @click="openDeleteModal(u)"
                                             class="inline-flex items-center justify-center p-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors cursor-pointer"
                                             title="Hapus Unit SPPG"

@@ -249,6 +249,18 @@ const showExportDropdown = ref(false);
 const isExporting = ref(false);
 const showDetailModal = ref(false);
 const selectedTrx = ref(null);
+const selectedTrxBatchItems = computed(() => {
+    const trx = selectedTrx.value;
+    if (!trx) return [];
+    const bId = trx.batch_uuid ? String(trx.batch_uuid) : "";
+    if (!bId) return [trx];
+    const items = (filteredTransactions.value || []).filter((r) => String(r.batch_uuid || "") === bId);
+    return items.length > 0 ? items : [trx];
+});
+const selectedTrxTotalNominal = computed(() => {
+    if (selectedTrxBatchItems.value.length <= 1) return Number(selectedTrx.value?.nominal || 0);
+    return selectedTrxBatchItems.value.reduce((sum, it) => sum + (Number(it.nominal) || 0), 0);
+});
 const showViewBuktiModal = ref(false);
 const viewBuktiTargetTrx = ref(null);
 
@@ -444,6 +456,40 @@ const neracaKasBankSaldo = computed(() => {
     return saldoAkhir.value - neracaPettyCashSaldo.value;
 });
 
+function annotateBookBatchRows(rows) {
+    const counts = new Map();
+    rows.forEach((item) => {
+        const bId = item.batch_uuid ? String(item.batch_uuid) : "";
+        if (!bId) return;
+        counts.set(bId, (counts.get(bId) || 0) + 1);
+    });
+
+    let displayNo = 0;
+    const result = [];
+    for (let i = 0; i < rows.length; i++) {
+        const item = rows[i];
+        const bId = item.batch_uuid ? String(item.batch_uuid) : "";
+        const isMulti = item.jenis_input === "multi" || (Boolean(bId) && (counts.get(bId) || 0) > 1);
+        if (!bId) {
+            displayNo += 1;
+            result.push({ ...item, _jenisLabel: isMulti ? "Multi" : "Tunggal", _batchSpan: 1, _isBatchFirst: true, _displayNo: displayNo });
+            continue;
+        }
+        const prevSame = i > 0 && String(rows[i - 1].batch_uuid || "") === bId;
+        if (prevSame) {
+            result.push({ ...item, _jenisLabel: isMulti ? "Multi" : "Tunggal", _batchSpan: 1, _isBatchFirst: false, _displayNo: displayNo });
+        } else {
+            let span = 1;
+            while (i + span < rows.length && String(rows[i + span].batch_uuid || "") === bId) {
+                span++;
+            }
+            displayNo += 1;
+            result.push({ ...item, _jenisLabel: isMulti ? "Multi" : "Tunggal", _batchSpan: span, _isBatchFirst: true, _displayNo: displayNo });
+        }
+    }
+    return result;
+}
+
 const filteredTransactions = computed(() => {
     const q = searchQuery.value.trim().toLowerCase();
     const list = (props.transaksiList || [])
@@ -503,12 +549,12 @@ const filteredTransactions = computed(() => {
             return Number(b.id || 0) - Number(a.id || 0);
         });
 
-    if (!isLedgerBook.value) return list;
+    if (!isLedgerBook.value) return annotateBookBatchRows(list);
 
     let runningSaldo = openingBalance.value;
     let runningPettyCash = openingPettyCashBalance.value;
     let runningKasBank = runningSaldo - runningPettyCash;
-    return list.map((trx) => {
+    const ledgerRows = list.map((trx) => {
         const nominal = Number(trx.nominal) || 0;
         const internalTransfer = isInternalPettyTransfer(trx, false);
         let masuk = 0;
@@ -553,6 +599,7 @@ const filteredTransactions = computed(() => {
             _saldoPettyCash: runningPettyCash,
         };
     });
+    return annotateBookBatchRows(ledgerRows);
 });
 
 const saldoAkhir = computed(() => openingBalance.value + totalMasuk.value - totalKeluar.value);
@@ -717,8 +764,9 @@ async function handleExportExcel() {
         const colWidths = [];
         colWidths.push(
             { width: 6 },   // No
-            { width: 15 },  // Tgl Pesanan
-            { width: 15 },  // Tgl Pembayaran
+            { width: 15 },  // Tanggal Pesan
+            { width: 16 },  // Tanggal Kedatangan
+            { width: 15 },  // Tanggal Bayar
             { width: 22 },  // No. Transaksi
             { width: 38 },  // Nama Barang/Bahan & Keterangan
             { width: 12 },  // Volume
@@ -726,6 +774,7 @@ async function handleExportExcel() {
             { width: 10 },  // Arus
         );
         if (showMetode) colWidths.push({ width: 13 }); // Metode
+        colWidths.push({ width: 11 }); // Jenis (Tunggal / Multi)
         colWidths.push(
             { width: 20 },  // Supplier / Penerima
             { width: 11 },  // Sumber
@@ -844,8 +893,9 @@ async function handleExportExcel() {
 
         const headers = [
             "No",
-            "Tgl Pesanan",
-            "Tgl Pembayaran",
+            "Tanggal Pesan",
+            "Tanggal Kedatangan",
+            "Tanggal Bayar",
             "No. Transaksi",
             "Nama Barang/Bahan & Keterangan",
             "Volume",
@@ -853,7 +903,7 @@ async function handleExportExcel() {
             "Arus",
         ];
         if (showMetode) headers.push("Metode");
-        headers.push("Supplier / Penerima", "Sumber");
+        headers.push("Jenis", "Supplier / Penerima", "Sumber");
         if (ledger) {
             headers.push("Masuk (Rp)", "Keluar (Rp)", "Saldo (Rp)");
             if (isNeraca) headers.push("Saldo Kas Bank (Rp)", "Saldo Petty Cash (Rp)");
@@ -861,14 +911,15 @@ async function handleExportExcel() {
             headers.push("Nominal (Rp)");
         }
 
-        const numericStartIdx = showMetode ? 11 : 10;
+        const jenisColIdx = showMetode ? 10 : 9;
+        const numericStartIdx = showMetode ? 13 : 12;
         const headerRow = sheet.getRow(headerRowIdx);
         headers.forEach((h, i) => {
             const cell = headerRow.getCell(i + 1);
             cell.value = h;
             cell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
             cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } };
-            const isCenter = i === 0 || i === 5 || i === 7 || (showMetode && i === 8) || i === numericStartIdx - 1;
+            const isCenter = i === 0 || i === 6 || i === 8 || (showMetode && i === 9) || i === jenisColIdx || i === numericStartIdx - 1;
             cell.alignment = { horizontal: i >= numericStartIdx ? "right" : (isCenter ? "center" : "left"), vertical: "middle", wrapText: true };
             cell.border = {
                 top: { style: "thin" },
@@ -895,8 +946,9 @@ async function handleExportExcel() {
             const vendorText = !isSimp ? (trx.vendor || "-") : (trx.vendor && trx.vendor !== "-" ? trx.vendor : "-");
 
             const baseVals = [
-                idx + 1,
+                trx._displayNo || (idx + 1),
                 trx.tanggal_pesanan ? formatTanggalIndo(trx.tanggal_pesanan) : (trx.tanggal ? formatTanggalIndo(trx.tanggal) : "-"),
+                !isSimp && trx.tanggal_kedatangan ? formatTanggalIndo(trx.tanggal_kedatangan) : "-",
                 trx.tanggal ? formatTanggalIndo(trx.tanggal) : "-",
                 trx.nomor_transaksi || "-",
                 namaFull,
@@ -905,7 +957,7 @@ async function handleExportExcel() {
                 trx.arus === "Masuk" ? "Masuk" : "Keluar",
             ];
             if (showMetode) baseVals.push(formatMetodeBayar(trx));
-            baseVals.push(vendorText, trx.source_type === "manual" ? "Manual" : "PO Menu");
+            baseVals.push(trx._jenisLabel || "Tunggal", vendorText, trx.source_type === "manual" ? "Manual" : "PO Menu");
 
             const vals = ledger
                 ? [
@@ -921,10 +973,10 @@ async function handleExportExcel() {
                 const c = r.getCell(colIdx + 1);
                 c.value = v;
                 c.font = { name: "Arial", size: 9 };
-                const isCenter = colIdx === 0 || colIdx === 5 || colIdx === 7 || (showMetode && colIdx === 8) || colIdx === numericStartIdx - 1;
+                const isCenter = colIdx === 0 || colIdx === 6 || colIdx === 8 || (showMetode && colIdx === 9) || colIdx === jenisColIdx || colIdx === numericStartIdx - 1;
                 c.alignment = {
                     horizontal: colIdx >= numericStartIdx ? "right" : (isCenter ? "center" : "left"),
-                    vertical: "top",
+                    vertical: colIdx === jenisColIdx ? "middle" : "top",
                     wrapText: true,
                 };
                 if (colIdx >= numericStartIdx) {
@@ -938,6 +990,21 @@ async function handleExportExcel() {
                     right: { style: "thin", color: { argb: "FFE2E8F0" } },
                 };
             });
+        });
+
+        // Merge seluruh kolom sesi (No, Tanggal, No. Transaksi, Kategori, Arus, Metode, Jenis, Supplier, Sumber) untuk transaksi Multi
+        const mergeColIndices = [0, 1, 2, 3, 4, 7, 8];
+        if (showMetode) mergeColIndices.push(9);
+        mergeColIndices.push(jenisColIdx, numericStartIdx - 2, numericStartIdx - 1);
+        filteredTransactions.value.forEach((trx, idx) => {
+            if (trx._isBatchFirst && trx._batchSpan > 1) {
+                const startRow = headerRowIdx + 1 + idx;
+                const endRow = startRow + trx._batchSpan - 1;
+                mergeColIndices.forEach((colIdx0) => {
+                    const colL = colLetter(colIdx0 + 1);
+                    sheet.mergeCells(`${colL}${startRow}:${colL}${endRow}`);
+                });
+            }
         });
 
         const summaryStart = headerRowIdx + 1 + filteredTransactions.value.length;
@@ -1177,18 +1244,33 @@ async function handleExportPdf(includeBukti = false) {
                 : "-";
             const vendorText = trx.vendor && trx.vendor !== "-" ? trx.vendor : "-";
 
-            const baseRow = [
-                idx + 1,
-                trx.tanggal_pesanan ? formatTanggalIndo(trx.tanggal_pesanan) : (trx.tanggal ? formatTanggalIndo(trx.tanggal) : "-"),
-                trx.tanggal ? formatTanggalIndo(trx.tanggal) : "-",
-                trx.nomor_transaksi || "-",
-                namaFull,
-                volText,
-                getCategoryTextForExport(trx),
-                trx.arus === "Masuk" ? "Masuk" : "Keluar",
-            ];
-            if (showMetode) baseRow.push(formatMetodeBayar(trx));
-            baseRow.push(vendorText);
+            const spanCell = (content, extraStyles = {}) =>
+                trx._batchSpan > 1
+                    ? { content, rowSpan: trx._batchSpan, styles: { valign: "middle", ...extraStyles } }
+                    : content;
+
+            const baseRow = [];
+            if (trx._isBatchFirst) {
+                baseRow.push(
+                    spanCell(trx._displayNo || (idx + 1), { halign: "center" }),
+                    spanCell(trx.tanggal_pesanan ? formatTanggalIndo(trx.tanggal_pesanan) : (trx.tanggal ? formatTanggalIndo(trx.tanggal) : "-")),
+                    spanCell(!isSimp && trx.tanggal_kedatangan ? formatTanggalIndo(trx.tanggal_kedatangan) : "-"),
+                    spanCell(trx.tanggal ? formatTanggalIndo(trx.tanggal) : "-"),
+                    spanCell(trx.nomor_transaksi || "-"),
+                );
+            }
+            baseRow.push(namaFull, volText);
+            if (trx._isBatchFirst) {
+                baseRow.push(
+                    spanCell(getCategoryTextForExport(trx)),
+                    spanCell(trx.arus === "Masuk" ? "Masuk" : "Keluar", { halign: "center" }),
+                );
+                if (showMetode) baseRow.push(spanCell(formatMetodeBayar(trx), { halign: "center" }));
+                baseRow.push(
+                    spanCell(trx._jenisLabel || (trx._batchSpan > 1 ? "Multi" : "Tunggal"), { halign: "center", fontStyle: "bold" }),
+                    spanCell(vendorText),
+                );
+            }
 
             if (ledger) {
                 const dm = trx._displayMasuk ?? trx._masuk ?? 0;
@@ -1208,8 +1290,9 @@ async function handleExportPdf(includeBukti = false) {
 
         const pdfHead = [
             "No",
-            "Tgl Pesanan",
-            "Tgl Bayar",
+            "Tanggal Pesan",
+            "Tanggal Kedatangan",
+            "Tanggal Bayar",
             "No. Transaksi",
             "Nama Barang/Bahan & Keterangan",
             "Volume",
@@ -1217,42 +1300,45 @@ async function handleExportPdf(includeBukti = false) {
             "Arus",
         ];
         if (showMetode) pdfHead.push("Metode");
-        pdfHead.push("Supplier / Penerima");
+        pdfHead.push("Jenis", "Supplier / Penerima");
         if (ledger) {
             pdfHead.push("Masuk (Rp)", "Keluar (Rp)", "Saldo (Rp)");
         } else {
             pdfHead.push("Nominal (Rp)");
         }
 
-        const pdfFootSpan = showMetode ? 10 : 9;
+        const pdfFootSpan = showMetode ? 12 : 11;
         const pdfColStyles = {
             0: { halign: "center", cellWidth: 7 },
-            1: { cellWidth: 18 },
-            2: { cellWidth: 18 },
-            3: { cellWidth: 23 },
-            4: { cellWidth: "auto" },
-            5: { halign: "center", cellWidth: 12 },
-            6: { cellWidth: 24 },
-            7: { halign: "center", cellWidth: 11 },
+            1: { cellWidth: 16 },
+            2: { cellWidth: 16 },
+            3: { cellWidth: 16 },
+            4: { cellWidth: 21 },
+            5: { cellWidth: "auto" },
+            6: { halign: "center", cellWidth: 12 },
+            7: { cellWidth: 20 },
+            8: { halign: "center", cellWidth: 11 },
         };
         if (showMetode) {
-            pdfColStyles[8] = { halign: "center", cellWidth: 15 };
-            pdfColStyles[9] = { cellWidth: 22 };
+            pdfColStyles[9] = { halign: "center", cellWidth: 13 };
+            pdfColStyles[10] = { halign: "center", cellWidth: 12 };
+            pdfColStyles[11] = { cellWidth: 19 };
             if (ledger) {
-                pdfColStyles[10] = { halign: "right", cellWidth: 21 };
-                pdfColStyles[11] = { halign: "right", cellWidth: 21 };
-                pdfColStyles[12] = { halign: "right", cellWidth: isNeraca ? 28 : 22 };
+                pdfColStyles[12] = { halign: "right", cellWidth: 19 };
+                pdfColStyles[13] = { halign: "right", cellWidth: 19 };
+                pdfColStyles[14] = { halign: "right", cellWidth: isNeraca ? 26 : 20 };
             } else {
-                pdfColStyles[10] = { halign: "right", cellWidth: 24 };
+                pdfColStyles[12] = { halign: "right", cellWidth: 22 };
             }
         } else {
-            pdfColStyles[8] = { cellWidth: 24 };
+            pdfColStyles[9] = { halign: "center", cellWidth: 12 };
+            pdfColStyles[10] = { cellWidth: 21 };
             if (ledger) {
-                pdfColStyles[9] = { halign: "right", cellWidth: 23 };
-                pdfColStyles[10] = { halign: "right", cellWidth: 23 };
-                pdfColStyles[11] = { halign: "right", cellWidth: 24 };
+                pdfColStyles[11] = { halign: "right", cellWidth: 21 };
+                pdfColStyles[12] = { halign: "right", cellWidth: 21 };
+                pdfColStyles[13] = { halign: "right", cellWidth: 22 };
             } else {
-                pdfColStyles[9] = { halign: "right", cellWidth: 26 };
+                pdfColStyles[11] = { halign: "right", cellWidth: 24 };
             }
         }
 
@@ -1351,7 +1437,7 @@ async function handleExportPdf(includeBukti = false) {
             doc.text(`Halaman ${p} dari ${totalPages}`, pw - marginX, ph - 8, { align: "right" });
         }
 
-        const prefixLabel = includeBukti ? `${activeBook.value.filePrefix} + Bukti` : activeBook.value.filePrefix;
+        const prefixLabel = includeBukti ? `${activeBook.value.filePrefix} & Bukti` : activeBook.value.filePrefix;
         const filename = formatKeuanganExportFilename(
             prefixLabel,
             props.unitSppg,
@@ -1362,11 +1448,20 @@ async function handleExportPdf(includeBukti = false) {
 
         if (includeBukti) {
             const buktiUrls = [];
+            const seenBatchKeys = new Set();
+            const seenUrls = new Set();
             for (const trx of filteredTransactions.value) {
+                if (trx?._jenisLabel === "Multi" && trx?.batch_uuid) {
+                    if (seenBatchKeys.has(trx.batch_uuid)) continue;
+                    seenBatchKeys.add(trx.batch_uuid);
+                }
                 const docs = Object.entries(trx?.bukti_dokumen || {}).filter(([, d]) => d && (d.url || d.download_url || d.path));
                 for (const [, docObj] of docs) {
                     const url = docObj.url || docObj.download_url || docObj.path;
-                    if (url) buktiUrls.push(url);
+                    if (url && !seenUrls.has(url)) {
+                        seenUrls.add(url);
+                        buktiUrls.push(url);
+                    }
                 }
             }
             if (buktiUrls.length > 0) {
@@ -1488,7 +1583,7 @@ async function handleExportPdf(includeBukti = false) {
                         <div class="p-1.5 rounded-lg bg-sky-100 text-sky-700">
                             <Download class="h-4 w-4" />
                         </div>
-                        <span>Export PDF + Bukti</span>
+                        <span>Export PDF &amp; Bukti</span>
                     </button>
                 </div>
             </div>
@@ -1547,6 +1642,7 @@ async function handleExportPdf(includeBukti = false) {
                             <th class="p-3.5 text-center">Arus</th>
                             <th class="p-3.5 text-center">PO</th>
                             <th v-if="props.bookKey !== 'petty-cash'" class="p-3.5 text-center whitespace-nowrap">Metode</th>
+                            <th class="p-3.5 text-center whitespace-nowrap">Jenis</th>
                             <th v-if="isLedgerBook" class="p-3.5 text-right whitespace-nowrap text-emerald-700">Masuk (Rp)</th>
                             <th v-if="isLedgerBook" class="p-3.5 text-right whitespace-nowrap text-rose-700">Keluar (Rp)</th>
                             <th v-if="isLedgerBook" class="p-3.5 text-right whitespace-nowrap">Saldo (Rp)</th>
@@ -1564,16 +1660,16 @@ async function handleExportPdf(includeBukti = false) {
                             :key="trx.id || idx"
                             class="hover:bg-slate-50/70 transition-colors"
                         >
-                            <!-- 1. No -->
-                            <td class="p-3.5 text-center font-bold text-slate-400">
-                                {{ idx + 1 }}
+                            <!-- 1. No (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center font-bold text-slate-400 align-middle">
+                                {{ trx._displayNo || (idx + 1) }}
                             </td>
 
-                            <!-- 2. Tanggal -->
-                            <td class="p-3.5 whitespace-nowrap text-xs">
+                            <!-- 2. Tanggal (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 whitespace-nowrap text-xs align-middle">
                                 <div class="space-y-1">
                                     <div>
-                                        <span class="text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider block leading-tight">Tanggal Pesanan</span>
+                                        <span class="text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider block leading-tight">Tanggal Pesan</span>
                                         <span class="font-semibold text-slate-700 text-xs block">
                                             {{ trx.tanggal_pesanan ? formatTanggalIndo(trx.tanggal_pesanan) : (trx.tanggal ? formatTanggalIndo(trx.tanggal) : '-') }}
                                         </span>
@@ -1581,8 +1677,14 @@ async function handleExportPdf(includeBukti = false) {
                                             {{ formatJamWita(trx.created_at) }}
                                         </span>
                                     </div>
+                                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(trx.kategori) && trx.tanggal_kedatangan" class="pt-0.5 border-t border-slate-100">
+                                        <span class="text-[9.5px] font-extrabold text-blue-600 uppercase tracking-wider block leading-tight">Tanggal Kedatangan</span>
+                                        <span class="font-semibold text-slate-800 text-xs">
+                                            {{ formatTanggalIndo(trx.tanggal_kedatangan) }}
+                                        </span>
+                                    </div>
                                     <div class="pt-0.5 border-t border-slate-100">
-                                        <span class="text-[9.5px] font-extrabold text-emerald-600 uppercase tracking-wider block leading-tight">Tanggal Pembayaran</span>
+                                        <span class="text-[9.5px] font-extrabold text-emerald-600 uppercase tracking-wider block leading-tight">Tanggal Bayar</span>
                                         <span class="font-bold text-slate-900 text-xs">
                                             {{ trx.tanggal ? formatTanggalIndo(trx.tanggal) : '-' }}
                                         </span>
@@ -1590,8 +1692,8 @@ async function handleExportPdf(includeBukti = false) {
                                 </div>
                             </td>
 
-                            <!-- 3. No. Transaksi -->
-                            <td class="p-3.5 font-mono font-bold whitespace-nowrap">
+                            <!-- 3. No. Transaksi (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 font-mono font-bold whitespace-nowrap align-middle">
                                 <button
                                     type="button"
                                     @click="openDetail(trx)"
@@ -1621,8 +1723,8 @@ async function handleExportPdf(includeBukti = false) {
                                 <span v-else class="text-slate-300">-</span>
                             </td>
 
-                            <!-- 6. Kategori -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 6. Kategori (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <div class="flex flex-col items-center gap-1">
                                     <span
                                         v-for="(b, bIdx) in getCategoryBadgesForTrx(trx)"
@@ -1634,8 +1736,8 @@ async function handleExportPdf(includeBukti = false) {
                                 </div>
                             </td>
 
-                            <!-- 7. Arus -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 7. Arus (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span
                                     v-if="trx.arus === 'Masuk'"
                                     class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800"
@@ -1652,8 +1754,8 @@ async function handleExportPdf(includeBukti = false) {
                                 </span>
                             </td>
 
-                            <!-- 8. PO -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 8. PO (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span
                                     :class="[
                                         'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
@@ -1664,8 +1766,8 @@ async function handleExportPdf(includeBukti = false) {
                                 </span>
                             </td>
 
-                            <!-- 8b. Metode Pembayaran (kecuali Buku Bantu Petty Cash) -->
-                            <td v-if="props.bookKey !== 'petty-cash'" class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 8b. Metode Pembayaran (kecuali Buku Bantu Petty Cash, merge per sesi Multi) -->
+                            <td v-if="props.bookKey !== 'petty-cash' && trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span
                                     :class="[
                                         'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
@@ -1675,6 +1777,24 @@ async function handleExportPdf(includeBukti = false) {
                                     ]"
                                 >
                                     {{ formatMetodeBayar(trx) }}
+                                </span>
+                            </td>
+
+                            <!-- 8c. Jenis Input (Tunggal / Multi, merge per sesi batch_uuid) -->
+                            <td
+                                v-if="trx._isBatchFirst"
+                                :rowspan="trx._batchSpan"
+                                class="p-3.5 text-center whitespace-nowrap align-middle border-x border-slate-100/80"
+                            >
+                                <span
+                                    :class="[
+                                        'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
+                                        trx._jenisLabel === 'Multi'
+                                            ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/80'
+                                            : 'bg-slate-100 text-slate-700'
+                                    ]"
+                                >
+                                    {{ trx._jenisLabel }}
                                 </span>
                             </td>
 
@@ -1706,16 +1826,16 @@ async function handleExportPdf(includeBukti = false) {
                                 {{ formatRupiah(trx.nominal) }}
                             </td>
 
-                            <!-- 10. Supplier -->
-                            <td class="p-3.5 text-slate-600 max-w-[140px] truncate" :title="trx.vendor">
+                            <!-- 10. Supplier (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-slate-600 max-w-[140px] truncate align-middle" :title="trx.vendor">
                                 <span v-if="!SIMPLIFIED_CATEGORIES.includes(trx.kategori)">
                                     {{ trx.vendor || '-' }}
                                 </span>
                                 <span v-else class="text-slate-300">-</span>
                             </td>
 
-                            <!-- 11. Sumber -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 11. Sumber (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span
                                     :class="[
                                         'px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block',
@@ -1726,15 +1846,19 @@ async function handleExportPdf(includeBukti = false) {
                                 </span>
                             </td>
 
-                            <!-- 12. Status -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 12. Status (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <span class="px-2.5 py-0.5 text-[11px] font-bold rounded-full inline-block bg-emerald-50 text-emerald-800">
                                     Berhasil
                                 </span>
                             </td>
 
-                            <!-- 13. Bukti -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 13. Bukti (merge per sesi batch_uuid untuk Multi) -->
+                            <td
+                                v-if="trx._isBatchFirst"
+                                :rowspan="trx._batchSpan"
+                                class="p-3.5 text-center whitespace-nowrap align-middle border-l border-slate-100/80"
+                            >
                                 <button
                                     v-if="trx.bukti_dokumen && Object.keys(trx.bukti_dokumen).length > 0"
                                     type="button"
@@ -1748,8 +1872,8 @@ async function handleExportPdf(includeBukti = false) {
                                 <span v-else class="text-slate-300 text-xs">-</span>
                             </td>
 
-                            <!-- 14. Aksi -->
-                            <td class="p-3.5 text-center whitespace-nowrap">
+                            <!-- 14. Aksi (merge per sesi Multi) -->
+                            <td v-if="trx._isBatchFirst" :rowspan="trx._batchSpan" class="p-3.5 text-center whitespace-nowrap align-middle">
                                 <div class="flex flex-col items-stretch gap-1.5 w-[96px] mx-auto">
                                     <button
                                         v-if="trx.bukti_dokumen && Object.keys(trx.bukti_dokumen).length > 0"
@@ -1776,7 +1900,7 @@ async function handleExportPdf(includeBukti = false) {
                         </tr>
 
                         <tr v-if="filteredTransactions.length === 0">
-                            <td :colspan="isLedgerBook ? (props.bookKey !== 'petty-cash' ? 17 : 16) : 15" class="py-12 text-center text-slate-400">
+                            <td :colspan="isLedgerBook ? (props.bookKey !== 'petty-cash' ? 18 : 17) : 16" class="py-12 text-center text-slate-400">
                                 <Receipt class="h-9 w-9 mx-auto text-slate-300 mb-2" />
                                 <p class="text-sm font-bold text-slate-600">Belum ada transaksi berhasil pada {{ activeBook.title }}</p>
                                 <p class="text-xs text-slate-400 mt-0.5">
@@ -1787,7 +1911,7 @@ async function handleExportPdf(includeBukti = false) {
                     </tbody>
                     <tfoot v-if="isLedgerBook && filteredTransactions.length > 0" class="bg-slate-100/90 border-t-2 border-slate-200 font-extrabold text-xs">
                         <tr>
-                            <td :colspan="props.bookKey !== 'petty-cash' ? 9 : 8" class="p-3.5 text-right text-slate-700 uppercase">
+                            <td :colspan="props.bookKey !== 'petty-cash' ? 10 : 9" class="p-3.5 text-right text-slate-700 uppercase">
                                 Total ({{ filteredTransactions.length }} Transaksi)
                             </td>
                             <td class="p-3.5 text-right text-emerald-700 whitespace-nowrap">
@@ -1929,7 +2053,13 @@ async function handleExportPdf(includeBukti = false) {
                 </div>
 
                 <div class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                    <div class="flex items-center justify-between gap-4">
+                    <div v-if="selectedTrxBatchItems.length > 1" class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Jenis Transaksi:</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            Multi ({{ selectedTrxBatchItems.length }} Item)
+                        </span>
+                    </div>
+                    <div v-if="selectedTrxBatchItems.length <= 1" class="flex items-center justify-between gap-4">
                         <span class="text-slate-500 font-semibold">
                             {{ SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) ? 'Uraian Transaksi:' : 'Nama Barang/Bahan:' }}
                         </span>
@@ -1944,22 +2074,26 @@ async function handleExportPdf(includeBukti = false) {
                             Manual (Tanpa Work Order)
                         </span>
                     </div>
-                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && (selectedTrx.volume || selectedTrx.qty)" class="flex items-center justify-between">
+                    <div v-if="selectedTrxBatchItems.length <= 1 && !SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && (selectedTrx.volume || selectedTrx.qty)" class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Volume &amp; Satuan:</span>
                         <span class="font-bold text-slate-800">{{ selectedTrx.volume || selectedTrx.qty }} {{ selectedTrx.satuan && selectedTrx.satuan !== '-' ? selectedTrx.satuan : 'Kg' }}</span>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Tanggal Pembayaran:</span>
-                        <span class="font-bold text-slate-800">{{ formatTanggalIndo(selectedTrx.tanggal) }}</span>
-                    </div>
                     <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && selectedTrx.tanggal_pesanan" class="flex items-center justify-between">
-                        <span class="text-slate-500 font-semibold">Tanggal Pesanan:</span>
+                        <span class="text-slate-500 font-semibold">Tanggal Pesan:</span>
                         <span class="font-bold text-slate-800">
                             {{ formatTanggalIndo(selectedTrx.tanggal_pesanan) }}
                             <span v-if="formatJamWita(selectedTrx.created_at)" class="text-[10.5px] font-semibold text-slate-500 ml-1">
                                 ({{ formatJamWita(selectedTrx.created_at) }})
                             </span>
                         </span>
+                    </div>
+                    <div v-if="!SIMPLIFIED_CATEGORIES.includes(selectedTrx.kategori) && selectedTrx.tanggal_kedatangan" class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Tanggal Kedatangan:</span>
+                        <span class="font-bold text-slate-800">{{ formatTanggalIndo(selectedTrx.tanggal_kedatangan) }}</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500 font-semibold">Tanggal Bayar:</span>
+                        <span class="font-bold text-slate-800">{{ formatTanggalIndo(selectedTrx.tanggal) }}</span>
                     </div>
                     <div class="flex items-center justify-between">
                         <span class="text-slate-500 font-semibold">Kategori:</span>
@@ -2017,7 +2151,59 @@ async function handleExportPdf(includeBukti = false) {
                     </div>
                     <div class="flex items-baseline justify-between pt-2 border-t border-slate-200">
                         <span class="text-slate-700 font-extrabold uppercase">Total Nominal:</span>
-                        <span class="text-base font-black text-emerald-700">{{ formatRupiah(selectedTrx.nominal) }}</span>
+                        <span class="text-base font-black text-emerald-700">{{ formatRupiah(selectedTrxTotalNominal) }}</span>
+                    </div>
+                </div>
+
+                <!-- Rincian Daftar Barang / Item (Jika Multi > 1 Item) -->
+                <div
+                    v-if="selectedTrxBatchItems.length > 1"
+                    class="rounded-xl border border-slate-200 overflow-hidden bg-white"
+                >
+                    <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <span class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">
+                            Rincian Barang / Item ({{ selectedTrxBatchItems.length }} Baris)
+                        </span>
+                        <span class="text-[11px] font-extrabold text-emerald-700">
+                            Total: {{ formatRupiah(selectedTrxTotalNominal) }}
+                        </span>
+                    </div>
+                    <div class="max-h-64 overflow-y-auto overflow-x-auto">
+                        <table class="w-full text-[11px] text-left border-collapse min-w-[540px]">
+                            <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 sticky top-0 z-10">
+                                <tr>
+                                    <th class="py-2 px-3 w-10 text-center">No</th>
+                                    <th class="py-2 px-3">Nama Barang / Uraian</th>
+                                    <th class="py-2 px-3 text-center">Volume &amp; Satuan</th>
+                                    <th class="py-2 px-3 text-right">Harga Satuan</th>
+                                    <th class="py-2 px-3 text-right">Subtotal (Rp)</th>
+                                    <th class="py-2 px-3">Keterangan</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <tr v-for="(it, itIdx) in selectedTrxBatchItems" :key="it.id || itIdx" class="hover:bg-slate-50/70">
+                                    <td class="py-2 px-3 text-center font-bold text-slate-400">{{ itIdx + 1 }}</td>
+                                    <td class="py-2 px-3 font-bold text-slate-900">{{ it.nama_transaksi || '-' }}</td>
+                                    <td class="py-2 px-3 text-center whitespace-nowrap font-semibold text-slate-700">
+                                        <span v-if="!SIMPLIFIED_CATEGORIES.includes(it.kategori) && (it.volume || it.qty)">
+                                            {{ it.volume || it.qty }} {{ it.satuan && it.satuan !== '-' ? it.satuan : 'Kg' }}
+                                        </span>
+                                        <span v-else class="text-slate-400">-</span>
+                                    </td>
+                                    <td class="py-2 px-3 text-right whitespace-nowrap font-semibold text-slate-600">
+                                        {{ !SIMPLIFIED_CATEGORIES.includes(it.kategori) && Number(it.volume || it.qty) > 0
+                                            ? formatRupiah(Math.round((Number(it.nominal) || 0) / Number(it.volume || it.qty)))
+                                            : '-' }}
+                                    </td>
+                                    <td class="py-2 px-3 text-right whitespace-nowrap font-black text-slate-900">
+                                        {{ formatRupiah(it.nominal) }}
+                                    </td>
+                                    <td class="py-2 px-3 text-slate-500">
+                                        {{ it.keterangan && it.keterangan !== '-' ? String(it.keterangan).replace(/\s*\[REF:[^\]]+\]/g, '').trim() : '-' }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
 

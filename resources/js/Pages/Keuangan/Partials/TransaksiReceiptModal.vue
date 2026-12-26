@@ -121,11 +121,45 @@ function angkaKeTerbilang(nilai) {
     );
 }
 
-// List data kuitansi (ekspansi 1-per-1 jika ada daftar penerima)
+function groupMultiBatchForReceipt(rows) {
+    const grouped = [];
+    const seenBatches = new Map();
+    for (const row of rows || []) {
+        const bId = row?.batch_uuid ? String(row.batch_uuid) : "";
+        if (!bId) {
+            grouped.push(row);
+            continue;
+        }
+        if (!seenBatches.has(bId)) {
+            const entry = {
+                ...row,
+                _multiItems: [row],
+            };
+            seenBatches.set(bId, entry);
+            grouped.push(entry);
+        } else {
+            const existing = seenBatches.get(bId);
+            existing._multiItems.push(row);
+            existing.nominal = existing._multiItems.reduce((s, r) => s + (Number(r.nominal) || 0), 0);
+        }
+    }
+    return grouped;
+}
+
+// List data kuitansi (ekspansi 1-per-1 jika ada daftar penerima, dan gabung per sesi Multi)
 const receiptList = computed(() => {
-    const base = props.item
-        ? [props.item]
-        : (props.allRows && props.allRows.length > 0 ? props.allRows : []);
+    let base = [];
+    if (props.item) {
+        const bId = props.item.batch_uuid ? String(props.item.batch_uuid) : "";
+        if (bId && Array.isArray(props.allRows) && props.allRows.length > 0) {
+            const batchRows = props.allRows.filter((r) => String(r.batch_uuid || "") === bId);
+            base = groupMultiBatchForReceipt(batchRows.length > 0 ? batchRows : [props.item]);
+        } else {
+            base = [props.item];
+        }
+    } else if (props.allRows && props.allRows.length > 0) {
+        base = groupMultiBatchForReceipt(props.allRows);
+    }
     return expandKuitansiRows(base);
 });
 
@@ -223,13 +257,25 @@ function getNamaPenerima(row) {
 function getUraianPembayaran(row) {
     if (!row) return "-";
     const parts = [];
-    if (row.nama_transaksi) {
-        const nm = String(row.nama_transaksi).trim();
-        const isAlreadyPaymentTitle = /^(pembayaran|gaji|insentif|dana|honor)/i.test(nm);
-        parts.push(isAlreadyPaymentTitle ? nm : `Pembelian ${nm}`);
-    }
-    if (!row._recipient_item && (row.volume || row.qty)) {
-        parts.push(`(${row.volume || row.qty} ${row.satuan && row.satuan !== '-' ? row.satuan : 'Kg'})`);
+    if (Array.isArray(row._multiItems) && row._multiItems.length > 1) {
+        const itemDescriptions = row._multiItems.map((it) => {
+            const nm = String(it.nama_transaksi || "-").trim();
+            const volText = (it.volume || it.qty) ? `${it.volume || it.qty} ${it.satuan && it.satuan !== "-" ? it.satuan : "Kg"}` : "";
+            const nomText = formatRupiah(Number(it.nominal) || 0);
+            const ketClean = it.keterangan && it.keterangan !== "-" ? String(it.keterangan).replace(/\s*\[REF:[^\]]+\]/g, "").trim() : "";
+            const detail = [volText, nomText, ketClean].filter(Boolean).join(" - ");
+            return detail ? `${nm} (${detail})` : nm;
+        });
+        parts.push(`Pembelian ${itemDescriptions.join(", ")}`);
+    } else {
+        if (row.nama_transaksi) {
+            const nm = String(row.nama_transaksi).trim();
+            const isAlreadyPaymentTitle = /^(pembayaran|gaji|insentif|dana|honor)/i.test(nm);
+            parts.push(isAlreadyPaymentTitle ? nm : `Pembelian ${nm}`);
+        }
+        if (!row._recipient_item && (row.volume || row.qty)) {
+            parts.push(`(${row.volume || row.qty} ${row.satuan && row.satuan !== '-' ? row.satuan : 'Kg'})`);
+        }
     }
     if (row.kategori) {
         parts.push(`- Kategori ${row.kategori}`);
@@ -265,7 +311,7 @@ function getUraianPembayaran(row) {
         const label = row.supplier_id ? "Supplier" : "Penerima";
         parts.push(`${label}: ${row.vendor}`);
     }
-    if (!row._recipient_item && row.keterangan && row.keterangan !== "-") {
+    if (!row._recipient_item && !(Array.isArray(row._multiItems) && row._multiItems.length > 1) && row.keterangan && row.keterangan !== "-") {
         const cleanKet = String(row.keterangan).replace(/\s*\[REF:[^\]]+\]/g, "").trim();
         if (cleanKet) parts.push(`- ${cleanKet}`);
     }

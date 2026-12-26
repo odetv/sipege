@@ -250,6 +250,135 @@ class SppgController extends Controller
         return back()->with('success', "Unit SPPG \"{$unitSppg->nama}\" berhasil diperbarui.");
     }
 
+    private function normalizePhone62(?string $raw): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $raw);
+        if ($digits === '') {
+            return '';
+        }
+        if (str_starts_with($digits, '08')) {
+            return '62' . substr($digits, 1);
+        }
+        if (str_starts_with($digits, '8')) {
+            return '62' . $digits;
+        }
+        if (str_starts_with($digits, '62')) {
+            return $digits;
+        }
+        return '62' . ltrim($digits, '0');
+    }
+
+    public function updateYayasan(Request $request, UnitSppg $unitSppg): RedirectResponse
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403, 'Hanya Superadmin yang dapat mengubah Identitas Yayasan Unit SPPG.');
+
+        $request->merge([
+            'yayasan_no_telp' => $this->normalizePhone62($request->input('yayasan_no_telp')),
+        ]);
+
+        $validated = $request->validate([
+            'yayasan_id' => ['required', 'string', 'max:50'],
+            'yayasan_nama' => ['required', 'string', 'max:255'],
+            'yayasan_nama_ketua' => ['required', 'string', 'max:255'],
+            'yayasan_npwp' => ['required', 'string', 'max:50'],
+            'yayasan_nib' => ['required', 'string', 'max:50'],
+            'yayasan_provinsi' => ['required', 'string', 'max:100'],
+            'yayasan_kabupaten' => ['required', 'string', 'max:100'],
+            'yayasan_kecamatan' => ['required', 'string', 'max:100'],
+            'yayasan_desa_kelurahan' => ['required', 'string', 'max:100'],
+            'yayasan_alamat_lengkap' => ['required', 'string'],
+            'yayasan_kode_pos' => ['required', 'numeric', 'digits:5'],
+            'yayasan_no_telp' => ['required', 'regex:/^628[0-9]{7,13}$/'],
+            'yayasan_email' => ['required', 'email', 'max:255'],
+        ], [
+            'yayasan_id.required' => 'ID Yayasan wajib diisi.',
+            'yayasan_nama.required' => 'Nama Mitra/Yayasan wajib diisi.',
+            'yayasan_nama_ketua.required' => 'Nama Ketua Yayasan wajib diisi.',
+            'yayasan_npwp.required' => 'NPWP Yayasan wajib diisi.',
+            'yayasan_nib.required' => 'NIB Yayasan wajib diisi.',
+            'yayasan_provinsi.required' => 'Provinsi Yayasan wajib dipilih.',
+            'yayasan_kabupaten.required' => 'Kabupaten Yayasan wajib dipilih.',
+            'yayasan_kecamatan.required' => 'Kecamatan Yayasan wajib dipilih.',
+            'yayasan_desa_kelurahan.required' => 'Kelurahan/Desa Yayasan wajib dipilih.',
+            'yayasan_alamat_lengkap.required' => 'Alamat lengkap Yayasan wajib diisi.',
+            'yayasan_kode_pos.required' => 'Kode pos Yayasan wajib diisi.',
+            'yayasan_kode_pos.digits' => 'Kode pos Yayasan harus berupa 5 digit angka.',
+            'yayasan_no_telp.required' => 'No. HP/Telepon Yayasan wajib diisi.',
+            'yayasan_no_telp.regex' => 'No. HP/Telepon Yayasan harus diawali +628 / 628 (contoh: +6281234567890).',
+            'yayasan_email.required' => 'Email Yayasan wajib diisi.',
+            'yayasan_email.email' => 'Format email Yayasan tidak valid.',
+        ]);
+
+        foreach ($validated as $k => $v) {
+            $validated[$k] = trim((string) $v);
+        }
+
+        $unitSppg->fill($validated);
+        if (empty($unitSppg->nama_yayasan)) {
+            $unitSppg->nama_yayasan = $validated['yayasan_nama'];
+        }
+        $unitSppg->save();
+
+        $freshUnit = $unitSppg->fresh();
+        SettingKopDokumen::syncFromUnit($freshUnit);
+        $this->forgetUnitAndUsersCache($freshUnit);
+
+        return back()->with('success', 'Identitas Yayasan berhasil diperbarui.');
+    }
+
+    public function updateMitra(Request $request, UnitSppg $unitSppg): RedirectResponse
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403, 'Hanya Superadmin yang dapat mengubah Identitas Mitra Unit SPPG.');
+
+        if (!$unitSppg->isPerseorangan() && count($unitSppg->missingYayasanFields()) > 0) {
+            return back()->with('error', 'Silakan lengkapi Identitas Yayasan terlebih dahulu sebelum mengisi Identitas Mitra.');
+        }
+
+        $request->merge([
+            'mitra_no_telp' => $this->normalizePhone62($request->input('mitra_no_telp')),
+        ]);
+
+        $validated = $request->validate([
+            'mitra_jenis_instansi' => ['required', 'in:Yayasan,Perseorangan'],
+            'mitra_nama_instansi' => ['required', 'string', 'max:255'],
+            'mitra_nama_pimpinan' => ['required', 'string', 'max:255'],
+            'mitra_nik' => ['required', 'digits:16'],
+            'mitra_no_telp' => ['required', 'regex:/^628[0-9]{7,13}$/'],
+            'mitra_email' => ['required', 'email', 'max:255'],
+        ], [
+            'mitra_jenis_instansi.required' => 'Jenis Mitra/Instansi wajib dipilih.',
+            'mitra_jenis_instansi.in' => 'Jenis Mitra/Instansi harus Yayasan atau Perseorangan.',
+            'mitra_nama_instansi.required' => 'Nama Mitra/Instansi wajib diisi.',
+            'mitra_nama_pimpinan.required' => 'Nama Pimpinan Mitra wajib diisi.',
+            'mitra_nik.required' => 'NIK Pimpinan Mitra wajib diisi.',
+            'mitra_nik.digits' => 'NIK Pimpinan Mitra harus tepat 16 digit angka.',
+            'mitra_no_telp.required' => 'No. HP/Telepon Mitra wajib diisi.',
+            'mitra_no_telp.regex' => 'No. HP/Telepon Mitra harus diawali +628 / 628 (contoh: +6281234567890).',
+            'mitra_email.required' => 'Email Mitra wajib diisi.',
+            'mitra_email.email' => 'Format email Mitra tidak valid.',
+        ]);
+
+        if ($validated['mitra_jenis_instansi'] === 'Yayasan') {
+            if (empty(trim((string) $unitSppg->yayasan_nama))) {
+                return back()->withErrors([
+                    'mitra_nama_instansi' => 'Nama Yayasan pada tab Identitas Yayasan belum diisi.',
+                ]);
+            }
+            $validated['mitra_nama_instansi'] = trim((string) $unitSppg->yayasan_nama);
+        }
+
+        foreach ($validated as $k => $v) {
+            $validated[$k] = trim((string) $v);
+        }
+
+        $unitSppg->fill($validated);
+        $unitSppg->save();
+
+        $this->forgetUnitAndUsersCache($unitSppg->fresh());
+
+        return back()->with('success', 'Identitas Mitra SPPG berhasil diperbarui.');
+    }
+
     public function updateKepalaSppg(Request $request, UnitSppg $unitSppg): RedirectResponse
     {
         abort_unless($request->user()?->isSuperAdmin(), 403, 'Hanya Superadmin yang dapat mengubah Kepala SPPG.');

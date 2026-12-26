@@ -59,6 +59,10 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    totalPenyaluranMbg: {
+        type: Number,
+        default: 0,
+    },
 });
 
 const page = usePage();
@@ -768,6 +772,7 @@ function switchTab(tab) {
             :pengawas-gizi="pengawasGizi"
             :pengawas-keuangan="pengawasKeuangan"
             :kelompok-list="kelompokList"
+            :total-penyaluran-mbg="totalPenyaluranMbg"
         />
 
         <Deferred :data="['kelompokList', 'pengawasGizi', 'pengawasKeuangan', 'keuanganSummary']">

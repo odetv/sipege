@@ -314,6 +314,29 @@ class KeuanganController extends Controller
     /**
      * Simpan transaksi manual baru (tunggal atau delegasi ke batch jika array items dikirim).
      */
+    private function generateNextNomorTransaksi(string $tanggalBayar): string
+    {
+        $tglStr = date('Ymd', strtotime($tanggalBayar));
+        $prefix = 'TRX-' . $tglStr . '-';
+        $todayStr = now()->toDateString();
+
+        $maxSeqFromPrefix = TransaksiKeuangan::where('nomor_transaksi', 'like', $prefix . '%')
+            ->pluck('nomor_transaksi')
+            ->reduce(function (int $max, $no) use ($prefix) {
+                $tail = substr((string) $no, strlen($prefix));
+                $num = ctype_digit($tail) ? (int) $tail : 0;
+                return max($max, $num);
+            }, 0);
+
+        $distinctCreatedToday = (int) TransaksiKeuangan::whereDate('created_at', $todayStr)
+            ->distinct('nomor_transaksi')
+            ->count('nomor_transaksi');
+
+        $nextSeq = max($maxSeqFromPrefix, $distinctCreatedToday) + 1;
+
+        return $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+    }
+
     public function storeTransaksi(Request $request): RedirectResponse
     {
         if ($request->has('items') && is_array($request->items)) {
@@ -329,6 +352,7 @@ class KeuanganController extends Controller
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
             'tanggal_pesanan' => ['nullable', 'date'],
+            'tanggal_kedatangan' => ['nullable', 'date'],
             'kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah,Petty Cash'],
             'jenis_transaksi' => ['nullable', 'string', 'max:100'],
             'arus' => ['required', 'string', 'in:Masuk,Keluar'],
@@ -359,6 +383,18 @@ class KeuanganController extends Controller
         $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah', 'Petty Cash']);
 
         if (!$isSimplified) {
+            if (empty($validated['tanggal_pesanan'])) {
+                return back()->withErrors(['tanggal_pesanan' => 'Tanggal pesan wajib diisi.']);
+            }
+            if (empty($validated['tanggal_kedatangan'])) {
+                return back()->withErrors(['tanggal_kedatangan' => 'Tanggal kedatangan wajib diisi.']);
+            }
+            if ($validated['tanggal_kedatangan'] < $validated['tanggal_pesanan']) {
+                return back()->withErrors(['tanggal_kedatangan' => 'Tanggal kedatangan tidak boleh sebelum tanggal pesan.']);
+            }
+            if ($validated['tanggal'] < $validated['tanggal_pesanan']) {
+                return back()->withErrors(['tanggal' => 'Tanggal bayar tidak boleh sebelum tanggal pesan.']);
+            }
             if (empty($validated['supplier_id'])) {
                 return back()->withErrors(['supplier_id' => 'Supplier wajib dipilih untuk kategori Bahan Baku dan Operasional.']);
             }
@@ -376,6 +412,7 @@ class KeuanganController extends Controller
         if ($isSimplified) {
             $perluNpo = false;
             $tanggalPesanan = $validated['tanggal'];
+            $tanggalKedatangan = $validated['tanggal'];
             $workOrderId = null;
             $volume = 1;
             $satuan = '-';
@@ -383,7 +420,8 @@ class KeuanganController extends Controller
             $vendorName = '-';
         } else {
             $perluNpo = isset($validated['perlu_npo']) ? (bool) $validated['perlu_npo'] : true;
-            $tanggalPesanan = $perluNpo ? (!empty($validated['tanggal_pesanan']) ? $validated['tanggal_pesanan'] : $validated['tanggal']) : $validated['tanggal'];
+            $tanggalPesanan = !empty($validated['tanggal_pesanan']) ? $validated['tanggal_pesanan'] : $validated['tanggal'];
+            $tanggalKedatangan = !empty($validated['tanggal_kedatangan']) ? $validated['tanggal_kedatangan'] : $validated['tanggal'];
             $rawWoId = $validated['work_order_id'] ?? null;
             $workOrderId = (is_numeric($rawWoId) && (int)$rawWoId > 0) ? (int)$rawWoId : null;
             if ($workOrderId !== null) {
@@ -403,16 +441,17 @@ class KeuanganController extends Controller
             }
         }
 
-        $tglStr = date('Ymd', strtotime($validated['tanggal']));
-        $countToday = TransaksiKeuangan::whereDate('created_at', now()->toDateString())->count() + 1;
-        $nomorTrx = 'TRX-' . $tglStr . '-' . str_pad($countToday, 4, '0', STR_PAD_LEFT);
+        $nomorTrx = $this->generateNextNomorTransaksi($validated['tanggal']);
 
         $trx = TransaksiKeuangan::create([
             'unit_sppg_id' => $unitSppg ? $unitSppg->id : null,
             'user_id' => $user->id,
             'nomor_transaksi' => $nomorTrx,
+            'batch_uuid' => null,
+            'jenis_input' => 'tunggal',
             'tanggal' => $validated['tanggal'],
             'tanggal_pesanan' => $tanggalPesanan,
+            'tanggal_kedatangan' => $tanggalKedatangan,
             'kategori' => $validated['kategori'],
             'arus' => $validated['arus'],
             'nama_transaksi' => $validated['nama_transaksi'],
@@ -452,6 +491,7 @@ class KeuanganController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.tanggal' => ['required', 'date'],
             'items.*.tanggal_pesanan' => ['nullable', 'date'],
+            'items.*.tanggal_kedatangan' => ['nullable', 'date'],
             'items.*.kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah,Petty Cash'],
             'items.*.jenis_transaksi' => ['nullable', 'string', 'max:100'],
             'items.*.arus' => ['required', 'string', 'in:Masuk,Keluar'],
@@ -479,11 +519,12 @@ class KeuanganController extends Controller
             ->get()
             ->keyBy('id');
         $validWoIds = WorkOrder::where('unit_sppg_id', $unitSppg->id)->pluck('id')->flip();
-        $todayStr = now()->toDateString();
-        $countToday = TransaksiKeuangan::whereDate('created_at', $todayStr)->count();
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $validated, $user, $unitSppg, $suppliersModels, $validWoIds, &$countToday) {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $validated, $user, $unitSppg, $suppliersModels, $validWoIds) {
             $fileService = app(TenantFileService::class);
+            $batchUuid = (string) Str::uuid();
+            $jenisInput = count($validated['items']) > 1 ? 'multi' : 'tunggal';
+            $sharedNomorTrx = $this->generateNextNomorTransaksi($validated['items'][0]['tanggal']);
             foreach ($validated['items'] as $idx => $item) {
                 if (($item['kategori'] ?? '') === 'Operasional' && ($item['jenis_transaksi'] ?? '') === 'Petty Cash') {
                     $item['kategori'] = 'Petty Cash';
@@ -494,6 +535,7 @@ class KeuanganController extends Controller
                 if ($isSimplified) {
                     $perluNpo = false;
                     $tanggalPesanan = $item['tanggal'];
+                    $tanggalKedatangan = $item['tanggal'];
                     $workOrderId = null;
                     $volume = 1;
                     $satuan = '-';
@@ -501,7 +543,18 @@ class KeuanganController extends Controller
                     $vendorName = '-';
                 } else {
                     $perluNpo = isset($item['perlu_npo']) ? (bool) $item['perlu_npo'] : true;
-                    $tanggalPesanan = $perluNpo ? (!empty($item['tanggal_pesanan']) ? $item['tanggal_pesanan'] : $item['tanggal']) : $item['tanggal'];
+                    $tanggalPesanan = !empty($item['tanggal_pesanan']) ? $item['tanggal_pesanan'] : $item['tanggal'];
+                    $tanggalKedatangan = !empty($item['tanggal_kedatangan']) ? $item['tanggal_kedatangan'] : $item['tanggal'];
+                    if ($tanggalKedatangan < $tanggalPesanan) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'items' => 'Tanggal kedatangan tidak boleh sebelum tanggal pesan.',
+                        ]);
+                    }
+                    if ($item['tanggal'] < $tanggalPesanan) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'items' => 'Tanggal bayar tidak boleh sebelum tanggal pesan.',
+                        ]);
+                    }
                     $rawWoId = $item['work_order_id'] ?? null;
                     $workOrderId = (is_numeric($rawWoId) && (int)$rawWoId > 0 && $validWoIds->has((int)$rawWoId)) ? (int)$rawWoId : null;
                     $volume = isset($item['volume']) && $item['volume'] !== '' && $item['volume'] !== null ? $item['volume'] : 1;
@@ -521,16 +574,17 @@ class KeuanganController extends Controller
                     }
                 }
 
-                $countToday++;
-                $tglStr = date('Ymd', strtotime($item['tanggal']));
-                $nomorTrx = 'TRX-' . $tglStr . '-' . str_pad($countToday, 4, '0', STR_PAD_LEFT);
+                $nomorTrx = $sharedNomorTrx;
 
                 $trx = TransaksiKeuangan::create([
                     'unit_sppg_id' => $unitSppg ? $unitSppg->id : null,
                     'user_id' => $user->id,
                     'nomor_transaksi' => $nomorTrx,
+                    'batch_uuid' => $jenisInput === 'multi' ? $batchUuid : null,
+                    'jenis_input' => $jenisInput,
                     'tanggal' => $item['tanggal'],
                     'tanggal_pesanan' => $tanggalPesanan,
+                    'tanggal_kedatangan' => $tanggalKedatangan,
                     'kategori' => $item['kategori'],
                     'arus' => $item['arus'] ?? 'Keluar',
                     'nama_transaksi' => $item['nama_transaksi'],
@@ -601,6 +655,7 @@ class KeuanganController extends Controller
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
             'tanggal_pesanan' => ['nullable', 'date'],
+            'tanggal_kedatangan' => ['nullable', 'date'],
             'kategori' => ['required', 'string', 'in:Bahan Baku,Operasional,Insentif Fasilitas,Gaji Pengawas Gizi,Gaji Pengawas Keuangan,Gaji Relawan,Insentif PIC PM,Dana Bantuan Pemerintah,Petty Cash'],
             'jenis_transaksi' => ['nullable', 'string', 'max:100'],
             'arus' => ['required', 'string', 'in:Masuk,Keluar'],
@@ -631,6 +686,18 @@ class KeuanganController extends Controller
         $isSimplified = in_array($validated['kategori'], ['Insentif Fasilitas', 'Gaji Pengawas Gizi', 'Gaji Pengawas Keuangan', 'Gaji Relawan', 'Insentif PIC PM', 'Dana Bantuan Pemerintah', 'Petty Cash']);
 
         if (!$isSimplified) {
+            if (empty($validated['tanggal_pesanan'])) {
+                return back()->withErrors(['tanggal_pesanan' => 'Tanggal pesan wajib diisi.']);
+            }
+            if (empty($validated['tanggal_kedatangan'])) {
+                return back()->withErrors(['tanggal_kedatangan' => 'Tanggal kedatangan wajib diisi.']);
+            }
+            if ($validated['tanggal_kedatangan'] < $validated['tanggal_pesanan']) {
+                return back()->withErrors(['tanggal_kedatangan' => 'Tanggal kedatangan tidak boleh sebelum tanggal pesan.']);
+            }
+            if ($validated['tanggal'] < $validated['tanggal_pesanan']) {
+                return back()->withErrors(['tanggal' => 'Tanggal bayar tidak boleh sebelum tanggal pesan.']);
+            }
             if (empty($validated['supplier_id'])) {
                 return back()->withErrors(['supplier_id' => 'Supplier wajib dipilih untuk kategori Bahan Baku dan Operasional.']);
             }
@@ -648,6 +715,7 @@ class KeuanganController extends Controller
         if ($isSimplified) {
             $perluNpo = false;
             $tanggalPesanan = $validated['tanggal'];
+            $tanggalKedatangan = $validated['tanggal'];
             $workOrderId = null;
             $volume = 1;
             $satuan = '-';
@@ -655,7 +723,8 @@ class KeuanganController extends Controller
             $vendorName = '-';
         } else {
             $perluNpo = isset($validated['perlu_npo']) ? (bool) $validated['perlu_npo'] : true;
-            $tanggalPesanan = $perluNpo ? (!empty($validated['tanggal_pesanan']) ? $validated['tanggal_pesanan'] : $validated['tanggal']) : $validated['tanggal'];
+            $tanggalPesanan = !empty($validated['tanggal_pesanan']) ? $validated['tanggal_pesanan'] : $validated['tanggal'];
+            $tanggalKedatangan = !empty($validated['tanggal_kedatangan']) ? $validated['tanggal_kedatangan'] : $validated['tanggal'];
             $rawWoId = $validated['work_order_id'] ?? null;
             $workOrderId = (is_numeric($rawWoId) && (int)$rawWoId > 0) ? (int)$rawWoId : null;
             if ($workOrderId !== null) {
@@ -687,6 +756,7 @@ class KeuanganController extends Controller
         $trx->update([
             'tanggal' => $validated['tanggal'],
             'tanggal_pesanan' => $tanggalPesanan,
+            'tanggal_kedatangan' => $tanggalKedatangan,
             'kategori' => $validated['kategori'],
             'arus' => $validated['arus'],
             'nama_transaksi' => $validated['nama_transaksi'],
@@ -788,6 +858,16 @@ class KeuanganController extends Controller
             'status' => 'Berhasil',
         ]);
 
+        if (!empty($trx->batch_uuid)) {
+            TransaksiKeuangan::where('unit_sppg_id', $trx->unit_sppg_id)
+                ->where('batch_uuid', $trx->batch_uuid)
+                ->where('id', '!=', $trx->id)
+                ->update([
+                    'bukti_dokumen' => $buktiDokumen ?: null,
+                    'status' => 'Berhasil',
+                ]);
+        }
+
         return back()->with('success', "Bukti transaksi {$trx->nomor_transaksi} berhasil disimpan. Status transaksi kini Berhasil.");
     }
 
@@ -809,6 +889,13 @@ class KeuanganController extends Controller
         $trx->update([
             'status' => $newStatus,
         ]);
+
+        if (!empty($trx->batch_uuid)) {
+            TransaksiKeuangan::where('unit_sppg_id', $trx->unit_sppg_id)
+                ->where('batch_uuid', $trx->batch_uuid)
+                ->where('id', '!=', $trx->id)
+                ->update(['status' => $newStatus]);
+        }
 
         $statusMsg = match ($newStatus) {
             'Berhasil' => "Transaksi {$trx->nomor_transaksi} berstatus Berhasil dan kini sah terhitung dalam realisasi keuangan.",
@@ -853,6 +940,10 @@ class KeuanganController extends Controller
             return back()->with('error', 'Unit SPPG tidak ditemukan.');
         }
 
+        if (!$this->hasActiveRekening($unitSppg->id)) {
+            return back()->with('error', 'Rekening Bank (VA) wajib diisi terlebih dahulu sebelum menetapkan Saldo Awal.');
+        }
+
         $validated = $request->validate([
             'tanggal' => ['required', 'date'],
             'nominal' => ['required', 'numeric', 'min:0'],
@@ -874,6 +965,23 @@ class KeuanganController extends Controller
     }
 
     /**
+     * Periksa apakah unit SPPG sudah memiliki Rekening Bank / VA aktif.
+     */
+    protected function hasActiveRekening(int $unitSppgId): bool
+    {
+        return \App\Models\RekeningBank::where('unit_sppg_id', $unitSppgId)
+            ->where('status_aktif', true)
+            ->where(function ($q) {
+                $q->where(function ($q2) {
+                    $q2->whereNotNull('nomor_virtual_account')->where('nomor_virtual_account', '!=', '');
+                })->orWhere(function ($q2) {
+                    $q2->whereNotNull('nomor_rekening')->where('nomor_rekening', '!=', '');
+                });
+            })
+            ->exists();
+    }
+
+    /**
      * Perbarui Saldo Awal (dapat diubah kembali).
      */
     public function updateSaldoAwal(Request $request): RedirectResponse
@@ -883,6 +991,10 @@ class KeuanganController extends Controller
 
         if (!$unitSppg) {
             return back()->with('error', 'Unit SPPG tidak ditemukan.');
+        }
+
+        if (!$this->hasActiveRekening($unitSppg->id)) {
+            return back()->with('error', 'Rekening Bank (VA) wajib diisi terlebih dahulu sebelum menetapkan Saldo Awal.');
         }
 
         $validated = $request->validate([
@@ -2369,6 +2481,8 @@ class KeuanganController extends Controller
                             'tanggal_distribusi' => $po->workOrder->tanggal_distribusi ? $po->workOrder->tanggal_distribusi->format('Y-m-d') : null,
                         ] : null,
                         'nomor_transaksi' => $po->nomor_po,
+                        'batch_uuid' => null,
+                        'jenis_input' => 'tunggal',
                         'tanggal' => $tglStr,
                         'kategori' => $kategoriTrx,
                         'arus' => 'Keluar',
@@ -2403,8 +2517,11 @@ class KeuanganController extends Controller
                     'tanggal_distribusi' => $mt->workOrder->tanggal_distribusi ? $mt->workOrder->tanggal_distribusi->format('Y-m-d') : null,
                 ] : null,
                 'nomor_transaksi' => $mt->nomor_transaksi,
+                'batch_uuid' => $mt->batch_uuid,
+                'jenis_input' => $mt->jenis_input ?: ($mt->batch_uuid ? 'multi' : 'tunggal'),
                 'tanggal' => $mt->tanggal ? $mt->tanggal->format('Y-m-d') : ($mt->created_at ? $mt->created_at->format('Y-m-d') : now()->toDateString()),
                 'tanggal_pesanan' => $mt->tanggal_pesanan ? $mt->tanggal_pesanan->format('Y-m-d') : ($mt->tanggal ? $mt->tanggal->format('Y-m-d') : null),
+                'tanggal_kedatangan' => $mt->tanggal_kedatangan ? $mt->tanggal_kedatangan->format('Y-m-d') : null,
                 'kategori' => $mt->kategori ?: 'Operasional',
                 'arus' => $mt->arus ?: ($mt->kategori === 'Dana Bantuan Pemerintah' ? 'Masuk' : 'Keluar'),
                 'nama_transaksi' => $mt->nama_transaksi,

@@ -1,6 +1,7 @@
 <script setup>
-import { ref, onMounted, computed, watch, nextTick } from "vue";
+import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick } from "vue";
 import { Head, Link, useForm, router } from "@inertiajs/vue3";
+import { useToast } from "@/Services/toast";
 import AccountMenuDropdown from "@/Components/AccountMenuDropdown.vue";
 import Button from "@/Components/ui/Button.vue";
 import Input from "@/Components/ui/Input.vue";
@@ -43,6 +44,10 @@ import {
     Loader2,
     Eye,
     EyeOff,
+    Save,
+    AlertTriangle,
+    X,
+    Clock,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -52,15 +57,28 @@ const props = defineProps({
     },
 });
 
-const currentStep = ref(1);
+const toast = useToast();
+const draftInit = props.user?.onboarding_draft && typeof props.user.onboarding_draft === "object"
+    ? props.user.onboarding_draft
+    : {};
+
+const currentStep = ref(
+    props.user?.onboarding_draft && [1, 2, 3].includes(Number(props.user?.onboarding_step))
+        ? Number(props.user.onboarding_step)
+        : 1
+);
 const clientErrors = ref({});
 const isAgreed = ref(false);
+const isSavingDraft = ref(false);
+const showLeaveConfirmModal = ref(false);
+const pendingVisit = ref(null);
+const bypassLeaveGuard = ref(false);
 
 const domisiliMapRef = ref(null);
 const unitMapRef = ref(null);
 
 // Modal Ajakan Memulai & Modal Berhasil
-const showWelcomeModal = ref(true);
+const showWelcomeModal = ref(!props.user?.onboarding_draft);
 const showSuccessModal = ref(false);
 
 function startOnboarding() {
@@ -69,60 +87,173 @@ function startOnboarding() {
 }
 
 function goToDashboard() {
+    bypassLeaveGuard.value = true;
     router.visit(route("dashboard"));
 }
 
 // Raw phone input without +62 prefix
-const rawPhone = ref("");
+const initialTel = String(draftInit.telepon || "");
+const rawPhone = ref(initialTel.startsWith("62") ? initialTel.slice(2) : initialTel);
 
 const form = useForm({
     // 1.2.1 Data Profil Pengguna (Kepala SPPG)
-    nik: "",
-    nip: "",
-    nama: props.user?.nama || "",
-    gelar_depan: "",
-    gelar_belakang: "",
-    agama: "",
-    jenis_kelamin: "",
-    tempat_lahir: "",
-    tanggal_lahir: "",
-    jenjang_pendidikan: "",
-    bidang_pendidikan: "",
-    status_kawin: "",
-    provinsi_ktp: "",
-    kabupaten_ktp: "",
-    kecamatan_ktp: "",
-    desa_kelurahan_ktp: "",
-    kode_pos_ktp: "",
-    alamat_lengkap_ktp: "",
-    provinsi_domisili: "",
-    kabupaten_domisili: "",
-    kecamatan_domisili: "",
-    desa_kelurahan_domisili: "",
-    kode_pos_domisili: "",
-    alamat_lengkap_domisili: "",
-    latitude_domisili: null,
-    longitude_domisili: null,
-    telepon: "",
+    nik: draftInit.nik || "",
+    nip: draftInit.nip || "",
+    nama: draftInit.nama || props.user?.nama || "",
+    gelar_depan: draftInit.gelar_depan || "",
+    gelar_belakang: draftInit.gelar_belakang || "",
+    agama: draftInit.agama || "",
+    jenis_kelamin: draftInit.jenis_kelamin || "",
+    tempat_lahir: draftInit.tempat_lahir || "",
+    tanggal_lahir: draftInit.tanggal_lahir || "",
+    jenjang_pendidikan: draftInit.jenjang_pendidikan || "",
+    bidang_pendidikan: draftInit.bidang_pendidikan || "",
+    status_kawin: draftInit.status_kawin || "",
+    provinsi_ktp: draftInit.provinsi_ktp || "",
+    kabupaten_ktp: draftInit.kabupaten_ktp || "",
+    kecamatan_ktp: draftInit.kecamatan_ktp || "",
+    desa_kelurahan_ktp: draftInit.desa_kelurahan_ktp || "",
+    kode_pos_ktp: draftInit.kode_pos_ktp || "",
+    alamat_lengkap_ktp: draftInit.alamat_lengkap_ktp || "",
+    provinsi_domisili: draftInit.provinsi_domisili || "",
+    kabupaten_domisili: draftInit.kabupaten_domisili || "",
+    kecamatan_domisili: draftInit.kecamatan_domisili || "",
+    desa_kelurahan_domisili: draftInit.desa_kelurahan_domisili || "",
+    kode_pos_domisili: draftInit.kode_pos_domisili || "",
+    alamat_lengkap_domisili: draftInit.alamat_lengkap_domisili || "",
+    latitude_domisili: draftInit.latitude_domisili ?? null,
+    longitude_domisili: draftInit.longitude_domisili ?? null,
+    telepon: draftInit.telepon || "",
     email: props.user?.email || "",
 
     // 1.2.2 Data Unit SPPG
-    id_sppg: "",
-    kode_sppg: "",
-    unit_nama: "",
-    unit_email: "",
-    nama_yayasan: "",
-    status: "Belum Operasional",
-    tanggal_operasional: "",
-    unit_provinsi: "",
-    unit_kabupaten: "",
-    unit_kecamatan: "",
-    unit_desa_kelurahan: "",
-    unit_latitude: null,
-    unit_longitude: null,
-    kode_pos: "",
-    alamat_lengkap: "",
+    id_sppg: draftInit.id_sppg || "",
+    kode_sppg: draftInit.kode_sppg || "",
+    unit_nama: draftInit.unit_nama || "",
+    unit_email: draftInit.unit_email || "",
+    jenis_legalitas: draftInit.jenis_legalitas || "",
+    status: draftInit.status || "Belum Operasional",
+    tanggal_operasional: draftInit.tanggal_operasional || "",
+    unit_provinsi: draftInit.unit_provinsi || "",
+    unit_kabupaten: draftInit.unit_kabupaten || "",
+    unit_kecamatan: draftInit.unit_kecamatan || "",
+    unit_desa_kelurahan: draftInit.unit_desa_kelurahan || "",
+    unit_latitude: draftInit.unit_latitude ?? null,
+    unit_longitude: draftInit.unit_longitude ?? null,
+    kode_pos: draftInit.kode_pos || "",
+    alamat_lengkap: draftInit.alamat_lengkap || "",
 });
+
+function getDraftPayload() {
+    const data = form.data();
+    delete data.email;
+    return data;
+}
+
+const savedSnapshot = ref(JSON.stringify(getDraftPayload()));
+const hasUnsavedChanges = computed(
+    () => !showSuccessModal.value && JSON.stringify(getDraftPayload()) !== savedSnapshot.value
+);
+const isInternalRequest = ref(false);
+
+watch(
+    () => form.nip,
+    (val) => {
+        const clean = String(val || "").replace(/\D/g, "");
+        if (clean !== val) {
+            form.nip = clean;
+        }
+    }
+);
+
+watch(
+    rawPhone,
+    (val) => {
+        let clean = String(val || "").replace(/\D/g, "");
+        if (clean.startsWith("0")) {
+            clean = clean.replace(/^0+/, "");
+        }
+        if (clean !== val) {
+            rawPhone.value = clean;
+        }
+    }
+);
+
+watch(
+    () => form.status,
+    (val) => {
+        if (val === "Belum Operasional" && form.tanggal_operasional) {
+            form.tanggal_operasional = "";
+        }
+    }
+);
+
+function blockNonDigitKeydown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const allowed = [
+        "Backspace",
+        "Delete",
+        "Tab",
+        "Escape",
+        "Enter",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Home",
+        "End",
+    ];
+    if (allowed.includes(e.key)) return;
+    if (!/^\d$/.test(e.key)) {
+        e.preventDefault();
+    }
+}
+
+function sanitizeDigitsInput(e, applyValue, stripLeadingZero = false) {
+    const raw = e?.target?.value ?? "";
+    let clean = String(raw).replace(/\D/g, "");
+    if (stripLeadingZero && clean.startsWith("0")) {
+        clean = clean.replace(/^0+/, "");
+    }
+    if (e?.target && e.target.value !== clean) {
+        e.target.value = clean;
+    }
+    applyValue(clean);
+}
+
+function handleBeforeUnload(e) {
+    if (hasUnsavedChanges.value && !bypassLeaveGuard.value) {
+        e.preventDefault();
+        e.returnValue = "";
+    }
+}
+
+let removeInertiaBeforeListener = null;
+
+function proceedPendingLeave(saveFirst = false) {
+    const visit = pendingVisit.value;
+    const executeLeave = () => {
+        bypassLeaveGuard.value = true;
+        showLeaveConfirmModal.value = false;
+        pendingVisit.value = null;
+        if (visit?.url) {
+            router.visit(visit.url, {
+                method: visit.method || "get",
+                data: visit.data || {},
+            });
+        }
+    };
+    if (saveFirst) {
+        saveDraft(executeLeave);
+    } else {
+        executeLeave();
+    }
+}
+
+function cancelPendingLeave() {
+    showLeaveConfirmModal.value = false;
+    pendingVisit.value = null;
+}
 
 function getFieldError(fieldName) {
     return form.errors[fieldName] || clientErrors.value[fieldName] || "";
@@ -153,6 +284,60 @@ const {
         clearFieldError("nik");
     },
 });
+
+const idSppgCheckStatus = ref("idle"); // 'idle' | 'checking' | 'available' | 'taken' | 'error'
+const idSppgCheckMessage = ref("");
+let idSppgDebounceTimer = null;
+let idSppgAbortController = null;
+
+function checkIdSppgRealtime(rawValue) {
+    const val = String(rawValue || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (idSppgDebounceTimer) {
+        clearTimeout(idSppgDebounceTimer);
+        idSppgDebounceTimer = null;
+    }
+    if (idSppgAbortController) {
+        idSppgAbortController.abort();
+        idSppgAbortController = null;
+    }
+
+    if (!/^[A-Z0-9]{8}$/.test(val)) {
+        idSppgCheckStatus.value = "idle";
+        idSppgCheckMessage.value = "";
+        return;
+    }
+
+    idSppgCheckStatus.value = "checking";
+    idSppgCheckMessage.value = "Memeriksa ketersediaan ID SPPG...";
+
+    idSppgDebounceTimer = setTimeout(async () => {
+        const controller = new AbortController();
+        idSppgAbortController = controller;
+        try {
+            const response = await window.axios.post(
+                route("onboarding.cek-id-sppg"),
+                { id_sppg: val },
+                { signal: controller.signal }
+            );
+            if (idSppgAbortController !== controller) return;
+
+            if (response?.data?.available === false) {
+                const msg = response.data?.message || "ID SPPG ini sudah terdaftar pada unit lain.";
+                idSppgCheckStatus.value = "taken";
+                idSppgCheckMessage.value = msg;
+                clientErrors.value.id_sppg = msg;
+            } else {
+                idSppgCheckStatus.value = "available";
+                idSppgCheckMessage.value = response?.data?.message || "ID SPPG tersedia.";
+                clearFieldError("id_sppg");
+            }
+        } catch (err) {
+            if (controller.signal.aborted || err?.code === "ERR_CANCELED") return;
+            idSppgCheckStatus.value = "error";
+            idSppgCheckMessage.value = "";
+        }
+    }, 350);
+}
 
 // Refresh maps on step change
 function triggerMapRefresh() {
@@ -225,12 +410,142 @@ const unitRegencies = ref([]);
 const unitDistricts = ref([]);
 const unitVillages = ref([]);
 
+async function restoreWilayahGroup({
+    provName,
+    regName,
+    distName,
+    selectedProvId,
+    selectedRegId,
+    selectedDistId,
+    regList,
+    distList,
+    villList,
+    regLoading,
+    distLoading,
+    villLoading,
+}) {
+    const norm = (v) => String(v || "").trim().toLowerCase();
+    if (!norm(provName)) return;
+
+    const prov = provincesList.value.find(
+        (p) => norm(formatWilayahName(p.name)) === norm(provName) || norm(p.name) === norm(provName)
+    );
+    if (!prov) return;
+    selectedProvId.value = prov.id;
+
+    regLoading.value = true;
+    try {
+        regList.value = await getRegencies(prov.id);
+    } finally {
+        regLoading.value = false;
+    }
+    if (!norm(regName)) return;
+
+    const reg = regList.value.find(
+        (r) => norm(formatKabupatenName(r.name)) === norm(regName) || norm(r.name) === norm(regName)
+    );
+    if (!reg) return;
+    selectedRegId.value = reg.id;
+
+    distLoading.value = true;
+    try {
+        distList.value = await getDistricts(reg.id);
+    } finally {
+        distLoading.value = false;
+    }
+    if (!norm(distName)) return;
+
+    const dist = distList.value.find(
+        (d) => norm(formatWilayahName(d.name)) === norm(distName) || norm(d.name) === norm(distName)
+    );
+    if (!dist) return;
+    selectedDistId.value = dist.id;
+
+    villLoading.value = true;
+    try {
+        villList.value = await getVillages(dist.id);
+    } finally {
+        villLoading.value = false;
+    }
+}
+
 onMounted(async () => {
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    removeInertiaBeforeListener = router.on("before", (event) => {
+        if (bypassLeaveGuard.value || isInternalRequest.value || !hasUnsavedChanges.value) return;
+        const targetUrl = event.detail?.visit?.url;
+        if (
+            targetUrl &&
+            (targetUrl.pathname === window.location.pathname ||
+                targetUrl.pathname === "/onboarding/draft" ||
+                targetUrl.pathname === "/onboarding")
+        ) {
+            return;
+        }
+        event.preventDefault();
+        pendingVisit.value = event.detail?.visit || null;
+        showLeaveConfirmModal.value = true;
+    });
+
     isProvincesLoading.value = true;
     try {
         provincesList.value = await getProvinces();
     } finally {
         isProvincesLoading.value = false;
+    }
+
+    await Promise.all([
+        restoreWilayahGroup({
+            provName: form.provinsi_ktp,
+            regName: form.kabupaten_ktp,
+            distName: form.kecamatan_ktp,
+            selectedProvId: selectedKtpProvId,
+            selectedRegId: selectedKtpRegId,
+            selectedDistId: selectedKtpDistId,
+            regList: ktpRegencies,
+            distList: ktpDistricts,
+            villList: ktpVillages,
+            regLoading: isKtpRegLoading,
+            distLoading: isKtpDistLoading,
+            villLoading: isKtpVillLoading,
+        }),
+        restoreWilayahGroup({
+            provName: form.provinsi_domisili,
+            regName: form.kabupaten_domisili,
+            distName: form.kecamatan_domisili,
+            selectedProvId: selectedDomProvId,
+            selectedRegId: selectedDomRegId,
+            selectedDistId: selectedDomDistId,
+            regList: domRegencies,
+            distList: domDistricts,
+            villList: domVillages,
+            regLoading: isDomRegLoading,
+            distLoading: isDomDistLoading,
+            villLoading: isDomVillLoading,
+        }),
+        restoreWilayahGroup({
+            provName: form.unit_provinsi,
+            regName: form.unit_kabupaten,
+            distName: form.unit_kecamatan,
+            selectedProvId: selectedUnitProvId,
+            selectedRegId: selectedUnitRegId,
+            selectedDistId: selectedUnitDistId,
+            regList: unitRegencies,
+            distList: unitDistricts,
+            villList: unitVillages,
+            regLoading: isUnitRegLoading,
+            distLoading: isUnitDistLoading,
+            villLoading: isUnitVillLoading,
+        }),
+    ]);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener("beforeunload", handleBeforeUnload);
+    if (idSppgDebounceTimer) clearTimeout(idSppgDebounceTimer);
+    if (idSppgAbortController) idSppgAbortController.abort();
+    if (typeof removeInertiaBeforeListener === "function") {
+        removeInertiaBeforeListener();
     }
 });
 
@@ -618,6 +933,8 @@ function validateStep2() {
         !/^[A-Z0-9]{8}$/i.test(form.id_sppg)
     ) {
         errors.id_sppg = "ID SPPG harus tepat 8 karakter huruf dan angka.";
+    } else if (idSppgCheckStatus.value === "taken") {
+        errors.id_sppg = idSppgCheckMessage.value || "ID SPPG ini sudah terdaftar pada unit lain.";
     }
 
     if (!form.kode_sppg || !form.kode_sppg.trim()) {
@@ -634,8 +951,8 @@ function validateStep2() {
         errors.unit_email = "Format email resmi unit SPPG tidak valid.";
     }
 
-    if (!form.nama_yayasan || !form.nama_yayasan.trim()) {
-        errors.nama_yayasan = "Nama yayasan / mitra pengelola wajib diisi.";
+    if (!form.jenis_legalitas) {
+        errors.jenis_legalitas = "Pilih kerjasama legalitas (Yayasan atau Perseorangan).";
     }
 
     if (!form.status) {
@@ -679,30 +996,78 @@ function validateStep2() {
 }
 
 function goToStep(step) {
-    if (step === 1) {
-        currentStep.value = 1;
+    if (step === 1 || step === 2) {
+        currentStep.value = step;
         triggerMapRefresh();
-    } else if (step === 2 && currentStep.value > 2) {
-        currentStep.value = 2;
-        triggerMapRefresh();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+    }
+    if (step === 3) {
+        if (!validateStep1()) {
+            currentStep.value = 1;
+            triggerMapRefresh();
+            toast.warning("Lengkapi seluruh data wajib pada Tahap 1 (Data Pengguna) terlebih dahulu.");
+            return;
+        }
+        if (!validateStep2()) {
+            currentStep.value = 2;
+            triggerMapRefresh();
+            toast.warning("Lengkapi seluruh data wajib pada Tahap 2 (Data SPPG) terlebih dahulu.");
+            return;
+        }
+        clientErrors.value = {};
+        currentStep.value = 3;
+        window.scrollTo({ top: 0, behavior: "smooth" });
     }
 }
 
 function nextStep() {
     if (currentStep.value === 1) {
-        if (validateStep1()) {
-            clientErrors.value = {};
-            currentStep.value = 2;
-            triggerMapRefresh();
-            window.scrollTo({ top: 0, behavior: "smooth" });
-        }
+        currentStep.value = 2;
+        triggerMapRefresh();
+        window.scrollTo({ top: 0, behavior: "smooth" });
     } else if (currentStep.value === 2) {
-        if (validateStep2()) {
-            clientErrors.value = {};
-            currentStep.value = 3;
-            window.scrollTo({ top: 0, behavior: "smooth" });
-        }
+        goToStep(3);
     }
+}
+
+function saveDraft(onSavedCallback = null) {
+    if (isSavingDraft.value || form.processing) return;
+    isSavingDraft.value = true;
+    isInternalRequest.value = true;
+    clientErrors.value = {};
+    form.clearErrors();
+
+    router.post(
+        route("onboarding.draft"),
+        {
+            ...getDraftPayload(),
+            current_step: currentStep.value,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                savedSnapshot.value = JSON.stringify(getDraftPayload());
+                if (typeof onSavedCallback === "function") {
+                    onSavedCallback();
+                }
+            },
+            onError: (errors) => {
+                showLeaveConfirmModal.value = false;
+                if (errors && typeof errors === "object") {
+                    Object.entries(errors).forEach(([k, v]) => {
+                        form.setError(k, Array.isArray(v) ? v[0] : v);
+                    });
+                    scrollToFirstError(errors);
+                }
+                toast.error("Periksa kembali format isian yang belum valid sebelum menyimpan draft.");
+            },
+            onFinish: () => {
+                isSavingDraft.value = false;
+                isInternalRequest.value = false;
+            },
+        }
+    );
 }
 
 function prevStep() {
@@ -717,13 +1082,31 @@ function submit() {
     if (!isAgreed.value) {
         return;
     }
+    if (!validateStep1()) {
+        currentStep.value = 1;
+        triggerMapRefresh();
+        toast.warning("Lengkapi seluruh data wajib pada Tahap 1 terlebih dahulu.");
+        return;
+    }
+    if (!validateStep2()) {
+        currentStep.value = 2;
+        triggerMapRefresh();
+        toast.warning("Lengkapi seluruh data wajib pada Tahap 2 terlebih dahulu.");
+        return;
+    }
+    isInternalRequest.value = true;
     form.post(route("onboarding.store"), {
         preserveScroll: true,
         onSuccess: () => {
+            bypassLeaveGuard.value = true;
+            savedSnapshot.value = JSON.stringify(getDraftPayload());
             showSuccessModal.value = true;
         },
         onError: (errors) => {
             scrollToFirstError(errors);
+        },
+        onFinish: () => {
+            isInternalRequest.value = false;
         },
     });
 }
@@ -781,6 +1164,13 @@ function submit() {
                 <p class="text-sm text-slate-600 max-w-lg mx-auto mt-1">
                     Silakan lengkapi data profil Kepala SPPG dan rincian unit operasional di bawah ini untuk mengaktifkan akun sistem Anda.
                 </p>
+                <div
+                    v-if="user?.onboarding_draft_saved_at"
+                    class="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium"
+                >
+                    <Clock class="w-3.5 h-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+                    <span>Draft terakhir disimpan: <strong>{{ user.onboarding_draft_saved_at }}</strong></span>
+                </div>
             </div>
 
             <!-- Stepper / Indicator -->
@@ -788,15 +1178,12 @@ function submit() {
                 <div class="grid grid-cols-3 gap-1.5 sm:gap-4 relative">
                     <button
                         type="button"
-                        :disabled="currentStep <= 1"
-                        @click="currentStep > 1 ? goToStep(1) : null"
+                        @click="goToStep(1)"
                         :class="[
-                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left transition-colors',
+                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left transition-colors cursor-pointer',
                             currentStep === 1
                                 ? 'bg-white border-primary ring-2 ring-primary/15'
-                                : currentStep > 1
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900 cursor-pointer'
-                                  : 'bg-white border-slate-200 opacity-70',
+                                : 'bg-white hover:bg-slate-50 border-slate-200',
                         ]"
                     >
                         <div
@@ -804,17 +1191,10 @@ function submit() {
                                 'h-8 w-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0',
                                 currentStep === 1
                                     ? 'bg-primary text-white'
-                                    : currentStep > 1
-                                      ? 'bg-emerald-700 text-white'
-                                      : 'bg-slate-200 text-slate-700',
+                                    : 'bg-slate-200 text-slate-700',
                             ]"
                         >
-                            <CheckCircle
-                                v-if="currentStep > 1"
-                                class="h-4 w-4"
-                                aria-hidden="true"
-                            />
-                            <span v-else>1</span>
+                            <span>1</span>
                         </div>
                         <div class="text-center sm:text-left">
                             <p class="text-xs font-bold leading-tight">
@@ -830,15 +1210,12 @@ function submit() {
 
                     <button
                         type="button"
-                        :disabled="currentStep <= 2"
-                        @click="currentStep > 2 ? goToStep(2) : null"
+                        @click="goToStep(2)"
                         :class="[
-                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left transition-colors',
+                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left transition-colors cursor-pointer',
                             currentStep === 2
                                 ? 'bg-white border-primary ring-2 ring-primary/15'
-                                : currentStep > 2
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900 cursor-pointer'
-                                  : 'bg-white border-slate-200 opacity-70',
+                                : 'bg-white hover:bg-slate-50 border-slate-200',
                         ]"
                     >
                         <div
@@ -846,17 +1223,10 @@ function submit() {
                                 'h-8 w-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0',
                                 currentStep === 2
                                     ? 'bg-primary text-white'
-                                    : currentStep > 2
-                                      ? 'bg-emerald-700 text-white'
-                                      : 'bg-slate-200 text-slate-700',
+                                    : 'bg-slate-200 text-slate-700',
                             ]"
                         >
-                            <CheckCircle
-                                v-if="currentStep > 2"
-                                class="h-4 w-4"
-                                aria-hidden="true"
-                            />
-                            <span v-else>2</span>
+                            <span>2</span>
                         </div>
                         <div class="text-center sm:text-left">
                             <p class="text-xs font-bold leading-tight">
@@ -870,12 +1240,14 @@ function submit() {
                         </div>
                     </button>
 
-                    <div
+                    <button
+                        type="button"
+                        @click="goToStep(3)"
                         :class="[
-                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left',
+                            'flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 p-2 sm:p-3 rounded-xl border text-left transition-colors cursor-pointer',
                             currentStep === 3
                                 ? 'bg-white border-primary ring-2 ring-primary/15'
-                                : 'bg-white border-slate-200 opacity-70',
+                                : 'bg-white hover:bg-slate-50 border-slate-200',
                         ]"
                     >
                         <div
@@ -898,7 +1270,7 @@ function submit() {
                                 Review &amp; Kirim
                             </p>
                         </div>
-                    </div>
+                    </button>
                 </div>
             </div>
 
@@ -922,8 +1294,7 @@ function submit() {
                                 <span>Data Pengguna</span>
                             </h2>
                             <p class="text-xs text-slate-500">
-                                Informasi identitas pribadi dan domisili
-                                penanggung jawab unit SPPG
+                                Informasi lengkap identitas Kepala SPPG
                             </p>
                         </div>
 
@@ -944,6 +1315,8 @@ function submit() {
                                     <Input
                                         id="nik"
                                         v-model="form.nik"
+                                        inputmode="numeric"
+                                        pattern="[0-9]*"
                                         maxlength="16"
                                         placeholder="16 digit angka NIK KTP"
                                         required
@@ -954,12 +1327,17 @@ function submit() {
                                                     ? 'border-emerald-500 focus-visible:ring-emerald-500'
                                                     : '')
                                         "
+                                        @keydown="blockNonDigitKeydown"
                                         @input="
-                                            form.nik = form.nik
-                                                .replace(/\D/g, '')
-                                                .slice(0, 16);
-                                            clearFieldError('nik');
-                                            checkNikRealtime(form.nik);
+                                            sanitizeDigitsInput($event, (val) => {
+                                                const clipped = val.slice(0, 16);
+                                                if ($event?.target && $event.target.value !== clipped) {
+                                                    $event.target.value = clipped;
+                                                }
+                                                form.nik = clipped;
+                                                clearFieldError('nik');
+                                                checkNikRealtime(clipped);
+                                            })
                                         "
                                     />
                                     <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -1002,18 +1380,20 @@ function submit() {
                                     <Input
                                         id="nip"
                                         v-model="form.nip"
+                                        inputmode="numeric"
+                                        pattern="[0-9]*"
                                         placeholder="Contoh: 199005152015031001"
                                         :className="
                                             getFieldError('nip')
                                                 ? 'border-destructive focus-visible:ring-destructive'
                                                 : ''
                                         "
+                                        @keydown="blockNonDigitKeydown"
                                         @input="
-                                            form.nip = form.nip.replace(
-                                                /\D/g,
-                                                '',
-                                            );
-                                            clearFieldError('nip');
+                                            sanitizeDigitsInput($event, (val) => {
+                                                form.nip = val;
+                                                clearFieldError('nip');
+                                            })
                                         "
                                     />
                                     <p class="text-[11px] text-slate-500">
@@ -1066,6 +1446,9 @@ function submit() {
                                         v-model="form.gelar_depan"
                                         placeholder="Contoh: Ir., Dr., Drs."
                                     />
+                                    <p class="text-[11px] text-slate-500">
+                                        Kosongkan bila tidak ada.
+                                    </p>
                                 </div>
 
                                 <!-- Gelar Belakang (opsional) -->
@@ -1078,6 +1461,9 @@ function submit() {
                                         v-model="form.gelar_belakang"
                                         placeholder="Contoh: S.T., M.T., M.Kom."
                                     />
+                                    <p class="text-[11px] text-slate-500">
+                                        Kosongkan bila tidak ada.
+                                    </p>
                                 </div>
 
                                 <!-- Agama (wajib) -->
@@ -1581,6 +1967,9 @@ function submit() {
                                     <Input
                                         id="kode_pos_ktp"
                                         v-model="form.kode_pos_ktp"
+                                        inputmode="numeric"
+                                        pattern="[0-9]*"
+                                        maxlength="5"
                                         placeholder="5 digit kode pos (contoh: 81161)"
                                         required
                                         :className="
@@ -1588,12 +1977,16 @@ function submit() {
                                                 ? 'border-destructive focus-visible:ring-destructive'
                                                 : ''
                                         "
+                                        @keydown="blockNonDigitKeydown"
                                         @input="
-                                            form.kode_pos_ktp =
-                                                form.kode_pos_ktp
-                                                    .replace(/\D/g, '')
-                                                    .slice(0, 5);
-                                            clearFieldError('kode_pos_ktp');
+                                            sanitizeDigitsInput($event, (val) => {
+                                                const clipped = val.slice(0, 5);
+                                                if ($event?.target && $event.target.value !== clipped) {
+                                                    $event.target.value = clipped;
+                                                }
+                                                form.kode_pos_ktp = clipped;
+                                                clearFieldError('kode_pos_ktp');
+                                            })
                                         "
                                     />
                                     <p
@@ -1908,6 +2301,9 @@ function submit() {
                                     <Input
                                         id="kode_pos_domisili"
                                         v-model="form.kode_pos_domisili"
+                                        inputmode="numeric"
+                                        pattern="[0-9]*"
+                                        maxlength="5"
                                         placeholder="5 digit kode pos (contoh: 81161)"
                                         required
                                         :className="
@@ -1915,14 +2311,16 @@ function submit() {
                                                 ? 'border-destructive focus-visible:ring-destructive'
                                                 : ''
                                         "
+                                        @keydown="blockNonDigitKeydown"
                                         @input="
-                                            form.kode_pos_domisili =
-                                                form.kode_pos_domisili
-                                                    .replace(/\D/g, '')
-                                                    .slice(0, 5);
-                                            clearFieldError(
-                                                'kode_pos_domisili',
-                                            );
+                                            sanitizeDigitsInput($event, (val) => {
+                                                const clipped = val.slice(0, 5);
+                                                if ($event?.target && $event.target.value !== clipped) {
+                                                    $event.target.value = clipped;
+                                                }
+                                                form.kode_pos_domisili = clipped;
+                                                clearFieldError('kode_pos_domisili');
+                                            })
                                         "
                                     />
                                     <p
@@ -2032,6 +2430,8 @@ function submit() {
                                         <Input
                                             id="telepon"
                                             v-model="rawPhone"
+                                            inputmode="numeric"
+                                            pattern="[0-9]*"
                                             placeholder="Contoh: 85239182736 (tanpa 0 di depan)"
                                             required
                                             :className="
@@ -2039,6 +2439,17 @@ function submit() {
                                                 (getFieldError('telepon')
                                                     ? 'border-destructive focus-visible:ring-destructive'
                                                     : '')
+                                            "
+                                            @keydown="blockNonDigitKeydown"
+                                            @input="
+                                                sanitizeDigitsInput(
+                                                    $event,
+                                                    (val) => {
+                                                        rawPhone = val;
+                                                        clearFieldError('telepon');
+                                                    },
+                                                    true,
+                                                )
                                             "
                                         />
                                     </div>
@@ -2083,8 +2494,29 @@ function submit() {
 
                         <!-- Footer Step 1 -->
                         <div
-                            class="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 pt-4 border-t border-slate-100"
+                            class="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100"
                         >
+                            <div class="flex items-center gap-3 w-full sm:w-auto">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    @click="saveDraft()"
+                                    :disabled="isSavingDraft || form.processing"
+                                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 border-amber-300 bg-amber-50/70 text-amber-900 hover:bg-amber-100"
+                                >
+                                    <Loader2 v-if="isSavingDraft" class="h-4 w-4 animate-spin" />
+                                    <Save v-else class="h-4 w-4" />
+                                    <span>{{ isSavingDraft ? 'Menyimpan...' : 'Simpan Draft' }}</span>
+                                </Button>
+                                <span
+                                    v-if="user?.onboarding_draft_saved_at"
+                                    class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600"
+                                >
+                                    <Clock class="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                    <span>Terakhir disimpan: {{ user.onboarding_draft_saved_at }}</span>
+                                </span>
+                            </div>
+
                             <Button
                                 type="button"
                                 @click="nextStep"
@@ -2110,11 +2542,10 @@ function submit() {
                                 class="text-xl font-bold text-slate-900 flex items-center gap-2"
                             >
                                 <Building2 class="h-5 w-5 text-primary" />
-                                <span>1.2.2 Data Unit SPPG</span>
+                                <span>Data SPPG</span>
                             </h2>
                             <p class="text-xs text-slate-500">
-                                Informasi profil unit dan lokasi titik
-                                operasional SPPG
+                                Informasi profil unit operasional SPPG
                             </p>
                         </div>
 
@@ -2149,12 +2580,27 @@ function submit() {
                                                 .replace(/[^A-Z0-9]/g, '')
                                                 .slice(0, 8);
                                             clearFieldError('id_sppg');
+                                            checkIdSppgRealtime(form.id_sppg);
                                         "
                                     />
                                     <p class="text-[11px] text-slate-500">
                                         8 digit angka/huruf alfanumerik ({{
                                             form.id_sppg.length
                                         }}/8)
+                                    </p>
+                                    <p
+                                        v-if="idSppgCheckStatus === 'checking'"
+                                        class="text-xs text-slate-500 flex items-center gap-1"
+                                    >
+                                        <Loader2 class="h-3.5 w-3.5 animate-spin shrink-0" />
+                                        {{ idSppgCheckMessage }}
+                                    </p>
+                                    <p
+                                        v-else-if="idSppgCheckStatus === 'available' && !getFieldError('id_sppg')"
+                                        class="text-xs text-emerald-700 font-medium flex items-center gap-1"
+                                    >
+                                        <CheckCircle2 class="h-3.5 w-3.5 shrink-0" />
+                                        {{ idSppgCheckMessage }}
                                     </p>
                                     <p
                                         v-if="getFieldError('id_sppg')"
@@ -2176,7 +2622,7 @@ function submit() {
                                         id="kode_sppg"
                                         v-model="form.kode_sppg"
                                         autocomplete="off"
-                                        placeholder="Contoh: UNIT-BALI-01"
+                                        placeholder="Contoh: 51.08.00.0000.00"
                                         required
                                         :className="
                                             getFieldError('kode_sppg')
@@ -2205,7 +2651,7 @@ function submit() {
                                         id="unit_nama"
                                         v-model="form.unit_nama"
                                         autocomplete="off"
-                                        placeholder="Contoh: SPPG Sukasada Utama"
+                                        placeholder="Contoh: SPPG Buleleng Sukasada Gitgit"
                                         required
                                         :className="
                                             getFieldError('unit_nama')
@@ -2243,6 +2689,11 @@ function submit() {
                                                 : ''
                                         "
                                         @input="clearFieldError('unit_email')"
+                                        @blur="
+                                            if (form.unit_email && form.unit_email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.unit_email.trim())) {
+                                                clientErrors.unit_email = 'Format email resmi unit SPPG tidak valid.';
+                                            }
+                                        "
                                     />
                                     <p class="text-[11px] text-slate-500">
                                         Email resmi operasional SPPG (terpisah dari email akun login) untuk kop surat &amp; dokumen.
@@ -2258,35 +2709,35 @@ function submit() {
                                     </p>
                                 </div>
 
-                                <!-- Nama Yayasan / Mitra (wajib) -->
+                                <!-- Kerjasama Legalitas (wajib) -->
                                 <div class="space-y-1.5">
-                                    <Label for="nama_yayasan" :required="true"
-                                        >Nama Yayasan / Mitra</Label
+                                    <Label for="jenis_legalitas" :required="true"
+                                        >Kerjasama Legalitas</Label
                                     >
-                                    <Input
-                                        id="nama_yayasan"
-                                        v-model="form.nama_yayasan"
-                                        autocomplete="off"
-                                        placeholder="Contoh: YAYASAN MAJU BERSAMA"
-                                        required
+                                    <Select
+                                        id="jenis_legalitas"
+                                        v-model="form.jenis_legalitas"
                                         :className="
-                                            getFieldError('nama_yayasan')
+                                            getFieldError('jenis_legalitas')
                                                 ? 'border-destructive focus-visible:ring-destructive'
                                                 : ''
                                         "
-                                        @input="clearFieldError('nama_yayasan')"
-                                    />
+                                        @change="clearFieldError('jenis_legalitas')"
+                                    >
+                                        <option value="Yayasan">Yayasan</option>
+                                        <option value="Perseorangan">Perseorangan</option>
+                                    </Select>
                                     <p class="text-[11px] text-slate-500">
-                                        Ditampilkan pada kop surat, RAB, PO, dan dokumen resmi SPPG.
+                                        Menentukan kelengkapan identitas yayasan atau perseorangan pada dashboard unit.
                                     </p>
                                     <p
-                                        v-if="getFieldError('nama_yayasan')"
+                                        v-if="getFieldError('jenis_legalitas')"
                                         class="text-xs text-destructive font-medium flex items-center gap-1"
                                     >
                                         <AlertCircle
                                             class="h-3.5 w-3.5 shrink-0"
                                         />
-                                        {{ getFieldError("nama_yayasan") }}
+                                        {{ getFieldError("jenis_legalitas") }}
                                     </p>
                                 </div>
 
@@ -2338,8 +2789,8 @@ function submit() {
                                     </p>
                                 </div>
 
-                                <!-- Tanggal Operasional (opsional) -->
-                                <div class="space-y-1.5">
+                                <!-- Tanggal Operasional (opsional, disembunyikan jika Belum Operasional) -->
+                                <div v-if="form.status !== 'Belum Operasional'" class="space-y-1.5">
                                     <Label for="tanggal_operasional"
                                         >Tanggal Mulai Operasional</Label
                                     >
@@ -2583,6 +3034,9 @@ function submit() {
                                     <Input
                                         id="kode_pos"
                                         v-model="form.kode_pos"
+                                        inputmode="numeric"
+                                        pattern="[0-9]*"
+                                        maxlength="5"
                                         placeholder="5 digit kode pos (contoh: 81161)"
                                         required
                                         :className="
@@ -2590,11 +3044,16 @@ function submit() {
                                                 ? 'border-destructive focus-visible:ring-destructive'
                                                 : ''
                                         "
+                                        @keydown="blockNonDigitKeydown"
                                         @input="
-                                            form.kode_pos = form.kode_pos
-                                                .replace(/\D/g, '')
-                                                .slice(0, 5);
-                                            clearFieldError('kode_pos');
+                                            sanitizeDigitsInput($event, (val) => {
+                                                const clipped = val.slice(0, 5);
+                                                if ($event?.target && $event.target.value !== clipped) {
+                                                    $event.target.value = clipped;
+                                                }
+                                                form.kode_pos = clipped;
+                                                clearFieldError('kode_pos');
+                                            })
                                         "
                                     />
                                     <p
@@ -2669,15 +3128,35 @@ function submit() {
                         <div
                             class="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100"
                         >
-                            <Button
-                                type="button"
-                                variant="outline"
-                                @click="prevStep"
-                                className="w-full sm:w-auto flex items-center justify-center gap-2 py-2.5"
-                            >
-                                <ArrowLeft class="h-4 w-4" />
-                                <span>Kembali</span>
-                            </Button>
+                            <div class="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    @click="prevStep"
+                                    className="w-full sm:w-auto flex items-center justify-center gap-2 py-2.5"
+                                >
+                                    <ArrowLeft class="h-4 w-4" />
+                                    <span>Kembali</span>
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    @click="saveDraft()"
+                                    :disabled="isSavingDraft || form.processing"
+                                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 border-amber-300 bg-amber-50/70 text-amber-900 hover:bg-amber-100"
+                                >
+                                    <Loader2 v-if="isSavingDraft" class="h-4 w-4 animate-spin" />
+                                    <Save v-else class="h-4 w-4" />
+                                    <span>{{ isSavingDraft ? 'Menyimpan...' : 'Simpan Draft' }}</span>
+                                </Button>
+                                <span
+                                    v-if="user?.onboarding_draft_saved_at"
+                                    class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600"
+                                >
+                                    <Clock class="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                    <span>Terakhir disimpan: {{ user.onboarding_draft_saved_at }}</span>
+                                </span>
+                            </div>
 
                             <Button
                                 type="button"
@@ -2934,10 +3413,10 @@ function submit() {
                                         class="flex justify-between gap-2 py-1 border-b border-slate-100"
                                     >
                                         <span class="text-slate-500 shrink-0"
-                                            >Nama Yayasan:</span
+                                            >Kerjasama Legalitas:</span
                                         >
                                         <span class="font-semibold text-right min-w-0 break-words">{{
-                                            form.nama_yayasan
+                                            form.jenis_legalitas || "-"
                                         }}</span>
                                     </div>
                                     <div
@@ -3079,29 +3558,29 @@ function submit() {
                     </h2>
 
                     <p class="text-sm text-slate-700 leading-relaxed mb-6">
-                        Akun Anda telah berstatus <span class="font-bold text-slate-900">Member</span>. Lengkapi identitas Kepala SPPG dan rincian unit operasional SPPG Anda sebelum masuk ke dashboard.
+                        Silakan lengkapi data pengguna dan rincian unit operasional SPPG Anda melalui 3 langkah berikut sebelum masuk ke dashboard.
                     </p>
 
                     <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 text-left space-y-3 mb-6">
                         <div class="flex items-start gap-3">
                             <div class="w-6 h-6 rounded-md bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</div>
                             <div>
-                                <span class="text-xs font-bold text-slate-900 block">Profil Kepala SPPG</span>
-                                <span class="text-xs text-slate-600">Identitas NIK, data pribadi, dan alamat domisili.</span>
+                                <span class="text-xs font-bold text-slate-900 block">Data Pengguna</span>
+                                <span class="text-xs text-slate-600">Identitas pribadi (NIK, nama, kontak), alamat domisili, serta dokumen pendukung.</span>
                             </div>
                         </div>
                         <div class="flex items-start gap-3">
                             <div class="w-6 h-6 rounded-md bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</div>
                             <div>
-                                <span class="text-xs font-bold text-slate-900 block">Unit Operasional SPPG</span>
-                                <span class="text-xs text-slate-600">ID SPPG 8 karakter unik, wilayah, dan titik koordinat peta.</span>
+                                <span class="text-xs font-bold text-slate-900 block">Data Unit SPPG</span>
+                                <span class="text-xs text-slate-600">Informasi profil unit, ID SPPG, wilayah, dan titik koordinat lokasi operasional.</span>
                             </div>
                         </div>
                         <div class="flex items-start gap-3">
                             <div class="w-6 h-6 rounded-md bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</div>
                             <div>
-                                <span class="text-xs font-bold text-slate-900 block">Aktivasi Dashboard</span>
-                                <span class="text-xs text-slate-600">Konfirmasi kebenaran data dan sistem siap digunakan.</span>
+                                <span class="text-xs font-bold text-slate-900 block">Konfirmasi &amp; Pendaftaran</span>
+                                <span class="text-xs text-slate-600">Periksa kembali seluruh data sebelum mengirimkan formulir dan mengaktifkan dashboard.</span>
                             </div>
                         </div>
                     </div>
@@ -3173,6 +3652,72 @@ function submit() {
                     >
                         <span>Lanjut ke Dashboard</span>
                     </Button>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- ================= MODAL KONFIRMASI PERUBAHAN BELUM DISIMPAN ================= -->
+        <Teleport to="body">
+            <div
+                v-if="showLeaveConfirmModal"
+                class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 flex items-center justify-center p-4 sm:p-6"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="leave-confirm-title"
+            >
+                <div class="relative bg-white rounded-2xl shadow-lg border border-slate-200 w-full max-w-md p-6 space-y-4">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                            <AlertTriangle class="w-5 h-5" aria-hidden="true" />
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <h3 id="leave-confirm-title" class="text-base font-bold text-slate-900">
+                                Perubahan Belum Disimpan
+                            </h3>
+                            <p class="text-xs text-slate-600 leading-relaxed mt-1">
+                                Anda memiliki isian data yang belum disimpan. Simpan sebagai draft terlebih dahulu agar progres pengisian tidak hilang?
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            @click="cancelPendingLeave"
+                            aria-label="Tutup"
+                            class="text-slate-400 hover:text-slate-600 cursor-pointer"
+                        >
+                            <X class="w-4 h-4" />
+                        </button>
+                    </div>
+
+                    <div class="flex flex-col gap-2 pt-2">
+                        <Button
+                            type="button"
+                            @click="proceedPendingLeave(true)"
+                            :disabled="isSavingDraft"
+                            className="w-full justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+                        >
+                            <Loader2 v-if="isSavingDraft" class="w-4 h-4 animate-spin" />
+                            <Save v-else class="w-4 h-4" />
+                            <span>{{ isSavingDraft ? 'Menyimpan Draft...' : 'Simpan Draft & Keluar' }}</span>
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            @click="proceedPendingLeave(false)"
+                            :disabled="isSavingDraft"
+                            className="w-full justify-center border-rose-200 text-rose-700 hover:bg-rose-50"
+                        >
+                            <span>Keluar Tanpa Simpan</span>
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            @click="cancelPendingLeave"
+                            :disabled="isSavingDraft"
+                            className="w-full justify-center text-slate-600"
+                        >
+                            <span>Batal, Lanjutkan Mengisi</span>
+                        </Button>
+                    </div>
                 </div>
             </div>
         </Teleport>

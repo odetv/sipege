@@ -1184,7 +1184,9 @@ async function handleExportPetugasPdf() {
     }
 }
 
-const accountForm = useForm({});
+const accountForm = useForm({
+    expiry_hours: 72,
+});
 
 function isEligibleStaffAccount(p) {
     if (!p) return false;
@@ -1204,6 +1206,7 @@ function openCreateAccountModal(p) {
         return;
     }
     accountTargetPetugas.value = p;
+    accountForm.expiry_hours = 72;
     accountForm.clearErrors();
     isAccountModalOpen.value = true;
 }
@@ -1684,9 +1687,9 @@ watch(
                                                 <Phone class="h-3 w-3 text-emerald-500 shrink-0" />
                                                 <span>+{{ p.no_telp }}</span>
                                             </a>
-                                            <div v-if="p.email" class="flex items-center gap-1.5 text-[11px] text-slate-500 truncate max-w-[180px]">
-                                                <Mail class="h-3 w-3 text-slate-400 shrink-0" />
-                                                <span class="truncate" :title="p.email">{{ p.email }}</span>
+                                            <div v-if="p.email" class="flex items-start gap-1.5 text-[11px] text-slate-500">
+                                                <Mail class="h-3 w-3 text-slate-400 shrink-0 mt-0.5" />
+                                                <span class="break-all" :title="p.email">{{ p.email }}</span>
                                             </div>
                                             <div
                                                 v-if="p.is_account_eligible_role && !asOfDate"
@@ -1696,25 +1699,28 @@ watch(
                                                     <span
                                                         :class="[
                                                             'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border',
-                                                            !p.linked_account.is_active
+                                                            !p.linked_account.is_active || p.linked_account.is_setup_expired
                                                                 ? 'bg-rose-50 text-rose-700 border-rose-200'
                                                                 : p.linked_account.pending_password_setup || !p.linked_account.is_email_verified
                                                                 ? 'bg-amber-50 text-amber-800 border-amber-200'
                                                                 : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                         ]"
-                                                        :title="`Akun Member (${p.linked_account.jabatan}) terhubung ke ${p.linked_account.email}${p.linked_account.email_verified_at ? ' • Email terverifikasi: ' + p.linked_account.email_verified_at : ' • Email belum diverifikasi'}`"
+                                                        :title="`Akun Member (${p.linked_account.jabatan}) terhubung ke ${p.linked_account.email}${p.linked_account.email_verified_at ? ' • Email terverifikasi: ' + p.linked_account.email_verified_at : ' • Email belum diverifikasi'}${p.linked_account.pending_password_setup && p.linked_account.password_setup_expires_at ? (p.linked_account.is_setup_expired ? ' • Kedaluwarsa pada: ' : ' • Berlaku s/d: ') + p.linked_account.password_setup_expires_at : ''}`"
                                                     >
-                                                        <Clock v-if="p.linked_account.is_active && (p.linked_account.pending_password_setup || !p.linked_account.is_email_verified)" class="h-3 w-3 shrink-0" />
+                                                        <AlertTriangle v-if="p.linked_account.is_active && p.linked_account.is_setup_expired" class="h-3 w-3 shrink-0" />
+                                                        <Clock v-else-if="p.linked_account.is_active && (p.linked_account.pending_password_setup || !p.linked_account.is_email_verified)" class="h-3 w-3 shrink-0" />
                                                         <CheckCircle2 v-else class="h-3 w-3 shrink-0" />
                                                         <span>
                                                             {{
                                                                 !p.linked_account.is_active
                                                                     ? 'Akun Nonaktif'
+                                                                    : p.linked_account.is_setup_expired
+                                                                    ? 'Verifikasi Kedaluwarsa'
                                                                     : p.linked_account.pending_password_setup
                                                                     ? 'Menunggu Buat Sandi'
                                                                     : !p.linked_account.is_email_verified
                                                                     ? 'Belum Verifikasi Email'
-                                                                    : 'Akun Member Aktif'
+                                                                    : 'Akun Aktif'
                                                             }}
                                                         </span>
                                                     </span>
@@ -1723,12 +1729,26 @@ watch(
                                                         type="button"
                                                         @click="resendAccountSetupEmail(p)"
                                                         :disabled="isResendingId === p.id"
-                                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 disabled:opacity-60 transition-colors cursor-pointer"
-                                                        title="Kirim ulang email berisi tombol Buat Kata Sandi"
+                                                        :class="[
+                                                            'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border disabled:opacity-60 transition-colors cursor-pointer',
+                                                            p.linked_account.is_setup_expired
+                                                                ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                                                : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                                                        ]"
+                                                        :title="p.linked_account.is_setup_expired ? 'Buat ulang tautan verifikasi dan kirim ulang email aktivasi' : 'Kirim ulang email berisi tombol Buat Kata Sandi'"
                                                     >
                                                         <Send class="h-2.5 w-2.5 shrink-0" />
-                                                        <span>{{ isResendingId === p.id ? 'Mengirim...' : 'Kirim Ulang' }}</span>
+                                                        <span>{{ isResendingId === p.id ? 'Mengirim...' : (p.linked_account.is_setup_expired ? 'Buat Ulang' : 'Kirim Ulang') }}</span>
                                                     </button>
+                                                    <span
+                                                        v-if="p.linked_account.is_active && p.linked_account.pending_password_setup && p.linked_account.password_setup_expires_at"
+                                                        :class="[
+                                                            'w-full text-[10px] font-medium',
+                                                            p.linked_account.is_setup_expired ? 'text-rose-600' : 'text-amber-700'
+                                                        ]"
+                                                    >
+                                                        {{ p.linked_account.is_setup_expired ? 'Kedaluwarsa:' : 'Batas verifikasi:' }} {{ p.linked_account.password_setup_expires_at }}
+                                                    </span>
                                                 </template>
                                                 <span
                                                     v-else-if="p.email_conflict_other_unit"
@@ -1738,16 +1758,23 @@ watch(
                                                     <AlertTriangle class="h-3 w-3 shrink-0" />
                                                     <span>Email Sudah Terpakai</span>
                                                 </span>
-                                                <button
-                                                    v-else-if="canCreateAccount && p.can_create_account"
-                                                    type="button"
-                                                    @click="openCreateAccountModal(p)"
-                                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 transition-colors cursor-pointer"
-                                                    title="Buat akun login SIPEGE (role Member) dari email petugas ini"
-                                                >
-                                                    <UserPlus class="h-3 w-3 shrink-0" />
-                                                    <span>Buat Akun Login</span>
-                                                </button>
+                                                <template v-else>
+                                                    <span
+                                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200"
+                                                    >
+                                                        <span>Tidak Memiliki Akun</span>
+                                                    </span>
+                                                    <button
+                                                        v-if="canCreateAccount && p.can_create_account"
+                                                        type="button"
+                                                        @click="openCreateAccountModal(p)"
+                                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 transition-colors cursor-pointer"
+                                                        title="Buat akun SIPEGE dari email petugas ini"
+                                                    >
+                                                        <UserPlus class="h-3 w-3 shrink-0" />
+                                                        <span>Buat Akun</span>
+                                                    </button>
+                                                </template>
                                             </div>
                                             <div
                                                 v-if="p.nomor_rekening"
@@ -2981,10 +3008,15 @@ watch(
                             type="button"
                             role="menuitem"
                             @click="resendAccountSetupEmail(activeActionPetugas); closeRowActionMenu()"
-                            class="w-full flex items-center gap-2.5 px-3 py-2 font-semibold text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer text-left"
+                            :class="[
+                                'w-full flex items-center gap-2.5 px-3 py-2 font-semibold transition-colors cursor-pointer text-left',
+                                activeActionPetugas.linked_account.is_setup_expired
+                                    ? 'text-rose-700 hover:bg-rose-50'
+                                    : 'text-amber-700 hover:bg-amber-50'
+                            ]"
                         >
-                            <Send class="w-4 h-4 shrink-0 text-amber-600" />
-                            <span>Kirim Ulang Email Sandi</span>
+                            <Send class="w-4 h-4 shrink-0" :class="activeActionPetugas.linked_account.is_setup_expired ? 'text-rose-600' : 'text-amber-600'" />
+                            <span>{{ activeActionPetugas.linked_account.is_setup_expired ? 'Buat Ulang Tautan Verifikasi' : 'Kirim Ulang Email Sandi' }}</span>
                         </button>
 
                         <div class="my-1 border-t border-slate-100"></div>
@@ -3041,7 +3073,7 @@ watch(
                             </div>
                             <div class="min-w-0">
                                 <h3 id="modal-buat-akun-petugas-title" class="text-sm font-bold text-slate-900">
-                                    Buat Akun Login Petugas
+                                    Buat Akun Petugas
                                 </h3>
                                 <p class="text-[11px] text-slate-600">
                                     Role otomatis <span class="font-semibold text-emerald-700">Member</span> sesuai jabatan terdaftar
@@ -3093,6 +3125,32 @@ watch(
                                         Belum diisi
                                     </span>
                                 </div>
+                            </div>
+
+                            <!-- Pengaturan Batas Waktu Verifikasi -->
+                            <div class="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5">
+                                <label
+                                    for="account-expiry-hours"
+                                    class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider"
+                                >
+                                    Batas Waktu Verifikasi Tautan
+                                </label>
+                                <select
+                                    id="account-expiry-hours"
+                                    v-model.number="accountForm.expiry_hours"
+                                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"
+                                >
+                                    <option :value="1">1 Jam</option>
+                                    <option :value="6">6 Jam</option>
+                                    <option :value="12">12 Jam</option>
+                                    <option :value="24">24 Jam (1 Hari)</option>
+                                    <option :value="48">48 Jam (2 Hari)</option>
+                                    <option :value="72">72 Jam (3 Hari - Default)</option>
+                                    <option :value="168">168 Jam (7 Hari)</option>
+                                </select>
+                                <p class="text-[11px] text-slate-500">
+                                    Jika tautan melewati batas waktu ini sebelum kata sandi dibuat, status akan menjadi <span class="font-semibold text-rose-600">Verifikasi Kedaluwarsa</span> dan tautan dapat dibuat ulang.
+                                </p>
                             </div>
 
                             <!-- Kondisi Belum Ada Email -->

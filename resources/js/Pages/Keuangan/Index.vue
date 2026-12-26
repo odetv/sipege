@@ -476,6 +476,8 @@ const pageTitle = computed(() => {
             <KeuanganTransaksiTab
                 v-if="activeTab === 'transaksi'"
                 :transaksi-list="props.transaksiList || []"
+                :saldo-awal="props.saldoAwal"
+                :penyesuaian-list="props.penyesuaianList || []"
                 :suppliers="props.suppliers || []"
                 :work-orders-list="props.workOrdersList || []"
                 :periodes="props.periodes || []"

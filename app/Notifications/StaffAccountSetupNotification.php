@@ -15,6 +15,7 @@ class StaffAccountSetupNotification extends Notification
         public string $setupUrl,
         public string $unitNama,
         public string $jabatanLabel,
+        public int $expiryHours = 72,
     ) {}
 
     /**
@@ -48,7 +49,7 @@ class StaffAccountSetupNotification extends Notification
             . "- Jabatan: {$this->jabatanLabel}\n\n"
             . 'Silakan klik tombol di bawah ini untuk membuat kata sandi Anda sendiri dan langsung masuk ke sistem SIPEGE:';
         $buttonText = 'Buat Kata Sandi';
-        $footerNote = 'Tautan aktivasi ini berlaku selama 72 jam dan hanya dapat digunakan satu kali. Jika Anda tidak mengenali pendaftaran ini, abaikan email ini dengan aman.';
+        $footerNote = "Tautan aktivasi ini berlaku selama {$this->expiryHours} jam dan hanya dapat digunakan satu kali. Jika Anda tidak mengenali pendaftaran ini, abaikan email ini dengan aman.";
 
         return (new MailMessage)
             ->subject($subject)

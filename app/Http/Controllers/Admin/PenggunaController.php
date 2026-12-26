@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\PengaturanLayanan;
 use App\Models\TenantFile;
 use App\Models\User;
 use App\Models\UnitSppg;
+use App\Notifications\StaffAccountSetupNotification;
+use App\Services\MailConfigService;
 use App\Services\PaketLanggananService;
 use App\Services\TenantFileService;
 use App\Support\WitaDateFormatter;
@@ -15,6 +18,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -89,13 +94,34 @@ class PenggunaController extends Controller
             } elseif ($statusAktif === 'inactive') {
                 $query->where('is_active', false);
             }
+        } else {
+            // Pisahkan akun yang dinonaktifkan ke tabel khusus di bawah tabel utama
+            $query->where(function ($q) {
+                $q->where('role', User::ROLE_SUPERADMIN)
+                  ->orWhere('is_active', true);
+            });
         }
 
-        // Pisahkan akun yang perlu ditinjau (menunggu_pembayaran) ke tabel khusus kecuali sedang difilter eksplisit
+        // Pisahkan akun yang perlu ditinjau (menunggu_pembayaran) dan pendaftar belum bayar ke tabel khusus kecuali difilter eksplisit
         if ($statusBayar !== 'menunggu_pembayaran') {
             $query->where(function ($q) {
                 $q->whereNull('status_pembayaran')
                   ->orWhere('status_pembayaran', '!=', 'menunggu_pembayaran');
+            });
+        }
+
+        if ($statusBayar !== 'belum_bayar') {
+            $query->where(function ($q) {
+                $q->where('role', User::ROLE_SUPERADMIN)
+                  ->orWhere(function ($sub) {
+                      $sub->where(function ($s2) {
+                          $s2->whereNull('status_pembayaran')
+                             ->orWhere('status_pembayaran', '!=', 'belum_bayar');
+                      })->where(function ($s3) {
+                          $s3->where('role', '!=', User::ROLE_GUEST)
+                             ->orWhereNotNull('status_pembayaran');
+                      });
+                  });
             });
         }
 
@@ -165,6 +191,35 @@ class PenggunaController extends Controller
                 ->values()
                 ->all();
 
+            $unpaidUsers = User::with(['unitSppg.user'])
+                ->where('role', '!=', User::ROLE_SUPERADMIN)
+                ->where('is_active', true)
+                ->where(function ($uq) {
+                    $uq->where('status_pembayaran', 'belum_bayar')
+                        ->orWhere(function ($gq) {
+                            $gq->where('role', User::ROLE_GUEST)
+                                ->whereNull('status_pembayaran');
+                        });
+                })
+                ->whereDoesntHave('unitSppg', function ($uq) use ($unitTable) {
+                    $uq->whereNotNull('user_id')
+                        ->whereColumn("{$unitTable}.user_id", '!=', 'users.id');
+                })
+                ->orderByDesc('created_at')
+                ->get()
+                ->map(fn (User $u) => $this->formatUserRow($u))
+                ->values()
+                ->all();
+
+            $deactivatedUsers = User::with(['unitSppg.user'])
+                ->where('role', '!=', User::ROLE_SUPERADMIN)
+                ->where('is_active', false)
+                ->orderByDesc('updated_at')
+                ->get()
+                ->map(fn (User $u) => $this->formatUserRow($u))
+                ->values()
+                ->all();
+
             $users = $query->paginate(15)->withQueryString()->through(
                 fn (User $u) => $this->formatUserRow($u)
             );
@@ -207,11 +262,19 @@ class PenggunaController extends Controller
                 'paket_pro' => (clone $statsBase)->where('paket_langganan', User::PAKET_PRO)->count(),
             ];
 
-            return $memo = ['pendingUsers' => $pendingUsers, 'users' => $users, 'stats' => $stats];
+            return $memo = [
+                'pendingUsers' => $pendingUsers,
+                'unpaidUsers' => $unpaidUsers,
+                'deactivatedUsers' => $deactivatedUsers,
+                'users' => $users,
+                'stats' => $stats,
+            ];
         };
 
         return Inertia::render('Admin/Pengguna/Index', [
             'pendingUsers' => Inertia::defer(fn () => $resolve()['pendingUsers']),
+            'unpaidUsers' => Inertia::defer(fn () => $resolve()['unpaidUsers']),
+            'deactivatedUsers' => Inertia::defer(fn () => $resolve()['deactivatedUsers']),
             'users' => Inertia::defer(fn () => $resolve()['users']),
             'stats' => Inertia::defer(fn () => $resolve()['stats']),
             'filters' => [
@@ -244,6 +307,43 @@ class PenggunaController extends Controller
             }
         }
 
+        $pendingSetup = (bool) ($u->pending_password_setup ?? false);
+        $setupExpiresAt = $u->password_setup_expires_at;
+        $isSetupExpired = $pendingSetup && $setupExpiresAt && $setupExpiresAt->isPast();
+
+        $onboardingStep = $u->onboarding_step ? (int) $u->onboarding_step : null;
+        $onboardingProgress = $u->status_onboarding === 'selesai'
+            ? 100
+            : (int) ($u->onboarding_progress ?? 0);
+        $onboardingDraftSavedAt = $u->onboarding_draft_saved_at
+            ? WitaDateFormatter::dateTime($u->onboarding_draft_saved_at)
+            : null;
+
+        $stepNames = [
+            1 => 'Tahap 1: Data Pengguna',
+            2 => 'Tahap 2: Data SPPG',
+            3 => 'Tahap 3: Konfirmasi',
+        ];
+
+        if ($isSuperAdminRow || $u->status_onboarding === 'selesai') {
+            $activityLabel = 'Onboarding Selesai (100%)';
+        } elseif ($pendingSetup) {
+            $activityLabel = $isSetupExpired
+                ? 'Tautan Buat Sandi Kedaluwarsa'
+                : 'Menunggu Buat Kata Sandi';
+        } elseif (!$u->hasVerifiedEmail()) {
+            $activityLabel = 'Menunggu Verifikasi Email';
+        } elseif ($u->role === User::ROLE_GUEST || $u->status_pembayaran === 'belum_bayar') {
+            $activityLabel = 'Belum Memilih / Membayar Paket';
+        } elseif ($u->status_pembayaran === 'menunggu_pembayaran') {
+            $activityLabel = 'Menunggu Persetujuan Pembayaran';
+        } elseif ($u->status_onboarding === 'sedang_mengisi' || $onboardingStep) {
+            $stepText = $stepNames[$onboardingStep ?? 1] ?? 'Tahap 1: Data Pengguna';
+            $activityLabel = "Sedang Mengisi ({$stepText} • {$onboardingProgress}%)";
+        } else {
+            $activityLabel = 'Belum Mulai Mengisi Onboarding';
+        }
+
         return [
             'id' => $u->id,
             'nama' => $u->nama,
@@ -252,8 +352,14 @@ class PenggunaController extends Controller
             'gelar_belakang' => $isSuperAdminRow ? null : $u->gelar_belakang,
             'email' => $u->email,
             'email_verified_at' => WitaDateFormatter::dateTime($u->email_verified_at),
-            'is_email_verified' => $u->hasVerifiedEmail() && ! ((bool) ($u->pending_password_setup ?? false)),
-            'pending_password_setup' => (bool) ($u->pending_password_setup ?? false),
+            'is_email_verified' => $u->hasVerifiedEmail() && ! $pendingSetup,
+            'pending_password_setup' => $pendingSetup,
+            'is_setup_expired' => $isSetupExpired,
+            'password_setup_expires_at' => $setupExpiresAt ? WitaDateFormatter::dateTime($setupExpiresAt) : null,
+            'onboarding_step' => $onboardingStep,
+            'onboarding_progress' => $onboardingProgress,
+            'onboarding_draft_saved_at' => $onboardingDraftSavedAt,
+            'onboarding_activity_label' => $activityLabel,
             'role' => $u->role,
             'jabatan' => $isSuperAdminRow ? null : $u->jabatan,
             'own_is_active' => (bool) ($u->is_active ?? true),
@@ -802,6 +908,61 @@ class PenggunaController extends Controller
         $user->markEmailAsVerified();
 
         return back()->with('success', "Email pengguna {$user->email} berhasil ditandai sebagai terverifikasi.");
+    }
+
+    /**
+     * Terbitkan ulang tautan Buat Kata Sandi bagi akun staf yang masih menunggu atau kedaluwarsa.
+     */
+    public function resendAccountSetup(Request $request, User $user): RedirectResponse
+    {
+        $currentUser = $request->user();
+        abort_unless($currentUser?->isSuperAdmin(), 403, 'Hanya Superadmin Platform yang berwenang menerbitkan ulang tautan verifikasi akun.');
+
+        if (! $user->pending_password_setup) {
+            return back()->with('info', "Akun {$user->email} sudah menyelesaikan pengaturan kata sandi.");
+        }
+
+        $validated = $request->validate([
+            'expiry_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
+        ]);
+        $hours = max(1, min(720, (int) ($validated['expiry_hours'] ?? 72)));
+        $expiresAt = now()->addHours($hours);
+        $plainToken = Str::random(64);
+
+        $user->forceFill([
+            'password_setup_token' => hash('sha256', $plainToken),
+            'pending_password_setup' => true,
+            'password_setup_expires_at' => $expiresAt,
+        ])->save();
+
+        $setupUrl = URL::temporarySignedRoute(
+            'staff.password.setup',
+            $expiresAt,
+            [
+                'user' => $user->id,
+                'token' => $plainToken,
+            ]
+        );
+
+        $unitNama = $user->unitSppg?->nama ?: 'Unit SPPG';
+        $jabatanLabel = $user->jabatan ?: 'Staf Unit SPPG';
+
+        try {
+            $user->notify(new StaffAccountSetupNotification($setupUrl, $unitNama, $jabatanLabel, $hours));
+        } catch (\Throwable $e) {
+            Log::warning('Gagal mengirim ulang tautan buat kata sandi dari Kelola Pengguna', [
+                'user_id' => $user->id,
+                'email' => $user->email,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', "Gagal mengirim ulang email aktivasi ke {$user->email}: {$e->getMessage()}");
+        }
+
+        $mailSetting = PengaturanLayanan::getKategori('mail');
+        MailConfigService::recordSentEmail($mailSetting?->driver === 'smtp' ? 'smtp' : 'log');
+
+        return back()->with('success', "Tautan verifikasi baru (berlaku {$hours} jam) berhasil dikirim ke {$user->email}.");
     }
 
     /**

@@ -400,7 +400,7 @@ function doDelete() {
                 <div class="min-w-0 w-full">
                     <p class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-teal-800 mb-1 break-words">Penyaluran MBG</p>
                     <p class="text-xl sm:text-3xl font-extrabold text-teal-900 leading-none">
-                        {{ summary.total_penyaluran_mbg ?? 0 }} <span class="text-xs sm:text-sm font-bold text-teal-700">Kali</span>
+                        {{ summary.total_penyaluran_mbg ?? 0 }}<span class="text-base sm:text-xl font-bold text-teal-700">x</span>
                     </p>
                     <p class="text-[11px] text-teal-800/80 mt-1 leading-snug">
                         {{ summary.penyaluran_sebelumnya ?? 0 }} sblm web + {{ summary.penyaluran_di_aplikasi ?? 0 }} di web

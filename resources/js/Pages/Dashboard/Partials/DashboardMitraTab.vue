@@ -34,6 +34,10 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    submitUrl: {
+        type: String,
+        default: "",
+    },
 });
 
 const isEditing = ref(false);
@@ -204,7 +208,8 @@ function submitMitra() {
         return;
     }
 
-    form.put(route("dashboard.mitra.update"), {
+    const targetUrl = props.submitUrl || route("dashboard.mitra.update");
+    form.put(targetUrl, {
         preserveScroll: true,
         onSuccess: () => {
             isEditing.value = false;
